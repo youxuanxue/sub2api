@@ -10,6 +10,7 @@ import (
 	newapiconstant "github.com/QuantumNous/new-api/constant"
 	newapitypes "github.com/QuantumNous/new-api/types"
 	newapiintegration "github.com/Wei-Shaw/sub2api/internal/integration/newapi"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -35,6 +36,9 @@ func normalizeChatProviderRequest(account *Account, targetURL string, body []byt
 	if err != nil {
 		return nil, err
 	}
+	// OpenAI reasoning Chat models reject max_tokens. Remap before Plan
+	// coalesce so Ali/Volc destinations that still want max_tokens can map back.
+	body = preferChatMaxCompletionTokens(body)
 	if account == nil || account.Type != AccountTypeAPIKey {
 		return body, nil
 	}
@@ -49,6 +53,45 @@ func normalizeChatProviderRequest(account *Account, targetURL string, body []byt
 		body = clampVolcPlanChatSamplingBounds(body)
 	}
 	return normalizeChatToolConstraints(body)
+}
+
+// preferChatMaxCompletionTokens rewrites top-level max_tokens onto
+// max_completion_tokens for Chat models that reject the legacy field
+// (prod 2026-12-02: gpt-6.2-astra via TokenSea /v1/chat/completions).
+// When both fields are present, a positive max_completion_tokens budget wins;
+// otherwise max_tokens is copied. Non-matching models and invalid bodies are
+// left untouched. Outbound copy only.
+func preferChatMaxCompletionTokens(body []byte) []byte {
+	if len(body) == 0 || !gjson.ValidBytes(body) {
+		return body
+	}
+	if !openai.RequiresChatMaxCompletionTokens(gjson.GetBytes(body, "model").String()) {
+		return body
+	}
+	maxTokens := gjson.GetBytes(body, "max_tokens")
+	if !maxTokens.Exists() || maxTokens.Type == gjson.Null {
+		return body
+	}
+	completion := gjson.GetBytes(body, "max_completion_tokens")
+	keepCompletion := false
+	if completion.Exists() && completion.Type != gjson.Null {
+		if limit, err := strconv.ParseInt(completion.Raw, 10, 64); err == nil && limit > 0 {
+			keepCompletion = true
+		}
+	}
+	out := body
+	if !keepCompletion {
+		next, err := sjson.SetRawBytes(out, "max_completion_tokens", []byte(maxTokens.Raw))
+		if err != nil {
+			return body
+		}
+		out = next
+	}
+	next, err := sjson.DeleteBytes(out, "max_tokens")
+	if err != nil {
+		return body
+	}
+	return next
 }
 
 // coalescePlanChatTokenLimit collapses OpenAI-style dual output limits that
@@ -134,9 +177,11 @@ func clampJSONIntFieldMax(body []byte, path string, max int64) []byte {
 }
 
 func normalizeBridgeChatProviderRequest(account *Account, in bridge.ChannelContextInput, body []byte) ([]byte, error) {
+	// TokenSea/OpenAI-compatible NewAPI Chat also needs the reasoning-model
+	// max_tokens remap; Plan destinations continue through the full normalizer.
 	if !newapiintegration.IsAliTokenPlanBaseURL(newapiconstant.ChannelTypeAli, in.BaseURL) &&
 		!newapiintegration.IsVolcEngineAgentPlanBaseURL(newapiconstant.ChannelTypeVolcEngine, in.BaseURL) {
-		return body, nil
+		return preferChatMaxCompletionTokens(body), nil
 	}
 	endpoint, err := bridge.ResolveTextEndpoint(in, newapitypes.RelayFormatOpenAI, gjson.GetBytes(body, "model").String())
 	if err != nil {
