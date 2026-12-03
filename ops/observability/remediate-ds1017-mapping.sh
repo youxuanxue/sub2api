@@ -119,6 +119,7 @@ SELECT row_to_json(t) FROM (
          (SELECT count(*) FROM ins) AS ali_outbox
 ) t;
 
+CREATE TEMP TABLE _ds1017_check AS
 WITH after AS (
   SELECT id,
          CASE
@@ -139,14 +140,24 @@ joined AS (
   FROM _ds1017_before b
   JOIN after a ON a.id = b.id
 )
-SELECT row_to_json(t) FROM (
-  SELECT
-    count(*) AS compared,
-    count(*) FILTER (WHERE before_rest IS DISTINCT FROM after_rest) AS collateral_changed,
-    count(*) FILTER (WHERE cohort='volc' AND after_has_key AND after_value = '${VOLC_TARGET}') AS volc_ok,
-    count(*) FILTER (WHERE cohort='ali' AND NOT after_has_key) AS ali_ok
-  FROM joined
-) t;
+SELECT
+  count(*) AS compared,
+  count(*) FILTER (WHERE before_rest IS DISTINCT FROM after_rest) AS collateral_changed,
+  count(*) FILTER (WHERE cohort='volc' AND after_has_key AND after_value = '${VOLC_TARGET}') AS volc_ok,
+  count(*) FILTER (WHERE cohort='ali' AND NOT after_has_key) AS ali_ok
+FROM joined;
+
+SELECT row_to_json(t) FROM _ds1017_check t;
+
+DO $$
+DECLARE
+  collateral bigint;
+BEGIN
+  SELECT collateral_changed INTO collateral FROM _ds1017_check;
+  IF collateral > 0 THEN
+    RAISE EXCEPTION 'ds1017 mapping collateral_changed=% (abort)', collateral;
+  END IF;
+END $$;
 
 COMMIT;
 SQL

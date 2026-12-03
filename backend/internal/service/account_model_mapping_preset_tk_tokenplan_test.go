@@ -70,6 +70,11 @@ func TestNewAPIModelMappingPresetIDsForAliTokenPlanAccount(t *testing.T) {
 	require.Equal(t, "glm-5.3", mapping["glm-5.3"])
 	require.NotContains(t, mapping, "deepseek-v4.1-flash-1017")
 	require.NotContains(t, NewAPIModelDisplayIDsForAccount(account), "deepseek-v4.1-flash-1017")
+	// Ali Plan delists 1017; settlement still resolves via overlay _aliases → deepseek-v4-flash,
+	// while volcengine-agent-plan maps the same client id onto deepseek-v4.1-flash.
+	require.True(t, (&PricingCatalogService{}).IsModelPriced("deepseek-v4.1-flash-1017", PlatformNewAPI),
+		"overlay _aliases must keep 1017 priced after Ali Plan delist")
+	require.Equal(t, "deepseek-v4.1-flash", newAPIVolcEngineAgentPlanModelAliases()["deepseek-v4.1-flash-1017"])
 
 	// PAYG DashScope on the same channel_type must keep the generic ch17 floor.
 	payg := &Account{
