@@ -33,7 +33,7 @@ func TestUS073_HistoricalBillingUserIsolationAndAdminParity(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &billingHTTPRepo{}
 	svc := service.NewUsageService(repo, nil, nil, nil)
-	user := NewUsageHandler(svc, nil, nil, nil)
+	user := NewUsageHandler(svc, nil, nil, nil, nil)
 	admin := adminhandler.NewUsageHandler(svc, nil, nil, nil)
 	router := gin.New()
 	router.GET("/anonymous", user.HistoricalBilling)

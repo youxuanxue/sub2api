@@ -5,9 +5,10 @@
     {
       "path": "backend/internal/handler/openai_page_context.go",
       "must_contain": [
-        "!validCodexStandaloneContext(name, output)",
+        "return validCodexPageContext(name, output)",
+        "codexLegacySourceName.MatchString(name)",
         "\"untrusted_content\"",
-        "return strings.TrimSpace(output) != \"\""
+        "if strings.TrimSpace(output) == \"\" || !validCodexUntrustedContext(name, output) {"
       ],
       "rationale": "HTTP Responses must convert Codex standalone untrusted_content into user text only when the context contains text."
     },
@@ -9977,7 +9978,7 @@
     {
       "path": "backend/cmd/server/wire_gen.go",
       "must_contain": [
-        "service.ProvideAccountUsageService(accountRepository, usageLogRepository, claudeUsageFetcher, geminiQuotaService, antigravityQuotaFetcher, grokQuotaFetcher, grokQuotaService, openAIQuotaService, usageCache, identityCache, tlsFingerprintProfileService, oAuthRefreshAPI)"
+        "service.ProvideAccountUsageService(accountRepository, usageLogRepository, claudeUsageFetcher, geminiQuotaService, antigravityQuotaFetcher, grokQuotaFetcher, grokQuotaService, openAIQuotaService, usageCache, identityCache, tlsFingerprintProfileService, oAuthRefreshAPI, openAIGatewayService, opsService)"
       ],
       "rationale": "Generated DI seam for forced Kiro usage recovery. AccountUsageService needs the shared OAuthRefreshAPI so a 401/403 Invalid-token response can refresh credentials under the same distributed lock before a single GetUsageLimits retry, without borrowing the runtime recovery path that also clears error and re-enables scheduling. Dropping the final constructor argument compiles only against stale generated code and silently restores the misleading usage 403 failure after the account leaves the active background-refresh set."
     },
@@ -12060,7 +12061,7 @@
       "path": "backend/internal/handler/gemini_v1beta_handler_tk_failover.go",
       "must_contain": [
         "failoverErr.ClientStatusCode > 0",
-        "copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)",
+        "applyRateLimitRetryAfter(c, failoverErr, h.cfg)",
         "googleError(c, failoverErr.ClientStatusCode, message)"
       ],
       "rationale": "P2 companion: Native Gemini terminal failover must emit the Google 429 envelope and safe Retry-After for classified relay capacity."
@@ -12147,7 +12148,7 @@
       "path": "backend/internal/server/routes/gateway.go",
       "must_contain": [
         "gatewayRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, tkOpenAICompatAudioSpeechHandler(h))",
-        "rootRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))"
+        "rootRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))"
       ],
       "rationale": "Public OpenAI-compat audio speech routes on /v1 and root must stay wired to tkOpenAICompatAudioSpeechHandler; dropping either registration silently removes the TTS surface while catalog/docs still advertise it. qaCapture stays after apiKeyAuth so per-user qa_capture_enabled can skip tee/buffering."
     },
@@ -15601,7 +15602,7 @@
       "path": "backend/internal/service/gemini_sse_comment_compat.go",
       "must_contain": [
         "func geminiClientRejectsSSEComments(clientHint string) bool {",
-        "strings.Contains(hint, \"google-genai-sdk/\")",
+        "strings.Cut(hint, \"google-genai-sdk/\")",
         "strings.Contains(hint, \"gl-go/\") || strings.Contains(hint, \"gl-python/\")"
       ],
       "rationale": "go-genai / python-genai reject non-data events and a bare newline glued onto the next frame. This classifier is why Gemini-native in-stream keepalive is disabled for them while Gemini CLI still receives the whitespace frame."
@@ -19526,16 +19527,16 @@
     {
       "path": "backend/internal/pkg/antigravity/stream_transformer.go",
       "must_contain": [
-        "else if GeminiContentFilterFinishReason(finishReason) {\n\t\tstopReason = \"refusal\""
+        "stopReason := claudeStopReason(finishReason, p.usedTool)"
       ],
-      "rationale": "Antigravity streaming writes Claude stop_reason refusal for a content-policy finish reason when no tool call was emitted."
+      "rationale": "The shared finish-reason mapper handles safety refusals even after tool calls."
     },
     {
       "path": "backend/internal/pkg/antigravity/response_transformer.go",
       "must_contain": [
-        "else if GeminiContentFilterFinishReason(finishReason) {\n\t\tstopReason = \"refusal\""
+        "stopReason := claudeStopReason(finishReason, p.hasToolCall)"
       ],
-      "rationale": "Antigravity non-streaming writes Claude stop_reason refusal for a content-policy finish reason when no tool call was emitted."
+      "rationale": "The shared finish-reason mapper handles safety refusals even after tool calls."
     },
     {
       "path": "backend/internal/service/gemini_finish_reason_stop_reason_test.go",
@@ -19555,17 +19556,17 @@
     {
       "path": "backend/internal/service/gemini_messages_compat_service.go",
       "must_contain": [
-        "functionResponse[\"parts\"] = images"
+        "if multimodalToolResults && len(media) > 0 {\n\t\t\t\t\t\tresponse[\"parts\"] = media\n\t\t\t\t\t} else {\n\t\t\t\t\t\ttoolImageParts = append(toolImageParts, media...)"
       ],
       "must_not_contain": [
-        "parts = append(parts, toolImageParts...)"
+        "response[\"parts\"] = media\n\t\t\t\t\t\ttoolImageParts = append"
       ],
-      "rationale": "Claude tool_result images belong inside the owning functionResponse.parts. Restoring a sibling append in this upstream hotspot mis-attributes images whenever one turn has multiple tools."
+      "rationale": "Gemini 3+ keeps each image in the owning tool result. Older models use the separate media branch."
     },
     {
       "path": "backend/internal/pkg/antigravity/request_transformer.go",
       "must_contain": [
-        "functionResponse.Parts = inlineParts"
+        "functionResponse.Parts = append(functionResponse.Parts, GeminiFunctionResponsePart{InlineData: part.InlineData})"
       ],
       "must_not_contain": [
         "parts = append(parts, extractToolResultInlineParts(block.Content)...)"
@@ -19699,7 +19700,7 @@
     {
       "path": "backend/internal/pkg/antigravity/stream_transformer.go",
       "must_contain": [
-        "p.malformedFunctionCall = true",
+        "p.malformedFunctionCall = p.usedTool || (p.deferMalformedError && !p.visibleContent)",
         "if !p.malformedFunctionCall && finishReason != \"\" {",
         "return StreamTerminalMissing"
       ],
@@ -21015,7 +21016,7 @@
       "must_contain": [
         "s.tkDropStickyForUnusableAccount(ctx, groupID, sessionHash, account)",
         "if !tkGoogle429CorroboratesAccountLimit(body) {",
-        "tkAntigravityQuotaDetail(respBody).Exists()",
+        "resp.StatusCode == http.StatusTooManyRequests && !tkGoogle429CorroboratesAccountLimit(respBody)",
         "s.tkDropStickyForUnusableAccount(p.ctx, p.groupID, p.sessionHash, p.account)"
       ],
       "rationale": "Anchor the two injections that stop a cooled account from being replayed: the 429 branch must consult the corroboration predicate before cooling, and the model-rate-limit path must use the ownership-checked drop instead of an unconditional delete."
@@ -21265,7 +21266,7 @@
       "path": "backend/internal/service/account_test_service.go",
       "must_contain": [
         "if retried, retryErr := s.tryRefreshOpenAIOAuthProbe401(c, account, credentialAccount, body, modelID, prompt, mode); retried {",
-        "Omit temperature: Opus 4.7+/部分模型拒绝 temperature"
+        "if !claude.RejectsTemperature(modelID) {"
       ],
       "rationale": "Admin/scheduled OpenAI OAuth probes must ForceRefresh recoverable 401 before SetError (#8855) and omit temperature (#8625)."
     },

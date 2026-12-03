@@ -33,6 +33,7 @@ func registerTKOpenRouterProviderRoutes(
 	openrouterProvider.Use(apiKeyAuth)
 	openrouterProvider.Use(qaCapture)
 	openrouterProvider.Use(middleware.GroupModelAllowlist())
+	openrouterProvider.Use(middleware.RejectConflictingRequestFields())
 	openrouterRoutes := newTerminalRouteRegistrar(openrouterProvider, terminalOutcomeRecorder)
 	{
 		openrouterRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), h.Gateway.OpenRouterProviderModels)

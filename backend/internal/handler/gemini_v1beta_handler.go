@@ -457,10 +457,6 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		return
 	}
 
-	if decision := h.checkContentModeration(c, reqLog, apiKey, authSubject, service.ContentModerationProtocolGemini, reqModel, body); decision != nil && decision.Blocked {
-		googleError(c, contentModerationStatus(decision), decision.Message)
-		return
-	}
 	if decision := h.checkSecurityAudit(c, reqLog, apiKey, authSubject, service.ContentModerationProtocolGemini, reqModel, body); decision != nil && !decision.AllowNextStage {
 		googleSecurityAuditError(c, decision)
 		return
@@ -728,6 +724,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			markOpsRoutingCapacityLimited(c)
 			service.TkAnnotateBusy429Ops(c, "api_error", "No available Gemini accounts")
 			googleError(c, tkNoAvailableAccounts(c), service.TkClientFacingBusy429Message)
+			return
+		}
+		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), googleSecurityAuditError) {
 			return
 		}
 		setOpsSelectedAccountFrom(c, account)

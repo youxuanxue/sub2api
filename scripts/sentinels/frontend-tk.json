@@ -2786,7 +2786,7 @@
         "nextTime < currentTime",
         "!Number.isFinite(nextTime)",
         "const cached = _usageCache.get(id)",
-        "if (adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now() })"
+        "if (refreshKey === usageRefreshKey.value && adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now(), refreshKey })"
       ],
       "rationale": "A delayed passive batch/cache cannot overwrite newer live quota evidence."
     },

@@ -1192,7 +1192,7 @@ func (r entitlementAwareStubAccountRepo) listSchedulableByGroupIDAndPlatforms(gr
 		if _, ok := allowed[acc.Platform]; !ok || !acc.IsSchedulable() {
 			continue
 		}
-		if openAIStickyAccountMatchesGroup(&acc, &groupID) {
+		if acc.matchesSchedulingGroup(&groupID) {
 			result = append(result, acc)
 		}
 	}
@@ -1208,7 +1208,7 @@ func (r entitlementAwareStubAccountRepo) ListAllWithFilters(_ context.Context, p
 		if status != "" && acc.Status != status {
 			continue
 		}
-		if groupID > 0 && !openAIStickyAccountMatchesGroup(&acc, &groupID) {
+		if groupID > 0 && !acc.matchesSchedulingGroup(&groupID) {
 			continue
 		}
 		result = append(result, acc)

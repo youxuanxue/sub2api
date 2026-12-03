@@ -67,7 +67,7 @@
 
       <!-- Real 5-hour and weekly windows per quota group (retrieveUserQuotaSummary) -->
       <div v-else-if="antigravityQuotaGroupBars.length > 0" class="space-y-1">
-        <UsageProgressBar
+        <UsageProgressBar precise-percent
           v-for="bar in antigravityQuotaGroupBars"
           :key="bar.key"
           :label="t(bar.label)"
@@ -83,28 +83,28 @@
       </div>
 
     <div v-else-if="hasAntigravityQuotaFromAPI" class="space-y-1">
-      <UsageProgressBar
+      <UsageProgressBar precise-percent
         v-if="antigravity3ProUsageFromAPI !== null"
         :label="t('admin.accounts.usageWindow.gemini3Pro')"
         :utilization="antigravity3ProUsageFromAPI.utilization"
         :resets-at="antigravity3ProUsageFromAPI.resetTime"
         color="indigo"
       />
-      <UsageProgressBar
+      <UsageProgressBar precise-percent
         v-if="antigravity3FlashUsageFromAPI !== null"
         :label="t('admin.accounts.usageWindow.gemini3Flash')"
         :utilization="antigravity3FlashUsageFromAPI.utilization"
         :resets-at="antigravity3FlashUsageFromAPI.resetTime"
         color="emerald"
       />
-      <UsageProgressBar
+      <UsageProgressBar precise-percent
         v-if="antigravity3ImageUsageFromAPI !== null"
         :label="t('admin.accounts.usageWindow.gemini3Image')"
         :utilization="antigravity3ImageUsageFromAPI.utilization"
         :resets-at="antigravity3ImageUsageFromAPI.resetTime"
         color="purple"
       />
-      <UsageProgressBar
+      <UsageProgressBar precise-percent
         v-if="antigravityClaudeUsageFromAPI !== null"
         :label="t('admin.accounts.usageWindow.claude')"
         :utilization="antigravityClaudeUsageFromAPI.utilization"
@@ -121,6 +121,7 @@
       <UpstreamQuotaSummary :quota="usageInfo?.upstream_quota" class="mt-1" />
     </div>
     <div v-else class="text-xs text-gray-400">-</div>
+    <TodayStatsBadges :stats="todayStats" :loading="todayStatsLoading" />
     <button v-if="!loading" type="button" class="mt-1 text-xs text-blue-600 disabled:opacity-50" data-testid="antigravity-active-query" :disabled="activeQueryLoading" @click="loadActiveUsage">
       {{ t('admin.accounts.usageWindow.activeQuery') }}
     </button>
@@ -132,6 +133,7 @@ import GoogleVerificationLink from '../GoogleVerificationLink.vue'
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UsageProgressBar from '../UsageProgressBar.vue'
+import TodayStatsBadges from './TodayStatsBadges.vue'
 import UpstreamQuotaSummary from './UpstreamQuotaSummary.vue'
 import {
   accountUsageCellPropDefaults,

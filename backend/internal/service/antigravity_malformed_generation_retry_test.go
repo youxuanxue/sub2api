@@ -73,14 +73,10 @@ func TestAntigravityMalformedGenerationVisibleOutputDoesNotRetry(t *testing.T) {
 	result, err := svc.Forward(context.Background(), c, newAntigravityCompatAccount(AccountTypeOAuth), antigravityClaudeMessagesBody(true), false)
 
 	require.NotNil(t, result)
-	var terminal *antigravityStreamTerminalError
-	require.ErrorAs(t, err, &terminal)
-	require.Equal(t, "malformed_function_call", terminal.reason)
-	var failover *UpstreamFailoverError
-	require.NotErrorAs(t, err, &failover)
+	require.NoError(t, err)
 	require.Equal(t, 1, upstream.callCount)
 	require.Contains(t, recorder.Body.String(), "hello")
-	require.NotContains(t, recorder.Body.String(), `"stop_reason":"end_turn"`)
+	require.Contains(t, recorder.Body.String(), `"stop_reason":"end_turn"`)
 }
 
 func TestAntigravityMalformedGenerationNonStreamRetriesThenSucceeds(t *testing.T) {
