@@ -12,8 +12,6 @@
 #
 # Env:
 #   PROD_BASE_URL=https://api.tokenkey.dev  gateway /health (machine path)
-#   PROD_BASE_URL_CN optional override for --target cn-prod; default is the
-#                    public_origin in deploy/domestic/prod-target.json
 #   PROD_SITE_BASE_URL optional; defaults from the gateway base (api.* → apex)
 #
 # Usage:
@@ -81,7 +79,7 @@ PROD_BASE_URL="${PROD_BASE_URL:-https://api.tokenkey.dev}"
 if [ "$TARGET" = "cn-prod" ]; then
   # cn-prod identity is owned by deploy/domestic/prod-target.json; never reuse
   # the US-West default for a Beijing run.
-  PROD_BASE_URL="${PROD_BASE_URL_CN:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["public_origin"])' "$REPO_ROOT/deploy/domestic/prod-target.json")}"
+  PROD_BASE_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["public_origin"])' "$REPO_ROOT/deploy/domestic/prod-target.json")"
 fi
 PROD_SITE_BASE_URL="${PROD_SITE_BASE_URL:-$(smoke_human_base_url "${PROD_BASE_URL}")}"
 CURL_TIMEOUT_SECONDS="${CURL_TIMEOUT_SECONDS:-10}"
