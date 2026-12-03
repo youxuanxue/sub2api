@@ -11,6 +11,7 @@ const {
   getById,
   getBatchTodayStats,
   getBatchPassiveUsage,
+  getUsage,
   getUpstreamBillingProbeSettings,
   getAllProxies,
   getAllGroups,
@@ -25,6 +26,7 @@ const {
   getById: vi.fn(),
   getBatchTodayStats: vi.fn(),
   getBatchPassiveUsage: vi.fn(),
+  getUsage: vi.fn(),
   getUpstreamBillingProbeSettings: vi.fn(),
   getAllProxies: vi.fn(),
   getAllGroups: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock('@/api/admin', () => ({
       listWithEtag,
       getBatchTodayStats,
       getBatchPassiveUsage,
+      getUsage,
       getUpstreamBillingProbeSettings,
       delete: vi.fn(),
       batchClearError: vi.fn(),
@@ -52,7 +55,7 @@ vi.mock('@/api/admin', () => ({
       previewUpstreamGroup,
       update: updateAccount
     },
-    proxies: { getAllWithCount: getAllProxies },
+    proxies: { getAll: getAllProxies },
     groups: { getAll: getAllGroups, getAllIncludingInactive: getAllGroups },
   }
 }))
@@ -128,7 +131,12 @@ function mountView(stubActionMenu = true, realUsageCell = false) {
         TempUnschedStatusModal: true,
         ErrorPassthroughRulesModal: true,
         TLSFingerprintProfilesModal: true,
-        CreateAccountModal: true,
+        CreateAccountModal: defineComponent({
+          name: 'CreateAccountModal',
+          props: { show: Boolean, proxies: Array },
+          emits: ['close', 'created'],
+          template: '<div />'
+        }),
         EditAccountModal: EditAccountModalStub,
         BulkEditAccountModal: true,
         PlatformTypeBadge: true,
@@ -175,6 +183,7 @@ describe('admin AccountsView lite account list', () => {
     listWithEtag.mockReset().mockResolvedValue({ notModified: true, etag: 'compact-etag', data: null })
     getById.mockReset().mockResolvedValue(fullAccount)
     getBatchTodayStats.mockReset().mockResolvedValue({ stats: {} })
+    getUsage.mockReset()
     getBatchPassiveUsage.mockReset().mockResolvedValue({ usage: {} })
     getUpstreamBillingProbeSettings.mockReset().mockResolvedValue({ enabled: true })
     getAllProxies.mockReset().mockResolvedValue([])
@@ -191,28 +200,33 @@ describe('admin AccountsView lite account list', () => {
 
   it('loads proxies with account counts and passes them to create and edit modals', async () => {
     const proxies = [
-      { id: 1, name: 'Unused proxy', account_count: 0 },
-      { id: 2, name: 'Shared proxy', account_count: 7 }
+      { id: 1, name: 'Unused proxy', status: 'active', account_count: 0 },
+      { id: 2, name: 'Shared proxy', status: 'active', account_count: 7 }
     ]
     getAllProxies.mockResolvedValue(proxies)
     const wrapper = mountView()
     await flushPromises()
 
     expect(getAllProxies).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-test="open-create"]').trigger('click')
+    await flushPromises()
+    const edit = wrapper.findAll('button').find(button => button.text().includes('common.edit'))
+    await edit!.trigger('click')
+    await flushPromises()
     expect(wrapper.findComponent({ name: 'CreateAccountModal' }).props('proxies')).toEqual(proxies)
     expect(wrapper.findComponent(EditAccountModalStub).props('proxies')).toEqual(proxies)
     wrapper.unmount()
   })
 
   it('reloads proxy account counts each time the create dialog opens and keeps them on failure', async () => {
-    const initial = [{ id: 2, name: 'Shared proxy', account_count: 7 }]
-    const refreshed = [{ id: 2, name: 'Shared proxy', account_count: 8 }]
+    const initial = [{ id: 2, name: 'Shared proxy', status: 'active', account_count: 7 }]
+    const refreshed = [{ id: 2, name: 'Shared proxy', status: 'active', account_count: 8 }]
     getAllProxies.mockResolvedValueOnce(initial).mockResolvedValueOnce(refreshed).mockRejectedValueOnce(new Error('offline'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = mountView()
     await flushPromises()
     const createModal = () => wrapper.findComponent({ name: 'CreateAccountModal' })
-    expect(createModal().props('proxies')).toEqual(initial)
+    expect(createModal().exists()).toBe(false)
 
     await wrapper.get('[data-test="open-create"]').trigger('click')
     await flushPromises()
@@ -231,7 +245,7 @@ describe('admin AccountsView lite account list', () => {
   })
 
   it('applies an older proxy response when a newer refresh fails, but never lets it overwrite a newer one', async () => {
-    type ProxyList = Array<{ id: number; name: string; account_count: number }>
+    type ProxyList = Array<{ id: number; name: string; status: string; account_count: number }>
     const deferred = () => {
       let resolve!: (value: ProxyList) => void
       let reject!: (reason: Error) => void
@@ -250,9 +264,9 @@ describe('admin AccountsView lite account list', () => {
     await wrapper.get('[data-test="open-create"]').trigger('click')
     openLoad.reject(new Error('offline'))
     await flushPromises()
-    mountLoad.resolve([{ id: 1, name: 'Shared proxy', account_count: 3 }])
+    mountLoad.resolve([{ id: 1, name: 'Shared proxy', status: 'active', account_count: 3 }])
     await flushPromises()
-    expect(createModal(wrapper).props('proxies')).toEqual([{ id: 1, name: 'Shared proxy', account_count: 3 }])
+    expect(createModal(wrapper).props('proxies')).toEqual([{ id: 1, name: 'Shared proxy', status: 'active', account_count: 3 }])
     wrapper.unmount()
 
     // Mount request is slow; the dialog-open request succeeds first with newer counts.
@@ -262,17 +276,17 @@ describe('admin AccountsView lite account list', () => {
     wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="open-create"]').trigger('click')
-    fastOpen.resolve([{ id: 1, name: 'Shared proxy', account_count: 4 }])
+    fastOpen.resolve([{ id: 1, name: 'Shared proxy', status: 'active', account_count: 4 }])
     await flushPromises()
-    slowMount.resolve([{ id: 1, name: 'Shared proxy', account_count: 3 }])
+    slowMount.resolve([{ id: 1, name: 'Shared proxy', status: 'active', account_count: 3 }])
     await flushPromises()
-    expect(createModal(wrapper).props('proxies')).toEqual([{ id: 1, name: 'Shared proxy', account_count: 4 }])
+    expect(createModal(wrapper).props('proxies')).toEqual([{ id: 1, name: 'Shared proxy', status: 'active', account_count: 4 }])
     wrapper.unmount()
   })
 
   it('refreshes proxy account counts after accounts are created while the dialog stays open', async () => {
-    const before = [{ id: 2, name: 'Shared proxy', account_count: 7 }]
-    const after = [{ id: 2, name: 'Shared proxy', account_count: 9 }]
+    const before = [{ id: 2, name: 'Shared proxy', status: 'active', account_count: 7 }]
+    const after = [{ id: 2, name: 'Shared proxy', status: 'active', account_count: 9 }]
     getAllProxies.mockResolvedValueOnce(before).mockResolvedValueOnce(before).mockResolvedValueOnce(after)
     const wrapper = mountView()
     await flushPromises()
@@ -308,41 +322,68 @@ describe('admin AccountsView lite account list', () => {
   })
 
   it.each([
-    ['anthropic', 'oauth'], ['anthropic', 'setup-token'], ['gemini', 'oauth']
+    ['anthropic', 'oauth'], ['anthropic', 'setup-token']
   ])('updates %s %s usage on auto-refresh without force or unrelated probes', async (platform, type) => {
     vi.useFakeTimers()
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     vi.spyOn(window, 'matchMedia').mockImplementation(() => ({
       matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn()
     }) as unknown as MediaQueryList)
-    localStorage.setItem('account-auto-refresh', JSON.stringify({ enabled: true, interval_seconds: 5 }))
+    localStorage.setItem('account-auto-refresh', JSON.stringify({ enabled: true, interval_seconds: 15 }))
     const account = { ...listRow, platform, type }
     listAccounts.mockResolvedValue({ items: [account], total: 1, page: 1, page_size: 20, pages: 1 })
     const wrapper = mountView(true, true)
     await flushPromises()
     await vi.advanceTimersByTimeAsync(1)
     await flushPromises()
-    expect(getBatchUsage).toHaveBeenCalledTimes(1)
-    expect(getBatchUsage).toHaveBeenCalledWith([42], false)
+    expect(getBatchPassiveUsage).toHaveBeenCalledTimes(1)
+    expect(getBatchPassiveUsage).toHaveBeenCalledWith([42])
 
-    const next = { ...account, extra: { session_window_utilization: 0.44, passive_usage_7d_utilization: 0.54 }, last_used_at: platform === 'gemini' ? '2026-11-16T10:00:00Z' : null }
-    getBatchUsage.mockResolvedValue({ usage: { '42': { five_hour: { utilization: 44 }, seven_day: { utilization: 54 } } }, errors: {} })
+    const next = { ...account, extra: { session_window_utilization: 0.44, passive_usage_7d_utilization: 0.54 }, last_used_at: null }
+    getBatchPassiveUsage.mockResolvedValue({ usage: { '42': { five_hour: { utilization: 44 }, seven_day: { utilization: 54 } } }, errors: {} })
     listWithEtag.mockResolvedValue({ notModified: false, etag: 'new', data: { items: [next], total: 1, pages: 1 } })
-    await vi.advanceTimersByTimeAsync(6000)
+    await vi.advanceTimersByTimeAsync(16000)
     await flushPromises()
-    expect(getBatchUsage).toHaveBeenCalledTimes(2)
-    expect(getBatchUsage).toHaveBeenLastCalledWith([42], false)
+    expect(getBatchPassiveUsage).toHaveBeenCalledTimes(2)
+    expect(getBatchPassiveUsage).toHaveBeenLastCalledWith([42])
     const cell = wrapper.findComponent({ name: 'AccountUsageCell' })
     expect(cell.props('account').last_used_at).toBe(next.last_used_at)
-    expect(cell.props('batchedUsage').seven_day.utilization).toBe(54)
-    cell.props('requestBatchedUsage')(cell.props('account'))
+    expect(cell.props('usageOverride').seven_day.utilization).toBe(54)
+    await flushPromises()
     await vi.advanceTimersByTimeAsync(1)
-    expect(getBatchUsage).toHaveBeenCalledTimes(2)
+    expect(getBatchPassiveUsage).toHaveBeenCalledTimes(2)
 
     listWithEtag.mockResolvedValue({ notModified: false, etag: 'unrelated', data: { items: [{ ...next, updated_at: 'new', current_concurrency: 2, extra: { ...next.extra, unrelated: true } }], total: 1, pages: 1 } })
-    await vi.advanceTimersByTimeAsync(6000)
+    await vi.advanceTimersByTimeAsync(16000)
     await flushPromises()
-    expect(getBatchUsage).toHaveBeenCalledTimes(2)
+    expect(getBatchPassiveUsage).toHaveBeenCalledTimes(3)
+    expect(getUsage).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('refreshes the Gemini estimate only when an administrator clicks refresh', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    localStorage.setItem('account-auto-refresh', JSON.stringify({ enabled: true, interval_seconds: 15 }))
+    const account = { ...listRow, platform: 'gemini', type: 'oauth' }
+    const data = { items: [account], total: 1, page: 1, page_size: 20, pages: 1 }
+    listAccounts.mockResolvedValue(data)
+    listWithEtag.mockResolvedValue({ notModified: false, etag: 'new', data: {
+      ...data, items: [{ ...account, last_used_at: '2026-11-16T10:00:00Z' }]
+    } })
+    getUsage.mockResolvedValue({ gemini_shared_daily: { utilization: 37 } })
+    const wrapper = mountView(true, true)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(16000)
+    await flushPromises()
+    expect(listWithEtag).toHaveBeenCalled()
+    expect(getBatchPassiveUsage).not.toHaveBeenCalled()
+    expect(getUsage).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="manual-refresh"]').trigger('click')
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(1)
+    expect(getUsage).toHaveBeenCalledWith(account.id)
+    expect(wrapper.text()).toContain('37%')
     wrapper.unmount()
   })
 

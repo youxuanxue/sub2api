@@ -117,12 +117,12 @@ const cnUsageCellStubs = {
 }
 
 describe('AccountUsageCell', () => {
-  it('shows small nonzero Antigravity quota usage', async () => {
-    getUsage.mockResolvedValue({
+  it.each([{
       antigravity_quota: {
         'claude-sonnet-4-5': { utilization: 0.021136, reset_time: '2026-10-21T01:00:00Z' }
       }
-    })
+    }, { antigravity_quota_groups: [{ key: 'gemini', name: 'Gemini', windows: [{ window: 'weekly', utilization: 0.021136 }] }] }])('shows small nonzero Antigravity quota usage', async (usage) => {
+    getUsage.mockResolvedValue(usage)
     const wrapper = mount(AccountUsageCell, {
       props: { account: makeAccount({ id: 6401 }) },
       global: { stubs: { AccountQuotaInfo: true } }
@@ -144,7 +144,7 @@ describe('AccountUsageCell', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('56 req')
     expect(wrapper.find('[title="usage.accountBilled"]').text()).toBe('A $2.63')
-    expect(wrapper.find('[title="usage.userBilled"]').text()).toBe('· U $0.00')
+    expect(wrapper.find('[title="usage.userBilled"]').text()).toBe('U $0.00')
     wrapper.unmount()
   })
 
@@ -177,7 +177,7 @@ describe('AccountUsageCell', () => {
     await wrapper.setProps({ account: next })
     await flushPromises()
     expect(getUsage).toHaveBeenCalledTimes(2)
-    expect(getUsage).toHaveBeenLastCalledWith(...(platform === 'anthropic' ? [account.id, 'passive', false] : [account.id]))
+    expect(getUsage).toHaveBeenLastCalledWith(...(platform === 'anthropic' ? [account.id, 'passive'] : [account.id]))
     expect(wrapper.text()).toContain('54')
     await wrapper.setProps({ account: { ...next, updated_at: 'unrelated', current_concurrency: 3 } })
     await flushPromises()
@@ -199,8 +199,7 @@ describe('AccountUsageCell', () => {
     wrapper.unmount()
   })
 
-  it.each([false, true])('sends one usage request when a relay Gemini base_url becomes the official one (batch %s)', async (batch) => {
-    const requestBatchedUsage = vi.fn()
+  it.each([false, true])('only self-loads official Gemini usage when the list does not own it (override %s)', async (batch) => {
     const relayAccount = (baseUrl: string) => makeAccount({
       id: 98220,
       platform: 'gemini',
@@ -208,20 +207,18 @@ describe('AccountUsageCell', () => {
       credentials: { base_url: baseUrl, tier_id: 'aistudio_free' }
     })
     const wrapper = mount(AccountUsageCell, {
-      props: { account: relayAccount('https://relay.example'), ...(batch ? { requestBatchedUsage } : {}) }
+      props: { account: relayAccount('https://relay.example'), ...(batch ? { usageOverride: null } : {}) }
     })
-    const calls = () => (batch ? requestBatchedUsage.mock.calls.length : getUsage.mock.calls.length)
     await flushPromises()
-    const before = calls()
+    const before = getUsage.mock.calls.length
     await wrapper.setProps({ account: relayAccount('https://generativelanguage.googleapis.com') })
     await flushPromises()
-    expect(calls() - before).toBe(1)
+    expect(getUsage.mock.calls.length - before).toBe(batch ? 0 : 1)
     if (!batch) expect(getUsage).toHaveBeenLastCalledWith(98220)
     wrapper.unmount()
   })
 
   it.each([false, true])('sends no usage request when one relay Gemini base_url becomes another (batch %s)', async (batch) => {
-    const requestBatchedUsage = vi.fn()
     const relayAccount = (baseUrl: string) => makeAccount({
       id: 98230,
       platform: 'gemini',
@@ -229,26 +226,27 @@ describe('AccountUsageCell', () => {
       credentials: { base_url: baseUrl, tier_id: 'aistudio_free' }
     })
     const wrapper = mount(AccountUsageCell, {
-      props: { account: relayAccount('https://relay.example'), ...(batch ? { requestBatchedUsage } : {}) }
+      props: { account: relayAccount('https://relay.example'), ...(batch ? { usageOverride: null } : {}) }
     })
-    const calls = () => (batch ? requestBatchedUsage.mock.calls.length : getUsage.mock.calls.length)
     await flushPromises()
-    const before = calls()
+    const before = getUsage.mock.calls.length
     await wrapper.setProps({ account: relayAccount('https://relay2.example') })
     await flushPromises()
-    expect(calls()).toBe(before)
+    expect(getUsage.mock.calls.length).toBe(before)
     wrapper.unmount()
   })
 
-  it.each(['anthropic', 'gemini'] as const)('asks the desktop batch manager to refresh %s without force', async (platform) => {
+  it.each(['anthropic', 'gemini'] as const)('renders updated %s usage from the list without fetching the row', async (platform) => {
     const account = makeAccount({ id: 98301, platform, extra: {} })
-    const requestBatchedUsage = vi.fn()
-    const wrapper = mount(AccountUsageCell, { props: { account, requestBatchedUsage } })
+    const wrapper = mount(AccountUsageCell, { props: { account, usageOverride: null } })
     await flushPromises()
-    requestBatchedUsage.mockClear()
-    await wrapper.setProps({ account: { ...account, last_used_at: '2026-11-16T10:00:00Z' } })
-    expect(requestBatchedUsage).toHaveBeenCalledTimes(1)
-    expect(requestBatchedUsage).toHaveBeenCalledWith(expect.objectContaining({ id: account.id }), undefined)
+    const window = { utilization: 37, resets_at: null, remaining_seconds: 0 }
+    await wrapper.setProps({
+      account: { ...account, last_used_at: '2026-11-16T10:00:00Z' },
+      usageOverride: platform === 'anthropic' ? { five_hour: window } : { gemini_shared_daily: window }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('37%')
     expect(getUsage).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -271,7 +269,7 @@ describe('AccountUsageCell', () => {
       notify([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver)
       await flushPromises()
       expect(getUsage).toHaveBeenCalledTimes(1)
-      expect(getUsage).toHaveBeenLastCalledWith(...(platform === 'anthropic' ? [account.id, 'passive', false] : [account.id]))
+      expect(getUsage).toHaveBeenLastCalledWith(...(platform === 'anthropic' ? [account.id, 'passive'] : [account.id]))
       await wrapper.setProps({ account: { ...account, last_used_at: '2026-11-16T10:01:00Z' } })
       await flushPromises()
       expect(getUsage).toHaveBeenCalledTimes(2)

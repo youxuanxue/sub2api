@@ -36,13 +36,15 @@
             {{ t('admin.ops.errorDetail.user') }}
           </div>
           <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
-            <template v-if="isUpstreamError(detail)">
-              {{ detail.account_name || (detail.account_id != null ? String(detail.account_id) : '—') }}
-            </template>
-            <template v-else>
-              {{ detail.user_email || detail.username || (detail.user_id != null ? String(detail.user_id) : '—') }}
-              <span v-if="detail.user_email && detail.username" class="ml-1 text-xs text-gray-400">({{ detail.username }})</span>
-            </template>
+            {{ detail.user_email || detail.username || (detail.user_id != null ? String(detail.user_id) : '—') }}
+            <span v-if="detail.user_email && detail.username" class="ml-1 text-xs text-gray-400">({{ detail.username }})</span>
+          </div>
+        </div>
+
+        <div v-if="isUpstreamError(detail)" class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
+          <div class="text-xs font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.errorDetail.account') }}</div>
+          <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+            {{ detail.account_name || (detail.account_id != null ? String(detail.account_id) : '—') }}
           </div>
         </div>
 
