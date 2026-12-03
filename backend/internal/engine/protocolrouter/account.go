@@ -42,6 +42,7 @@ type TransportID string
 const TransportHTTP TransportID = "http"
 
 type AccountSnapshotInput struct {
+	AnthropicVersion   string
 	ProviderCapability ProviderCapability
 	ImageOutput        bool
 	ModelCapabilities  map[Protocol]anthropicpolicy.Capabilities
@@ -60,6 +61,7 @@ type AccountSnapshotInput struct {
 }
 
 type AccountSnapshot struct {
+	anthropicVersion   string
 	providerCapability ProviderCapability
 	imageOutput        bool
 	modelCapabilities  map[Protocol]anthropicpolicy.Capabilities
@@ -143,6 +145,7 @@ func NewAccountSnapshot(input AccountSnapshotInput) (AccountSnapshot, error) {
 	}
 	return AccountSnapshot{
 		providerCapability: input.ProviderCapability,
+		anthropicVersion:   input.AnthropicVersion,
 		imageOutput:        input.ImageOutput,
 		modelCapabilities:  modelCapabilities,
 		accountID:          input.AccountID,

@@ -52,6 +52,9 @@ type Facts struct {
 	disableParallelToolUse    bool
 }
 
+// HasReasoningEffort reports an explicit enabled Chat or Responses reasoning effort.
+func (f Facts) HasReasoningEffort() bool { return f.reasoningEffort }
+
 // InspectValidated derives Facts from a body whose JSON validity the caller has
 // already established. Deriving it from unvalidated bytes would let gjson's
 // reading of a malformed document drive a rewrite, so such callers must stay on

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -582,4 +583,25 @@ func TestHandleCCBufferedFromAnthropicJSON_InvalidJSONReturnsFailoverUncommitted
 	require.True(t, failoverErr.ShouldRetryNextAccount())
 	require.False(t, c.Writer.Written(), "must not commit CC 502 before handler failover")
 	require.Empty(t, rec.Body.String())
+}
+
+func TestKiroSonnet55TemperatureThroughChatExecution(t *testing.T) {
+	body := []byte(`{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"hi"}],"max_tokens":8192,"temperature":0}`)
+	req, err := protocolrouter.ParseCanonicalRequest(protocolrouter.ProtocolChatCompletions, protocolrouter.ResponsesPathNone, "claude-sonnet-5-5", false, body)
+	require.NoError(t, err)
+	ctx := WithProtocolRouting(context.Background(), nil, req)
+	upstream := &kiroCCUpstreamRecorder{}
+	svc := &GatewayService{cfg: &config.Config{}, httpUpstream: upstream, kiroGateway: NewKiroGatewayService(upstream, nil, nil)}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body)).WithContext(ctx)
+	_, err = ExecuteSelectedProtocol(ctx, nil, nil, newKiroAccountForTest(), nil, nil, ProtocolExecutors{NonGoverned: func(ctx context.Context, account *Account, _ protocolrouter.Plan, effective protocolrouter.CanonicalRequest) (any, error) {
+		require.False(t, gjson.GetBytes(effective.Body(), "temperature").Exists())
+		return svc.ForwardAsChatCompletions(ctx, c, account, effective.Body(), nil)
+	}})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotNil(t, upstream.lastReq)
+	require.Equal(t, "KIRO-CC-OK", gjson.GetBytes(rec.Body.Bytes(), "choices.0.message.content").String())
+	require.Equal(t, body, req.Body())
 }
