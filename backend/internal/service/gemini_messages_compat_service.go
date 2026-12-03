@@ -4156,6 +4156,27 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 			"parts": parts,
 		})
 	}
+	// Vertex requires a final tool-result turn to end with its last
+	// functionResponse. Keep any following user content in a separate turn.
+	if len(out) == 0 {
+		return out, nil
+	}
+	last, _ := out[len(out)-1].(map[string]any)
+	if last["role"] != "user" {
+		return out, nil
+	}
+	parts, _ := last["parts"].([]any)
+	for i := len(parts) - 1; i >= 0; i-- {
+		part, _ := parts[i].(map[string]any)
+		if _, ok := part["functionResponse"]; !ok {
+			continue
+		}
+		if i+1 < len(parts) {
+			last["parts"] = parts[:i+1]
+			out = append(out, map[string]any{"role": "user", "parts": parts[i+1:]})
+		}
+		break
+	}
 	return out, nil
 }
 
