@@ -171,6 +171,7 @@ func TestCursorMixedShape_StripsUnsupportedFields(t *testing.T) {
 		"metadata": {"trace_id":"abc","caller":"cursor"},
 		"stream_options": {"include_usage": true},
 		"user": "cursor-user-xyz",
+		"stop": ["STOP_HERE"],
 		"input": [{"role":"user","content":"hi"}]
 	}`)
 

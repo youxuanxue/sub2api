@@ -60,6 +60,9 @@ func (s *adminServiceImpl) createAccount(ctx context.Context, input *CreateAccou
 			return nil, err
 		}
 	}
+	if err := ValidateHeaderOverrideVariableUsage(input.Type, input.Credentials); err != nil {
+		return nil, err
+	}
 	if err := NormalizeHeaderOverrideCredentials(input.Credentials); err != nil {
 		return nil, err
 	}

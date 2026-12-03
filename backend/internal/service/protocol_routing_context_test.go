@@ -683,7 +683,7 @@ func TestSelectionAttachesPlanForHydratedAccount(t *testing.T) {
 		t.Fatal("scheduler rejected legal protocol route")
 	}
 
-	selection, err := svc.newSelectionResult(ctx, account, false, nil, nil)
+	selection, err := svc.newSelectionResult(ctx, nil, account, false, nil, nil)
 	if err != nil {
 		t.Fatalf("newSelectionResult: %v", err)
 	}
@@ -704,7 +704,7 @@ func TestSelectionRejectsGovernedAccountWithoutSchedulerCreatedPlan(t *testing.T
 	)
 	account := protocolRoutingOpenAIAccount(8, "chat_completions")
 
-	_, err := (&OpenAIGatewayService{}).newSelectionResult(ctx, account, false, nil, nil)
+	_, err := (&OpenAIGatewayService{}).newSelectionResult(ctx, nil, account, false, nil, nil)
 	if !errors.Is(err, ErrProtocolRouteUnavailable) {
 		t.Fatalf("newSelectionResult error = %v, want ErrProtocolRouteUnavailable", err)
 	}
@@ -722,7 +722,7 @@ func TestSelectionRejectsAccountChangedAfterSchedulerPlan(t *testing.T) {
 	}
 	account.Credentials["base_url"] = "https://other-relay.example.test/v1"
 
-	_, err := (&OpenAIGatewayService{}).newSelectionResult(ctx, account, false, nil, nil)
+	_, err := (&OpenAIGatewayService{}).newSelectionResult(ctx, nil, account, false, nil, nil)
 	if !errors.Is(err, protocolrouter.ErrStalePlan) {
 		t.Fatalf("newSelectionResult error = %v, want ErrStalePlan", err)
 	}
@@ -737,7 +737,7 @@ func TestSelectionFailsClosedAndReleasesAcquiredSlotWhenHydratedPlanIsIllegal(t 
 	releaseCalls := 0
 	svc := &OpenAIGatewayService{}
 
-	_, err := svc.newAcquiredSelectionResult(ctx, protocolRoutingOpenAIAccount(7), func() { releaseCalls++ })
+	_, err := svc.newAcquiredSelectionResult(ctx, nil, protocolRoutingOpenAIAccount(7), func() { releaseCalls++ })
 	if !errors.Is(err, ErrProtocolRouteUnavailable) {
 		t.Fatalf("newAcquiredSelectionResult error = %v, want ErrProtocolRouteUnavailable", err)
 	}

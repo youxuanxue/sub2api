@@ -1377,9 +1377,9 @@ function generateOpenAIFiles(baseUrl: string, apiKey: string, model: string): Fi
 model = "${model}"
 review_model = "${model}"
 web_search = "live"
-${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}disable_response_storage = true
-${codexLocalCatalogToml.value}network_access = "enabled"
-windows_wsl_setup_acknowledged = true
+${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}${codexLocalCatalogToml.value}
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.OpenAI]
 name = "OpenAI"
@@ -1414,9 +1414,9 @@ function generateOpenAIWsFiles(baseUrl: string, apiKey: string, model: string): 
 model = "${model}"
 review_model = "${model}"
 web_search = "live"
-${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}disable_response_storage = true
-${codexLocalCatalogToml.value}network_access = "enabled"
-windows_wsl_setup_acknowledged = true
+${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}${codexLocalCatalogToml.value}
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.OpenAI]
 name = "OpenAI"

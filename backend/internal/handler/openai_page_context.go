@@ -7,20 +7,25 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 var codexSelectedPageName = regexp.MustCompile(`^codex_apps_selected_page_part_([1-9][0-9]*)_of_([1-9][0-9]*)$`)
 
-// normalizeCodexPageContext converts Codex standalone named function_call_output
-// items that lack call_id into untrusted user text before HTTP Responses
-// validation. Desktop page snapshots (codex_apps_*) and VSCode ide_context
-// injections share this shape (Codex #39782 / upstream #8857/#8635/#8622).
-//
-// Real tool results always carry call_id; leaving those untouched preserves
-// pairing. Page-context names keep the existing snapshot validation so malformed
-// page payloads still fail closed with the call_id error.
-func normalizeCodexPageContext(body []byte) ([]byte, bool) {
-	if !mayContainStandaloneCallOutput(body) || !hasUniqueJSONMembers(body) {
+// Check the outer shape cheaply before decoding individual context items.
+func mayContainCodexAgentContext(body []byte) bool {
+	if !service.JSONMayEscapePlainASCII(body) &&
+		(!bytes.Contains(body, []byte("function_call_output")) || !bytes.Contains(body, []byte("agent"))) {
+		return false
+	}
+	return service.ResponsesInputHasAgentFunctionCallOutput(body)
+}
+
+// Codex injects external context as standalone outputs, without a model tool call.
+// Use the legacy user-message representation for HTTP Responses interoperability.
+func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
+	if !mayContainCodexAgentContext(body) || !hasUniqueJSONMembers(body) {
 		return body, false
 	}
 	var request map[string]json.RawMessage
@@ -51,23 +56,14 @@ func normalizeCodexPageContext(body []byte) ([]byte, bool) {
 				continue
 			}
 		}
-		name, output := readString("name"), readString("output")
-		if strings.TrimSpace(name) == "" {
+		name := readString("name")
+		var output *string
+		if json.Unmarshal(item["output"], &output) != nil || output == nil {
 			continue
 		}
-		// Page snapshots keep strict validation; other agent-namespace named
-		// standalone outputs (VSCode ide_context, etc.) convert as user text.
-		if isCodexPageContextName(name) {
-			if !validCodexPageContext(name, output) {
-				continue
-			}
-		} else if !validCodexStandaloneContext(name, output) {
-			// Unknown real-looking tool names without call_id stay fail-closed.
+		text, ok := codexUntrustedContextText(name, *output)
+		if !ok {
 			continue
-		}
-		text := "<external_" + name + ">" + output + "</external_" + name + ">"
-		if validCodexPageContext(name, output) {
-			text = "<external_" + name + ">\n" + output + "\n</external_" + name + ">"
 		}
 		message := map[string]any{
 			"type": "message",
@@ -99,38 +95,25 @@ func normalizeCodexPageContext(body []byte) ([]byte, bool) {
 	return encoded, true
 }
 
-func mayContainStandaloneCallOutput(body []byte) bool {
-	// Escaped field names/values require full parsing. Plain bodies can reject
-	// declarations or paired results outside the agent namespace without allocation.
-	if bytes.Contains(body, []byte(`\`)) {
-		return true
+// Only known contexts may bypass tool-call pairing. Leave unknown or blank outputs for validation.
+func codexUntrustedContextText(name, output string) (string, bool) {
+	if strings.TrimSpace(output) == "" || !validCodexUntrustedContext(name, output) {
+		return "", false
 	}
-	return bytes.Contains(body, []byte(`"function_call_output"`)) &&
-		bytes.Contains(body, []byte(`"name"`)) && bytes.Contains(body, []byte(`"agent"`))
+	text := "<external_" + name + ">" + output + "</external_" + name + ">"
+	if validCodexPageContext(name, output) {
+		text = "<external_" + name + ">\n" + output + "\n</external_" + name + ">"
+	}
+	return text, true
 }
 
-func isCodexPageContextName(name string) bool {
-	return name == "codex_apps_open_page" || strings.HasPrefix(name, "codex_apps_selected_page_part_")
-}
-
-// validCodexStandaloneContext recognizes non-page IDE/context injections that
-// Codex clients emit as named function_call_output without call_id on HTTP.
-func validCodexStandaloneContext(name, output string) bool {
-	lower := strings.ToLower(strings.TrimSpace(name))
-	switch lower {
-	case "browser_info", "goal_objective", "untrusted_context", "untrusted_content":
-		return strings.TrimSpace(output) != ""
-	}
-	if lower == "" {
-		return false
-	}
-	if strings.Contains(lower, "ide_context") || strings.HasPrefix(lower, "ide_") {
+func validCodexUntrustedContext(name, output string) bool {
+	switch name {
+	case "browser_info", "browser_tabs", "terminal_info", "goal_objective", "untrusted_context", "untrusted_content", "ide_context", "proposed_plan":
 		return true
+	default:
+		return validCodexPageContext(name, output)
 	}
-	if strings.HasPrefix(lower, "codex_apps_") {
-		return true
-	}
-	return false
 }
 
 func validCodexPageContext(name, output string) bool {
@@ -174,9 +157,4 @@ func validCodexPageSnapshot(text string) bool {
 	}
 	var value string
 	return json.Unmarshal(id, &value) == nil && strings.TrimSpace(value) != ""
-}
-
-// normalizeCodexUntrustedContext shares standalone-context normalization with IDE injections.
-func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
-	return normalizeCodexPageContext(body)
 }

@@ -51,7 +51,7 @@ func newAdminServiceForBalanceLedgerTests(t *testing.T) (service.AdminService, s
 		nil, nil, nil, nil, nil, nil, // settings/subscription/privacy/runtime/availability helpers
 		nil,      // affiliate service
 		nil, nil, // composite route repo/resolver
-		nil, nil, // channel cache invalidator and account recovery
+		nil, nil, nil, // channel cache invalidator, account recovery and user platform quotas
 	)
 	return adminSvc, userRepo
 }

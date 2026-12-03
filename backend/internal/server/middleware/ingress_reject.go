@@ -32,6 +32,8 @@ const (
 	// IngressRejectInFlightSaturated is the process-wide relay concurrency cap.
 	// It is a capacity rejection (retryable), never a client fault.
 	IngressRejectInFlightSaturated IngressRejectReason = "in_flight_saturated"
+	// IngressRejectConflictingRequestFields：请求体同名字段重复声明（GHSA-p3r4-jcm3-2hph）。
+	IngressRejectConflictingRequestFields IngressRejectReason = "conflicting_request_fields"
 )
 
 const ingressRejectReasonContextKey = "ingress_reject_reason"

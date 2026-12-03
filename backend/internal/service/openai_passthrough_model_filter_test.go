@@ -68,7 +68,8 @@ func TestOpenAIPassthroughModelFilterEligibility(t *testing.T) {
 							"qwen3.8-max": "upstream-only", "qwen3.8-*": "wildcard-target",
 						}},
 					}
-					require.Equal(t, tc.want, account.IsModelSupported(tc.model))
+					wantSupported := tc.want && (accountType != AccountTypeOAuth || isOpenAIOAuthServableModel(tc.model))
+					require.Equal(t, wantSupported, account.IsModelSupported(tc.model))
 					// TokenKey scheduling preserves its mapping whitelist even when the
 					// direct legacy account method is permissive by default.
 					wantScheduled := tc.model == "qwen3.8-max" || tc.model == "qwen3.8-plus"
@@ -77,7 +78,7 @@ func TestOpenAIPassthroughModelFilterEligibility(t *testing.T) {
 			}
 			account := &Account{Platform: PlatformOpenAI, Type: accountType,
 				Extra: map[string]any{"openai_passthrough": true, "openai_passthrough_model_filter": true}}
-			require.True(t, account.IsModelSupported("qwen3.8-max"), "empty restrictions still allow all models")
+			require.Equal(t, accountType == AccountTypeAPIKey, account.IsModelSupported("qwen3.8-max"), "OAuth still requires a Codex-servable model")
 		})
 	}
 }

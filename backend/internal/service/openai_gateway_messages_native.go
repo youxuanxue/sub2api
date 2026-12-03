@@ -206,7 +206,7 @@ func (s *OpenAIGatewayService) doNativeAnthropicMessagesHTTP(
 	if ua := account.GetOpenAIUserAgent(); ua != "" {
 		upstreamReq.Header.Set("user-agent", ua)
 	}
-	account.ApplyHeaderOverrides(upstreamReq.Header)
+	account.ApplyHeaderOverrides(upstreamReq.Context(), upstreamReq.Header)
 
 	hwka := s.beginAnthropicClientHeaderWaitKeepalive(c, stream)
 	resp, err := s.doNativeMessagesRequest(upstreamReq, account)

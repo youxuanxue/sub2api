@@ -125,7 +125,7 @@ import {
   accountUsageCellPropDefaults,
   type AccountUsageCellProps
 } from '../accountUsageCellProps'
-import { useAccountUsageFetch } from './useAccountUsageFetch'
+import { estimateWindowTotalCost, useAccountUsageFetch } from './useAccountUsageFetch'
 import { formatDateTime } from '@/utils/format'
 import { usesLocalUsageWindows } from '@/utils/accountUsageBatch.tk'
 import { codexQuotaWindowLabel } from '@/constants/codexRateLimitWindows.tk'
@@ -174,16 +174,7 @@ const hasOpenAIUsageFallback = computed(() => {
   return !!usageInfo.value?.five_hour || !!usageInfo.value?.seven_day
 })
 
-const sevenDayEstimatedTotalCost = computed(() => {
-  if (props.account.platform !== 'openai' || props.account.type !== 'oauth') return null
-  if (usageInfo.value?.seven_day?.utilization_unknown) return null
-  const utilization = usageInfo.value?.seven_day?.utilization
-  const cost = usageInfo.value?.seven_day?.window_stats?.cost
-  if (typeof utilization !== 'number' || typeof cost !== 'number' ||
-      !Number.isFinite(utilization) || !Number.isFinite(cost) || utilization <= 0 || cost <= 0) return null
-  const estimate = cost * 100 / utilization
-  return Number.isFinite(estimate) ? estimate : null
-})
+const sevenDayEstimatedTotalCost = computed(() => isOpenAIOAuth.value ? estimateWindowTotalCost(usageInfo.value?.seven_day) : null)
 
 /** Upstream codex % missing/stale but local rolling window stats show activity — don't show「现在」. */
 function showNowWhenIdleForWindow(

@@ -162,9 +162,13 @@ def check_account_asset(asset: str, source: str) -> list[str]:
     if quota_idx >= 0 and quota_idx < create_mount_idx:
         errors.append(f"{source}: quota controls appear before create-mode Extension Engine field mount")
 
-    if create_mount_idx - platform_idx > 5000:
+    # Additional platform buttons belong to the same picker. Measure from its
+    # final button while checking the entire interval for intervening forms above.
+    last_picker_button = asset.rfind("platform-button-", platform_idx, create_mount_idx)
+    picker_end = max(platform_idx, last_picker_button)
+    if create_mount_idx - picker_end > 5000:
         errors.append(
-            f"{source}: create-mode Extension Engine field mount is too far from platform picker ({create_mount_idx - platform_idx} bytes)"
+            f"{source}: create-mode Extension Engine field mount is too far from platform picker ({create_mount_idx - picker_end} bytes)"
         )
 
     return errors
