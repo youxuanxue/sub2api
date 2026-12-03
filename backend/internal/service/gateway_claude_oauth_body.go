@@ -42,6 +42,7 @@ func (s *GatewayService) replaceModelInBody(body []byte, newModel string) []byte
 }
 
 type claudeOAuthNormalizeOptions struct {
+	omitDefaultTemperature  bool
 	injectMetadata          bool
 	metadataUserID          string
 	stripSystemCacheControl bool
@@ -267,7 +268,7 @@ func normalizeClaudeOAuthRequestBody(body []byte, modelID string, opts claudeOAu
 	// 例外：采样锁定的模型（sonnet-5-5/haiku-5-5）上 temperature+top_p 共存即 400，
 	// 客户端只传 top_p 时不得再补 temperature，否则网关自己制造 400（issue #7919）。
 	samplingLocked := claude.IsSonnet55(modelID) || claude.IsHaiku55(modelID)
-	if !gjson.GetBytes(out, "temperature").Exists() && !claude.IsOpus55(modelID) && !claude.IsFable52(modelID) && !claude.IsMythos52(modelID) &&
+	if !opts.omitDefaultTemperature && !gjson.GetBytes(out, "temperature").Exists() && !claude.IsOpus55(modelID) && !claude.IsFable52(modelID) && !claude.IsMythos52(modelID) &&
 		(!samplingLocked || !gjson.GetBytes(out, "top_p").Exists()) {
 		if next, ok := setJSONValueBytes(out, "temperature", 1); ok {
 			out = next
@@ -401,7 +402,8 @@ func (s *GatewayService) applyClaudeCodeOAuthMimicryToBody(
 		systemRewritten = true
 	}
 
-	normalizeOpts := claudeOAuthNormalizeOptions{stripSystemCacheControl: !systemRewritten}
+	plan, _ := ProtocolExecutionPlan(ctx)
+	normalizeOpts := claudeOAuthNormalizeOptions{omitDefaultTemperature: plan.TemperatureLocked(), stripSystemCacheControl: !systemRewritten}
 
 	if s.identityService != nil && c != nil && c.Request != nil {
 		if fp, err := s.identityService.GetOrCreateFingerprint(ctx, account.ID, c.Request.Header, resolveTLSProfileNameForAccount(s.tlsFPProfileService, account)); err == nil && fp != nil {

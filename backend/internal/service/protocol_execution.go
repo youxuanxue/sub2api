@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 )
 
 var ErrProtocolExecutorMissing = errors.New("protocol executor missing")
@@ -385,6 +386,10 @@ func ExecuteSelectedProtocol(
 		if executors.NonGoverned == nil {
 			return nil, ErrProtocolExecutorMissing
 		}
+		if projected, changed := kiroTemperatureProjection(request, account, request.RequestedModel()); changed {
+			request = projected
+			slog.InfoContext(ctx, "gateway.request_capability_adjusted", "account_id", account.ID, "model", request.RequestedModel(), "reason", protocolrouter.ClaudeTemperatureOmitted)
+		}
 		value, err := executors.NonGoverned(ctx, account, protocolrouter.Plan{}, request)
 		if executors.ObserveOutcome != nil {
 			executors.ObserveOutcome(ctx, account, protocolrouter.Plan{}, request.RequestedModel(), value, err)
@@ -472,6 +477,7 @@ func ExecuteSelectedProtocol(
 func protocolPlansRoutingEquivalent(scheduled, fresh protocolrouter.Plan) bool {
 	return scheduled.AccountID() == fresh.AccountID() &&
 		scheduled.Adjustment() == fresh.Adjustment() &&
+		scheduled.TemperatureLocked() == fresh.TemperatureLocked() &&
 		scheduled.EffectiveRequestDigest() == fresh.EffectiveRequestDigest() &&
 		scheduled.CapabilityKey() == fresh.CapabilityKey() &&
 		scheduled.RequestDigest() == fresh.RequestDigest() &&
@@ -623,4 +629,13 @@ type geminiToMessagesAdapter struct{}
 
 func (geminiToMessagesAdapter) Execute(ctx context.Context, execution protocolrouter.Execution) (protocolrouter.Result, error) {
 	return executeBoundProtocolAdapter(ctx, execution, protocolrouter.AdapterGeminiToMessages, protocolrouter.ProtocolGeminiGenerateContent, protocolrouter.ProtocolMessages, protocolExecutorsFromContext(ctx).GeminiToMessages)
+}
+
+// Kiro is selected outside protocolrouter.Plan. Both candidate ranking and
+// execution use the same immutable projection on this path.
+func kiroTemperatureProjection(request protocolrouter.CanonicalRequest, account *Account, model string) (protocolrouter.CanonicalRequest, bool) {
+	if account == nil || !account.IsKiro() || !claude.IsSonnet55(protocolResolvedUpstreamModel(account, model, false)) {
+		return request, false
+	}
+	return request.WithoutUnsupportedTemperature()
 }

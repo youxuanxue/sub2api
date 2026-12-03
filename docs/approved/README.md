@@ -122,6 +122,7 @@ cn-prod（腾讯北京）发版与多应用机契约：[cn-prod 多应用机滚�
 | [`gpt-image-aspect-ratio-soft-control.md`](gpt-image-aspect-ratio-soft-control.md) | GPT Image `aspect_ratio` soft marker, floor identity |
 | [`gpt-image-native-cutover.md`](gpt-image-native-cutover.md) | GPT Image OAuth 默认原生 Images，404/405 回退 Responses |
 | [`universal-key-routing.md`](universal-key-routing.md) | Universal key routing |
+| [`claude-temperature-compatibility.md`](claude-temperature-compatibility.md) | Claude 端点的 temperature 兼容决策与执行边界 |
 | [`candidate-eligibility-ssot.md`](candidate-eligibility-ssot.md) | Candidate scheduling policy and implementation boundary |
 | [`multimodal-supply-capability-ssot.md`](multimodal-supply-capability-ssot.md) | Multimodal supply gate: ContentKinds ∩ evidence-backed known-negatives (not a Plan rewrite) |
 | [`volc-kimi-chat-compatibility.md`](volc-kimi-chat-compatibility.md) | Volc Agent Plan Kimi Chat compatibility（按日 Evidence 已删） |
