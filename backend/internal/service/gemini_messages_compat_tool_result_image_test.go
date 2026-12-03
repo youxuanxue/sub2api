@@ -117,7 +117,9 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 		"toolu_c": "read_c",
 	}, true, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
+	require.Len(t, parts, 4)
 
 	require.Equal(t, []any{map[string]any{"text": "before"}}, []any{parts[0]})
 	require.NotContains(t, parts[0], "functionResponse")
@@ -138,9 +140,7 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 	require.Equal(t, map[string]any{"content": "plain"}, third["response"])
 	require.NotContains(t, third, "parts")
 
-	require.Equal(t, map[string]any{"text": "after"}, parts[4])
-	require.NotContains(t, parts[4], "functionResponse")
-	require.Len(t, parts, 5)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "after"}}}, out[1])
 }
 
 func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
@@ -157,15 +157,16 @@ func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
 
 	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_plain": "read_plain"}, true, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
 	require.Equal(t, []any{
 		map[string]any{"text": "look"},
 		map[string]any{"functionResponse": map[string]any{
 			"name":     "read_plain",
 			"response": map[string]any{"content": "only text"},
 		}},
-		map[string]any{"text": "next"},
 	}, parts)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "next"}}}, out[1])
 }
 
 func TestAntigravityToolResultImagesEnterOwningFunctionResponse(t *testing.T) {
@@ -247,17 +248,12 @@ func transformAntigravityToolResults(t *testing.T) []byte {
 
 func claudeGeminiParts(t *testing.T, out []any) []any {
 	t.Helper()
-	// Text following the last tool response starts a separate user turn.
-	require.Len(t, out, 2)
-	var parts []any
-	for _, turn := range out {
-		msg, ok := turn.(map[string]any)
-		require.True(t, ok)
-		require.Equal(t, "user", msg["role"])
-		turnParts, ok := msg["parts"].([]any)
-		require.True(t, ok)
-		parts = append(parts, turnParts...)
-	}
+	require.Len(t, out, 1)
+	msg, ok := out[0].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, "user", msg["role"])
+	parts, ok := msg["parts"].([]any)
+	require.True(t, ok)
 	return parts
 }
 
