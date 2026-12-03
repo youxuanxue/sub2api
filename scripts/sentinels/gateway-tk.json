@@ -6,6 +6,7 @@
       "path": "backend/internal/handler/openai_page_context.go",
       "must_contain": [
         "return validCodexPageContext(name, output)",
+        "codexLegacySourceName.MatchString(name)",
         "\"untrusted_content\"",
         "if strings.TrimSpace(output) == \"\" || !validCodexUntrustedContext(name, output) {"
       ],

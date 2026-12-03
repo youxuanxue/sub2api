@@ -13,6 +13,10 @@ import (
 
 var codexSelectedPageName = regexp.MustCompile(`^codex_apps_selected_page_part_([1-9][0-9]*)_of_([1-9][0-9]*)$`)
 
+// Some IDE integrations use their own source name for standalone editor context.
+// Keep client-provided XML-style tag names within the same bounded alphabet as Codex.
+var codexLegacySourceName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,127}$`)
+
 // Check the outer shape cheaply before decoding individual context items.
 func mayContainCodexAgentContext(body []byte) bool {
 	if !service.JSONMayEscapePlainASCII(body) &&
@@ -112,7 +116,13 @@ func validCodexUntrustedContext(name, output string) bool {
 	case "browser_info", "browser_tabs", "terminal_info", "goal_objective", "untrusted_context", "untrusted_content", "ide_context", "proposed_plan":
 		return true
 	default:
-		return validCodexPageContext(name, output)
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "codex_apps_selected_page_part_") || lower == "codex_apps_open_page" {
+			return validCodexPageContext(name, output)
+		}
+		return codexLegacySourceName.MatchString(name) &&
+			(strings.HasPrefix(lower, "ide_") || strings.Contains(lower, "ide_context") ||
+				strings.HasPrefix(lower, "codex_apps_"))
 	}
 }
 

@@ -47,3 +47,22 @@ func TestCodexUntrustedContentPreservesToolAndMalformedItems(t *testing.T) {
 	require.False(t, changed)
 	require.Equal(t, body, got)
 }
+
+func TestLegacyEditorContextSurvivesHTTPResponsesValidation(t *testing.T) {
+	for _, name := range []string{"ide_selection", "VSCode_IDE_CONTEXT", "codex_apps_active_editor"} {
+		body := pageContextRequest(t, pageContextItem(name, "selected text"))
+		got, changed := normalizeCodexUntrustedContext(body)
+		require.True(t, changed, name)
+		require.Equal(t, "user", gjson.GetBytes(got, "input.0.role").String())
+		require.Equal(t, "<external_"+name+">selected text</external_"+name+">", gjson.GetBytes(got, "input.0.content.0.text").String())
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		require.True(t, (&OpenAIGatewayHandler{}).validateFunctionCallOutputRequest(c, got, zap.NewNop()))
+	}
+	for _, name := range []string{"read_file", "ide_bad>name", "codex_apps_open_page", "codex_apps_selected_page_part_0_of_1"} {
+		body := pageContextRequest(t, pageContextItem(name, "selected text"))
+		got, changed := normalizeCodexUntrustedContext(body)
+		require.False(t, changed, name)
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		require.False(t, (&OpenAIGatewayHandler{}).validateFunctionCallOutputRequest(c, got, zap.NewNop()))
+	}
+}
