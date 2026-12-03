@@ -12,23 +12,45 @@
 #
 # Env:
 #   PROD_BASE_URL=https://api.tokenkey.dev  gateway /health (machine path)
-#   PROD_SITE_BASE_URL optional; defaults from PROD_BASE_URL (api.* → apex)
+#   PROD_BASE_URL_CN optional override for --target cn-prod; default is the
+#                    public_origin in deploy/domestic/prod-target.json
+#   PROD_SITE_BASE_URL optional; defaults from the gateway base (api.* → apex)
 #
 # Usage:
-#   bash ops/observability/probe-release-control-plane.sh
+#   bash ops/observability/probe-release-control-plane.sh [--target prod|cn-prod]
+#
+# Target: prod (default, US-West) or cn-prod (Beijing). Every row carries the
+# target it was run against, so a cn-prod report is never mistaken for prod.
+#
+# Apex redirects: settings_public may follow one apex <-> www redirect on the
+# same domain (e.g. galaxywaveai.com 301 -> www). The redirect target must
+# return 200; any other redirect stays a failure.
 #
 # Exit:
-#   0 when every probe returns HTTP 200; 4 when any probe fails.
+#   0 when every probe returns HTTP 200; 4 when any probe fails; 2 on bad args.
 set -euo pipefail
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
-if [ "$#" -gt 0 ]; then
-  echo "probe-release-control-plane: unknown arg: $1" >&2
-  exit 1
-fi
+TARGET="prod"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --target) TARGET="${2:-}"; shift 2 ;;
+    *)
+      echo "probe-release-control-plane: unknown arg: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+case "$TARGET" in
+  prod|cn-prod) ;;
+  *)
+    echo "probe-release-control-plane: --target must be prod or cn-prod, got: $TARGET" >&2
+    exit 2
+    ;;
+esac
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
@@ -56,7 +78,12 @@ fi
 source "$SMOKE_LIB"
 
 PROD_BASE_URL="${PROD_BASE_URL:-https://api.tokenkey.dev}"
-PROD_SITE_BASE_URL="$(smoke_human_base_url "${PROD_BASE_URL}")"
+if [ "$TARGET" = "cn-prod" ]; then
+  # cn-prod identity is owned by deploy/domestic/prod-target.json; never reuse
+  # the US-West default for a Beijing run.
+  PROD_BASE_URL="${PROD_BASE_URL_CN:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["public_origin"])' "$REPO_ROOT/deploy/domestic/prod-target.json")}"
+fi
+PROD_SITE_BASE_URL="${PROD_SITE_BASE_URL:-$(smoke_human_base_url "${PROD_BASE_URL}")}"
 CURL_TIMEOUT_SECONDS="${CURL_TIMEOUT_SECONDS:-10}"
 INCLUDE_SETTINGS_PUBLIC="${INCLUDE_SETTINGS_PUBLIC:-1}"
 
@@ -69,44 +96,79 @@ if [ "$CURL_TIMEOUT_SECONDS" -lt 1 ]; then
 fi
 
 declare -a PROBES=()
-PROBES+=("prod health ${PROD_BASE_URL%/}/health")
+PROBES+=("${TARGET} health ${PROD_BASE_URL%/}/health")
 if [ "$INCLUDE_SETTINGS_PUBLIC" = "1" ]; then
-  PROBES+=("prod settings_public ${PROD_SITE_BASE_URL%/}/api/v1/settings/public")
+  PROBES+=("${TARGET} settings_public ${PROD_SITE_BASE_URL%/}/api/v1/settings/public")
 fi
 
 total=0
 ok=0
 failures=()
 
+# probe_once URL → sets PROBE_CODE, PROBE_RC, PROBE_TIME, PROBE_BYTES, PROBE_ERR,
+# PROBE_LOCATION (the Location header when the response is a redirect).
+probe_once() {
+  local url="$1" tmp hdr curl_out metrics
+  tmp="$(mktemp /tmp/tk-release-health.XXXXXX)"
+  hdr="$(mktemp /tmp/tk-release-hdr.XXXXXX)"
+  set +e
+  curl_out="$(curl -sS --max-time "$CURL_TIMEOUT_SECONDS" -o "$tmp" -D "$hdr" -w '\n%{http_code} %{time_total}' "$url" 2>&1)"
+  PROBE_RC=$?
+  set -e
+  metrics="$(printf '%s\n' "$curl_out" | tail -n 1)"
+  PROBE_ERR="$(printf '%s\n' "$curl_out" | sed '$d' | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  PROBE_CODE="$(printf '%s' "$metrics" | awk '{print $1}')"
+  PROBE_TIME="$(printf '%s' "$metrics" | awk '{print $2}')"
+  [ -n "$PROBE_CODE" ] || PROBE_CODE=000
+  [ -n "$PROBE_TIME" ] || PROBE_TIME=0
+  case "$PROBE_CODE" in *[!0-9]*) PROBE_CODE=000 ;; esac
+  PROBE_BYTES="$(wc -c < "$tmp" | tr -d ' ')"
+  PROBE_LOCATION="$(tr -d '\r' < "$hdr" | awk 'tolower($1)=="location:"{print $2; exit}')"
+  rm -f "$tmp" "$hdr"
+}
+
+# Apex → www redirects are a real cn-prod topology (galaxywaveai.com 301 →
+# www). Follow exactly one redirect, and only to an https URL on the same
+# registrable domain, then require 200 there. Anything else stays a failure.
+same_site_redirect() {
+  local from="$1" to="$2" from_host to_host from_apex to_apex
+  from_host="$(printf '%s' "$from" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  to_host="$(printf '%s' "$to" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  case "$to" in https://*) ;; *) return 1 ;; esac
+  [ -n "$from_host" ] && [ -n "$to_host" ] || return 1
+  from_apex="${from_host#www.}"
+  to_apex="${to_host#www.}"
+  # Only apex <-> www.apex of the same domain; never another host or a subdomain.
+  [ "$from_apex" = "$to_apex" ] || return 1
+  case "$from_host" in api.*) return 1 ;; esac
+  case "$to_host" in api.*) return 1 ;; esac
+  return 0
+}
+
 for spec in "${PROBES[@]}"; do
   target="$(printf '%s' "$spec" | awk '{print $1}')"
   check="$(printf '%s' "$spec" | awk '{print $2}')"
   url="$(printf '%s' "$spec" | awk '{print $3}')"
-  tmp="$(mktemp /tmp/tk-release-health.XXXXXX)"
-  set +e
-  curl_out="$(curl -sS --max-time "$CURL_TIMEOUT_SECONDS" -o "$tmp" -w '\n%{http_code} %{time_total}' "$url" 2>&1)"
-  curl_rc=$?
-  set -e
-  metrics="$(printf '%s\n' "$curl_out" | tail -n 1)"
-  curl_error="$(printf '%s\n' "$curl_out" | sed '$d' | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  code="$(printf '%s' "$metrics" | awk '{print $1}')"
-  time_total="$(printf '%s' "$metrics" | awk '{print $2}')"
-  [ -n "$code" ] || code=000
-  [ -n "$time_total" ] || time_total=0
-  case "$code" in *[!0-9]*) code=000 ;; esac
-  bytes="$(wc -c < "$tmp" | tr -d ' ')"
-  rm -f "$tmp"
+  probe_once "$url"
+  followed=""
+  if [ "$check" = "settings_public" ] && [ "$PROBE_RC" -eq 0 ] \
+     && { [ "$PROBE_CODE" = "301" ] || [ "$PROBE_CODE" = "302" ] || [ "$PROBE_CODE" = "307" ] || [ "$PROBE_CODE" = "308" ]; } \
+     && [ -n "$PROBE_LOCATION" ] && same_site_redirect "$url" "$PROBE_LOCATION"; then
+    followed="$PROBE_LOCATION"
+    url="$PROBE_LOCATION"
+    probe_once "$url"
+  fi
   status=fail
-  if [ "$curl_rc" -eq 0 ] && [ "$code" = "200" ]; then
+  if [ "$PROBE_RC" -eq 0 ] && [ "$PROBE_CODE" = "200" ]; then
     status=ok
     ok=$((ok + 1))
   else
-    failures+=("${target}:${check}:${code}:curl_rc=${curl_rc}")
+    failures+=("${target}:${check}:${PROBE_CODE}:curl_rc=${PROBE_RC}")
   fi
   total=$((total + 1))
-  python3 - "$target" "$check" "$url" "$status" "$code" "$curl_rc" "$time_total" "$bytes" "$curl_error" <<'PY'
+  python3 - "$target" "$check" "$url" "$status" "$PROBE_CODE" "$PROBE_RC" "$PROBE_TIME" "$PROBE_BYTES" "$PROBE_ERR" "$followed" <<'PY'
 import json, sys
-target, check, url, status, code, curl_rc, time_total, bytes_, curl_error = sys.argv[1:]
+target, check, url, status, code, curl_rc, time_total, bytes_, curl_error, followed = sys.argv[1:]
 
 
 def parse_float(value):
@@ -126,6 +188,8 @@ row = {
     "time_total": parse_float(time_total) if time_total else 0.0,
     "bytes": int(bytes_) if bytes_.isdigit() else bytes_,
 }
+if followed:
+    row["redirected_to"] = followed
 if curl_error:
     row["curl_error"] = curl_error
 print(json.dumps(row, sort_keys=True))

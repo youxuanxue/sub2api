@@ -110,7 +110,7 @@ echo "[run-post-release-check] phase=$PHASE since=$SINCE plan=$PLAN_FILE changes
 
 CP_OK="${CONTROL_PLANE_OK:-true}"
 if [ "$SKIP_PROBE" -eq 0 ]; then
-  if ! bash "$ROOT/ops/observability/probe-release-control-plane.sh" | tee "$OUT_DIR/control-plane.jsonl"; then
+  if ! bash "$ROOT/ops/observability/probe-release-control-plane.sh" --target "$TARGET" | tee "$OUT_DIR/control-plane.jsonl"; then
     CP_OK="false"
   else
     if python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1]) if l.startswith("{")];
