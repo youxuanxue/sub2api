@@ -117,7 +117,9 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 		"toolu_c": "read_c",
 	}, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
+	require.Len(t, parts, 4)
 
 	require.Equal(t, []any{map[string]any{"text": "before"}}, []any{parts[0]})
 	require.NotContains(t, parts[0], "functionResponse")
@@ -138,9 +140,7 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 	require.Equal(t, map[string]any{"content": "plain"}, third["response"])
 	require.NotContains(t, third, "parts")
 
-	require.Equal(t, map[string]any{"text": "after"}, parts[4])
-	require.NotContains(t, parts[4], "functionResponse")
-	require.Len(t, parts, 5)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "after"}}}, out[1])
 }
 
 func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
@@ -157,15 +157,16 @@ func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
 
 	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_plain": "read_plain"}, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
 	require.Equal(t, []any{
 		map[string]any{"text": "look"},
 		map[string]any{"functionResponse": map[string]any{
 			"name":     "read_plain",
 			"response": map[string]any{"content": "only text"},
 		}},
-		map[string]any{"text": "next"},
 	}, parts)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "next"}}}, out[1])
 }
 
 func TestAntigravityToolResultImagesEnterOwningFunctionResponse(t *testing.T) {
