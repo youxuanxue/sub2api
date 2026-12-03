@@ -74,3 +74,19 @@ func TestClaudeTemperatureAtExecution(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeTemperatureOfficialEndpointAuthority(t *testing.T) {
+	for _, tc := range []struct {
+		url    string
+		locked bool
+	}{
+		{"https://API.ANTHROPIC.COM:443/v1/messages", true},
+		{"https://api.anthropic.com:8443/v1/messages", false},
+		{"https://api.anthropic.com.other.example/v1/messages", false},
+		{"http://api.anthropic.com/v1/messages", false},
+	} {
+		t.Run(tc.url, func(t *testing.T) {
+			require.Equal(t, tc.locked, officialTemperatureLocked(CanonicalRequest{}, ProtocolMessages, tc.url, "claude-sonnet-5-5", "2023-06-01"))
+		})
+	}
+}

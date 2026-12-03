@@ -1689,7 +1689,8 @@
         "protocolrouter.AdapterGeminiToChat:",
         "protocolExecutorsFromContext(ctx).GeminiToChat",
         "validateOAuthProxyBinding(freshAccount)",
-        "func protocolExecutionChatCompletionsEndpoint(ctx context.Context, fallback string) string {"
+        "func protocolExecutionChatCompletionsEndpoint(ctx context.Context, fallback string) string {",
+        "kiroTemperatureProjection(request, account, request.RequestedModel())"
       ],
       "rationale": "Send-time freshness must enforce the same native-only route policy as admission. CC fallback must ignore Responses/Messages plan endpoints (Volc force-chat + ResponsesIdentity)."
     },
@@ -1748,7 +1749,8 @@
       "must_contain": [
         "compatibleRequest(providerRequest, account.requestCapabilities(route.target))",
         "CompatibilityRank()",
-        "request: plan.effectiveRequest"
+        "request: plan.effectiveRequest",
+        "effective.WithoutUnsupportedTemperature()"
       ],
       "rationale": "Admission and execution must share the evaluated thinking/tool capability decision and immutable effective request."
     },
@@ -2569,7 +2571,8 @@
         "TestHandleCCBufferedFromAnthropicJSON_InvalidJSONReturnsFailoverUncommitted",
         "UpstreamFailoverError",
         "ShouldRetryNextAccount",
-        "c.Writer.Written()"
+        "c.Writer.Written()",
+        "func TestKiroSonnet55TemperatureThroughChatExecution("
       ],
       "rationale": "Regression for the Chat Completions transport + buffered-JSON failover SSOT: DoWithTLS / body-read / invalid-JSON failures must surface UpstreamFailoverError, allow next-account retry, leave the response uncommitted, and still persist sanitized ops upstream_errors where applicable."
     },
@@ -5119,7 +5122,8 @@
         "GetOrCreateFingerprint(ctx, account.ID, clientHeaders, resolveTLSProfileNameForAccount(s.tlsFPProfileService, account))",
         "IsAnthropicCanonicalHaikuMimicryEnabled(ctx) || groupAdmitsNonCC)",
         "s.settingService.IsAnthropicCanonicalHaikuMimicryEnabled(ctx)",
-        "shouldRewriteSystemForNonCCMimicry(newReqModel, canonicalHaikuMimicry)"
+        "shouldRewriteSystemForNonCCMimicry(newReqModel, canonicalHaikuMimicry)",
+        "omitDefaultTemperature: plan.TemperatureLocked()"
       ],
       "rationale": "P3 companion: Claude Code OAuth mimicry fingerprint + Haiku non-CC rewrite. Dropping these reintroduces UA/header fingerprint drift."
     },
@@ -5197,7 +5201,8 @@
       "path": "backend/internal/service/gateway_claude_oauth_body.go",
       "must_contain": [
         "!strings.Contains(strings.ToLower(modelID), \"haiku\")",
-        "return tkApplyAnthropicRequestCompatibilityRules(account, body)"
+        "return tkApplyAnthropicRequestCompatibilityRules(account, body)",
+        "omitDefaultTemperature: plan.TemperatureLocked()"
       ]
     },
     {
@@ -21444,6 +21449,13 @@
         "canonicalGeminiServableTrafficModel"
       ],
       "rationale": "geminiTrafficAliases is the shared routing table for withdrawn Gemini client ids. Pricing _aliases bill the same pairs but do not rewrite wire admission; keep the preview→flash pair and the comment pointing at canonicalGeminiServableTrafficModel."
+    },
+    {
+      "path": "backend/internal/service/gateway_count_tokens_tk_oauth_mimicry.go",
+      "must_contain": [
+        "omitDefaultTemperature: plan.TemperatureLocked()"
+      ],
+      "rationale": "Preserve the plan decision during outbound default handling."
     }
   ]
 }

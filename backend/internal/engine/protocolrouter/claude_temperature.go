@@ -1,6 +1,7 @@
 package protocolrouter
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
@@ -58,7 +59,11 @@ func (r CanonicalRequest) projectTemperature() (CanonicalRequest, bool) {
 }
 
 func officialTemperatureLocked(request CanonicalRequest, target Protocol, endpoint, model, version string) bool {
-	if target != ProtocolMessages || !strings.HasPrefix(endpoint, "https://api.anthropic.com/") {
+	if target != ProtocolMessages {
+		return false
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil || !strings.EqualFold(u.Hostname(), "api.anthropic.com") || (u.Port() != "" && u.Port() != "443") {
 		return false
 	}
 	if _, err := time.Parse(time.DateOnly, version); err == nil && version >= "2026-10-21" {
