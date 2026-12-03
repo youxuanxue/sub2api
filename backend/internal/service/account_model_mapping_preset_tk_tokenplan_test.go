@@ -68,8 +68,8 @@ func TestNewAPIModelMappingPresetIDsForAliTokenPlanAccount(t *testing.T) {
 	require.NotContains(t, mapping, "deepseek-v4.1-flash")
 	require.Equal(t, "glm-5.2", mapping["glm-5.2"])
 	require.Equal(t, "glm-5.3", mapping["glm-5.3"])
-	require.Equal(t, "deepseek-v4.1-flash-1017", mapping["deepseek-v4.1-flash-1017"])
-	require.Contains(t, NewAPIModelDisplayIDsForAccount(account), "deepseek-v4.1-flash-1017")
+	require.NotContains(t, mapping, "deepseek-v4.1-flash-1017")
+	require.NotContains(t, NewAPIModelDisplayIDsForAccount(account), "deepseek-v4.1-flash-1017")
 
 	// PAYG DashScope on the same channel_type must keep the generic ch17 floor.
 	payg := &Account{
@@ -211,7 +211,7 @@ func TestAccountModelMappingFloorForOpsIncludesTokenPlanOverrides(t *testing.T) 
 				require.Equal(t, target, override.ModelMapping[alias])
 				require.Equal(t, target, override.ModelMapping[target], "canonical Ali Plan ID must self-map in the ops floor")
 			}
-			require.Equal(t, "deepseek-v4.1-flash-1017", override.ModelMapping["deepseek-v4.1-flash-1017"])
+			require.NotContains(t, override.ModelMapping, "deepseek-v4.1-flash-1017")
 			require.Equal(t, "qwen4-max", override.ModelMapping["qwen4.0-max"])
 			require.Equal(t, "qwen4-max-preview", override.ModelMapping["qwen4.0-max-preview"])
 			require.NotContains(t, override.ModelMapping, "qwen-plus")
