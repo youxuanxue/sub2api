@@ -9,7 +9,7 @@ const DefaultKiroAccountPriority = 10
 // DefaultKiroCLIVersion is the sole Kiro client release owner. The HTTP identity
 // below is the User-Agent observed on
 // AmazonCodeWhispererStreamingService.GenerateAssistantResponse from logged-in
-// kiro-cli 3.3.0; do not infer any segment from release metadata alone.
+// kiro-cli 3.8.1; do not infer any segment from release metadata alone.
 const DefaultKiroCLIVersion = "3.8.1"
 
 const (
