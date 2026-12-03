@@ -19,6 +19,7 @@
 | ⚠写侧：first-output 抬闸（`APPLY=yes-first-output-timeouts`；数字来自 `first_output_timeout_ssot.py`） | 机械(写) | `ops/observability/remediate-first-output-timeouts.sh` |
 | ⚠写侧：NewAPI Chat 非流 first-output 预算（`APPLY=yes-newapi-nonstream-timeout`；default/max 见 `ops/stage0/first_output_timeout_ssot.py`；备色拉起 → Caddy 热切 → 排空旧色） | 机械(写) | `ops/observability/remediate-newapi-nonstream-timeout.sh`（经 `run-probe.sh --target prod\|cn-prod` 投递；须授权） |
 | ⚠写侧止血：`groups.model_routing` JSON array→object（`APPLY=1`；可选 `CLEANUP_STICKY_PROBES=1` soft-delete `__tk_probe_sticky*`；否则 ListActiveGroups 反序列化失败 → 万能 key 全站 500） | 机械(写) | `ops/observability/remediate-model-routing-array.sh`（经 run-probe 投递） |
+| ⚠写侧：`deepseek-v4.1-flash-1017` ali→volc（`APPLY=yes-ds1017-mapping`；volc alias→flash，ali 删 key；`account_changed`） | 机械(写) | `ops/observability/remediate-ds1017-mapping.sh`（`run-probe.sh --target prod-data\|cn-prod`；须授权） |
 | Docker access log 解析（status/model/minute/latency 直方图 + marker 计数） | 机械 | `ops/observability/parse-access-log.py --stdin\|--file\|--docker` |
 | live-host 运行态漂移（镜像 tag + first-output env vs SSOT）| 机械 | `ops/stage0/assert-live-host-state.sh`（SSOT=`first_output_timeout_ssot.py`；`--apply`/`--check`=`scripts/checks/first-output-timeout-ssot.py`；deploy-stage0 / daily diagnostics）|
 | Gateway "http request completed" 最近 N 行 tail（脱敏 → JSON array，轻量原始日志） | 机械 | `ops/observability/probe-tail-gateway-logs.sh`（经 run-probe 投递；`LIMIT` 默认 50、`SINCE` 默认 24h、可选 `UNTIL` / `REQUEST_IDS` / `PATH_FILTER` / `STATUS_CODE` / `CONTAINER`；钉 `REQUEST_IDS` 时附带库表对账） |

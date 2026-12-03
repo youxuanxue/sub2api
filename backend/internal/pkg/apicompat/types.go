@@ -226,6 +226,11 @@ type AnthropicCacheCreation struct {
 	Ephemeral1hInputTokens *int `json:"ephemeral_1h_input_tokens,omitempty"`
 }
 
+// AnthropicOutputTokensDetails is Anthropic's usage.output_tokens_details.
+type AnthropicOutputTokensDetails struct {
+	ThinkingTokens int `json:"thinking_tokens"`
+}
+
 // AnthropicUsage holds token counts in Anthropic format.
 type AnthropicUsage struct {
 	BillingTier              string                  `json:"tk_billing_tier,omitempty"`
@@ -234,6 +239,9 @@ type AnthropicUsage struct {
 	CacheCreationInputTokens int                     `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     int                     `json:"cache_read_input_tokens"`
 	CacheCreation            *AnthropicCacheCreation `json:"cache_creation,omitempty"`
+	// OutputTokensDetails breaks output_tokens down. thinking_tokens is a
+	// subset of output_tokens, which stays the billed total.
+	OutputTokensDetails *AnthropicOutputTokensDetails `json:"output_tokens_details,omitempty"`
 	// Anthropic-compatible providers can also expose their native OpenAI-style
 	// total/cache fields. Preserve them so callers can normalize provider totals
 	// into Anthropic's mutually-exclusive billing buckets.
@@ -381,6 +389,7 @@ type AnthropicDelta struct {
 
 // ResponsesRequest is the request body for POST /v1/responses.
 type ResponsesRequest struct {
+	Stop                 json.RawMessage     `json:"stop,omitempty"`
 	PromptCacheRetention string              `json:"prompt_cache_retention,omitempty"`
 	PromptCacheOptions   json.RawMessage     `json:"prompt_cache_options,omitempty"`
 	Model                string              `json:"model"`
@@ -446,13 +455,20 @@ func (i *ResponsesInputItem) UnmarshalJSON(data []byte) error {
 	type alias ResponsesInputItem
 	var wire struct {
 		*alias
-		Output json.RawMessage `json:"output"`
+		Arguments json.RawMessage `json:"arguments"`
+		Output    json.RawMessage `json:"output"`
 	}
 
 	*i = ResponsesInputItem{}
 	wire.alias = (*alias)(i)
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
+	}
+
+	if args := bytes.TrimSpace(wire.Arguments); len(args) > 0 && !bytes.Equal(args, []byte("null")) {
+		if err := json.Unmarshal(args, &i.Arguments); err != nil {
+			i.Arguments = string(args)
+		}
 	}
 
 	output := bytes.TrimSpace(wire.Output)
@@ -663,8 +679,10 @@ func (o *ResponsesOutput) UnmarshalJSON(data []byte) error {
 
 // WebSearchAction describes the search action in a web_search_call output item.
 type WebSearchAction struct {
-	Type  string `json:"type,omitempty"`  // "search"
-	Query string `json:"query,omitempty"` // primary search query
+	URL     json.RawMessage `json:"url,omitempty"`
+	Sources json.RawMessage `json:"sources,omitempty"`
+	Type    string          `json:"type,omitempty"`  // "search"
+	Query   string          `json:"query,omitempty"` // primary search query
 }
 
 // ResponsesSummary is a summary text block inside a reasoning output.
@@ -675,10 +693,11 @@ type ResponsesSummary struct {
 
 // ResponsesUsage holds token counts in Responses API format.
 type ResponsesUsage struct {
-	InputTokens              int `json:"input_tokens"`
-	OutputTokens             int `json:"output_tokens"`
-	TotalTokens              int `json:"total_tokens"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	ServerSideToolUsageDetails json.RawMessage `json:"server_side_tool_usage_details,omitempty"`
+	InputTokens                int             `json:"input_tokens"`
+	OutputTokens               int             `json:"output_tokens"`
+	TotalTokens                int             `json:"total_tokens"`
+	CacheCreationInputTokens   int             `json:"cache_creation_input_tokens,omitempty"`
 
 	// Optional detailed breakdown
 	InputTokensDetails  *ResponsesInputTokensDetails  `json:"input_tokens_details,omitempty"`

@@ -30,7 +30,8 @@ func (s *GatewayService) tkApplyCountTokensOAuthMimicry(
 	}
 
 	body := getBody()
-	normalizeOpts := claudeOAuthNormalizeOptions{stripSystemCacheControl: true}
+	plan, _ := ProtocolExecutionPlan(ctx)
+	normalizeOpts := claudeOAuthNormalizeOptions{omitDefaultTemperature: plan.TemperatureLocked(), stripSystemCacheControl: true}
 	hadContextManagement := gjson.GetBytes(body, "context_management").Exists()
 	var normalizedBody []byte
 	normalizedBody, nextModel = normalizeClaudeOAuthRequestBody(body, nextModel, normalizeOpts)

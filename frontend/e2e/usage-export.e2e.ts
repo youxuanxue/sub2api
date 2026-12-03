@@ -9,7 +9,7 @@ test('admin exports paginated usage to a readable workbook', async ({ page }, te
     localStorage.setItem('tokenkey_locale', 'en')
     localStorage.setItem(`admin_guide_${user.id}_admin_v4_interactive`, 'true')
   }, user)
-  const row = { id: 1, created_at: '2026-10-07T00:00:00Z', user: { email: '用户@example.test' }, api_key: { name: '=SUM(1,2)' }, model: 'fixture-model', upstream_model: 'sent-model', upstream_response_model: 'response-model', upstream_model_mismatch: true, input_tokens: 123, output_tokens: 45, rate_multiplier: 1, total_cost: 0.001, actual_cost: 0.001, duration_ms: 120, request_id: 'request-1' }
+  const row = { id: 1, created_at: '2026-10-07T00:00:00Z', user: { email: '用户@example.test', username: 'fixture-user' }, api_key: { name: '=SUM(1,2)' }, model: 'fixture-model', upstream_model: 'sent-model', upstream_response_model: 'response-model', upstream_model_mismatch: true, input_tokens: 123, output_tokens: 45, rate_multiplier: 1, total_cost: 0.001, actual_cost: 0.001, duration_ms: 120, request_id: 'request-1' }
   const exportPages: number[] = []
   await page.route('**/setup/status', route => route.fulfill({ json: { code: 0, data: { needs_setup: false } } }))
   await page.route('**/api/v1/**', route => {
@@ -46,12 +46,13 @@ test('admin exports paginated usage to a readable workbook', async ({ page }, te
   const sheet = workbook.getWorksheet('Usage')!
   expect(sheet.rowCount).toBe(102)
   expect(sheet.getCell('B2').value).toBe('用户@example.test')
-  expect(sheet.getCell('C2').value).toBe('=SUM(1,2)')
-  expect(sheet.getCell('C2').type).toBe(ExcelJS.ValueType.String)
-  expect(sheet.getCell('E2').value).toBe('fixture-model')
-  expect(sheet.getCell('F2').value).toBe('sent-model')
-  expect(sheet.getCell('G2').value).toBe('response-model')
-  expect(sheet.getCell('O2').value).toBe(123)
+  expect(sheet.getCell('C2').value).toBe('fixture-user')
+  expect(sheet.getCell('D2').value).toBe('=SUM(1,2)')
+  expect(sheet.getCell('D2').type).toBe(ExcelJS.ValueType.String)
+  expect(sheet.getCell('F2').value).toBe('fixture-model')
+  expect(sheet.getCell('G2').value).toBe('sent-model')
+  expect(sheet.getCell('H2').value).toBe('response-model')
+  expect(sheet.getCell('P2').value).toBe(123)
   expect(exportPages).toEqual([1, 2])
   await expect(page.getByRole('button', { name: 'Cancel Export', exact: true })).toBeHidden()
   await page.screenshot({ path: testInfo.outputPath('usage-export.png'), fullPage: true })

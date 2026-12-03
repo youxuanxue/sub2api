@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -168,6 +169,75 @@ func TestChatProviderConstraints_PlanTokenLimitCoalesce(t *testing.T) {
 	got, err = normalizeChatProviderRequest(account, "https://ark.cn-beijing.volces.com/api/v3/chat/completions", foreign)
 	require.NoError(t, err)
 	require.Equal(t, foreign, got)
+}
+
+func TestPreferChatMaxCompletionTokens(t *testing.T) {
+	onlyMax := []byte(`{"model":"gpt-6.2-astra","messages":[{"role":"user","content":"hi"}],"max_tokens":64}`)
+	original := bytes.Clone(onlyMax)
+	got := preferChatMaxCompletionTokens(onlyMax)
+	require.Equal(t, original, onlyMax)
+	require.EqualValues(t, 64, gjson.GetBytes(got, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(got, "max_tokens").Exists())
+
+	dual := []byte(`{"model":"gpt-6.2-astra","max_tokens":64,"max_completion_tokens":256}`)
+	got = preferChatMaxCompletionTokens(dual)
+	require.EqualValues(t, 256, gjson.GetBytes(got, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(got, "max_tokens").Exists())
+
+	legacy := []byte(`{"model":"gpt-4o","max_tokens":64}`)
+	require.Equal(t, legacy, preferChatMaxCompletionTokens(legacy))
+
+	already := []byte(`{"model":"o3-mini","max_completion_tokens":32}`)
+	require.Equal(t, already, preferChatMaxCompletionTokens(already))
+}
+
+func TestChatProviderConstraints_OpenAIReasoningMaxTokensRemap(t *testing.T) {
+	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+		Credentials: map[string]any{"base_url": "https://api.openai.com"}}
+	body := []byte(`{"model":"gpt-6.2-astra","messages":[{"role":"user","content":"hi"}],"max_tokens":64}`)
+	original := bytes.Clone(body)
+
+	got, err := normalizeChatProviderRequest(account, "https://api.openai.com/v1/chat/completions", body)
+	require.NoError(t, err)
+	require.Equal(t, original, body)
+	require.EqualValues(t, 64, gjson.GetBytes(got, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(got, "max_tokens").Exists())
+
+	// TokenSea/NewAPI non-Plan bridge must remap too (prod account 139 evidence).
+	bridged := preferChatMaxCompletionTokens(body)
+	require.EqualValues(t, 64, gjson.GetBytes(bridged, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(bridged, "max_tokens").Exists())
+	got, err = normalizeBridgeChatProviderRequest(account, bridge.ChannelContextInput{
+		BaseURL: "https://agent.tokensea.ai/v1",
+	}, body)
+	require.NoError(t, err)
+	require.EqualValues(t, 64, gjson.GetBytes(got, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(got, "max_tokens").Exists())
+
+	// Plan destinations still coalesce back to max_tokens after the remap.
+	volc := &Account{Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: newapiconstant.ChannelTypeVolcEngine,
+		Credentials: map[string]any{"base_url": newapiintegration.VolcEngineAgentPlanBaseURL}}
+	got, err = normalizeChatProviderRequest(volc, newapiintegration.VolcEngineAgentPlanBaseURL+"/chat/completions",
+		[]byte(`{"model":"gpt-6.2-astra","max_tokens":64,"max_completion_tokens":256}`))
+	require.NoError(t, err)
+	require.EqualValues(t, 256, gjson.GetBytes(got, "max_tokens").Int())
+	require.False(t, gjson.GetBytes(got, "max_completion_tokens").Exists())
+}
+
+func TestForwardAsRawChatCompletions_RemapsMaxTokensForGPT62Astra(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	body := []byte(`{"model":"gpt-6.2-astra","messages":[{"role":"user","content":"hi"}],"max_tokens":64,"stream":false}`)
+	original := bytes.Clone(body)
+	upstream := &httpUpstreamRecorder{err: errors.New("stop after capture")}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
+
+	_, err := svc.forwardAsRawChatCompletions(context.Background(), adaptiveProtocolTestContext("/v1/chat/completions", body), rawChatCompletionsTestAccount(), body, "")
+	require.Error(t, err)
+	require.Equal(t, "gpt-6.2-astra", gjson.GetBytes(upstream.lastBody, "model").String())
+	require.EqualValues(t, 64, gjson.GetBytes(upstream.lastBody, "max_completion_tokens").Int())
+	require.False(t, gjson.GetBytes(upstream.lastBody, "max_tokens").Exists())
+	require.Equal(t, original, body)
 }
 
 func TestChatProviderConstraints_VolcPlanSamplingBounds(t *testing.T) {

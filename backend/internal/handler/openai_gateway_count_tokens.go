@@ -134,6 +134,9 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 	}
 	account := selection.Account
 
+	if rejectSelectedAccountIfModerated(c, account.ID, nil, h.openAISecurityAuditError) {
+		return
+	}
 	setOpsSelectedAccountFrom(c, account)
 	service.BeginOpsFirstOutputAttempt(c)
 	_, err = service.ExecuteSelectedProtocol(
@@ -334,6 +337,9 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 		return
 	}
 
+	if rejectSelectedAccountIfModerated(c, account.ID, nil, h.anthropicSecurityAuditError) {
+		return
+	}
 	setOpsSelectedAccountFrom(c, account)
 	forwardBody := mappedBodyForMessages(channelMapping.Mapped, channelMapping.MappedModel)
 	defaultMappedModel := preferredMappedModel

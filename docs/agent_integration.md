@@ -92,6 +92,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/accounts/sync/crs/preview` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/today-stats/batch` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/upstream-billing-probe/batch` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/accounts/upstream-billing-probe/group-preview` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/accounts/upstream-billing-probe/settings` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/accounts/upstream-billing-probe/settings` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/usage/batch` from `backend/internal/server/routes/admin_tk_account_usage_batch_routes.go`
@@ -379,6 +380,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/admin/redeem-codes/export` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/redeem-codes/generate` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/redeem-codes/stats` from `backend/internal/server/routes/admin.go`
+- `GET /api/v1/admin/risk-control/accounts/search` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/risk-control/api-keys/test` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/risk-control/config` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/risk-control/config` from `backend/internal/server/routes/admin.go`

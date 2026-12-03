@@ -371,7 +371,7 @@ func TestRetryLoop_ErrorPolicy_NoPolicy_OriginalBehavior(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, result.resp.StatusCode)
 	require.Equal(t, antigravityMaxRetries, upstream.calls, "should exhaust all retries")
 	require.Equal(t, []int{1, 2}, retryAttempts, "should preserve the default retry schedule")
-	require.Equal(t, 1, handleErrorCount, "handleError should be called once after retries exhausted")
+	require.Zero(t, handleErrorCount, "a bare 429 does not cool the account after retries")
 }
 
 // ---------------------------------------------------------------------------

@@ -625,6 +625,12 @@ func countTokensEndpointRank(shape UniversalShape, account *Account) int {
 
 func candidateCompatibilityRank(path *candidateExecutionPath) int {
 	if path.plan == nil {
+		if path.account != nil && path.account.IsKiro() {
+			req, _ := protocolRoutingCanonicalRequest(path.ctx)
+			if _, changed := kiroTemperatureProjection(req, path.account, path.model); changed {
+				return 1
+			}
+		}
 		return 0
 	}
 	return path.plan.CompatibilityRank()

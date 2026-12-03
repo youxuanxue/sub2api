@@ -20,7 +20,7 @@ func TestStreamingProcessor_ContentFilterStopReason(t *testing.T) {
 		{name: "SAFETY", finishReason: "SAFETY", want: "refusal"},
 		{name: "STOP", finishReason: "STOP", want: "end_turn"},
 		{name: "MAX_TOKENS", finishReason: "MAX_TOKENS", want: "max_tokens"},
-		{name: "SAFETY with tool call", finishReason: "SAFETY", tool: true, want: "tool_use"},
+		{name: "SAFETY with tool call", finishReason: "SAFETY", tool: true, want: "refusal"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

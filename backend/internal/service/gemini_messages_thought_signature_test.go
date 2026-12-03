@@ -8,9 +8,7 @@ import (
 )
 
 func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToToolUse(t *testing.T) {
-	// TK keeps Claude thinking as a Gemini thought part (unlike upstream #8545 which
-	// drops thinking and only stamps the next part). The following tool_use without
-	// its own signature must still receive the real thoughtSignature, not the dummy.
+	// Only the signature carries history into the next Gemini part.
 	messages := []any{
 		map[string]any{
 			"role": "user",
@@ -47,7 +45,7 @@ func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToTool
 	}
 
 	toolMap := make(map[string]string)
-	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false)
+	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false, false)
 	require.NoError(t, err)
 	require.Len(t, contents, 3)
 
@@ -57,14 +55,10 @@ func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToTool
 
 	parts, ok := modelTurn["parts"].([]any)
 	require.True(t, ok)
-	require.Len(t, parts, 2)
+	require.Len(t, parts, 1)
+	assert.NotContains(t, parts[0], "thought")
 
-	thoughtPart, ok := parts[0].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, true, thoughtPart["thought"])
-	assert.Equal(t, "sig_real_from_upstream_999", thoughtPart["thoughtSignature"])
-
-	fnPart, ok := parts[1].(map[string]any)
+	fnPart, ok := parts[0].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "sig_real_from_upstream_999", fnPart["thoughtSignature"])
 	assert.NotEqual(t, geminiDummyThoughtSignature, fnPart["thoughtSignature"])
@@ -75,9 +69,7 @@ func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToTool
 }
 
 func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToText(t *testing.T) {
-	// TK keeps the thinking block. The following text part also receives the
-	// carried thoughtSignature so Gemini multi-turn continuity is not lost when
-	// clients omit a separate thought continuum.
+	// Only the signature carries history into the next Gemini part.
 	messages := []any{
 		map[string]any{
 			"role": "assistant",
@@ -96,7 +88,7 @@ func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToText
 	}
 
 	toolMap := make(map[string]string)
-	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false)
+	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false, false)
 	require.NoError(t, err)
 	require.Len(t, contents, 1)
 
@@ -104,14 +96,10 @@ func TestConvertClaudeMessagesToGeminiContents_PropagatesThinkingSignatureToText
 	require.True(t, ok)
 	parts, ok := modelTurn["parts"].([]any)
 	require.True(t, ok)
-	require.Len(t, parts, 2)
+	require.Len(t, parts, 1)
+	assert.NotContains(t, parts[0], "thought")
 
-	thoughtPart, ok := parts[0].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, true, thoughtPart["thought"])
-	assert.Equal(t, "sig_text_thought_777", thoughtPart["thoughtSignature"])
-
-	textPart, ok := parts[1].(map[string]any)
+	textPart, ok := parts[0].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "The answer is 42.", textPart["text"])
 	assert.Equal(t, "sig_text_thought_777", textPart["thoughtSignature"])
@@ -135,7 +123,7 @@ func TestConvertClaudeMessagesToGeminiContents_PreservesExistingToolUseSignature
 	}
 
 	toolMap := make(map[string]string)
-	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false)
+	contents, err := convertClaudeMessagesToGeminiContents(messages, toolMap, false, false)
 	require.NoError(t, err)
 	require.Len(t, contents, 1)
 

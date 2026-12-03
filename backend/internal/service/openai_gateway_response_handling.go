@@ -476,7 +476,12 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if errText := strings.TrimSpace(scanErr.Error()); errText != "" {
 				msg += ": " + errText
 			}
-			return resultWithUsage(), s.newOpenAIStreamFailoverError(c, account, false, upstreamRequestID, nil, msg), true
+			failoverErr := s.newOpenAIStreamFailoverError(c, account, false, upstreamRequestID, nil, msg)
+			// A reset/EOF before the first client byte is the shared-connection
+			// incident from #8933, not an account failure: Forward replays it once
+			// on the same account instead of switching accounts.
+			failoverErr.ConnectionResetBeforeOutput = isOpenAIUpstreamConnectionResetError(scanErr)
+			return resultWithUsage(), failoverErr, true
 		}
 		// 客户端已断开时，上游出错仅影响体验，不影响计费；返回已收集 usage
 		if clientDisconnected {
@@ -592,6 +597,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			}
 			imageCounter.AddSSEData(dataBytes)
 			searchCounter += countGrokNativeSearchCallsInSSEDataDedup(dataBytes, streamSearchSeen)
+			searchCounter = grokSearchCountWithTerminalUsage(searchCounter, dataBytes)
 
 			// Correct Codex tool calls if needed (apply_patch -> edit, etc.)
 			if correctedData, corrected := s.toolCorrector.CorrectToolCallsInSSEBytes(c, dataBytes); corrected {
@@ -1880,7 +1886,13 @@ func extractOpenAISSEErrorMessage(payload []byte) string {
 	if len(payload) == 0 {
 		return ""
 	}
-	if openAIErrorContainsPrivateDetails(gjson.ParseBytes(payload)) {
+	root := gjson.ParseBytes(payload)
+	if openAIErrorContainsPrivateDetails(root) {
+		for _, path := range []string{"response.error", "error"} {
+			if msg := openAIPublicPolicyMessage(root.Get(path)); msg != "" {
+				return msg
+			}
+		}
 		return "Upstream response failed"
 	}
 	for _, path := range []string{"response.error.message", "error.message", "message"} {
@@ -1889,6 +1901,18 @@ func extractOpenAISSEErrorMessage(payload []byte) string {
 		}
 	}
 	return sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(payload)))
+}
+
+// Only these fixed public messages are safe to return alongside private review metadata.
+func openAIPublicPolicyMessage(value gjson.Result) string {
+	switch value.Get("code").String() {
+	case "misalignment_policy_violation", "workspace_suspended":
+		switch msg := value.Get("message").String(); msg {
+		case "blocked", "This request was blocked by our safety systems.":
+			return msg
+		}
+	}
+	return ""
 }
 
 func openAIErrorContainsPrivateDetails(value gjson.Result) bool {
@@ -1996,11 +2020,75 @@ func openAIClientErrorBody(errType, message string, sources ...[]byte) gin.H {
 	return body
 }
 
+var openAISafetyReviewDetailPaths = []string{"response.error.misalignment", "error.misalignment"}
+
+// stripOpenAISafetyReviewDetailsForClient removes the upstream safety-review body
+// from a client-visible response.failed / error event. A shared OAuth account can
+// return an explanation that belongs to another downstream user's session; the
+// stable status, code and message are kept. Other payloads are returned as-is
+// without allocation. The bool is false only when the delete itself failed.
+func stripOpenAISafetyReviewDetailsForClient(payload []byte) ([]byte, bool) {
+	if !bytes.Contains(payload, []byte("misalignment")) {
+		return payload, true
+	}
+	return stripOpenAISafetyReviewDetailsForClientEvent(payload, gjson.GetBytes(payload, "type").String())
+}
+
+// stripOpenAISafetyReviewDetailsForClientEvent strips using an already resolved
+// event type, so SSE frames whose data omits "type" (the event: line names it)
+// are still covered.
+func stripOpenAISafetyReviewDetailsForClientEvent(payload []byte, eventType string) ([]byte, bool) {
+	if eventType != "response.failed" && eventType != "error" {
+		return payload, true
+	}
+	if !bytes.Contains(payload, []byte("misalignment")) {
+		return payload, true
+	}
+	updated := payload
+	for _, path := range openAISafetyReviewDetailPaths {
+		if !gjson.GetBytes(updated, path).Exists() {
+			continue
+		}
+		next, err := sjson.DeleteBytes(updated, path)
+		if err != nil {
+			return payload, false
+		}
+		updated = next
+	}
+	return updated, true
+}
+
+// stripOpenAISafetyReviewDetailsFromFailedResponseForClient is the non-streaming
+// counterpart: payload is a bare Responses object, stripped only when failed.
+func stripOpenAISafetyReviewDetailsFromFailedResponseForClient(payload []byte) []byte {
+	if !bytes.Contains(payload, []byte("misalignment")) ||
+		gjson.GetBytes(payload, "status").String() != "failed" ||
+		!gjson.GetBytes(payload, "error.misalignment").Exists() {
+		return payload
+	}
+	next, err := sjson.DeleteBytes(payload, "error.misalignment")
+	if err != nil {
+		return payload
+	}
+	return next
+}
+
 func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string, clientOutputStarted bool) ([]byte, bool) {
 	eventType = strings.TrimSpace(eventType)
 	isFailedEvent := eventType == "response.failed"
 	if (!isFailedEvent && eventType != "error") || len(payload) == 0 || !gjson.ValidBytes(payload) {
 		return payload, false
+	}
+	// Path-based reads select the first duplicate member, while client decoders
+	// may select the last. Do not relay ambiguous error envelopes.
+	root := gjson.ParseBytes(payload)
+	for _, object := range []gjson.Result{root, root.Get("response"), root.Get("error"), root.Get("response.error"), root.Get("usage")} {
+		if object.IsObject() && hasDuplicateJSONObjectKeys(object) {
+			if isFailedEvent {
+				return []byte(`{"type":"response.failed","response":{"status":"failed","error":{"type":"upstream_error","message":"Upstream response failed"}}}`), true
+			}
+			return []byte(`{"type":"error","error":{"type":"upstream_error","message":"Upstream response failed"}}`), true
+		}
 	}
 	updated := payload
 	// 容量降载码对 Codex CLI 是致命错误；事件既然要写给客户端（failover 已不可用），
@@ -2028,6 +2116,20 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 		safe["message"] = sanitizeUpstreamErrorMessage(value.Get("message").String())
 		if openAIErrorContainsPrivateDetails(value) {
 			safe["message"] = "Upstream response failed"
+			if msg := openAIPublicPolicyMessage(value); msg != "" {
+				safe["message"] = msg
+			}
+		}
+		// Preserve the original wire order when it contains only the approved scalar fields.
+		unchanged, fields := true, 0
+		value.ForEach(func(k, v gjson.Result) bool {
+			want, ok := safe[k.String()].(string)
+			fields++
+			unchanged = unchanged && ok && v.Type == gjson.String && v.String() == want
+			return unchanged
+		})
+		if unchanged && fields == len(safe) {
+			continue
 		}
 		next, err := sjson.SetBytes(updated, path, safe)
 		if err != nil {

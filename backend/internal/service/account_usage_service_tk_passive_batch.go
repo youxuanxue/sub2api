@@ -106,50 +106,67 @@ func (s *AccountUsageService) prefetchWindowStatsForPassive(ctx context.Context,
 		return // 无批量能力时不预热，交由单查路径（语义不变，只是少一层优化）
 	}
 
-	byStart := make(map[int64][]int64)
-	startTimes := make(map[int64]time.Time)
-	ids := make([]int64, 0)
-	starts := make([]time.Time, 0)
+	now := time.Now()
+	type query struct {
+		id    int64
+		start time.Time
+	}
+	grouped := make(map[time.Duration][]query)
 	for _, account := range accounts {
-		if account == nil || !account.IsAnthropicOAuthOrSetupToken() {
+		if account == nil || accountUsageWindowAdapterFor(account) != accountUsageWindowAdapterAnthropic {
 			continue
 		}
-		// 已有未过期缓存的账号无需重复查询。
-		if cached, ok := s.cache.windowStatsCache.Load(account.ID); ok {
-			if c, ok := cached.(*windowStatsCache); ok && time.Since(c.timestamp) < windowStatsCacheTTL {
+		info := s.passiveAnthropicWindows(account)
+		for _, window := range []struct {
+			duration time.Duration
+			progress *UsageProgress
+		}{{5 * time.Hour, info.FiveHour}, {7 * 24 * time.Hour, info.SevenDay}} {
+			if window.progress == nil || window.progress.ResetsAt == nil || !now.Before(*window.progress.ResetsAt) {
+				continue
+			}
+			start := window.progress.ResetsAt.Add(-window.duration)
+			if start.After(now) {
+				continue
+			}
+			key := windowStatsCacheKey{accountID: account.ID, duration: window.duration}
+			if cached, ok := s.cache.windowStatsCache.Load(key); ok {
+				if c, ok := cached.(*windowStatsCache); ok && c.startTime.Equal(start) && now.Sub(c.timestamp) < windowStatsCacheTTL {
+					continue
+				}
+			}
+			grouped[window.duration] = append(grouped[window.duration], query{account.ID, start})
+		}
+	}
+	for duration, queries := range grouped {
+		byStart := make(map[time.Time][]int64)
+		startByID := make(map[int64]time.Time)
+		var ids []int64
+		var starts []time.Time
+		for _, q := range queries {
+			start := q.start.UTC()
+			byStart[start] = append(byStart[start], q.id)
+			startByID[q.id] = start
+			ids = append(ids, q.id)
+			starts = append(starts, start)
+		}
+		if multi, ok := s.usageLogRepo.(accountWindowStatsMultiStartReader); ok {
+			statsByAccount, err := multi.GetAccountWindowStatsForStarts(ctx, ids, starts)
+			if err == nil {
+				s.storePrefetchedWindowStats(ids, statsByAccount, now, duration, startByID)
 				continue
 			}
 		}
-		startTime := account.GetCurrentWindowStartTime()
-		startKey := startTime.Unix()
-		byStart[startKey] = append(byStart[startKey], account.ID)
-		startTimes[startKey] = startTime
-		ids = append(ids, account.ID)
-		starts = append(starts, startTime)
-	}
-	if len(byStart) == 0 {
-		return
-	}
-
-	now := time.Now()
-	if multi, ok := s.usageLogRepo.(accountWindowStatsMultiStartReader); ok {
-		statsByAccount, err := multi.GetAccountWindowStatsForStarts(ctx, ids, starts)
-		if err == nil {
-			s.storePrefetchedWindowStats(ids, statsByAccount, now)
-			return
+		for startTime, ids := range byStart {
+			statsByAccount, err := batchReader.GetAccountWindowStatsBatch(ctx, ids, startTime)
+			if err != nil {
+				continue // 失败开放：该桶不预热，单查回填
+			}
+			s.storePrefetchedWindowStats(ids, statsByAccount, now, duration, startByID)
 		}
-	}
-	for startKey, ids := range byStart {
-		startTime := startTimes[startKey]
-		statsByAccount, err := batchReader.GetAccountWindowStatsBatch(ctx, ids, startTime)
-		if err != nil {
-			continue // 失败开放：该桶不预热，单查回填
-		}
-		s.storePrefetchedWindowStats(ids, statsByAccount, now)
 	}
 }
 
-func (s *AccountUsageService) storePrefetchedWindowStats(ids []int64, statsByAccount map[int64]*usagestats.AccountStats, now time.Time) {
+func (s *AccountUsageService) storePrefetchedWindowStats(ids []int64, statsByAccount map[int64]*usagestats.AccountStats, now time.Time, duration time.Duration, startByID map[int64]time.Time) {
 	for _, id := range ids {
 		ws := &WindowStats{}
 		if stats := statsByAccount[id]; stats != nil {
@@ -161,9 +178,10 @@ func (s *AccountUsageService) storePrefetchedWindowStats(ids []int64, statsByAcc
 				UserCost:     stats.UserCost,
 			}
 		}
-		s.cache.windowStatsCache.Store(id, &windowStatsCache{
+		s.cache.windowStatsCache.Store(windowStatsCacheKey{accountID: id, duration: duration}, &windowStatsCache{
 			stats:     ws,
 			timestamp: now,
+			startTime: startByID[id],
 		})
 	}
 }

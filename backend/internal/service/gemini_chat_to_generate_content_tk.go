@@ -268,18 +268,8 @@ func chatMessageGeminiParts(raw json.RawMessage) (string, []any, error) {
 				return "", nil, err
 			}
 			extras = append(extras, inline)
-		case "thinking", "reasoning":
-			thought := part.Thinking
-			if thought == "" {
-				thought = part.Reasoning
-			}
-			if thought == "" {
-				thought = part.Text
-			}
-			if strings.TrimSpace(thought) == "" {
-				continue
-			}
-			extras = append(extras, map[string]any{"thought": true, "text": thought})
+		case "thinking", "reasoning", "redacted_thinking":
+			continue
 		default:
 			return "", nil, fmt.Errorf("unsupported chat content part %q", part.Type)
 		}

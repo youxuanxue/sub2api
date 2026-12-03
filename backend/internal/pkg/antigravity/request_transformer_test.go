@@ -2,11 +2,30 @@ package antigravity
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestGenerateStableSessionID_MultimodalFirstPartKeepsConversationIdentity(t *testing.T) {
+	firstTurn := []GeminiContent{{
+		Role: "user",
+		Parts: []GeminiPart{
+			{InlineData: &GeminiInlineData{MimeType: "image/png", Data: "image-data"}},
+			{Text: "describe this"},
+		},
+	}}
+	laterTurn := append(append([]GeminiContent{}, firstTurn...),
+		GeminiContent{Role: "model", Parts: []GeminiPart{{Text: "description"}}},
+		GeminiContent{Role: "user", Parts: []GeminiPart{{Text: "follow up"}}},
+	)
+
+	if got, want := generateStableSessionID(firstTurn), generateStableSessionID(laterTurn); got != want {
+		t.Fatalf("multimodal conversation changed session ID: first=%q later=%q", got, want)
+	}
+}
 
 // TestBuildParts_ThinkingBlockWithoutSignature 测试thinking block无signature时的处理
 func TestBuildParts_ThinkingBlockWithoutSignature(t *testing.T) {
@@ -40,15 +59,15 @@ func TestBuildParts_ThinkingBlockWithoutSignature(t *testing.T) {
 			description:       "Claude模型应透传带 signature 的 thinking block（用于 Vertex 签名链路）",
 		},
 		{
-			name: "Gemini model - use dummy signature",
+			name: "Gemini model - omit unsigned history",
 			content: `[
 				{"type": "text", "text": "Hello"},
 				{"type": "thinking", "thinking": "Let me think...", "signature": ""},
 				{"type": "text", "text": "World"}
 			]`,
 			allowDummyThought: true,
-			expectedParts:     3, // 三个block都保留，thinking使用dummy signature
-			description:       "Gemini模型应该为无signature的thinking block使用dummy signature",
+			expectedParts:     2,
+			description:       "Gemini omits unsigned historical thoughts",
 		},
 	}
 
@@ -85,13 +104,9 @@ func TestBuildParts_ThinkingBlockWithoutSignature(t *testing.T) {
 				if parts[1].Text != "Let me think..." {
 					t.Fatalf("expected downgraded text %q, got %q", "Let me think...", parts[1].Text)
 				}
-			case "Gemini model - use dummy signature":
-				if len(parts) != 3 {
-					t.Fatalf("expected 3 parts, got %d", len(parts))
-				}
-				if !parts[1].Thought || parts[1].ThoughtSignature != DummyThoughtSignature {
-					t.Fatalf("expected dummy thought signature, got thought=%v signature=%q",
-						parts[1].Thought, parts[1].ThoughtSignature)
+			case "Gemini model - omit unsigned history":
+				if len(parts) != 2 || parts[0].Text != "Hello" || parts[1].Text != "World" || parts[1].ThoughtSignature != "" {
+					t.Fatalf("unexpected history: %+v", parts)
 				}
 			}
 		})
@@ -761,4 +776,34 @@ func TestTransformClaudeToGemini_ToolResultImagesReachUpstream(t *testing.T) {
 	require.NotNil(t, userParts[1].FunctionResponse.Parts[0].InlineData)
 	require.Equal(t, "image/jpeg", userParts[1].FunctionResponse.Parts[0].InlineData.MimeType)
 	require.Equal(t, "d29ybGQ=", userParts[1].FunctionResponse.Parts[0].InlineData.Data)
+}
+
+func TestBuildParts_ParallelResultsWithInterleavedNotice(t *testing.T) {
+	for _, multimodal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("multimodal=%t", multimodal), func(t *testing.T) {
+			content := json.RawMessage(`[
+				{"type":"tool_result","tool_use_id":"image-1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8="}}]},
+				{"type":"text","text":"Keep this notice."},
+				{"type":"tool_result","tool_use_id":"image-2","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"JVBERi0="}}]}
+			]`)
+			parts, stripped, err := buildParts(content, map[string]string{"image-1": "Read", "image-2": "Read"}, true, multimodal)
+			require.NoError(t, err)
+			require.False(t, stripped)
+			for i, id := range []string{"image-1", "image-2"} {
+				require.NotNil(t, parts[i].FunctionResponse)
+				require.Equal(t, id, parts[i].FunctionResponse.ID)
+			}
+			require.Equal(t, "Keep this notice.", parts[2].Text)
+			if multimodal {
+				require.Len(t, parts, 3)
+				require.Equal(t, "aGVsbG8=", parts[0].FunctionResponse.Parts[0].InlineData.Data)
+				require.Equal(t, "JVBERi0=", parts[1].FunctionResponse.Parts[0].InlineData.Data)
+			} else {
+				require.Len(t, parts, 5)
+				require.Equal(t, "aGVsbG8=", parts[3].InlineData.Data)
+				require.Equal(t, "application/pdf", parts[4].InlineData.MimeType)
+				require.Equal(t, "JVBERi0=", parts[4].InlineData.Data)
+			}
+		})
+	}
 }

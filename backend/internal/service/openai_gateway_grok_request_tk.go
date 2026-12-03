@@ -79,6 +79,6 @@ func buildGrokResponsesRequestForAccount(ctx context.Context, c *gin.Context, ac
 			req.Header.Set("OpenAI-Beta", v)
 		}
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	return req, nil
 }
