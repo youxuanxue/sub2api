@@ -17221,6 +17221,10 @@
         "func normalizeChatProviderRequest(",
         "func normalizeBridgeChatProviderRequest(",
         "normalizeStrictChatDeveloperRoles(account, targetURL, body)",
+        "body = preferChatMaxCompletionTokens(body)",
+        "return preferChatMaxCompletionTokens(body), nil",
+        "func preferChatMaxCompletionTokens(body []byte) []byte",
+        "openai.RequiresChatMaxCompletionTokens(",
         "func coalescePlanChatTokenLimit(",
         "body = coalescePlanChatTokenLimit(body)",
         "func clampVolcPlanChatSamplingBounds(",
@@ -17231,7 +17235,7 @@
         "must be one of: none, auto, required, or a named function",
         "func writeChatProviderRequestError("
       ],
-      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc Agent Plan sampling clamp + kimi-k3 max_tokens ceiling stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
+      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc Agent Plan sampling clamp + kimi-k3 max_tokens ceiling stay wired; OpenAI/TokenSea reasoning Chat models remap max_tokens→max_completion_tokens before Plan coalesce. See docs/approved/chat-plan-parameter-compatibility.md."
     },
     {
       "path": "backend/internal/service/openai_chat_roles.go",
@@ -17281,13 +17285,16 @@
         "func TestChatToolConstraints_InvalidAndUnconstrained(",
         "func TestChatProviderConstraints_DestinationAndRetryIsolation(",
         "func TestChatProviderConstraints_PlanTokenLimitCoalesce(",
+        "func TestPreferChatMaxCompletionTokens(",
+        "func TestChatProviderConstraints_OpenAIReasoningMaxTokensRemap(",
+        "func TestForwardAsRawChatCompletions_RemapsMaxTokensForGPT62Astra(",
         "func TestChatProviderConstraints_VolcPlanSamplingBounds(",
         "func TestChatProviderConstraints_ForwardRawAndAliAdaptor(",
         "func TestChatProviderConstraints_InvalidSelectionDoesNotSend(",
         "func TestChatProviderConstraints_ResponsesFallback(",
         "func TestChatToolConstraints_InvalidModeIsFieldLevel("
       ],
-      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc sampling/kimi-k3 max_tokens regressions stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
+      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc sampling/kimi-k3 max_tokens regressions stay wired; OpenAI reasoning Chat max_tokens remap regressions stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
     },
     {
       "path": "backend/internal/server/routes/gateway_terminal_routes.go",

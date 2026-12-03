@@ -359,6 +359,33 @@ func RequiresResponsesForToolCalls(model string) bool {
 		IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
 }
 
+// RequiresChatMaxCompletionTokens reports Chat Completions models that reject
+// top-level max_tokens and require max_completion_tokens instead (o-series and
+// GPT-5+/GPT-6+ reasoning families). gpt-4o and earlier keep max_tokens.
+func RequiresChatMaxCompletionTokens(model string) bool {
+	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
+	if canonical == "" {
+		canonical = strings.ToLower(strings.TrimSpace(model))
+		if slash := strings.LastIndexByte(canonical, '/'); slash >= 0 {
+			canonical = strings.TrimSpace(canonical[slash+1:])
+		}
+		canonical = strings.ReplaceAll(canonical, "_", "-")
+	}
+	if canonical == "" {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(canonical, "o1"),
+		strings.HasPrefix(canonical, "o3"),
+		strings.HasPrefix(canonical, "o4"),
+		strings.HasPrefix(canonical, "gpt-5"),
+		strings.HasPrefix(canonical, "gpt-6"):
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidateGPT61SolReasoningEffort rejects disabled reasoning instead of silently
 // increasing the client's requested effort on compatibility paths.
 func ValidateGPT61SolReasoningEffort(model, effort string) error {
