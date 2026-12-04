@@ -6,12 +6,37 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
 const (
 	maxOpenAIConcatenatedJSONDocuments = 16
 	maxOpenAIConcatenatedJSONBytes     = 16 * 1024 * 1024
 )
+
+// ScanLines emits an unterminated final line at EOF. A partial JSON object
+// can already contain a complete event type, so reject it before any caller
+// observes its type, usage, or output. Keep complete events without a newline.
+func newOpenAIResponsesSSESplit(cfg *config.Config, maxLineSize int, next bufio.SplitFunc) bufio.SplitFunc {
+	split := newBoundedSSESplit(cfg, maxLineSize, next)
+	return func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, line, err := split(data, atEOF)
+		if err != nil || !atEOF || advance != len(data) || len(line) == 0 || data[advance-1] == '\n' {
+			return advance, line, err
+		}
+		payload, ok := bytes.CutPrefix(line, []byte("data:"))
+		payload = bytes.TrimSpace(payload)
+		if ok && bytes.HasPrefix(payload, []byte("{")) && !json.Valid(payload) {
+			// Preserve the existing handling for complete documents with trailing data.
+			var event json.RawMessage
+			if json.NewDecoder(bytes.NewReader(payload)).Decode(&event) == io.ErrUnexpectedEOF {
+				return 0, nil, ErrOpenAIUpstreamStreamTruncated
+			}
+		}
+		return advance, line, err
+	}
+}
 
 // splitOpenAIConcatenatedJSONDocuments recognizes the narrow corruption shape
 // produced when multiple complete Responses events arrive in one transport

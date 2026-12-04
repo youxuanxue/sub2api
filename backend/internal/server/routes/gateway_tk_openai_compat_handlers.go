@@ -48,6 +48,10 @@ func tkOpenAICompatCountTokensPOST(h *handler.Handlers) gin.HandlerFunc {
 
 func tkModelsHandler(h *handler.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if c.Query("format") == "codex" {
+			h.Gateway.CodexModels(c)
+			return
+		}
 		if c.Query("client_version") != "" {
 			dispatchCodexModelsGateway(c, h.OpenAIGateway.CodexModels, h.Gateway.CodexModels)
 			return

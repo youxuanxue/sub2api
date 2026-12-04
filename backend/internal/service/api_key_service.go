@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"math"
 	"sort"
 	"strconv"
@@ -25,17 +27,24 @@ import (
 )
 
 var (
-	ErrAPIKeyNotFound           = infraerrors.NotFound("API_KEY_NOT_FOUND", "api key not found")
-	ErrGroupNotAllowed          = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
-	ErrAPIKeyExists             = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
+	ErrAPIKeyNotFound  = infraerrors.NotFound("API_KEY_NOT_FOUND", "api key not found")
+	ErrGroupNotAllowed = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
+	// ErrAPIKeyExists is internal only: it may describe a unique-constraint race
+	// or an existing key owned by another user. It must never reach API clients,
+	// otherwise key creation becomes an API key existence oracle.
+	ErrAPIKeyExists = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
+	// ErrAPIKeyUnavailable is the single client-facing rejection for custom keys.
+	// It intentionally does not distinguish a malformed key from a collision with
+	// an existing key, so callers cannot probe which keys exist.
+	ErrAPIKeyUnavailable        = infraerrors.BadRequest("API_KEY_UNAVAILABLE", "unable to use this key, please choose another")
 	ErrAPIKeyTooShort           = infraerrors.BadRequest("API_KEY_TOO_SHORT", "api key must be at least 16 characters")
 	ErrAPIKeyInvalidChars       = infraerrors.BadRequest("API_KEY_INVALID_CHARS", "api key can only contain letters, numbers, underscores, and hyphens")
-	ErrInvalidRoutingPreference = infraerrors.BadRequest("INVALID_ROUTING_PREFERENCE", "routing_preference must be 'default' or 'tokensea_first'")
 	ErrAPIKeyRateLimited        = infraerrors.TooManyRequests("API_KEY_RATE_LIMITED", "too many failed attempts, please try again later")
 	ErrAPIKeyCreateLimited      = infraerrors.TooManyRequests("API_KEY_CREATE_RATE_LIMITED", "too many api keys created recently, please try again later")
 	ErrAPIKeyCountExceeded      = infraerrors.Forbidden("API_KEY_COUNT_EXCEEDED", "api key count limit reached, please delete unused keys first")
 	ErrAPIKeyAuthOverloaded     = infraerrors.ServiceUnavailable("API_KEY_AUTH_OVERLOADED", "api key authentication is temporarily overloaded")
 	ErrInvalidIPPattern         = infraerrors.BadRequest("INVALID_IP_PATTERN", "invalid IP or CIDR pattern")
+	ErrInvalidRoutingPreference = infraerrors.BadRequest("INVALID_ROUTING_PREFERENCE", "routing_preference must be 'default' or 'tokensea_first'")
 	ErrInvalidRoutingMode       = infraerrors.BadRequest("INVALID_ROUTING_MODE", "routing_mode must be 'direct' or 'universal'")
 	// ErrAPIKeyExpired        = infraerrors.Forbidden("API_KEY_EXPIRED", "api key has expired")
 	ErrAPIKeyExpired = infraerrors.Forbidden("API_KEY_EXPIRED", "api key 已过期")
@@ -593,6 +602,29 @@ func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *User, group 
 	return user.CanBindGroup(group.ID, group.IsExclusive)
 }
 
+func (s *APIKeyService) selectKeyForCreation(ctx context.Context, userID int64, custom *string) (string, error) {
+	if custom == nil || *custom == "" {
+		key, err := s.GenerateKey()
+		if err != nil {
+			return "", fmt.Errorf("generate key: %w", err)
+		}
+		return key, nil
+	}
+	if err := s.ValidateCustomKey(*custom); err != nil {
+		slog.Info("custom_api_key_rejected", "user_id", userID, "reason", "invalid_format", "detail", err)
+		return "", ErrAPIKeyUnavailable
+	}
+	exists, err := s.apiKeyRepo.ExistsByKey(ctx, *custom)
+	if err != nil {
+		return "", fmt.Errorf("check key exists: %w", err)
+	}
+	if exists {
+		slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+		return "", ErrAPIKeyUnavailable
+	}
+	return *custom, nil
+}
+
 // Create 创建API Key
 func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIKeyRequest) (*APIKey, error) {
 	if err := validateCreateAPIKeyRequest(req); err != nil {
@@ -650,39 +682,18 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
-	var key string
-
-	// 判断是否使用自定义Key
-	if req.CustomKey != nil && *req.CustomKey != "" {
-		// 检查限流（仅对自定义key进行限流）
+	isCustomKey := req.CustomKey != nil && *req.CustomKey != ""
+	if isCustomKey {
 		if err := s.checkAPIKeyRateLimit(ctx, userID); err != nil {
 			return nil, err
 		}
-
-		// 验证自定义Key格式
-		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			return nil, err
-		}
-
-		// 检查Key是否已存在
-		exists, err := s.apiKeyRepo.ExistsByKey(ctx, *req.CustomKey)
-		if err != nil {
-			return nil, fmt.Errorf("check key exists: %w", err)
-		}
-		if exists {
-			// Key已存在，增加错误计数
+	}
+	key, err := s.selectKeyForCreation(ctx, userID, req.CustomKey)
+	if err != nil {
+		if errors.Is(err, ErrAPIKeyUnavailable) {
 			s.incrementAPIKeyErrorCount(ctx, userID)
-			return nil, ErrAPIKeyExists
 		}
-
-		key = *req.CustomKey
-	} else {
-		// 生成随机API Key
-		var err error
-		key, err = s.GenerateKey()
-		if err != nil {
-			return nil, fmt.Errorf("generate key: %w", err)
-		}
+		return nil, err
 	}
 
 	if err := s.checkAPIKeyCreateLimits(ctx, userID); err != nil {
@@ -714,6 +725,13 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
+		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
+		// 对外仍返回同一个通用错误，避免泄露存在性。
+		if isCustomKey && errors.Is(err, ErrAPIKeyExists) {
+			s.incrementAPIKeyErrorCount(ctx, userID)
+			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+			return nil, ErrAPIKeyUnavailable
+		}
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 
@@ -1198,6 +1216,22 @@ func (s *APIKeyService) IncrementUsage(ctx context.Context, keyID int64) error {
 		_ = s.cache.SetDailyUsageExpiry(ctx, cacheKey, 24*time.Hour)
 	}
 	return nil
+}
+
+// BillingGroupInfo contains the display text for the group bound to an API key.
+type BillingGroupInfo struct {
+	Name        string `json:"group_name"`
+	Description string `json:"group_description"`
+}
+
+// GetBillingGroupInfo loads display text only when requested by the billing endpoint.
+func (s *APIKeyService) GetBillingGroupInfo(ctx context.Context, groupID int64, language string) (*BillingGroupInfo, error) {
+	group, err := s.groupRepo.GetByIDLite(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	name, description := group.I18n.Localize(language, group.Name, group.Description)
+	return &BillingGroupInfo{Name: name, Description: description}, nil
 }
 
 // GetAvailableGroups 获取用户有权限绑定的分组列表

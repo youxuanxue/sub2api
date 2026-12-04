@@ -3,6 +3,16 @@
   "rationale": "Load-bearing TokenKey gateway/service injections that intentionally live in upstream-shaped hotspot files. These touches are small and compile-clean if dropped, so upstream merges can silently revert them unless preflight and upstream-merge PR shape check their literal hooks.",
   "sentinels": [
     {
+      "path": "backend/internal/handler/openai_page_context.go",
+      "must_contain": [
+        "return validCodexPageContext(name, output)",
+        "codexLegacySourceName.MatchString(name)",
+        "\"untrusted_content\"",
+        "if strings.TrimSpace(output) == \"\" || !validCodexUntrustedContext(name, output) {"
+      ],
+      "rationale": "HTTP Responses must convert Codex standalone untrusted_content into user text only when the context contains text."
+    },
+    {
       "path": "backend/internal/repository/concurrency_cache.go",
       "must_contain": [
         "cleanupExpiredSlotsScript.Run(ctx, c.rdb, []string{spec.slotKey(id)}",
@@ -1680,7 +1690,8 @@
         "protocolrouter.AdapterGeminiToChat:",
         "protocolExecutorsFromContext(ctx).GeminiToChat",
         "validateOAuthProxyBinding(freshAccount)",
-        "func protocolExecutionChatCompletionsEndpoint(ctx context.Context, fallback string) string {"
+        "func protocolExecutionChatCompletionsEndpoint(ctx context.Context, fallback string) string {",
+        "kiroTemperatureProjection(request, account, request.RequestedModel())"
       ],
       "rationale": "Send-time freshness must enforce the same native-only route policy as admission. CC fallback must ignore Responses/Messages plan endpoints (Volc force-chat + ResponsesIdentity)."
     },
@@ -1739,7 +1750,8 @@
       "must_contain": [
         "compatibleRequest(providerRequest, account.requestCapabilities(route.target))",
         "CompatibilityRank()",
-        "request: plan.effectiveRequest"
+        "request: plan.effectiveRequest",
+        "effective.WithoutUnsupportedTemperature()"
       ],
       "rationale": "Admission and execution must share the evaluated thinking/tool capability decision and immutable effective request."
     },
@@ -1863,7 +1875,7 @@
     {
       "path": "backend/internal/service/openai_ws_forwarder_ingress.go",
       "must_contain": [
-        "result, relayErr := sendAndRelay(turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort, currentAccountIdentitySource, currentTurnReplayInput, currentTurnReplayInputExists)",
+        "result, relayErr := sendAndRelay(turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort, currentAccountIdentitySource, currentTurnReplayInput, currentTurnReplayInputExists, allowPrevResponseRecovery)",
         "finalErr := openAIWSIngressRelayResultError(relayErr)"
       ],
       "rationale": "The native ingress 429 path must pass the current turn's replay input into the failover builder and must not unwrap a current-turn failover error back into a first-packet replay."
@@ -2560,7 +2572,8 @@
         "TestHandleCCBufferedFromAnthropicJSON_InvalidJSONReturnsFailoverUncommitted",
         "UpstreamFailoverError",
         "ShouldRetryNextAccount",
-        "c.Writer.Written()"
+        "c.Writer.Written()",
+        "func TestKiroSonnet55TemperatureThroughChatExecution("
       ],
       "rationale": "Regression for the Chat Completions transport + buffered-JSON failover SSOT: DoWithTLS / body-read / invalid-JSON failures must surface UpstreamFailoverError, allow next-account retry, leave the response uncommitted, and still persist sanitized ops upstream_errors where applicable."
     },
@@ -4264,6 +4277,27 @@
       "rationale": "TK prod P0 2026-06-25 (routing_capacity_rejection spike on gpt-5.5): a single `POST /v1/embeddings` with model=gpt-5.5 returned OpenAI 403 'You are not allowed to generate embeddings from this model'. handleOpenAI403 treated that client-induced model/endpoint capability 403 as account-level and wrote a 10-min temp_unschedulable on OAuth Codex accounts #9/#73 — the very accounts serving the bulk of gpt-5.5 chat traffic — emptying the openai compat pool and producing 628 'no available accounts' 429s until the cooldown lapsed. This companion holds the keyword predicate that handleOpenAI403 consults (anchored via the ratelimit_service.go sentinel) to SKIP the 403 counter + cooldown for deterministic per-request capability 403s, the OpenAI sibling of the Anthropic client-induced-400 skip (#2608). Dropping this file or its keywords silently restores OAuth-pool poisoning where one wrong-endpoint request cools a healthy shared account for all other models."
     },
     {
+      "path": "backend/internal/service/ratelimit_service_tk_content_policy_403.go",
+      "must_contain": [
+        "func tkIsUpstreamContentPolicy403(upstreamMsg string, responseBody []byte) bool",
+        "upstreamContentPolicy403Markers",
+        "内容策略拒绝",
+        "请调整请求内容",
+        "func tkSkipContentPolicy403AccountPenalty(account *Account, upstreamMsg string) (shouldDisable bool)",
+        "upstream_content_policy_403_skip_account_penalty"
+      ],
+      "rationale": "Prod 2026-12-04 tokensea/NewAPI accounts 136/218: content-policy 403 ('内容策略拒绝…请调整请求内容') was treated as account auth failure by handle403's generic SetError path, emptying the fable-only supply and turning follow-ups into Unsupported model 404. This companion owns the request-scoped predicate + skip-penalty return. Dropping the markers or skip helper silently restores SetError on prompt rejects."
+    },
+    {
+      "path": "backend/internal/service/ratelimit_service_tk_content_policy_403_test.go",
+      "must_contain": [
+        "TestHandleUpstreamError_TokenseaContentPolicy403SkipsSetError",
+        "TestHandleUpstreamError_NewAPIGeneric403StillSetError",
+        "TestTkIsUpstreamContentPolicy403"
+      ],
+      "rationale": "Locks the prod regression (tokensea content-policy body must not SetError / temp-unsched) and the negative (generic NewAPI WAF 403 still disables). Dropping these lets an upstream merge re-arm account poisoning without a red test."
+    },
+    {
       "path": "backend/internal/service/ratelimit_service_tk_antigravity_validation.go",
       "must_contain": [
         "func (s *RateLimitService) applyAntigravityValidationPenalty(",
@@ -4621,6 +4655,8 @@
         "s.ResetAnthropicUpstreamErrorCounter(ctx, accountID)",
         "s.notifyAccountRecovered(accountID)",
         "s.tkTryHandleUpstreamErrorPrelude(",
+        "tkIsUpstreamContentPolicy403(upstreamMsg, responseBody)",
+        "tkSkipContentPolicy403AccountPenalty(account, upstreamMsg)",
         "s.tkHandleNonOpenAI403(",
         "s.tkOpenAI403PrePenaltyGates(",
         "antigravityValidationEscalationSlotPlaceholder",
@@ -4630,7 +4666,7 @@
         "func (s *RateLimitService) ResetInternal500Counter(",
         "s.ResetInternal500Counter(ctx, accountID)"
       ],
-      "rationale": "An upstream merge that re-adds SetModelRateLimit on this 404 path reintroduces the amplifier. Anthropic 429s without reset metadata must use the configurable short cooldown unless the body is the known third-party/extra-usage rejection, otherwise production can repeatedly hit the same account with no local backoff. **Pool-mode policy (2026-05-21 revision of PR #333, anchored by `anthropicCooldownTierLadder`)**: the prior PR #333 carve-out (which let pool_mode accounts early-return before the counter via `anthropic_upstream_error_pool_mode_skipped`) is removed. The replacement is **tiered exponential cooldown**: first cooldown in a 30-min window is 30s (transient jitter shrugged off without the 10-min outage that motivated PR #248's reversal), second is 2 min, third+ is 10 min. The two carve-outs on `HandleUpstreamError` entry (`account.Platform != PlatformAnthropic` on both the pool-mode early-return AND the custom-error-codes allowlist guard) MUST stay so Anthropic 4xx/5xx still enter the dispatch — without them an upstream merge that 'simplifies' the early-returns would silently restore PR #333's broken immunity. `IncrementAnthropicCooldownTier` and `ResetAnthropicCooldownTier` are anchored separately because they are the load-bearing seams for tier escalation; a Redis client refactor that drops them would silently collapse the ladder back to a fixed 30s cooldown. The `ResetAnthropicUpstreamErrorCounter` call MUST be invoked from recovery hotpaths (ClearRateLimit, RecoverAccountState, ClearTempUnschedulable, UpdateSessionWindow allowed status) so a healed account does not carry stale strikes OR stale tier escalation. OpenAI burst 429s (Codex headers present but neither 5h nor 7d window at 100% used+with-reset) must call the TK companion TkRecordOpenAI429BurstFallthrough and return nil so handle429 falls back to the short cooldown, otherwise transient throttle surges turn into multi-day 503 windows (upstream #2258). Upstream merges in this large service file can compile cleanly while dropping any of these protections, so the sentinel anchors all policies in the hotspot file. **G1 (413 / request_too_large)**: `case 413:` short-circuits an upstream request_too_large for Anthropic (slog `anthropic_request_too_large_skip_penalty`) so an oversized request that cleared TokenKey's local body-limit but exceeded Anthropic's own cap fails back to the client without advancing the 3/3 ladder — a client looping 300KB+ sessions must not be able to cool a shared OAuth account. Dropping the case lets request_too_large fall into the default 4xx-5xx branch and silently re-arm the amplifier. Removing either hook silently regresses the corresponding non-account amplification exemption. **Recovery notify**: `notifyAccountSchedulingBlockCleared`(ClearRateLimit/RecoverAccountState 的账号真实清除汇聚点)末尾调 `s.notifyAccountRecovered(accountID)` 发飞书恢复绿卡(事件驱动)。删掉该行 → 账号恢复无任何飞书通知,恢复链路断裂。 Kiro invalid-bearer 403 handling must stay wired into handle403 before the generic SetError fallback; the companion helper alone is insufficient if this call site is dropped. 槽位占位 TTL 常量一并锚定：它取阶梯最长一档，保证「抢到槽位但收缩失败」时宁可多抑制一轮升级，也不把一次验证事件拆成多轮推向永久禁用。 OpenAI 累计 403 阶梯同样接上共享槽位：BeginEscalationEpisode 必须在 IncrementOpenAI403Count 之前，否则一层坏代理让 3 个并发请求各自递增、单档 10 分钟冷却被跳过、账号直接 SetError —— 正是 handle403 上方注释要防的「一个坏请求/一层坏代理连环永久禁用整组账号」（已用并发用例复现并反向验证）。ResetOpenAI403Counter 必须同时释放槽位。 管理员清理路径（ClearRateLimit / 清除错误状态）必须把四条渐进惩罚阶梯的计数与升级槽位全部清干净。修复前只清 OpenAI 403 / Anthropic 上游错误 / Antigravity validation 三条，漏掉 INTERNAL 500：计数器靠 24h 兜底 TTL、槽位靠 2h 占位 TTL 自然过期，于是管理员刚清完的账号在接下来最长 2h 内碰到第一次真实故障时，会被残留槽位误判成同一轮而少落一档冷却。递增侧的 owner 在 AntigravityGatewayService，依赖方向是 AntigravityGatewayService → RateLimitService，反向调用不可行，因此清理侧必须由 RateLimitService 自己持有计数器引用。"
+      "rationale": "An upstream merge that re-adds SetModelRateLimit on this 404 path reintroduces the amplifier. Anthropic 429s without reset metadata must use the configurable short cooldown unless the body is the known third-party/extra-usage rejection, otherwise production can repeatedly hit the same account with no local backoff. **Pool-mode policy (2026-05-21 revision of PR #333, anchored by `anthropicCooldownTierLadder`)**: the prior PR #333 carve-out (which let pool_mode accounts early-return before the counter via `anthropic_upstream_error_pool_mode_skipped`) is removed. The replacement is **tiered exponential cooldown**: first cooldown in a 30-min window is 30s (transient jitter shrugged off without the 10-min outage that motivated PR #248's reversal), second is 2 min, third+ is 10 min. The two carve-outs on `HandleUpstreamError` entry (`account.Platform != PlatformAnthropic` on both the pool-mode early-return AND the custom-error-codes allowlist guard) MUST stay so Anthropic 4xx/5xx still enter the dispatch — without them an upstream merge that 'simplifies' the early-returns would silently restore PR #333's broken immunity. `IncrementAnthropicCooldownTier` and `ResetAnthropicCooldownTier` are anchored separately because they are the load-bearing seams for tier escalation; a Redis client refactor that drops them would silently collapse the ladder back to a fixed 30s cooldown. The `ResetAnthropicUpstreamErrorCounter` call MUST be invoked from recovery hotpaths (ClearRateLimit, RecoverAccountState, ClearTempUnschedulable, UpdateSessionWindow allowed status) so a healed account does not carry stale strikes OR stale tier escalation. OpenAI burst 429s (Codex headers present but neither 5h nor 7d window at 100% used+with-reset) must call the TK companion TkRecordOpenAI429BurstFallthrough and return nil so handle429 falls back to the short cooldown, otherwise transient throttle surges turn into multi-day 503 windows (upstream #2258). Upstream merges in this large service file can compile cleanly while dropping any of these protections, so the sentinel anchors all policies in the hotspot file. **G1 (413 / request_too_large)**: `case 413:` short-circuits an upstream request_too_large for Anthropic (slog `anthropic_request_too_large_skip_penalty`) so an oversized request that cleared TokenKey's local body-limit but exceeded Anthropic's own cap fails back to the client without advancing the 3/3 ladder — a client looping 300KB+ sessions must not be able to cool a shared OAuth account. Dropping the case lets request_too_large fall into the default 4xx-5xx branch and silently re-arm the amplifier. Removing either hook silently regresses the corresponding non-account amplification exemption. **Recovery notify**: `notifyAccountSchedulingBlockCleared`(ClearRateLimit/RecoverAccountState 的账号真实清除汇聚点)末尾调 `s.notifyAccountRecovered(accountID)` 发飞书恢复绿卡(事件驱动)。删掉该行 → 账号恢复无任何飞书通知,恢复链路断裂。 Kiro invalid-bearer 403 handling must stay wired into handle403 before the generic SetError fallback; the companion helper alone is insufficient if this call site is dropped. 槽位占位 TTL 常量一并锚定：它取阶梯最长一档，保证「抢到槽位但收缩失败」时宁可多抑制一轮升级，也不把一次验证事件拆成多轮推向永久禁用。 OpenAI 累计 403 阶梯同样接上共享槽位：BeginEscalationEpisode 必须在 IncrementOpenAI403Count 之前，否则一层坏代理让 3 个并发请求各自递增、单档 10 分钟冷却被跳过、账号直接 SetError —— 正是 handle403 上方注释要防的「一个坏请求/一层坏代理连环永久禁用整组账号」（已用并发用例复现并反向验证）。ResetOpenAI403Counter 必须同时释放槽位。 管理员清理路径（ClearRateLimit / 清除错误状态）必须把四条渐进惩罚阶梯的计数与升级槽位全部清干净。修复前只清 OpenAI 403 / Anthropic 上游错误 / Antigravity validation 三条，漏掉 INTERNAL 500：计数器靠 24h 兜底 TTL、槽位靠 2h 占位 TTL 自然过期，于是管理员刚清完的账号在接下来最长 2h 内碰到第一次真实故障时，会被残留槽位误判成同一轮而少落一档冷却。递增侧的 owner 在 AntigravityGatewayService，依赖方向是 AntigravityGatewayService → RateLimitService，反向调用不可行，因此清理侧必须由 RateLimitService 自己持有计数器引用。 Content-policy 403 skip (tokensea/NewAPI prompt reject) must stay at the top of handle403 via tkIsUpstreamContentPolicy403 / tkSkipContentPolicy403AccountPenalty — dropping the call site restores SetError on request-scoped rejects and empties fable supply."
     },
     {
       "path": "backend/internal/service/ratelimit_service_tk_openai_403_gate.go",
@@ -5110,7 +5146,8 @@
         "GetOrCreateFingerprint(ctx, account.ID, clientHeaders, resolveTLSProfileNameForAccount(s.tlsFPProfileService, account))",
         "IsAnthropicCanonicalHaikuMimicryEnabled(ctx) || groupAdmitsNonCC)",
         "s.settingService.IsAnthropicCanonicalHaikuMimicryEnabled(ctx)",
-        "shouldRewriteSystemForNonCCMimicry(newReqModel, canonicalHaikuMimicry)"
+        "shouldRewriteSystemForNonCCMimicry(newReqModel, canonicalHaikuMimicry)",
+        "omitDefaultTemperature: plan.TemperatureLocked()"
       ],
       "rationale": "P3 companion: Claude Code OAuth mimicry fingerprint + Haiku non-CC rewrite. Dropping these reintroduces UA/header fingerprint drift."
     },
@@ -5188,7 +5225,8 @@
       "path": "backend/internal/service/gateway_claude_oauth_body.go",
       "must_contain": [
         "!strings.Contains(strings.ToLower(modelID), \"haiku\")",
-        "return tkApplyAnthropicRequestCompatibilityRules(account, body)"
+        "return tkApplyAnthropicRequestCompatibilityRules(account, body)",
+        "omitDefaultTemperature: plan.TemperatureLocked()"
       ]
     },
     {
@@ -7866,7 +7904,7 @@
     {
       "path": "backend/internal/service/openai_gateway_scheduling.go",
       "must_contain": [
-        "if newAPIGroupPromptCacheStickyEnabled(c) {",
+        "if sessionID == \"\" && newAPIGroupPromptCacheStickyEnabled(c) {",
         "sessionID = deriveNewAPIPromptCacheSessionSeed(c, body)"
       ],
       "rationale": "GenerateSessionHash must branch NewAPI groups onto deriveNewAPIPromptCacheSessionSeed before the default first-user content seed. Losing this hook silently restores account churn on NewAPI/Volc/GLM. See docs/approved/sticky-routing.md §11.6."
@@ -9963,7 +10001,7 @@
     {
       "path": "backend/cmd/server/wire_gen.go",
       "must_contain": [
-        "service.ProvideAccountUsageService(accountRepository, usageLogRepository, claudeUsageFetcher, geminiQuotaService, antigravityQuotaFetcher, grokQuotaFetcher, grokQuotaService, openAIQuotaService, usageCache, identityCache, tlsFingerprintProfileService, oAuthRefreshAPI)"
+        "service.ProvideAccountUsageService(accountRepository, usageLogRepository, claudeUsageFetcher, geminiQuotaService, antigravityQuotaFetcher, grokQuotaFetcher, grokQuotaService, openAIQuotaService, usageCache, identityCache, tlsFingerprintProfileService, oAuthRefreshAPI, openAIGatewayService, opsService)"
       ],
       "rationale": "Generated DI seam for forced Kiro usage recovery. AccountUsageService needs the shared OAuthRefreshAPI so a 401/403 Invalid-token response can refresh credentials under the same distributed lock before a single GetUsageLimits retry, without borrowing the runtime recovery path that also clears error and re-enables scheduling. Dropping the final constructor argument compiles only against stale generated code and silently restores the misleading usage 403 failure after the account leaves the active background-refresh set."
     },
@@ -12046,7 +12084,7 @@
       "path": "backend/internal/handler/gemini_v1beta_handler_tk_failover.go",
       "must_contain": [
         "failoverErr.ClientStatusCode > 0",
-        "copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)",
+        "applyRateLimitRetryAfter(c, failoverErr, h.cfg)",
         "googleError(c, failoverErr.ClientStatusCode, message)"
       ],
       "rationale": "P2 companion: Native Gemini terminal failover must emit the Google 429 envelope and safe Retry-After for classified relay capacity."
@@ -12133,7 +12171,7 @@
       "path": "backend/internal/server/routes/gateway.go",
       "must_contain": [
         "gatewayRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, tkOpenAICompatAudioSpeechHandler(h))",
-        "rootRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))"
+        "rootRoutes.Register(http.MethodPost, \"/audio/speech\", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))"
       ],
       "rationale": "Public OpenAI-compat audio speech routes on /v1 and root must stay wired to tkOpenAICompatAudioSpeechHandler; dropping either registration silently removes the TTS surface while catalog/docs still advertise it. qaCapture stays after apiKeyAuth so per-user qa_capture_enabled can skip tee/buffering."
     },
@@ -15587,7 +15625,7 @@
       "path": "backend/internal/service/gemini_sse_comment_compat.go",
       "must_contain": [
         "func geminiClientRejectsSSEComments(clientHint string) bool {",
-        "strings.Contains(hint, \"google-genai-sdk/\")",
+        "strings.Cut(hint, \"google-genai-sdk/\")",
         "strings.Contains(hint, \"gl-go/\") || strings.Contains(hint, \"gl-python/\")"
       ],
       "rationale": "go-genai / python-genai reject non-data events and a bare newline glued onto the next frame. This classifier is why Gemini-native in-stream keepalive is disabled for them while Gemini CLI still receives the whitespace frame."
@@ -17212,6 +17250,10 @@
         "func normalizeChatProviderRequest(",
         "func normalizeBridgeChatProviderRequest(",
         "normalizeStrictChatDeveloperRoles(account, targetURL, body)",
+        "body = preferChatMaxCompletionTokens(body)",
+        "return preferChatMaxCompletionTokens(body), nil",
+        "func preferChatMaxCompletionTokens(body []byte) []byte",
+        "openai.RequiresChatMaxCompletionTokens(",
         "func coalescePlanChatTokenLimit(",
         "body = coalescePlanChatTokenLimit(body)",
         "func clampVolcPlanChatSamplingBounds(",
@@ -17222,7 +17264,7 @@
         "must be one of: none, auto, required, or a named function",
         "func writeChatProviderRequestError("
       ],
-      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc Agent Plan sampling clamp + kimi-k3 max_tokens ceiling stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
+      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc Agent Plan sampling clamp + kimi-k3 max_tokens ceiling stay wired; OpenAI/TokenSea reasoning Chat models remap max_tokens→max_completion_tokens before Plan coalesce. See docs/approved/chat-plan-parameter-compatibility.md."
     },
     {
       "path": "backend/internal/service/openai_chat_roles.go",
@@ -17272,13 +17314,16 @@
         "func TestChatToolConstraints_InvalidAndUnconstrained(",
         "func TestChatProviderConstraints_DestinationAndRetryIsolation(",
         "func TestChatProviderConstraints_PlanTokenLimitCoalesce(",
+        "func TestPreferChatMaxCompletionTokens(",
+        "func TestChatProviderConstraints_OpenAIReasoningMaxTokensRemap(",
+        "func TestForwardAsRawChatCompletions_RemapsMaxTokensForGPT62Astra(",
         "func TestChatProviderConstraints_VolcPlanSamplingBounds(",
         "func TestChatProviderConstraints_ForwardRawAndAliAdaptor(",
         "func TestChatProviderConstraints_InvalidSelectionDoesNotSend(",
         "func TestChatProviderConstraints_ResponsesFallback(",
         "func TestChatToolConstraints_InvalidModeIsFieldLevel("
       ],
-      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc sampling/kimi-k3 max_tokens regressions stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
+      "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc sampling/kimi-k3 max_tokens regressions stay wired; OpenAI reasoning Chat max_tokens remap regressions stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
     },
     {
       "path": "backend/internal/server/routes/gateway_terminal_routes.go",
@@ -19505,16 +19550,16 @@
     {
       "path": "backend/internal/pkg/antigravity/stream_transformer.go",
       "must_contain": [
-        "else if GeminiContentFilterFinishReason(finishReason) {\n\t\tstopReason = \"refusal\""
+        "stopReason := claudeStopReason(finishReason, p.usedTool)"
       ],
-      "rationale": "Antigravity streaming writes Claude stop_reason refusal for a content-policy finish reason when no tool call was emitted."
+      "rationale": "The shared finish-reason mapper handles safety refusals even after tool calls."
     },
     {
       "path": "backend/internal/pkg/antigravity/response_transformer.go",
       "must_contain": [
-        "else if GeminiContentFilterFinishReason(finishReason) {\n\t\tstopReason = \"refusal\""
+        "stopReason := claudeStopReason(finishReason, p.hasToolCall)"
       ],
-      "rationale": "Antigravity non-streaming writes Claude stop_reason refusal for a content-policy finish reason when no tool call was emitted."
+      "rationale": "The shared finish-reason mapper handles safety refusals even after tool calls."
     },
     {
       "path": "backend/internal/service/gemini_finish_reason_stop_reason_test.go",
@@ -19534,17 +19579,17 @@
     {
       "path": "backend/internal/service/gemini_messages_compat_service.go",
       "must_contain": [
-        "functionResponse[\"parts\"] = images"
+        "if multimodalToolResults && len(media) > 0 {\n\t\t\t\t\t\tresponse[\"parts\"] = media\n\t\t\t\t\t} else {\n\t\t\t\t\t\ttoolImageParts = append(toolImageParts, media...)"
       ],
       "must_not_contain": [
-        "parts = append(parts, toolImageParts...)"
+        "response[\"parts\"] = media\n\t\t\t\t\t\ttoolImageParts = append"
       ],
-      "rationale": "Claude tool_result images belong inside the owning functionResponse.parts. Restoring a sibling append in this upstream hotspot mis-attributes images whenever one turn has multiple tools."
+      "rationale": "Gemini 3+ keeps each image in the owning tool result. Older models use the separate media branch."
     },
     {
       "path": "backend/internal/pkg/antigravity/request_transformer.go",
       "must_contain": [
-        "functionResponse.Parts = inlineParts"
+        "functionResponse.Parts = append(functionResponse.Parts, GeminiFunctionResponsePart{InlineData: part.InlineData})"
       ],
       "must_not_contain": [
         "parts = append(parts, extractToolResultInlineParts(block.Content)...)"
@@ -19678,7 +19723,7 @@
     {
       "path": "backend/internal/pkg/antigravity/stream_transformer.go",
       "must_contain": [
-        "p.malformedFunctionCall = true",
+        "p.malformedFunctionCall = p.usedTool || (p.deferMalformedError && !p.visibleContent)",
         "if !p.malformedFunctionCall && finishReason != \"\" {",
         "return StreamTerminalMissing"
       ],
@@ -20994,7 +21039,7 @@
       "must_contain": [
         "s.tkDropStickyForUnusableAccount(ctx, groupID, sessionHash, account)",
         "if !tkGoogle429CorroboratesAccountLimit(body) {",
-        "tkAntigravityQuotaDetail(respBody).Exists()",
+        "if isRequestScopedAntigravity429(resp.StatusCode, respBody) {",
         "s.tkDropStickyForUnusableAccount(p.ctx, p.groupID, p.sessionHash, p.account)"
       ],
       "rationale": "Anchor the two injections that stop a cooled account from being replayed: the 429 branch must consult the corroboration predicate before cooling, and the model-rate-limit path must use the ownership-checked drop instead of an unconditional delete."
@@ -21244,7 +21289,7 @@
       "path": "backend/internal/service/account_test_service.go",
       "must_contain": [
         "if retried, retryErr := s.tryRefreshOpenAIOAuthProbe401(c, account, credentialAccount, body, modelID, prompt, mode); retried {",
-        "Omit temperature: Opus 4.7+/部分模型拒绝 temperature"
+        "if !claude.RejectsTemperature(modelID) {"
       ],
       "rationale": "Admin/scheduled OpenAI OAuth probes must ForceRefresh recoverable 401 before SetError (#8855) and omit temperature (#8625)."
     },
@@ -21300,6 +21345,21 @@
       "rationale": "Ali Token Plan canonical ids self-map and are public; legacy dotted ids remain mapping-only aliases."
     },
     {
+      "path": "backend/internal/service/gateway_scheduling.go",
+      "must_contain": [
+        "case PlatformAnthropic, PlatformOpenAI, PlatformAntigravity:"
+      ],
+      "rationale": "Antigravity model-to-account routing must remain enabled in the shared platform allowlist after upstream merges."
+    },
+    {
+      "path": "backend/internal/service/gateway_multiplatform_test.go",
+      "must_contain": [
+        "func TestGatewayService_SelectAccountForModelWithPlatform_RoutedAntigravityGroup(",
+        "{ID: 2, Platform: PlatformAntigravity"
+      ],
+      "rationale": "Keep a behavioral regression proving Antigravity model routing selects the bound account over the higher-priority unbound account."
+    },
+    {
       "path": "backend/internal/service/ops_upstream_context.go",
       "must_contain": [
         "func normalizeOpsUpstreamErrorsJSON(",
@@ -21347,6 +21407,79 @@
         "func TestOpsErrorLoggerCoalescedTailSuppressedForOptedOutUser("
       ],
       "rationale": "End-to-end coverage through the real middleware. Verified by mutation: deleting any single markOpsErrorLogUserOptOut call site compiles and passes every isolated unit test, so these three are the only mechanical anchors for the pre-auth suppression contract."
+    },
+    {
+      "path": "backend/internal/config/cors_origins_tk.go",
+      "must_contain": [
+        "func resolveCORSAllowedOriginsTK(configured []string, frontendURL string) []string",
+        "if env := strings.TrimSpace(os.Getenv(\"CORS_ALLOWED_ORIGINS\")); env != \"\" {",
+        "out = appendDualFacadeCompanions(out)",
+        "case \"https://tokenkey.dev\":",
+        "case \"https://callmodel.io\":"
+      ],
+      "rationale": "Empty cors.allowed_origins on host config.yaml makes apex→api Quickstart OPTIONS 403; image-only rolling does not rewrite that file. resolveCORSAllowedOriginsTK must keep deriving SPA origins from SERVER_FRONTEND_URL / SITE_DOMAIN / GLOBAL_SITE_DOMAIN and the tokenkey.dev↔callmodel.io companion pair. Dropping the env override, derive path, or companion silently restores Failed-to-fetch on tool-connect probes while unit tests for unrelated config still pass."
+    },
+    {
+      "path": "backend/internal/config/config.go",
+      "must_contain": [
+        "cfg.CORS.AllowedOrigins = resolveCORSAllowedOriginsTK(",
+        "normalizeStringSlice(cfg.CORS.AllowedOrigins),",
+        "cfg.Server.FrontendURL,"
+      ],
+      "rationale": "Upstream-shaped config.go must keep calling resolveCORSAllowedOriginsTK at load time. A merge that restores bare normalizeStringSlice(cfg.CORS.AllowedOrigins) compiles and skips the TK derive path, re-opening empty-allowlist CORS failures after rolling deploys."
+    },
+    {
+      "path": "backend/internal/config/cors_origins_tk_test.go",
+      "must_contain": [
+        "func TestResolveCORSAllowedOriginsTK_EnvWins(",
+        "func TestResolveCORSAllowedOriginsTK_EmptyEnvFallsThroughToDerive(",
+        "func TestResolveCORSAllowedOriginsTK_DeriveFrontendOnlyAddsCompanion(",
+        "func TestResolveCORSAllowedOriginsTK_EmptyStaysEmptyWithoutFrontend("
+      ],
+      "rationale": "Focused regressions for CORS env precedence, Compose-empty-env fallthrough, dual-facade companion derivation, and API-only empty stay-deny. Losing these lets a silent restore of bare yaml allowlists ship without covering the Quickstart CORS failure mode."
+    },
+    {
+      "path": "backend/internal/service/gemini_servable_traffic_alias_tk.go",
+      "must_contain": [
+        "func canonicalGeminiServableTrafficModel(model string) string",
+        "target, ok := geminiTrafficAliases[id]",
+        "models/"
+      ],
+      "rationale": "Withdrawn Gemini client ids (gemini-3-flash-preview) must rewrite onto the servable wire id before allowlist/upstream resolution. Pricing overlay aliases do not admit traffic; losing this owner returns unsupported_model 404 for Gemini CLI google_web_search."
+    },
+    {
+      "path": "backend/internal/service/gemini_servable_traffic_alias_tk_test.go",
+      "must_contain": [
+        "func TestCanonicalGeminiServableTrafficModel(t *testing.T)",
+        "func TestGeminiServableTrafficAliasRoutesWithdrawnPreview(t *testing.T)",
+        "func TestGeminiServableTrafficAliasLeavesUnknownModelUnsupported(t *testing.T)",
+        "tools\":[{\"googleSearch\":{}}]"
+      ],
+      "rationale": "Protect positive routing of geminiTrafficAliases onto servable wire ids (including googleSearch bodies) and keep unknown models on ErrUniversalUnsupportedModel."
+    },
+    {
+      "path": "backend/internal/service/account.go",
+      "must_contain": [
+        "if aliased := canonicalGeminiServableTrafficModel(trimmed); aliased != trimmed {",
+        "return aliased"
+      ],
+      "rationale": "normalizeRequestedModelForLookup must call canonicalGeminiServableTrafficModel so Antigravity/Vertex floors that omit withdrawn preview keys still admit and resolve onto gemini-3-flash."
+    },
+    {
+      "path": "backend/internal/service/account_model_mapping_ssot_tk.go",
+      "must_contain": [
+        "var geminiTrafficAliases = map[string]string{",
+        "\"gemini-3-flash-preview\": \"gemini-3-flash\"",
+        "canonicalGeminiServableTrafficModel"
+      ],
+      "rationale": "geminiTrafficAliases is the shared routing table for withdrawn Gemini client ids. Pricing _aliases bill the same pairs but do not rewrite wire admission; keep the preview→flash pair and the comment pointing at canonicalGeminiServableTrafficModel."
+    },
+    {
+      "path": "backend/internal/service/gateway_count_tokens_tk_oauth_mimicry.go",
+      "must_contain": [
+        "omitDefaultTemperature: plan.TemperatureLocked()"
+      ],
+      "rationale": "Preserve the plan decision during outbound default handling."
     }
   ]
 }

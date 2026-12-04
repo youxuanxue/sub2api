@@ -120,7 +120,7 @@ func (r stubOpenAIAccountRepo) ListAllWithFilters(_ context.Context, platform, _
 		if status != "" && acc.Status != status {
 			continue
 		}
-		if groupID > 0 && len(acc.GroupIDs) > 0 && !openAIStickyAccountMatchesGroup(&acc, &groupID) {
+		if groupID > 0 && len(acc.GroupIDs) > 0 && !acc.matchesSchedulingGroup(&groupID) {
 			continue
 		}
 		result = append(result, acc)
@@ -274,7 +274,7 @@ func (r groupAwareStubOpenAIAccountRepo) ListSchedulableByGroupIDAndPlatforms(_ 
 	}
 	var result []Account
 	for _, acc := range r.accounts {
-		if _, ok := allowed[acc.Platform]; ok && openAIStickyAccountMatchesGroup(&acc, &groupID) {
+		if _, ok := allowed[acc.Platform]; ok && acc.matchesSchedulingGroup(&groupID) {
 			result = append(result, acc)
 		}
 	}
@@ -284,7 +284,7 @@ func (r groupAwareStubOpenAIAccountRepo) ListSchedulableByGroupIDAndPlatforms(_ 
 func (r groupAwareStubOpenAIAccountRepo) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]Account, error) {
 	var result []Account
 	for _, acc := range r.accounts {
-		if acc.Platform == platform && openAIStickyAccountMatchesGroup(&acc, nil) {
+		if acc.Platform == platform && acc.matchesSchedulingGroup(nil) {
 			result = append(result, acc)
 		}
 	}
@@ -889,6 +889,33 @@ func TestOpenAISelectAccountWithLoadAwareness_ImageRateLimitSkipsOnlyImageReques
 	if textSelection.ReleaseFunc != nil {
 		textSelection.ReleaseFunc()
 	}
+}
+
+// When the load-aware initial filter drops every candidate because of a
+// model-level cooldown, the error must attribute the aggregate
+// model_rate_limited count to the persisted cooldown reason.
+func TestOpenAISelectAccountWithLoadAwareness_NoAvailableErrorReportsModelCooldownReason(t *testing.T) {
+	groupID := int64(1)
+	limited := Account{
+		ID:          1,
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Status:      StatusActive,
+		Schedulable: true,
+		Concurrency: 1,
+		Extra:       modelRateLimitExtra(openAIImageGenerationRateLimitKey, time.Now().Add(10*time.Minute).UTC().Format(time.RFC3339), openAIImageRateLimitReason),
+	}
+	svc := &OpenAIGatewayService{
+		accountRepo:        stubOpenAIAccountRepo{accounts: []Account{limited}},
+		concurrencyService: NewConcurrencyService(stubConcurrencyCache{}),
+	}
+
+	selection, err := svc.SelectAccountWithLoadAwareness(WithOpenAIImageGenerationIntent(context.Background()), &groupID, "", "gpt-5.4", nil)
+	require.Error(t, err)
+	require.ErrorIs(t, err, ErrNoAvailableAccounts)
+	require.Nil(t, selection)
+	require.Contains(t, err.Error(), "model_rate_limited=1")
+	require.Contains(t, err.Error(), "model_rate_limited_reasons=openai_image_rate_limited:1")
 }
 
 func TestOpenAISelectAccountWithLoadAwareness_FiltersUnschedulableWhenNoConcurrencyService(t *testing.T) {

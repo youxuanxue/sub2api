@@ -496,6 +496,10 @@ func TestCandidateWebSocket_RevalidatesKeyAfterWaitingForFirstFrame(t *testing.T
 }
 
 func TestCandidateWebSocket_PassthroughReacquiresSlotsForEachTurn(t *testing.T) {
+	previousWait := openAIWSUserSlotWait
+	openAIWSUserSlotWait = 300 * time.Millisecond
+	t.Cleanup(func() { openAIWSUserSlotWait = previousWait })
+
 	for _, scope := range []string{"account", "user"} {
 		t.Run(scope, func(t *testing.T) {
 			fixture := newCandidateWSSocketFixture(t, service.OpenAIWSIngressModePassthrough, false)

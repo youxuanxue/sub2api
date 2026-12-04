@@ -272,10 +272,11 @@ func newAPIAliTokenPlanModelMappingPresetIDs() []string {
 // Keep the aliases scoped to Plan; other providers may still serve old versions.
 func newAPIVolcEngineAgentPlanModelAliases() map[string]string {
 	return map[string]string{
-		"deepseek-chat":           "deepseek-v4.1-flash",
-		"deepseek-flash":          "deepseek-v4.1-flash",
-		"doubao-seedream-5.0-pro": "doubao-seedream-5-0-pro",
-		"kimi-k2.8":               "kimi-k2.8-preview",
+		"deepseek-chat":            "deepseek-v4.1-flash",
+		"deepseek-flash":           "deepseek-v4.1-flash",
+		"deepseek-v4.1-flash-1017": "deepseek-v4.1-flash",
+		"doubao-seedream-5.0-pro":  "doubao-seedream-5-0-pro",
+		"kimi-k2.8":                "kimi-k2.8-preview",
 	}
 }
 
@@ -347,6 +348,7 @@ var aliTokenPlanForbiddenModelMappingKeys = []string{
 	"deepseek-v4-pro",
 	"deepseek-v4-pro-0813",
 	"deepseek-v4.1-flash",
+	"deepseek-v4.1-flash-1017",
 	"qwen-audio-3.0-realtime-plus",
 }
 

@@ -93,6 +93,10 @@ jobs:
             echo
             echo "Provider/LiteLLM 传感器在 ${OWNERS} 个已存在 owner 上发现价格维度变化，并生成仅修改 registry 的候选。此 PR 不会自动发布；合并到受保护 main 后才由独立 publisher 热生效。"
             echo
+            echo "sentinel-registry-reviewed：仅更新既有 owner 的计费数字，不新增 load-bearing 行为或文件；现有 pricing-availability / overlay 锚点仍覆盖该表面，无需改 sentinel literal。"
+            echo
+            echo "no-web-impact：仅 registry 计费数字，无 Web/UI/config surface 变更。"
+            echo
             echo "## 风险"
             echo
             echo "外部数据仅是证据。请人工核对 requested model、routed model、billing owner 与全部计费维度。新模型和路由别名不会由本 PR 自动上架。"

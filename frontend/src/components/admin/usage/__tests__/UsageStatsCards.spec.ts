@@ -54,6 +54,7 @@ describe('UsageStatsCards', () => {
       global: {
         stubs: {
           Icon: true,
+          Teleport: true,
         },
       },
     })
@@ -93,6 +94,7 @@ describe('UsageStatsCards', () => {
       global: {
         stubs: {
           Icon: true,
+          Teleport: true,
         },
       },
     })
@@ -102,5 +104,8 @@ describe('UsageStatsCards', () => {
     expect(text).toContain('28ms')
     expect(text).not.toContain('Avg Duration')
     expect(text).not.toContain('10.58s')
+    // 浮层挂到 body 且默认 display: none，固定宽度不会撑宽窄屏页面
+    const tooltip = wrapper.get('[role="tooltip"]')
+    expect(tooltip.isVisible()).toBe(false)
   })
 })

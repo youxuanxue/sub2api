@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	kiroproto "github.com/Wei-Shaw/sub2api/internal/integration/kiro"
 )
 
 const tkKiroQuotaLimitIncidentReason = "kiro_quota_limit"
@@ -20,7 +22,7 @@ func tkIsKiroQuotaLimit402(account *Account, statusCode int, upstreamMsg string,
 	if haystack == "" {
 		haystack = strings.ToLower(strings.TrimSpace(string(responseBody)))
 	}
-	return strings.Contains(haystack, tkKiroQuotaLimitMarker)
+	return strings.Contains(haystack, tkKiroQuotaLimitMarker) || kiroproto.IsMonthlyQuotaException(responseBody)
 }
 
 func (s *RateLimitService) tkHandleKiroQuotaLimit402(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) bool {

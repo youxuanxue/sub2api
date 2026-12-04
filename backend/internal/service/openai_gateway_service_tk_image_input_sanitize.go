@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
 )
@@ -18,8 +20,9 @@ func openAIRequestBodyMayContainImageInput(body []byte) bool {
 	if len(body) == 0 {
 		return false
 	}
-	input := gjson.GetBytes(body, "input")
-	messages := gjson.GetBytes(body, "messages.#-1")
+	root := parseRawJSONView(body)
+	input := root.Get("input")
+	messages := root.Get("messages.#-1")
 	return openAIJSONValueMayContainImageInput(input) || openAIJSONValueMayContainImageInput(messages)
 }
 
@@ -48,7 +51,7 @@ func openAIJSONValueMayContainImageInput(value gjson.Result) bool {
 }
 
 func openAIRequestBodyMayContainEmptyBase64InputImage(body []byte) bool {
-	if len(body) == 0 || !openAIRequestBodyMayContainInputImageToken(body) {
+	if len(body) == 0 || !openAIRequestBodyMayContainEmptyBase64DataURI(body) || !openAIRequestBodyMayContainInputImageToken(body) {
 		return false
 	}
 	input := parseRawJSONView(body).Get("input")
@@ -82,10 +85,41 @@ func openAIJSONValueMayContainEmptyBase64InputImage(value gjson.Result) bool {
 		return found
 	}
 	if value.IsObject() {
-		if strings.TrimSpace(value.Get("type").String()) == "input_image" && isEmptyBase64DataURI(value.Get("image_url").String()) {
+		var (
+			itemType     string
+			imageURL     string
+			content      gjson.Result
+			seenType     bool
+			seenImageURL bool
+			seenContent  bool
+		)
+		value.ForEach(func(key, v gjson.Result) bool {
+			switch key.Str {
+			case "type":
+				if !seenType {
+					seenType = true
+					itemType = strings.TrimSpace(v.String())
+				}
+			case "image_url":
+				if !seenImageURL {
+					seenImageURL = true
+					imageURL = v.String()
+				}
+			case "content":
+				if !seenContent {
+					seenContent = true
+					content = v
+				}
+			}
+			return !seenType || !seenImageURL || !seenContent
+		})
+		if itemType == "input_image" && isEmptyBase64DataURI(imageURL) {
 			return true
 		}
-		return openAIJSONValueMayContainEmptyBase64InputImage(value.Get("content"))
+		if seenContent {
+			return openAIJSONValueMayContainEmptyBase64InputImage(content)
+		}
+		return false
 	}
 	return false
 }
@@ -204,5 +238,71 @@ func isEmptyBase64DataURI(raw string) bool {
 	if !strings.HasPrefix(rest, "base64,") {
 		return false
 	}
-	return strings.TrimSpace(strings.TrimPrefix(rest, "base64,")) == ""
+	payload := strings.TrimPrefix(rest, "base64,")
+	for i := 0; i < len(payload); {
+		if b := payload[i]; b < 0x80 {
+			if b != ' ' && b != '\t' && b != '\n' && b != '\r' && b != '\v' && b != '\f' {
+				return false
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(payload[i:])
+		if !unicode.IsSpace(r) {
+			return false
+		}
+		i += size
+	}
+	return true
 }
+
+func openAIRequestBodyMayContainEmptyBase64DataURI(body []byte) bool {
+	if JSONMayEscapePlainASCII(body) {
+		return true
+	}
+	rest := body
+	for {
+		idx := bytes.Index(rest, openAIBase64PrefixBytes)
+		if idx < 0 {
+			return false
+		}
+		i := idx + len(openAIBase64PrefixBytes)
+		for i < len(rest) {
+			b := rest[i]
+			switch b {
+			case '"':
+				return true
+			case ' ', '\t', '\n', '\r':
+				i++
+			case '\\':
+				if i+1 >= len(rest) {
+					return true
+				}
+				switch rest[i+1] {
+				case 't', 'n', 'r', 'f', 'u':
+					// 可能是转义空白（如 \n/\t/\u0020/\u3000），继续或保守放行
+					if rest[i+1] == 'u' {
+						return true
+					}
+					i += 2
+				default:
+					// 非空白转义（如 \/），不为空
+					goto nextMatch
+				}
+			default:
+				if b >= 0x80 {
+					// 可能是多字节 Unicode 空白，保守交由结构扫描判定
+					return true
+				}
+				goto nextMatch
+			}
+		}
+		if i >= len(rest) {
+			return true
+		}
+	nextMatch:
+		rest = rest[idx+len(openAIBase64PrefixBytes):]
+	}
+}
+
+var openAIBase64PrefixBytes = []byte("base64,")

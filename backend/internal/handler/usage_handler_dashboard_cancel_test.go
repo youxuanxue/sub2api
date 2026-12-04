@@ -48,7 +48,7 @@ func runDashboardAPIKeysUsageErrorTest(t *testing.T, queryErr error) *httptest.R
 		dashboardCancelAPIKeyRepo{}, nil, nil, nil, nil, nil, &config.Config{},
 	)
 	usageService := service.NewUsageService(dashboardCancelUsageRepo{err: queryErr}, nil, nil, nil)
-	h := NewUsageHandler(usageService, apiKeyService, nil, nil)
+	h := NewUsageHandler(usageService, apiKeyService, nil, nil, nil)
 
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)

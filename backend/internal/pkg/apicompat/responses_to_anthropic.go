@@ -55,8 +55,6 @@ func ResponsesToAnthropic(resp *ResponsesResponse, model string) *AnthropicRespo
 				Name:  item.Name,
 				Input: anthropicToolUseInput(item.Type, item.Name, item.Arguments),
 			})
-		case "tool_search_call":
-			blocks = append(blocks, toolSearchCallToolUse(item))
 		case "custom_tool_call":
 			if !resp.RenderCustomToolCalls || (resp.XAIServerSideSearch && IsServerSideSearchCall(item.Type, item.CallID)) {
 				continue
@@ -67,7 +65,12 @@ func ResponsesToAnthropic(resp *ResponsesResponse, model string) *AnthropicRespo
 				Name:  item.Name,
 				Input: anthropicToolUseInput(item.Type, item.Name, item.Input),
 			})
+		case "tool_search_call":
+			blocks = append(blocks, toolSearchCallToolUse(item))
 		case "web_search_call":
+			if item.Status != "completed" {
+				continue
+			}
 			toolUseID := "srvtoolu_" + item.ID
 			query := ""
 			if item.Action != nil {
@@ -80,11 +83,10 @@ func ResponsesToAnthropic(resp *ResponsesResponse, model string) *AnthropicRespo
 				Name:  "web_search",
 				Input: inputJSON,
 			})
-			emptyResults, _ := json.Marshal([]struct{}{})
 			blocks = append(blocks, AnthropicContentBlock{
 				Type:      "web_search_tool_result",
 				ToolUseID: toolUseID,
-				Content:   emptyResults,
+				Content:   webSearchCallResults(&item),
 			})
 		}
 	}
@@ -238,7 +240,8 @@ type ResponsesEventToAnthropicState struct {
 	EmittedAnyContentBlock bool
 	// PendingThinkingSignature is filled from reasoning.encrypted_content and
 	// emitted as signature_delta before the thinking block is closed.
-	PendingThinkingSignature string
+	PendingThinkingSignature  string
+	emittedThinkingSignatures map[string]bool
 	// ReasoningTextEmitted 避免 output_item.done 在已有 delta 时重复抄 thinking。
 	ReasoningTextEmitted bool
 	// TextEmitted 避免 response.completed.output 在已有 text delta 时重复抄正文。
@@ -463,6 +466,9 @@ func resToAnthBackfillCompletedOutput(evt *ResponsesStreamEvent, state *Response
 	for _, item := range evt.Response.Output {
 		switch item.Type {
 		case "reasoning":
+			if state.emittedThinkingSignatures[strings.TrimSpace(item.EncryptedContent)] {
+				continue
+			}
 			if state.ReasoningTextEmitted {
 				if sig := strings.TrimSpace(item.EncryptedContent); sig != "" && state.PendingThinkingSignature == "" {
 					state.PendingThinkingSignature = sig
@@ -886,9 +892,6 @@ func resToAnthHandleWebSearchDone(evt *ResponsesStreamEvent, state *ResponsesEve
 	state.EmittedAnyContentBlock = true
 
 	// Emit web_search_tool_result block (start + stop).
-	// Content is empty because OpenAI does not expose individual search results;
-	// the model consumes them internally and produces text output.
-	emptyResults, _ := json.Marshal([]struct{}{})
 	idx2 := state.ContentBlockIndex
 	events = append(events, AnthropicStreamEvent{
 		Type:  "content_block_start",
@@ -896,7 +899,7 @@ func resToAnthHandleWebSearchDone(evt *ResponsesStreamEvent, state *ResponsesEve
 		ContentBlock: &AnthropicContentBlock{
 			Type:      "web_search_tool_result",
 			ToolUseID: toolUseID,
-			Content:   emptyResults,
+			Content:   webSearchCallResults(evt.Item),
 		},
 	})
 	events = append(events, AnthropicStreamEvent{
@@ -1024,6 +1027,10 @@ func closeCurrentBlock(state *ResponsesEventToAnthropicState) []AnthropicStreamE
 	// reasoning for the next turn (required for Grok multi-turn cache).
 	if state.CurrentBlockType == "thinking" {
 		if sig := strings.TrimSpace(state.PendingThinkingSignature); sig != "" {
+			if state.emittedThinkingSignatures == nil {
+				state.emittedThinkingSignatures = make(map[string]bool)
+			}
+			state.emittedThinkingSignatures[sig] = true
 			events = append(events, AnthropicStreamEvent{
 				Type:  "content_block_delta",
 				Index: &idx,

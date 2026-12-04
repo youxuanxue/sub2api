@@ -321,6 +321,7 @@
         "!errors.Is(err, ErrInvalidToolUse)",
         "IsUnsupportedImageFormatError(errBody)",
         "func isKiroMonthlyQuotaLimitBody",
+        "resp.StatusCode == http.StatusBadRequest && IsMonthlyQuotaException(errBody)",
         "isKiroMonthlyQuotaLimitBody(errBody)",
         "ErrInvalidEventStream",
         "maxKiroEventFrame",
@@ -406,6 +407,7 @@
         "TestCallKiroAPI_ResponseReadFailureDoesNotReplayCommittedConsumer",
         "TestCallKiroAPI_CanceledContextSkipsEndpointAttempts",
         "TestCallKiroAPI_RuntimeMonthlyQuota402DoesNotFallThrough",
+        "TestCallKiroAPI_RuntimeQuota400",
         "TestCallKiroAPI_RuntimeOther402StillFallsThrough",
         "TestCallKiroAPI_Runtime429DoesNotFallThroughToLegacy",
         "TestCallKiroAPI_LegacyVersionMaskDoesNotContinue"
@@ -826,6 +828,7 @@
         "KiroEndpointQuotaExhaustedRetryAfterSeconds()",
         "TkClientFacingBusy429Message",
         "func classifyKiroForwardError",
+        "statusCode == http.StatusBadRequest && kiroproto.IsMonthlyQuotaException(body)",
         "func classifyAndRecordKiroForwardError",
         "MarkOpsClientContentFiltered(c)",
         "func classifyKiroOpaqueFailure",
@@ -1149,6 +1152,7 @@
       "path": "backend/internal/service/ratelimit_service_tk_kiro_quota402_test.go",
       "must_contain": [
         "TestTkHandleKiroQuotaLimit402_DisablesAccountAndAlerts",
+        "TestKiroMonthlyQuota400DisablesAccount",
         "TestHandleUpstreamError_Kiro402ReachedLimitUsesDedicatedReason",
         "TestClassifyIncident_KiroQuotaLimit_IsImmediateP0"
       ],

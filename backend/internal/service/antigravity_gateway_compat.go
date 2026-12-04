@@ -332,7 +332,11 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 			return nil, err
 		}
 		body = ensureGeminiFunctionCallThoughtSignatures(body)
-		body = applyGeminiCompatThinkingConfig(body, claudeBody, mappedModel, claudeRequest != nil && claudeRequest.Stream)
+		includeThoughts := claudeRequest != nil && claudeRequest.Stream
+		if s.settingService != nil && s.settingService.cfg != nil && s.settingService.cfg.Gateway.AntigravityGeminiOmitIncludeThoughts {
+			includeThoughts = false
+		}
+		body = applyGeminiCompatThinkingConfig(body, claudeBody, mappedModel, includeThoughts)
 		body, err = injectIdentityPatchToGeminiRequest(body)
 		if err != nil {
 			return nil, err
@@ -426,10 +430,7 @@ func antigravityCompatProxyURL(account *Account) string {
 
 func (s *AntigravityGatewayService) handleAntigravityCompatTransportError(c *gin.Context, err error) error {
 	if switchErr, ok := IsAntigravityAccountSwitchError(err); ok {
-		return &UpstreamFailoverError{
-			StatusCode:        http.StatusServiceUnavailable,
-			ForceCacheBilling: switchErr.IsStickySession,
-		}
+		return switchErr.failoverError()
 	}
 	if IsClientClosedRequest(c, err) {
 		return s.writeAntigravityCompatError(c, antigravityStatusClientClosed, "client_disconnected", "Client disconnected before upstream response")
@@ -532,8 +533,15 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 	resp *http.Response,
 ) error {
 	body := s.readUpstreamErrorBody(resp)
-	s.handleUpstreamError(
+	if isRequestScopedAntigravity429(resp.StatusCode, body) {
+		if delay := resp.Header.Get("Retry-After"); delay != "" {
+			c.Header("Retry-After", delay)
+		}
+		return s.writeAntigravityRequestError(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), body)
+	}
+	s.handleUpstreamErrorAfterRetryLoop(
 		ctx,
+		c,
 		call.prefix,
 		account,
 		resp.StatusCode,
@@ -546,7 +554,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 	)
 	message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractAntigravityErrorMessage(body)))
 	if resp.StatusCode == http.StatusForbidden && googleGeneric403StopsFailover(ctx) {
-		return s.writeAntigravityUpstream403(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), body)
+		return s.writeAntigravityRequestError(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), body)
 	}
 	googleSemantic := antigravityGatewayFailureSemantic(resp.StatusCode, body)
 	shouldFailover := s.shouldFailoverUpstreamError(resp.StatusCode)

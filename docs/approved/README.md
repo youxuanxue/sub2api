@@ -122,6 +122,7 @@ cn-prod（腾讯北京）发版与多应用机契约：[cn-prod 多应用机滚�
 | [`gpt-image-aspect-ratio-soft-control.md`](gpt-image-aspect-ratio-soft-control.md) | GPT Image `aspect_ratio` soft marker, floor identity |
 | [`gpt-image-native-cutover.md`](gpt-image-native-cutover.md) | GPT Image OAuth 默认原生 Images，404/405 回退 Responses |
 | [`universal-key-routing.md`](universal-key-routing.md) | Universal key routing |
+| [`claude-temperature-compatibility.md`](claude-temperature-compatibility.md) | Claude 端点的 temperature 兼容决策与执行边界 |
 | [`candidate-eligibility-ssot.md`](candidate-eligibility-ssot.md) | Candidate scheduling policy and implementation boundary |
 | [`multimodal-supply-capability-ssot.md`](multimodal-supply-capability-ssot.md) | Multimodal supply gate: ContentKinds ∩ evidence-backed known-negatives (not a Plan rewrite) |
 | [`volc-kimi-chat-compatibility.md`](volc-kimi-chat-compatibility.md) | Volc Agent Plan Kimi Chat compatibility（按日 Evidence 已删） |
@@ -166,7 +167,7 @@ cn-prod（腾讯北京）发版与多应用机契约：[cn-prod 多应用机滚�
 | [`design-prod-physical-backup.md`](design-prod-physical-backup.md) | pgBackRest 节奏；存储/唯一 repo 见 design-tencent-cos-backup-node1-qa |
 | [`billing-dedup-retention.md`](billing-dedup-retention.md) | 计费去重表：热表 7 天、含归档共 30 天，超期直接删除 |
 | [`design-tencent-cos-backup-node1-qa.md`](design-tencent-cos-backup-node1-qa.md) | 腾讯 COS 唯一 repo + node1 QA/备份兜底契约 |
-| [`design-data-plane-split.md`](design-data-plane-split.md) | prod 与 cn-prod 数据面从应用机拆到同私网数据机；逐站停写切流，窗口需单独审批 |
+| [`design-data-plane-split.md`](design-data-plane-split.md) | prod 与 cn-prod 数据面从应用机拆到同私网数据机；现网 prod 4C16G/PG12G、Redis Docker 1G / cn Redis 512MB |
 | [`design-apex-domain-phase2.md`](design-apex-domain-phase2.md) | Apex domain phase2 |
 
 ### Ops / admin / misc
@@ -203,3 +204,4 @@ cn-prod（腾讯北京）发版与多应用机契约：[cn-prod 多应用机滚�
 - [用户历史用量账单查询与下载](historical-usage-billing.md) — 已交付（US-073 Done）；approved 已删，验收以 Story + Linked Tests 为准。
 - [GPT Image OAuth 观感脚手架](gpt-image-oauth-perceived-quality.md) — 一次性脚手架；已删，活契约见 strict canvas / native cutover。
 - tk_101 删列后一次性 VACUUM one-shot（原 `vacuum-ops-error-logs`）— 舰队已执行完毕，脚本已删。
+- `tender-batch-metering.md` — 标书包 2 批量/限流/计量验收草稿，曾以 `approved_by: pending` 误入 main（#3383）；R5 禁止 pending 上 main，已删。未审批前勿恢复进 `docs/approved/`。

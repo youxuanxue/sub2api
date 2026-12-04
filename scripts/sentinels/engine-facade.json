@@ -128,7 +128,7 @@
       "name": "gemini_thinking_filter_call_sites",
       "source": "backend/internal/service/gemini_messages_compat_service.go",
       "required_literals": [
-        "// redacted_thinking is opaque Anthropic state. Replaying it as text",
+        "bt == \"thinking\" || bt == \"reasoning\" || bt == \"redacted_thinking\"",
         "geminiToolCallArgsJSON(fc[\"args\"])",
         "extractGeminiInternalThinkingBlocks(geminiResp)",
         "internalThinkingBlocks, err := collectGeminiSSE("

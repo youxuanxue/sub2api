@@ -38,14 +38,25 @@
           <div v-if="activeFlavor && (!preview || isRawExample)" class="flex items-center gap-3 flex-wrap">
             <label class="w-14 text-sm font-medium text-gray-700 dark:text-gray-300 shrink-0">{{ t('keys.useKeyModal.modelLabel') }}</label>
             <select
+              v-if="pickerModels.length"
               data-tk="use-key-model-select"
               :value="selectedModel"
               @change="onPickModel"
-              :disabled="tkModelsLoading || !pickerModels.length"
+              :disabled="tkModelsLoading"
               class="flex-1 min-w-[14rem] rounded-lg border border-gray-300 dark:border-dark-600 bg-white dark:bg-dark-900 px-3 py-1.5 text-sm font-mono text-gray-900 dark:text-gray-100 disabled:opacity-60"
             >
               <option v-for="m in pickerModels" :key="m.id" :value="m.id">{{ m.id }}</option>
             </select>
+            <input
+              v-else
+              data-tk="use-key-model-manual"
+              type="text"
+              :value="snippetModel"
+              :disabled="tkModelsLoading"
+              :placeholder="MANUAL_MODEL_PLACEHOLDER"
+              class="flex-1 min-w-[14rem] rounded-lg border border-gray-300 dark:border-dark-600 bg-white dark:bg-dark-900 px-3 py-1.5 text-sm font-mono text-gray-900 dark:text-gray-100 disabled:opacity-60"
+              @input="onManualModel"
+            >
             <div v-if="currentModelMeta" class="flex items-center gap-1.5 flex-wrap text-xs text-gray-500 dark:text-gray-400">
               <span v-if="currentModelMeta.contextWindow">{{ formatCtx(currentModelMeta.contextWindow) }}</span>
               <span
@@ -128,7 +139,7 @@
             <button
               data-tk="use-key-test"
               @click="onTest"
-              :disabled="tkTestState.status === 'running' || !selectedModel"
+              :disabled="tkTestState.status === 'running' || !canProbeSelectedModel"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-60 transition-colors"
             >
               <Icon v-if="tkTestState.status === 'running'" name="refresh" size="sm" class="animate-spin" />
@@ -371,6 +382,7 @@ import type { GroupPlatform, KeyRoutingMode } from '@/types'
 import { TK_QUICKSTART_CLIENTS, codebuddyModelsJsonPath, generateCodebuddyModelsJson } from '@/constants/clientIntegrations.tk'
 import { PLATFORM_ANTHROPIC, PLATFORM_ANTIGRAVITY, PLATFORM_GEMINI, PLATFORM_GROK, PLATFORM_NEWAPI, PLATFORM_OPENAI } from '@/constants/gatewayPlatforms'
 import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
+import { buildAntigravityCliFiles, buildGeminiCliFiles } from '@/utils/geminiCliConfig.tk'
 
 interface Props {
   /** Shared read-only guide, with placeholders and no credential operations. */
@@ -506,7 +518,7 @@ const activeFlavor = computed<UseKeyFlavor | null>(() => {
     if (isOpenAIMessagesDispatchClaudeTab.value) return 'openai'
     return 'anthropic'
   }
-  if (tab === 'gemini') return 'gemini'
+  if (tab === 'gemini' || tab === 'antigravity-cli') return 'gemini'
   if (tab === 'codex' || tab === 'codex-ws') return 'openai'
   if (tab === 'curl' || tab === 'python') {
     if (props.routingMode === 'universal') return 'openai'
@@ -557,6 +569,13 @@ const tk = useTkUseKey({
   baseRoot,
 })
 
+// Models offered in the picker for the current flavor.
+const MANUAL_MODEL_PLACEHOLDER = 'YOUR_MODEL_ID'
+const previewModel = ref(props.initialModel || MANUAL_MODEL_PLACEHOLDER)
+// When the live catalog is empty/errored, keep showing copyable snippets with an
+// editable placeholder so Quickstart does not flash-then-blank the config block.
+const manualModel = ref(props.initialModel?.trim() || MANUAL_MODEL_PLACEHOLDER)
+
 // Reload the live servable model menu only when the key changes. Deep-link
 // model query updates must not re-fetch — loadModels() clears picks and the
 // temporary fallback to the first catalog entry was overwriting URL state.
@@ -565,6 +584,7 @@ watch(
   async (id) => {
     if (props.preview || id == null) return
     keyRevealed.value = false
+    manualModel.value = props.initialModel?.trim() || MANUAL_MODEL_PLACEHOLDER
     tk.testState.value = { status: 'idle' }
     await tk.loadModels()
     applyInitialModelSelection(props.initialModel)
@@ -598,11 +618,9 @@ watch(tkTestState, (state) => {
 }, { deep: true, immediate: true })
 const tkIsCCOnly = tk.isClaudeCodeOnly
 
-// Models offered in the picker for the current flavor.
-const previewModel = ref(props.initialModel || 'YOUR_MODEL_ID')
 const isRawExample = computed(() => ['curl', 'python'].includes(activeClientTab.value))
 const pickerModels = computed<UseKeyServableModel[]>(() => props.preview ?
-  [...new Set(['YOUR_MODEL_ID', 'gemini-3.1-flash-image', 'gpt-image-1', previewModel.value])].map(id => ({ id, capabilities: [] })) : (
+  [...new Set([MANUAL_MODEL_PLACEHOLDER, 'gemini-3.1-flash-image', 'gpt-image-1', previewModel.value])].map(id => ({ id, capabilities: [] })) : (
   activeFlavor.value && activeDiscoveryProtocol.value
     ? tk.modelsForFlavor(activeFlavor.value, activeDiscoveryProtocol.value)
     : []
@@ -612,6 +630,16 @@ const selectedModel = computed(() => props.preview ? previewModel.value : (
     ? tk.effectiveModel(activeFlavor.value, activeDiscoveryProtocol.value)
     : ''
 ))
+// Snippets always have a model string; probe/test still require a catalog pick.
+const snippetModel = computed(() => {
+  const catalog = selectedModel.value.trim()
+  if (catalog) return catalog
+  const manual = manualModel.value.trim()
+  return manual || MANUAL_MODEL_PLACEHOLDER
+})
+const canProbeSelectedModel = computed(() =>
+  Boolean(selectedModel.value) && pickerModels.value.some((model) => model.id === selectedModel.value),
+)
 watch([selectedModel, tkModelsLoading], ([model, loading]) => {
   if (!loading) emit('modelChange', model)
 })
@@ -623,9 +651,9 @@ const showModelsCatalogEmpty = computed(() =>
 const currentModelMeta = computed(() =>
   pickerModels.value.find((m) => m.id === selectedModel.value),
 )
-const isImageExample = computed(() => isRawExample.value && (modalityForModel(selectedModel.value) === 'image' || !!currentModelMeta.value?.image_generation?.length))
-const isKimiK3VideoExample = computed(() => isRawExample.value && isKimiK3VideoGuideModel(selectedModel.value))
-const imagePlan = computed(() => imageGenerationPlan(selectedModel.value, currentModelMeta.value?.image_generation, activeFlavor.value === 'gemini'))
+const isImageExample = computed(() => isRawExample.value && (modalityForModel(snippetModel.value) === 'image' || !!currentModelMeta.value?.image_generation?.length))
+const isKimiK3VideoExample = computed(() => isRawExample.value && isKimiK3VideoGuideModel(snippetModel.value))
+const imagePlan = computed(() => imageGenerationPlan(snippetModel.value, currentModelMeta.value?.image_generation, activeFlavor.value === 'gemini'))
 const imageOptions = ref(normalizeImageOptions(imagePlan.value))
 const imagePrompt = ref(t('studio.image.samplePrompt'))
 let initialRatioApplied = false
@@ -634,7 +662,7 @@ watch(imagePlan, plan => {
   if (plan.sizes.length) initialRatioApplied = true
 }, { immediate: true })
 watch(imageOptions, options => emit('imageOptionsChange', options))
-const studioLink = computed(() => imageStudioPath(selectedModel.value, imageOptions.value, props.preview ? null : props.apiKeyId))
+const studioLink = computed(() => imageStudioPath(snippetModel.value, imageOptions.value, props.preview ? null : props.apiKeyId))
 const isDifyClient = computed(() => activeClientTab.value === 'dify')
 const isWorkbuddyClient = computed(() => selectedClientEntry.value?.id === 'workbuddy')
 const isCodebuddyClient = computed(() => selectedClientEntry.value?.id === 'codebuddy')
@@ -653,6 +681,15 @@ function onPickModel(e: Event): void {
     tk.setModel(activeFlavor.value, id)
     emit('modelChange', id)
   }
+}
+function onManualModel(e: Event): void {
+  const id = (e.target as HTMLInputElement).value
+  if (props.preview) {
+    previewModel.value = id
+    emit('modelChange', id)
+    return
+  }
+  manualModel.value = id
 }
 
 const maskedKey = computed(() => {
@@ -674,7 +711,7 @@ function isCollapsible(file: FileConfig): boolean {
 }
 
 function onTest(): void {
-  if (!props.preview && activeFlavor.value && selectedModel.value) {
+  if (!props.preview && activeFlavor.value && canProbeSelectedModel.value) {
     void tk.runTest(activeFlavor.value, {
       requireToolCall: requiresToolCallTest.value,
       protocol: activeDiscoveryProtocol.value ?? undefined,
@@ -822,7 +859,7 @@ const rawProtoTabs = (): TabConfig[] => [
 function platformForFiles(): GroupPlatform | null {
   if (props.routingMode === 'universal') {
     const tab = activeClientTab.value
-    if (tab === 'gemini') return PLATFORM_GEMINI
+    if (tab === 'gemini' || tab === 'antigravity-cli') return PLATFORM_GEMINI
     if (selectedClientEntry.value?.guideMode === 'qwen') {
       return props.selectedProtocol === 'openai' ? PLATFORM_OPENAI : PLATFORM_ANTHROPIC
     }
@@ -846,6 +883,7 @@ const clientTabs = computed((): TabConfig[] => {
       { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
       { id: 'codex-ws', label: t('keys.useKeyModal.cliTabs.codexCliWs'), icon: TerminalIcon },
       { id: 'gemini', label: t('keys.useKeyModal.cliTabs.geminiCli'), icon: SparkleIcon },
+      { id: 'antigravity-cli', label: t('keys.useKeyModal.cliTabs.antigravityCli'), icon: SparkleIcon },
       ...rawProtoTabs(),
       { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon },
     ]
@@ -866,6 +904,7 @@ const clientTabs = computed((): TabConfig[] => {
     case 'gemini':
       return [
         { id: 'gemini', label: t('keys.useKeyModal.cliTabs.geminiCli'), icon: SparkleIcon },
+        { id: 'antigravity-cli', label: t('keys.useKeyModal.cliTabs.antigravityCli'), icon: SparkleIcon },
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
         ...rawProtoTabs(),
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
@@ -877,6 +916,7 @@ const clientTabs = computed((): TabConfig[] => {
         tabs.push({ id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon })
       }
       tabs.push({ id: 'gemini', label: t('keys.useKeyModal.cliTabs.geminiCli'), icon: SparkleIcon })
+      tabs.push({ id: 'antigravity-cli', label: t('keys.useKeyModal.cliTabs.antigravityCli'), icon: SparkleIcon })
       tabs.push({ id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon })
       tabs.push(...rawProtoTabs()) // gemini-flavor raw calls (/antigravity/v1beta)
       tabs.push({ id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon })
@@ -928,7 +968,7 @@ const openaiTabs: TabConfig[] = [
 
 const showShellTabs = computed(() => selectedClientEntry.value
   ? selectedClientEntry.value.usesEnvironmentPicker === true
-  : ['claude', 'codex', 'codex-ws', 'gemini'].includes(activeClientTab.value),
+  : ['claude', 'codex', 'codex-ws', 'gemini', 'antigravity-cli'].includes(activeClientTab.value),
 )
 
 const currentTabs = computed(() => {
@@ -972,11 +1012,20 @@ const platformNote = computed(() => {
   if (selectedClientEntry.value?.id === 'qoder') {
     return t('quickstart.qoderConfigNote')
   }
+  if (selectedClientEntry.value?.id === 'gemini-cli') {
+    return t('quickstart.geminiCliConfigNote')
+  }
+  if (selectedClientEntry.value?.id === 'antigravity-cli') {
+    return t('quickstart.antigravityCliConfigNote')
+  }
   if (selectedClientEntry.value?.id === 'openclaw' || selectedClientEntry.value?.id === 'hermes') {
     return t(`quickstart.${selectedClientEntry.value.id}ConfigNote`)
   }
   if (selectedClientEntry.value) {
     return t('quickstart.clientConfigNote')
+  }
+  if (activeClientTab.value === 'antigravity-cli') {
+    return t('quickstart.antigravityCliConfigNote')
   }
   if (isOpenAICompatPlatform.value) {
     if (activeClientTab.value === 'claude') {
@@ -1018,10 +1067,6 @@ const string = (value: string) => wrapToken('text-amber-200', value)
 // Syntax highlighting helpers
 // Generate file configs based on platform and active tab
 const currentFiles = computed((): FileConfig[] => {
-  if (!props.preview && props.routingMode === 'universal') {
-    if (!tk.modelsLoaded.value) return []
-    if (activeFlavor.value ? !selectedModel.value : tk.servableModels.value.length === 0) return []
-  }
   const baseUrl = props.baseUrl || window.location.origin
   const apiKey = props.apiKey
   const baseRoot = baseUrl.replace(/\/v1\/?$/, '').replace(/\/+$/, '')
@@ -1040,10 +1085,9 @@ const currentFiles = computed((): FileConfig[] => {
     return trimmed.endsWith('/v1beta') ? trimmed : `${trimmed}/v1beta`
   })()
 
-  // The picker-selected model for the active flavor — injected into every
-  // single-model snippet so a real, servable id replaces the old hardcoded
-  // literal / free-text hint.
-  const model = selectedModel.value
+  // Prefer a live catalog pick; fall back to the editable placeholder so empty
+  // / failed capability menus still leave a copyable setup block on screen.
+  const model = snippetModel.value
 
   if (selectedClientEntry.value?.guideMode === 'qwen') {
     const qwenBase = props.routingMode !== 'universal'
@@ -1092,7 +1136,13 @@ const currentFiles = computed((): FileConfig[] => {
   }
 
   if (activeClientTab.value === 'opencode') {
-    const allowedModels = props.preview ? [{ id: 'YOUR_MODEL_ID', capabilities: [] }] : tk.modelsLoaded.value ? tk.servableModels.value : undefined
+    // Universal discovery must not fall through to the hardcoded default catalog
+    // (allowedModels === undefined) while the live menu is pending or failed.
+    const allowedModels = props.preview
+      ? [{ id: 'YOUR_MODEL_ID', capabilities: [] }]
+      : tk.modelsLoaded.value
+        ? tk.servableModels.value
+        : (props.routingMode === 'universal' ? [] : undefined)
     const splitAllowedModels = !props.preview && props.routingMode === 'universal'
     switch (platformForFiles()) {
       case 'anthropic':
@@ -1145,6 +1195,25 @@ const currentFiles = computed((): FileConfig[] => {
       : generateOpenAIFiles(apiBase, apiKey, model)
   }
 
+  const geminiGatewayBase = props.routingMode !== 'universal' && props.platform === PLATFORM_ANTIGRAVITY
+    ? `${baseRoot}/antigravity`
+    : baseRoot
+
+  if (activeClientTab.value === 'antigravity-cli') {
+    return buildAntigravityCliFiles({
+      baseUrl: geminiGatewayBase,
+      apiKey,
+      model,
+      servableModels: pickerModels.value,
+      os: activeTab.value as 'unix' | 'cmd' | 'powershell' | 'windows',
+      hints: {
+        envHint: t('quickstart.antigravityEnvHint'),
+        settingsHint: t('quickstart.antigravitySettingsHint'),
+      },
+      highlight: { keyword, variable, operator, string },
+    })
+  }
+
   switch (platformForFiles()) {
     case 'openai':
       if (activeClientTab.value === 'claude') {
@@ -1164,10 +1233,30 @@ const currentFiles = computed((): FileConfig[] => {
       }
       return generateOpenAIFiles(apiBase, apiKey, model)
     case 'gemini':
-      return [generateGeminiCliContent(baseUrl, apiKey, model)]
+      return buildGeminiCliFiles({
+        baseUrl: geminiGatewayBase,
+        apiKey,
+        model,
+        servableModels: pickerModels.value,
+        os: activeTab.value as 'unix' | 'cmd' | 'powershell' | 'windows',
+        hints: {
+          envHint: t('quickstart.geminiEnvHint'),
+          settingsHint: t('quickstart.geminiSettingsHint'),
+        },
+      })
     case 'antigravity':
       if (activeClientTab.value === PLATFORM_GEMINI) {
-        return [generateGeminiCliContent(`${baseUrl}/antigravity`, apiKey, model)]
+        return buildGeminiCliFiles({
+          baseUrl: `${baseRoot}/antigravity`,
+          apiKey,
+          model,
+          servableModels: pickerModels.value,
+          os: activeTab.value as 'unix' | 'cmd' | 'powershell' | 'windows',
+          hints: {
+            envHint: t('quickstart.geminiEnvHint'),
+            settingsHint: t('quickstart.geminiSettingsHint'),
+          },
+        })
       }
       return generateAnthropicFiles(`${baseUrl}/antigravity`, apiKey, model)
     default:
@@ -1279,48 +1368,6 @@ $env:CLAUDE_CODE_ATTRIBUTION_HEADER="0"
   ]
 }
 
-function generateGeminiCliContent(baseUrl: string, apiKey: string, model: string): FileConfig {
-  let path: string
-  let content: string
-  let highlighted: string
-
-  switch (activeTab.value) {
-    case 'unix':
-      path = 'Terminal'
-      content = `export GOOGLE_GEMINI_BASE_URL="${baseUrl}"
-export GEMINI_API_KEY="${apiKey}"
-export GEMINI_MODEL="${model}"`
-      highlighted = `${keyword('export')} ${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${string(`"${baseUrl}"`)}
-${keyword('export')} ${variable('GEMINI_API_KEY')}${operator('=')}${string(`"${apiKey}"`)}
-${keyword('export')} ${variable('GEMINI_MODEL')}${operator('=')}${string(`"${model}"`)}`
-      break
-    case 'cmd':
-      path = 'Command Prompt'
-      content = `set GOOGLE_GEMINI_BASE_URL=${baseUrl}
-set GEMINI_API_KEY=${apiKey}
-set GEMINI_MODEL=${model}`
-      highlighted = `${keyword('set')} ${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${string(baseUrl)}
-${keyword('set')} ${variable('GEMINI_API_KEY')}${operator('=')}${string(apiKey)}
-${keyword('set')} ${variable('GEMINI_MODEL')}${operator('=')}${string(model)}`
-      break
-    case 'powershell':
-      path = 'PowerShell'
-      content = `$env:GOOGLE_GEMINI_BASE_URL="${baseUrl}"
-$env:GEMINI_API_KEY="${apiKey}"
-$env:GEMINI_MODEL="${model}"`
-      highlighted = `${keyword('$env:')}${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${string(`"${baseUrl}"`)}
-${keyword('$env:')}${variable('GEMINI_API_KEY')}${operator('=')}${string(`"${apiKey}"`)}
-${keyword('$env:')}${variable('GEMINI_MODEL')}${operator('=')}${string(`"${model}"`)}`
-      break
-    default:
-      path = 'Terminal'
-      content = ''
-      highlighted = ''
-  }
-
-  return { path, content, highlighted }
-}
-
 function generateOpenAIFiles(baseUrl: string, apiKey: string, model: string): FileConfig[] {
   const isWindows = activeTab.value === 'windows'
   const configDir = isWindows ? '%userprofile%\\.codex' : '~/.codex'
@@ -1330,9 +1377,9 @@ function generateOpenAIFiles(baseUrl: string, apiKey: string, model: string): Fi
 model = "${model}"
 review_model = "${model}"
 web_search = "live"
-${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}disable_response_storage = true
-${codexLocalCatalogToml.value}network_access = "enabled"
-windows_wsl_setup_acknowledged = true
+${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}${codexLocalCatalogToml.value}
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.OpenAI]
 name = "OpenAI"
@@ -1367,9 +1414,9 @@ function generateOpenAIWsFiles(baseUrl: string, apiKey: string, model: string): 
 model = "${model}"
 review_model = "${model}"
 web_search = "live"
-${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}disable_response_storage = true
-${codexLocalCatalogToml.value}network_access = "enabled"
-windows_wsl_setup_acknowledged = true
+${formatCodexReasoningEffortTomlLine(selectCodexConfigReasoningEffort(findCodexCatalogModel(manifest.content.value, model)))}${codexLocalCatalogToml.value}
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.OpenAI]
 name = "OpenAI"

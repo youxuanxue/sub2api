@@ -206,10 +206,10 @@ func (s *GeminiMessagesCompatService) writeGoogleGeneric403Passthrough(
 	return fmt.Errorf("upstream error: %d message=%s", status, upstreamMsg)
 }
 
-// writeAntigravityUpstream403 writes the upstream 403 for a confirmed
+// writeAntigravityRequestError writes the upstream 403 for a confirmed
 // request-level generic denial. The body is the existing sanitized client
 // envelope; the HTTP status stays the upstream status.
-func (s *AntigravityGatewayService) writeAntigravityUpstream403(
+func (s *AntigravityGatewayService) writeAntigravityRequestError(
 	c *gin.Context,
 	account *Account,
 	status int,

@@ -104,6 +104,7 @@ export default {
       errorCount: '错误数',
       upstreamErrors: '上游错误',
       errorCountExcl429529: '错误数（排除429/529）',
+      officialSla: '正式运营 SLA',
       sla: 'SLA（排除业务限制）',
       businessLimited: '业务限制：',
       errors: '错误',
@@ -365,6 +366,12 @@ export default {
           upstream_message: '上游消息',
           upstream_detail: '上游详情',
           upstream_events: '上游事件'
+        },
+        reportedHeaders: {
+          title: '身份上报请求头',
+          hint: '本次请求转发时实际发给上游的身份请求头（由账号「请求头覆写」中的变量生成），可拿去与上游逐层对账。覆写值里混有固定文本时，固定文本以 … 代替、变量以「名称=值」显示，避免密钥进入日志。',
+          copy: '复制',
+          copied: '已复制'
         },
         basicInfo: '基本信息',
         platform: '平台',
@@ -831,6 +838,7 @@ export default {
         jobs: '后台任务执行状态，包括最近运行时间、成功时间和错误信息。',
         qps: '每秒查询数（QPS）和每秒Token数（TPS），实时显示系统吞吐量。',
         tokens: '当前时间窗口内处理的总Token数量。',
+        officialSla: '最终 HTTP 400/429 按客户端请求（校验/限流）计入分母，不计入故障数。北京另排除北京时间 2026-11-18 22:34 至 11-19 07:12 的试运行流量（左闭右开）。无有效流量或错误明细不足时不显示比率。',
         sla: '服务等级协议达成率，排除业务限制（如余额不足、配额超限）的成功请求占比。',
         errors: '错误统计，包括总错误数、错误率和上游错误率。',
         latency: '请求时长统计，包括 p50、p90、p95、p99 等百分位数。',

@@ -93,9 +93,9 @@ func (h *GatewayHandler) tryServeUniversalModels(c *gin.Context, apiKey *service
 		return true
 	}
 	if protocol == service.UniversalProtocolAnthropic {
-		c.JSON(http.StatusOK, gin.H{"object": "list", "data": claude.ModelsForIDs(ids)})
+		writeModelsListResponse(c, claude.ModelsForIDs(ids))
 	} else {
-		c.JSON(http.StatusOK, gin.H{"object": "list", "data": openai.ModelsForIDs(ids)})
+		writeModelsListResponse(c, openai.ModelsForIDs(ids))
 	}
 	return true
 }

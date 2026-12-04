@@ -5,11 +5,13 @@ import {
   CC_SWITCH_USAGE_SCRIPT,
   buildCcSwitchImportDeeplink,
   type CcSwitchApp,
+  type CcSwitchClientType,
 } from '@/utils/ccswitchImport'
 
 export interface CcSwitchImportParams {
   key: ApiKey
   ccsApp: CcSwitchApp
+  clientType?: CcSwitchClientType
   baseUrl: string
   providerName: string
 }
@@ -24,6 +26,7 @@ export function executeCcSwitchImport(
     baseUrl: params.baseUrl,
     platform: params.key.group?.platform ?? null,
     ccsApp: params.ccsApp,
+    clientType: params.clientType,
     providerName: params.providerName,
     apiKey: params.key.key,
     usageScript: CC_SWITCH_USAGE_SCRIPT,
