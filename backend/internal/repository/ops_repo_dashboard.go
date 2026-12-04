@@ -52,6 +52,12 @@ func (r *opsRepository) GetDashboardOverview(ctx context.Context, filter *servic
 	if err != nil {
 		return nil, err
 	}
+	if usesOfficialSLAPolicy() {
+		overview.OfficialSLA, err = r.officialSLA(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// Percentiles must use individual rates over the entire window, even in
 	// preagg mode: hourly percentiles cannot be averaged into window percentiles.
 	rateCtx, cancelRate := context.WithTimeout(ctx, opsRawLatencyQueryTimeout)
@@ -403,14 +409,7 @@ type opsHourlyMetricsRow struct {
 	ttftMax sql.NullInt64
 }
 
-func (r *opsRepository) listHourlyMetricsRows(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) ([]opsHourlyMetricsRow, error) {
-	if r == nil || r.db == nil {
-		return nil, fmt.Errorf("nil ops repository")
-	}
-	if start.IsZero() || end.IsZero() || !start.Before(end) {
-		return []opsHourlyMetricsRow{}, nil
-	}
-
+func hourlyMetricsScope(filter *service.OpsDashboardFilter, start, end time.Time) (string, []any) {
 	where := "bucket_start >= $1 AND bucket_start < $2"
 	args := []any{start.UTC(), end.UTC()}
 	idx := 3
@@ -439,6 +438,19 @@ func (r *opsRepository) listHourlyMetricsRows(ctx context.Context, filter *servi
 	default:
 		where += " AND platform IS NULL AND group_id IS NULL"
 	}
+
+	return where, args
+}
+
+func (r *opsRepository) listHourlyMetricsRows(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) ([]opsHourlyMetricsRow, error) {
+	if r == nil || r.db == nil {
+		return nil, fmt.Errorf("nil ops repository")
+	}
+	if start.IsZero() || end.IsZero() || !start.Before(end) {
+		return []opsHourlyMetricsRow{}, nil
+	}
+
+	where, args := hourlyMetricsScope(filter, start, end)
 
 	q := `
 SELECT

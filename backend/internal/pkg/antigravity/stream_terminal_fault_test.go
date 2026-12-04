@@ -11,7 +11,7 @@ import (
 
 func TestStreamingProcessor_TerminalFault(t *testing.T) {
 	t.Run("no message_start does not invent a finish", func(t *testing.T) {
-		p := NewStreamingProcessor("gemini-test")
+		p := NewGatewayStreamingProcessor("gemini-test")
 		out, usage := p.Finish()
 		require.Empty(t, out)
 		require.NotNil(t, usage)
@@ -20,7 +20,7 @@ func TestStreamingProcessor_TerminalFault(t *testing.T) {
 	})
 
 	t.Run("thinking without finishReason does not synthesize end_turn", func(t *testing.T) {
-		p := NewStreamingProcessor("gemini-test")
+		p := NewGatewayStreamingProcessor("gemini-test")
 		line := `data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"plan","thought":true}]}}],"usageMetadata":{"promptTokenCount":5,"thoughtsTokenCount":3}}}`
 		streamed := p.ProcessLine(line)
 		finished, usage := p.Finish()
@@ -37,7 +37,7 @@ func TestStreamingProcessor_TerminalFault(t *testing.T) {
 	})
 
 	t.Run("MALFORMED_FUNCTION_CALL does not synthesize end_turn", func(t *testing.T) {
-		p := NewStreamingProcessor("gemini-test")
+		p := NewGatewayStreamingProcessor("gemini-test")
 		line := `data: {"response":{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL","content":{"parts":[{"functionCall":{"name":"read","args":{}}}]}}]}}`
 		streamed := p.ProcessLine(line)
 		finished, _ := p.Finish()
@@ -64,7 +64,7 @@ func TestStreamingProcessor_TerminalFault(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				p := NewStreamingProcessor("gemini-test")
+				p := NewGatewayStreamingProcessor("gemini-test")
 				streamed := p.ProcessLine(`data: {"response":` + geminiFinishLine(t, tc.finishReason, tc.tool) + `}`)
 				finished, usage := p.Finish()
 				require.NotContains(t, string(finished), "stop_reason")
@@ -77,7 +77,7 @@ func TestStreamingProcessor_TerminalFault(t *testing.T) {
 }
 
 func TestStreamingProcessor_TerminalFaultMalformedWithoutParts(t *testing.T) {
-	p := NewStreamingProcessor("gemini-test")
+	p := NewGatewayStreamingProcessor("gemini-test")
 	streamed := p.ProcessLine(`data: {"response":{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL"}]}}`)
 	finished, _ := p.Finish()
 	combined := string(streamed) + string(finished)

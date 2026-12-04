@@ -27,6 +27,7 @@ const (
 	gatewayFailureSemanticSharedFault
 	gatewayFailureSemanticAccountFault
 	gatewayFailureSemanticTransientFault
+	gatewayFailureSemanticAccountIncompatible
 )
 
 type gatewayFailoverObservation struct {
@@ -57,7 +58,7 @@ func classifyGatewayFailover(obs gatewayFailoverObservation) gatewayFailoverDeci
 	switch obs.Semantic {
 	case gatewayFailureSemanticSharedFault:
 		return gatewayFailoverDecision{}
-	case gatewayFailureSemanticAccountFault, gatewayFailureSemanticTransientFault:
+	case gatewayFailureSemanticAccountFault, gatewayFailureSemanticTransientFault, gatewayFailureSemanticAccountIncompatible:
 		return gatewayFailoverDecision{RetryNextAccount: true}
 	case gatewayFailureSemanticUnclassified:
 		// Continue into the centrally owned transport matrix.
@@ -137,7 +138,7 @@ func genericGatewayFailoverStatus(statusCode int) bool {
 }
 
 func openAIGatewayFailoverStatus(statusCode int) bool {
-	return statusCode == http.StatusMethodNotAllowed || genericGatewayFailoverStatus(statusCode)
+	return statusCode == http.StatusMethodNotAllowed || statusCode == http.StatusRequestTimeout || genericGatewayFailoverStatus(statusCode)
 }
 
 func googleGatewayFailoverStatus(statusCode int) bool {

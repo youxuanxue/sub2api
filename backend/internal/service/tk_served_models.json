@@ -1015,16 +1015,6 @@
           "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com"
         }
       ]
-    },
-    "deepseek-v4.1-flash-1017": {
-      "display": true,
-      "price_owner": "deepseek-v4-flash",
-      "scopes": [
-        {
-          "channel_type": 17,
-          "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com"
-        }
-      ]
     }
   }
 }

@@ -33,7 +33,7 @@ func TestConvertClaudeMessages_ToolResultKeepsBase64Image(t *testing.T) {
 		},
 	}
 
-	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_1": "view"}, false)
+	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_1": "view"}, true, false)
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	msg, ok := out[0].(map[string]any)
@@ -75,7 +75,7 @@ func TestConvertClaudeMessages_ToolResultDropsNonBase64Image(t *testing.T) {
 		},
 	}
 
-	out, err := convertClaudeMessagesToGeminiContents(messages, nil, false)
+	out, err := convertClaudeMessagesToGeminiContents(messages, nil, true, false)
 	require.NoError(t, err)
 	msg, ok := out[0].(map[string]any)
 	require.True(t, ok)
@@ -115,9 +115,11 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 		"toolu_a": "read_a",
 		"toolu_b": "read_b",
 		"toolu_c": "read_c",
-	}, false)
+	}, true, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
+	require.Len(t, parts, 4)
 
 	require.Equal(t, []any{map[string]any{"text": "before"}}, []any{parts[0]})
 	require.NotContains(t, parts[0], "functionResponse")
@@ -130,7 +132,7 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 
 	second := claudeToolFunctionResponse(t, parts[2])
 	require.Equal(t, "read_b", second["name"])
-	require.Equal(t, map[string]any{"content": "[image attached below]"}, second["response"])
+	require.Equal(t, map[string]any{"content": ""}, second["response"])
 	require.Equal(t, map[string]any{"mimeType": "image/webp", "data": "webp-b"}, claudeToolInlineData(t, second, 0))
 
 	third := claudeToolFunctionResponse(t, parts[3])
@@ -138,9 +140,7 @@ func TestConvertClaudeMessages_ToolResultImagesEnterOwningFunctionResponse(t *te
 	require.Equal(t, map[string]any{"content": "plain"}, third["response"])
 	require.NotContains(t, third, "parts")
 
-	require.Equal(t, map[string]any{"text": "after"}, parts[4])
-	require.NotContains(t, parts[4], "functionResponse")
-	require.Len(t, parts, 5)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "after"}}}, out[1])
 }
 
 func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
@@ -155,17 +155,18 @@ func TestConvertClaudeMessages_ToolResultWithoutImageOmitsParts(t *testing.T) {
 		},
 	}
 
-	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_plain": "read_plain"}, false)
+	out, err := convertClaudeMessagesToGeminiContents(messages, map[string]string{"toolu_plain": "read_plain"}, true, false)
 	require.NoError(t, err)
-	parts := claudeGeminiParts(t, out)
+	require.Len(t, out, 2)
+	parts := claudeGeminiParts(t, out[:1])
 	require.Equal(t, []any{
 		map[string]any{"text": "look"},
 		map[string]any{"functionResponse": map[string]any{
 			"name":     "read_plain",
 			"response": map[string]any{"content": "only text"},
 		}},
-		map[string]any{"text": "next"},
 	}, parts)
+	require.Equal(t, map[string]any{"role": "user", "parts": []any{map[string]any{"text": "next"}}}, out[1])
 }
 
 func TestAntigravityToolResultImagesEnterOwningFunctionResponse(t *testing.T) {
@@ -173,23 +174,23 @@ func TestAntigravityToolResultImagesEnterOwningFunctionResponse(t *testing.T) {
 
 	const base = "request.contents.1.parts"
 	require.Equal(t, int64(5), gjson.GetBytes(body, base+".#").Int())
-	require.Equal(t, "before", gjson.GetBytes(body, base+".0.text").String())
-	require.False(t, gjson.GetBytes(body, base+".0.functionResponse").Exists())
+	require.Equal(t, "before", gjson.GetBytes(body, base+".3.text").String())
+	require.False(t, gjson.GetBytes(body, base+".3.functionResponse").Exists())
 
-	require.Equal(t, "read_a", gjson.GetBytes(body, base+".1.functionResponse.name").String())
-	require.Equal(t, "shot", gjson.GetBytes(body, base+".1.functionResponse.response.result").String())
-	require.Equal(t, "image/png", gjson.GetBytes(body, base+".1.functionResponse.parts.0.inlineData.mimeType").String())
-	require.Equal(t, "png-a", gjson.GetBytes(body, base+".1.functionResponse.parts.0.inlineData.data").String())
-	require.Equal(t, "image/jpeg", gjson.GetBytes(body, base+".1.functionResponse.parts.1.inlineData.mimeType").String())
-	require.Equal(t, "jpeg-a", gjson.GetBytes(body, base+".1.functionResponse.parts.1.inlineData.data").String())
+	require.Equal(t, "read_a", gjson.GetBytes(body, base+".0.functionResponse.name").String())
+	require.Equal(t, "shot", gjson.GetBytes(body, base+".0.functionResponse.response.result").String())
+	require.Equal(t, "image/png", gjson.GetBytes(body, base+".0.functionResponse.parts.0.inlineData.mimeType").String())
+	require.Equal(t, "png-a", gjson.GetBytes(body, base+".0.functionResponse.parts.0.inlineData.data").String())
+	require.Equal(t, "image/jpeg", gjson.GetBytes(body, base+".0.functionResponse.parts.1.inlineData.mimeType").String())
+	require.Equal(t, "jpeg-a", gjson.GetBytes(body, base+".0.functionResponse.parts.1.inlineData.data").String())
+	require.False(t, gjson.GetBytes(body, base+".0.inlineData").Exists())
+	require.False(t, gjson.GetBytes(body, base+".0.functionResponse.parts.0.text").Exists())
+
+	require.Equal(t, "read_b", gjson.GetBytes(body, base+".1.functionResponse.name").String())
+	require.Equal(t, "Command executed successfully.", gjson.GetBytes(body, base+".1.functionResponse.response.result").String())
+	require.Equal(t, "image/webp", gjson.GetBytes(body, base+".1.functionResponse.parts.0.inlineData.mimeType").String())
+	require.Equal(t, "webp-b", gjson.GetBytes(body, base+".1.functionResponse.parts.0.inlineData.data").String())
 	require.False(t, gjson.GetBytes(body, base+".1.inlineData").Exists())
-	require.False(t, gjson.GetBytes(body, base+".1.functionResponse.parts.0.text").Exists())
-
-	require.Equal(t, "read_b", gjson.GetBytes(body, base+".2.functionResponse.name").String())
-	require.Equal(t, "Command executed successfully.", gjson.GetBytes(body, base+".2.functionResponse.response.result").String())
-	require.Equal(t, "image/webp", gjson.GetBytes(body, base+".2.functionResponse.parts.0.inlineData.mimeType").String())
-	require.Equal(t, "webp-b", gjson.GetBytes(body, base+".2.functionResponse.parts.0.inlineData.data").String())
-	require.False(t, gjson.GetBytes(body, base+".2.inlineData").Exists())
 	require.NotContains(t, string(body), `"mime_type"`)
 }
 
@@ -197,14 +198,14 @@ func TestAntigravityToolResultWithoutImageOmitsParts(t *testing.T) {
 	body := transformAntigravityToolResults(t)
 
 	const base = "request.contents.1.parts"
-	require.Equal(t, "read_c", gjson.GetBytes(body, base+".3.functionResponse.name").String())
-	require.Equal(t, "plain", gjson.GetBytes(body, base+".3.functionResponse.response.result").String())
-	require.False(t, gjson.GetBytes(body, base+".3.functionResponse.parts").Exists())
-	require.False(t, gjson.GetBytes(body, base+".3.inlineData").Exists())
+	require.Equal(t, "read_c", gjson.GetBytes(body, base+".2.functionResponse.name").String())
+	require.Equal(t, "plain", gjson.GetBytes(body, base+".2.functionResponse.response.result").String())
+	require.False(t, gjson.GetBytes(body, base+".2.functionResponse.parts").Exists())
+	require.False(t, gjson.GetBytes(body, base+".2.inlineData").Exists())
 	require.Equal(t, "after", gjson.GetBytes(body, base+".4.text").String())
 	require.False(t, gjson.GetBytes(body, base+".4.functionResponse").Exists())
-	require.Equal(t, "png-a", gjson.GetBytes(body, base+".1.functionResponse.parts.0.inlineData.data").String())
-	require.False(t, gjson.GetBytes(body, base+".3.functionResponse.parts.0.inlineData.data").Exists())
+	require.Equal(t, "png-a", gjson.GetBytes(body, base+".0.functionResponse.parts.0.inlineData.data").String())
+	require.False(t, gjson.GetBytes(body, base+".2.functionResponse.parts.0.inlineData.data").Exists())
 }
 
 func transformAntigravityToolResults(t *testing.T) []byte {
@@ -250,6 +251,7 @@ func claudeGeminiParts(t *testing.T, out []any) []any {
 	require.Len(t, out, 1)
 	msg, ok := out[0].(map[string]any)
 	require.True(t, ok)
+	require.Equal(t, "user", msg["role"])
 	parts, ok := msg["parts"].([]any)
 	require.True(t, ok)
 	return parts

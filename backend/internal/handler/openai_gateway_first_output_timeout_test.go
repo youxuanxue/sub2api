@@ -28,7 +28,7 @@ func TestOpenAIForwardMayFailoverOnlyAfterNonSemanticWrite(t *testing.T) {
 }
 
 func TestOpenAIFirstOutputFailoverStopsAfterOneAccountSwitch(t *testing.T) {
-	failoverErr := &service.UpstreamFailoverError{SafeToFailoverAfterWrite: true}
+	failoverErr := &service.UpstreamFailoverError{Reason: "first_output_unavailable", SafeToFailoverAfterWrite: true}
 	count := 0
 
 	require.False(t, openAIFirstOutputFailoverExhausted(failoverErr, &count))

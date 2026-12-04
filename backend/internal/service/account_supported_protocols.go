@@ -11,6 +11,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	newapiintegration "github.com/Wei-Shaw/sub2api/internal/integration/newapi"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 )
@@ -227,7 +228,7 @@ func routingSupportedProtocolsForInbound(account *Account, inbound protocolroute
 }
 
 func ProtocolAccountSnapshot(account *Account, requestedModel string) (protocolrouter.AccountSnapshot, error) {
-	return protocolAccountSnapshot(account, requestedModel, false, false, nil, nil)
+	return protocolAccountSnapshot(account, requestedModel, false, false, nil, nil, "")
 }
 
 func protocolAccountSnapshotForRequest(account *Account, request protocolrouter.CanonicalRequest) (protocolrouter.AccountSnapshot, error) {
@@ -239,11 +240,12 @@ func protocolAccountSnapshotForRouting(
 	account *Account,
 	request protocolrouter.CanonicalRequest,
 ) (protocolrouter.AccountSnapshot, error) {
+	version, _ := ctx.Value(ctxkey.AnthropicVersion).(string)
 	requireCompact := request.InboundProtocol() == protocolrouter.ProtocolResponses && request.ResponsesPath() == protocolrouter.ResponsesPathCompact
-	return protocolAccountSnapshot(account, request.RequestedModel(), requireCompact, request.Profile().Stream, thinkingEnabledFromCtx(ctx), &request)
+	return protocolAccountSnapshot(account, request.RequestedModel(), requireCompact, request.Profile().Stream, thinkingEnabledFromCtx(ctx), &request, version)
 }
 
-func protocolAccountSnapshot(account *Account, requestedModel string, requireCompact bool, stream bool, thinkingEnabled *bool, request *protocolrouter.CanonicalRequest) (protocolrouter.AccountSnapshot, error) {
+func protocolAccountSnapshot(account *Account, requestedModel string, requireCompact bool, stream bool, thinkingEnabled *bool, request *protocolrouter.CanonicalRequest, version string) (protocolrouter.AccountSnapshot, error) {
 	if account == nil {
 		return protocolrouter.AccountSnapshot{}, errors.New("account is required")
 	}
@@ -312,7 +314,11 @@ func protocolAccountSnapshot(account *Account, requestedModel string, requireCom
 		// unsupported paths before selection, billing admission or transport.
 		protocols = nil
 	}
+	if override, ok := account.HeaderOverrideValue("anthropic-version"); ok {
+		version = override
+	}
 	return protocolrouter.NewAccountSnapshot(protocolrouter.AccountSnapshotInput{
+		AnthropicVersion:   version,
 		ModelCapabilities:  capability.ProbeEvidence.ModelCapabilities[resolvedModel],
 		AccountID:          account.ID,
 		CapabilityKey:      capability.CapabilityKey,

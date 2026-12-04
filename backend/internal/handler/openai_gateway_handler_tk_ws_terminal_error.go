@@ -193,3 +193,22 @@ func tkWriteOpenAIWSTerminalError(c *gin.Context, conn *coderws.Conn, frame tkOp
 	defer cancel()
 	_ = conn.Write(writeCtx, coderws.MessageText, frame.payload(time.Now()))
 }
+
+func isSafeRetryAfter(value string) bool {
+	digitsOnly := true
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			digitsOnly = false
+			break
+		}
+	}
+	if digitsOnly {
+		seconds, err := strconv.ParseUint(value, 10, 32)
+		return err == nil && seconds <= uint64((7*24*time.Hour)/time.Second)
+	}
+	retryAt, err := http.ParseTime(value)
+	if err != nil {
+		return false
+	}
+	return !retryAt.After(time.Now().Add(7 * 24 * time.Hour))
+}

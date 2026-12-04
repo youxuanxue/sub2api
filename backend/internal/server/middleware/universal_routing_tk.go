@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +35,9 @@ const universalPeekMaxCompressedBytes = 256 << 10
 func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *service.UniversalRoutingResolver) bool {
 	if c != nil && c.Request != nil {
 		defer service.FinishImageIngress(c.Request.Context())
+		if version := c.GetHeader("anthropic-version"); version != "" {
+			c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxkey.AnthropicVersion, version))
+		}
 	}
 	if resolver == nil || apiKey == nil || (!apiKey.IsUniversal() && !resolver.CandidateSchedulingEnabled()) {
 		return false

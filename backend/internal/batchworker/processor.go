@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Wei-Shaw/sub2api/internal/batchadapter"
@@ -194,6 +195,9 @@ func (p *Processor) Process(ctx context.Context, job service.ManagedBatchJob) (s
 	if b.Status != batchcontract.BatchStatusInProgress {
 		return service.ManagedBatchProcessResult{RequeueAfter: p.cfg.RetryDelay}, nil
 	}
+	claim := *p
+	claim.cfg.WorkerID += ":" + uuid.NewString()
+	p = &claim
 	items, err := p.repo.ClaimItems(ctx, payload.BatchID, p.cfg.WorkerID, p.cfg.BatchSize, p.cfg.ItemLeaseTTL)
 	if err != nil {
 		return service.ManagedBatchProcessResult{}, err
@@ -203,6 +207,9 @@ func (p *Processor) Process(ctx context.Context, job service.ManagedBatchJob) (s
 			if err := p.processItem(ctx, persistCtx, payload, b, item, b.Endpoint); err != nil {
 				return service.ManagedBatchProcessResult{}, err
 			}
+		}
+		if len(items) == p.cfg.BatchSize {
+			return service.ManagedBatchProcessResult{RequeueAfter: time.Millisecond}, nil
 		}
 		return p.reconcile(persistCtx, payload, b)
 	}
@@ -215,6 +222,9 @@ func (p *Processor) Process(ctx context.Context, job service.ManagedBatchJob) (s
 	}
 	if err := work.Wait(); err != nil {
 		return service.ManagedBatchProcessResult{}, err
+	}
+	if len(items) == p.cfg.BatchSize {
+		return service.ManagedBatchProcessResult{RequeueAfter: time.Millisecond}, nil
 	}
 	return p.reconcile(persistCtx, payload, b)
 }
@@ -231,6 +241,10 @@ func (p *Processor) processItem(ctx, persistCtx context.Context, payload JobPayl
 	if p.cfg.Resolver != nil {
 		var resolveErr error
 		selection, resolveErr := p.cfg.Resolver.Resolve(ctx, batchadapter.ExecutionRequest{BatchID: payload.BatchID, UserID: payload.UserID, APIKeyID: payload.APIKeyID, Provider: payload.Provider, AccountID: payload.AccountID}, batchadapter.ExecutionBatch{ID: batch.ID, UserID: batch.UserID, APIKeyID: batch.APIKeyID, Endpoint: batch.Endpoint}, batchadapter.ExecutionItem{ID: item.ID, BatchID: item.BatchID, CustomID: item.CustomID}, line)
+		if errors.Is(resolveErr, service.ErrManagedBatchCapacity) || errors.Is(resolveErr, service.ErrNoAvailableAccounts) {
+			_, err := p.repo.RetryItem(persistCtx, item.ID, p.cfg.WorkerID, time.Now().Add(p.cfg.RetryDelay), errorMap("capacity", resolveErr.Error()))
+			return err
+		}
 		if resolveErr != nil {
 			_, completeErr := p.repo.CompleteItem(persistCtx, item.ID, p.cfg.WorkerID, batchcontract.ItemStatusFailed, nil, errorMap(batchcontract.ErrorUnsupportedMode, resolveErr.Error()), 0, 0, false)
 			return completeErr
@@ -296,13 +310,19 @@ func (p *Processor) processItem(ctx, persistCtx context.Context, payload JobPayl
 		// Settlement runs after the provider returned a definitive success and
 		// before the item becomes terminal. The stable item key makes a replay
 		// safe even if completion is fenced after billing has committed.
-		settleErr := p.cfg.Settlement.SettleManagedBatch(persistCtx, service.ManagedBatchSettlementInput{
+		settleCtx := persistCtx
+		if executionCtx != nil {
+			settleCtx = context.WithoutCancel(executionCtx)
+		}
+		execution, _ := service.ManagedBatchExecutionFromContext(executionCtx)
+		settleErr := p.cfg.Settlement.SettleManagedBatch(settleCtx, service.ManagedBatchSettlementInput{
 			BatchID:                       payload.BatchID,
 			ItemID:                        item.ID,
 			RequestID:                     managedBatchRequestID(payload.BatchID, item.ID),
 			Model:                         firstNonEmptyManagedValue(model, result.Model),
 			UpstreamModel:                 result.UpstreamModel,
 			BillingModel:                  result.BillingModel,
+			BillingTier:                   result.BillingTier,
 			ServiceTier:                   result.ServiceTier,
 			ReasoningEffort:               result.ReasoningEffort,
 			RequestedReasoningEffort:      result.RequestedReasoningEffort,
@@ -310,15 +330,25 @@ func (p *Processor) processItem(ctx, persistCtx context.Context, payload JobPayl
 			UpstreamResponseModelConflict: result.UpstreamResponseModelConflict,
 			InboundEndpoint:               endpoint,
 			UpstreamEndpoint:              firstNonEmptyManagedValue(result.UpstreamEndpoint, endpoint),
-			InputTokens:                   result.Usage.InputTokens,
-			OutputTokens:                  result.Usage.OutputTokens,
-			CacheReadTokens:               result.Usage.CacheReadInputTokens,
-			APIKey:                        managedBatchAPIKey(executionCtx),
-			Account:                       managedBatchAccount(executionCtx, accountID),
+			Usage: service.OpenAIUsage{
+				InputTokens:                 result.Usage.InputTokens,
+				OutputTokens:                result.Usage.OutputTokens,
+				CacheReadInputTokens:        result.Usage.CacheReadInputTokens,
+				CacheCreationInputTokens:    result.Usage.CacheCreationInputTokens,
+				CacheCreation5mTokens:       result.Usage.CacheCreation5mTokens,
+				CacheCreation1hTokens:       result.Usage.CacheCreation1hTokens,
+				CacheCreation30mInputTokens: result.Usage.CacheCreation30mInputTokens,
+				CacheCreation12hInputTokens: result.Usage.CacheCreation12hInputTokens,
+				ImageInputTokens:            result.Usage.ImageInputTokens,
+				ImageCacheReadTokens:        result.Usage.ImageCacheReadTokens,
+				ImageOutputTokens:           result.Usage.ImageOutputTokens,
+			},
+			APIKey:       execution.APIKey,
+			Subscription: execution.Subscription,
+			Account:      managedBatchAccount(execution, accountID),
 		})
 		if settleErr != nil {
-			_, retryErr := p.repo.RetryItem(persistCtx, item.ID, p.cfg.WorkerID, time.Now().Add(p.cfg.RetryDelay), errorMap("settlement_error", settleErr.Error()))
-			return errors.Join(settleErr, retryErr)
+			return p.completeUnknown(persistCtx, payload.BatchID, item, fmt.Errorf("settlement requires reconciliation: %w", settleErr))
 		}
 	}
 	if p.cfg.ResultFinalizer == nil {
@@ -342,17 +372,8 @@ func managedBatchRequestID(batchID string, itemID int64) string {
 	return "managed-batch:" + batchID + ":item:" + strconv.FormatInt(itemID, 10)
 }
 
-func managedBatchAPIKey(ctx context.Context) *service.APIKey {
-	execution, ok := service.ManagedBatchExecutionFromContext(ctx)
-	if !ok {
-		return nil
-	}
-	return execution.APIKey
-}
-
-func managedBatchAccount(ctx context.Context, accountID int64) *service.Account {
-	execution, ok := service.ManagedBatchExecutionFromContext(ctx)
-	if !ok || execution.Selection == nil || execution.Selection.Account == nil || execution.Selection.Account.ID != accountID {
+func managedBatchAccount(execution service.ManagedBatchExecution, accountID int64) *service.Account {
+	if execution.Selection == nil || execution.Selection.Account == nil || execution.Selection.Account.ID != accountID {
 		return nil
 	}
 	return execution.Selection.Account
@@ -387,6 +408,9 @@ func (p *Processor) reconcile(ctx context.Context, payload JobPayload, b *reposi
 		if err := updater.UpdateBatchProgress(ctx, payload.BatchID, progress); err != nil {
 			return service.ManagedBatchProcessResult{}, err
 		}
+	}
+	if progress.Pending > 0 && b.Status == batchcontract.BatchStatusInProgress {
+		return service.ManagedBatchProcessResult{RequeueAfter: time.Millisecond}, nil
 	}
 	if progress.Pending > 0 || progress.Retry > 0 || progress.Running > 0 {
 		return service.ManagedBatchProcessResult{RequeueAfter: p.cfg.RetryDelay}, nil

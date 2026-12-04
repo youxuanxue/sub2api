@@ -117,3 +117,17 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 	require.NoError(t, ValidateGPT62ReasoningEffort("gpt-6.1-sol", "none"))
 	require.NoError(t, ValidateGPT62ReasoningEffort("gpt-6-sol", "none"))
 }
+
+func TestRequiresChatMaxCompletionTokens(t *testing.T) {
+	for _, model := range []string{
+		"gpt-6.2-astra", "openai/GPT_6.2_ASTRA", "gpt-6.2-sol-high",
+		"gpt-5.4", "gpt-5", "o1", "o1-mini", "o3-mini", "o4-mini",
+	} {
+		require.True(t, RequiresChatMaxCompletionTokens(model), model)
+	}
+	for _, model := range []string{
+		"gpt-4o", "gpt-4.1", "gpt-3.5-turbo", "claude-sonnet-4-5", "kimi-k3", "",
+	} {
+		require.False(t, RequiresChatMaxCompletionTokens(model), model)
+	}
+}

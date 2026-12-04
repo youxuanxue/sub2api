@@ -22,14 +22,22 @@ func openaiChatCompletionsProbePayload(modelID string) []byte {
 	if strings.TrimSpace(modelID) == "" {
 		modelID = openai.DefaultTestModel
 	}
-	body, _ := json.Marshal(map[string]any{
-		"model":      modelID,
-		"max_tokens": 8,
-		"stream":     false,
+	payload := map[string]any{
+		"model":  modelID,
+		"stream": false,
 		"messages": []map[string]any{
 			{"role": "user", "content": "Reply OK only."},
 		},
-	})
+	}
+	// Reasoning Chat models (o-series / GPT-5+) reject max_tokens; use the
+	// replacement field for every OpenAI API-key probe so probe models stay
+	// compatible without a second model-family branch.
+	if openai.RequiresChatMaxCompletionTokens(modelID) {
+		payload["max_completion_tokens"] = 8
+	} else {
+		payload["max_tokens"] = 8
+	}
+	body, _ := json.Marshal(payload)
 	return body
 }
 

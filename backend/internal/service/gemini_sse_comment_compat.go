@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -8,17 +9,8 @@ import (
 
 // geminiClientRejectsSSEComments 判断下游会不会被非 "data:" SSE 帧打断。
 //
-// Gemini 原生流的空闲心跳是空白帧 "\n"（geminiNativeSSEKeepaliveFrame）。":\n\n" 会留在
-// @google/genai 缓冲里，流结束抛 Incomplete JSON segment at the end。下列客户端还不能接受
-// 裸换行：它会粘到下一个以 "\n\n" 切分的事件上，前缀变成 "\ndata"，报
-// iterateResponseStream: invalid stream chunk：
-//   - go-genai / python-genai：User-Agent 或 X-Goog-Api-Client 含 google-genai-sdk/ 且
-//     gl-go/ 或 gl-python/
-//   - Antigravity CLI（agy）：线上 UA 是 antigravity/cli/… (aidev_client; …)，内部仍用
-//     go-genai 切帧，但不带 google-genai-sdk/ 标记——漏检时 thought 扣住期间的空分隔行
-//     会写成奇数个 "\n"，首个 data 帧直接中断
-//
-// js-genai（gl-node）与 Gemini CLI 使用规范/可吞空白的解析器，返回 false，继续收空白帧。
+// Antigravity CLI uses Go SDK framing without the SDK marker. Older Node SDKs
+// also need heartbeat suppression because their parser stalls on non-data frames.
 func geminiClientRejectsSSEComments(clientHint string) bool {
 	hint := strings.ToLower(strings.TrimSpace(clientHint))
 	if hint == "" {
@@ -29,10 +21,38 @@ func geminiClientRejectsSSEComments(clientHint string) bool {
 	if strings.Contains(hint, "aidev_client") || strings.Contains(hint, "antigravity/cli/") {
 		return true
 	}
-	if !strings.Contains(hint, "google-genai-sdk/") {
+	_, version, ok := strings.Cut(hint, "google-genai-sdk/")
+	if !ok {
 		return false
 	}
-	return strings.Contains(hint, "gl-go/") || strings.Contains(hint, "gl-python/")
+	if strings.Contains(hint, "gl-go/") || strings.Contains(hint, "gl-python/") {
+		return true
+	}
+	if strings.Contains(hint, "gl-node/") {
+		return jsGenAIVersionRejectsSSEComments(version)
+	}
+	return false
+}
+
+// jsGenAIVersionRejectsSSEComments 判断 js-genai 版本是否早于 1.32.0（能忽略注释的第一个版本）。
+// version 以 "google-genai-sdk/" 之后的内容开头，例如 "1.30.0 gl-node/v24.22.3"。
+// 解析不出版本时按新版本处理，保持原有的发心跳行为。
+func jsGenAIVersionRejectsSSEComments(version string) bool {
+	version, _, _ = strings.Cut(version, " ")
+	majorStr, rest, ok := strings.Cut(version, ".")
+	if !ok {
+		return false
+	}
+	minorStr, _, _ := strings.Cut(rest, ".")
+	major, err := strconv.Atoi(majorStr)
+	if err != nil {
+		return false
+	}
+	minor, err := strconv.Atoi(minorStr)
+	if err != nil {
+		return false
+	}
+	return major < 1 || (major == 1 && minor < 32)
 }
 
 // downstreamRejectsSSEComments 从请求头识别下游客户端（同时看 User-Agent 与 X-Goog-Api-Client）。
@@ -42,4 +62,22 @@ func downstreamRejectsSSEComments(c *gin.Context) bool {
 	}
 	return geminiClientRejectsSSEComments(c.GetHeader("User-Agent")) ||
 		geminiClientRejectsSSEComments(c.GetHeader("X-Goog-Api-Client"))
+}
+
+// Only positively identified recent JS SDKs get upstream comment frames.
+// Unknown clients retain the Gemini CLI whitespace heartbeat.
+func geminiClientAcceptsRawSSEComments(c *gin.Context) bool {
+	if c == nil || c.Request == nil || downstreamRejectsSSEComments(c) {
+		return false
+	}
+	for _, hint := range []string{c.GetHeader("User-Agent"), c.GetHeader("X-Goog-Api-Client")} {
+		_, version, found := strings.Cut(strings.ToLower(hint), "google-genai-sdk/")
+		if found && strings.Contains(version, "gl-node/") {
+			major, _, ok := strings.Cut(version, ".")
+			if _, err := strconv.Atoi(major); ok && err == nil {
+				return true
+			}
+		}
+	}
+	return false
 }

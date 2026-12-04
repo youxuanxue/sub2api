@@ -116,7 +116,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			h.writeProjectedCodexModelsResponse(c, pinnedManifest, allowedModelIDs, candidateMode)
+			h.writeProjectedCodexModelsResponse(c, apiKey.Group, pinnedManifest, allowedModelIDs, candidateMode)
 			return
 		}
 	}
@@ -135,7 +135,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 		if configured {
-			h.writeProjectedCodexModelsResponse(c, configuredManifest, allowedModelIDs, candidateMode)
+			h.writeProjectedCodexModelsResponse(c, apiKey.Group, configuredManifest, allowedModelIDs, candidateMode)
 			return
 		}
 	}
@@ -201,12 +201,12 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 
-		h.writeProjectedCodexModelsResponse(c, manifest, allowedModelIDs, candidateMode)
+		h.writeProjectedCodexModelsResponse(c, apiKey.Group, manifest, allowedModelIDs, candidateMode)
 		return
 	}
 }
 
-func (h *OpenAIGatewayHandler) writeProjectedCodexModelsResponse(c *gin.Context, manifest *service.OpenAIModelsResponse, allowed map[string]struct{}, candidateMode bool) {
+func (h *OpenAIGatewayHandler) writeProjectedCodexModelsResponse(c *gin.Context, group *service.Group, manifest *service.OpenAIModelsResponse, allowed map[string]struct{}, candidateMode bool) {
 	response := *manifest
 	if allowed != nil {
 		var err error
@@ -222,6 +222,9 @@ func (h *OpenAIGatewayHandler) writeProjectedCodexModelsResponse(c *gin.Context,
 		response.ETag = service.CodexModelsManifestETag(response.Body)
 	}
 	response.NotModified = service.CodexModelsManifestETagMatches(c.GetHeader("If-None-Match"), response.ETag)
+	if group != nil && h.gatewayService != nil {
+		h.gatewayService.RecordCodexModelsManifestETag(group.ID, &response)
+	}
 	writeOpenAIModelsResponse(c, &response)
 }
 

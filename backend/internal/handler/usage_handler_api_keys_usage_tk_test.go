@@ -53,7 +53,7 @@ func newDashboardAPIKeysUsageRouter(repo *batchUsageRepoCapture) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	apiKeyService := service.NewAPIKeyService(batchUsageAPIKeyRepo{}, nil, nil, nil, nil, nil, &config.Config{})
 	usageService := service.NewUsageService(repo, nil, nil, nil)
-	handler := NewUsageHandler(usageService, apiKeyService, nil, nil)
+	handler := NewUsageHandler(usageService, apiKeyService, nil, nil, nil)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 16})

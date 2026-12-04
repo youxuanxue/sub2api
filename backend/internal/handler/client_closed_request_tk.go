@@ -48,7 +48,7 @@ func markClientClosedForwardRequest(c *gin.Context) {
 func writeReadRequestBodyError(c *gin.Context, err error, write gatewayErrorResponseFunc) {
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
-		write(c, http.StatusRequestEntityTooLarge, "invalid_request_error", buildBodyTooLargeMessage(maxErr.Limit))
+		write(c, http.StatusRequestEntityTooLarge, "invalid_request_error", pkghttputil.BodyTooLargeMessage(maxErr.Limit))
 		return
 	}
 	// net/http also cancels HTTP/1 request contexts on read timeouts.

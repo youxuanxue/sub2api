@@ -10,7 +10,7 @@ import {
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { Account, AccountUsageInfo } from '@/types'
-import { buildOpenAIUsageRefreshKey } from '@/utils/accountUsageRefresh'
+import { buildAccountUsageRefreshKey } from '@/utils/accountUsageRefresh'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
 import type { AccountUsageCellProps } from '../accountUsageCellProps'
 import {
@@ -23,10 +23,29 @@ import {
 import { PLATFORM_KIRO, PLATFORM_OPENAI } from '@/constants/gatewayPlatforms'
 
 // Module-level cache shared across all usage cell instances
-const _usageCache = new Map<number, { data: AccountUsageInfo; ts: number }>()
+const _usageCache = new Map<number, { data: AccountUsageInfo; ts: number; refreshKey: string }>()
 // Tracks the latest manualRefreshToken already handled per account so virtualized
 // rows that mount or recycle after an explicit page refresh still refresh once.
 const _handledManualRefreshToken = new Map<number, number>()
+export function estimateWindowTotalCost(window?: AccountUsageInfo['seven_day']) {
+  const utilization = window?.utilization
+  const currentCost = window?.window_stats?.cost
+  if (
+    window?.utilization_unknown ||
+    typeof utilization !== 'number' ||
+    typeof currentCost !== 'number' ||
+    !Number.isFinite(utilization) ||
+    !Number.isFinite(currentCost) ||
+    utilization <= 0 ||
+    currentCost <= 0
+  ) {
+    return null
+  }
+
+  const estimate = (currentCost * 100) / utilization
+  return Number.isFinite(estimate) && estimate > 0 ? estimate : null
+}
+
 export const USAGE_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
 export function clearAccountUsageCache(accountId?: number) {
@@ -89,6 +108,8 @@ export function useAccountUsageFetch(
     return true
   }
 
+  const usageRefreshKey = computed(() => buildAccountUsageRefreshKey(props.account))
+
   watch(
     () => [props.account.id, props.usageOverride] as const,
     ([id, value], previous) => {
@@ -103,7 +124,7 @@ export function useAccountUsageFetch(
         (props.account.platform === PLATFORM_OPENAI || props.account.platform === PLATFORM_KIRO)
       ) {
         const cached = _usageCache.get(id)
-        if (cached && Date.now() - cached.ts < USAGE_CACHE_TTL) adoptUsage(cached.data)
+        if (cached && cached.refreshKey === usageRefreshKey.value && Date.now() - cached.ts < USAGE_CACHE_TTL) adoptUsage(cached.data)
       }
       if (value !== undefined) adoptUsage(value)
     },
@@ -130,7 +151,7 @@ export function useAccountUsageFetch(
     return shouldFetchUsage.value && !isDesktopViewport.value
   })
 
-  const openAIUsageRefreshKey = computed(() => buildOpenAIUsageRefreshKey(props.account))
+
 
   const loadUsage = async (loadOptions?: {
     source?: 'passive' | 'active'
@@ -140,7 +161,7 @@ export function useAccountUsageFetch(
 
     if (!loadOptions?.bypassCache) {
       const cached = _usageCache.get(props.account.id)
-      if (cached && Date.now() - cached.ts < USAGE_CACHE_TTL) {
+      if (cached && cached.refreshKey === usageRefreshKey.value && Date.now() - cached.ts < USAGE_CACHE_TTL) {
         adoptUsage(cached.data)
         localLoading.value = false
         return
@@ -148,6 +169,7 @@ export function useAccountUsageFetch(
     }
 
     const accountId = props.account.id
+    const refreshKey = usageRefreshKey.value
     localLoading.value = true
     error.value = null
 
@@ -155,7 +177,7 @@ export function useAccountUsageFetch(
       const fetchFn = () => loadOptions?.source ? adminAPI.accounts.getUsage(accountId, loadOptions.source) : adminAPI.accounts.getUsage(accountId)
       const result = await enqueueUsageRequest(props.account, fetchFn)
       if (!unmounted.value && props.account.id === accountId) {
-        if (adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now() })
+        if (refreshKey === usageRefreshKey.value && adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now(), refreshKey })
       }
     } catch (e: unknown) {
       if (!unmounted.value && props.account.id === accountId) {
@@ -223,6 +245,7 @@ export function useAccountUsageFetch(
   const loadActiveUsage = async () => {
     if (loading.value || activeQueryLoading.value) return
     const accountId = props.account.id
+    const refreshKey = usageRefreshKey.value
     activeQueryLoading.value = true
     error.value = null
     try {
@@ -230,7 +253,7 @@ export function useAccountUsageFetch(
         ? await props.activeUsageLoader()
         : await adminAPI.accounts.getUsage(accountId, 'active', true)
       if (!unmounted.value && props.account.id === accountId) {
-        if (adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now() })
+        if (refreshKey === usageRefreshKey.value && adoptUsage(result)) _usageCache.set(accountId, { data: result, ts: Date.now(), refreshKey })
       }
     } catch (e: unknown) {
       if (!unmounted.value && props.account.id === accountId) {
@@ -296,19 +319,19 @@ export function useAccountUsageFetch(
 
   let acknowledgedRefreshKey: string | undefined
   const acknowledgeAccountUpdate = (account: Account) => {
-    acknowledgedRefreshKey = buildOpenAIUsageRefreshKey(account)
+    acknowledgedRefreshKey = buildAccountUsageRefreshKey(account)
   }
 
-  if (options?.enableOpenAIRefreshKeyWatch) {
-    watch(openAIUsageRefreshKey, (nextKey, prevKey) => {
+  {
+    watch(usageRefreshKey, (nextKey, prevKey) => {
       if (!prevKey || nextKey === prevKey) return
-      if (props.account.platform !== PLATFORM_OPENAI || props.account.type !== 'oauth') return
+      if (!shouldFetchUsage.value || (props.account.platform === PLATFORM_OPENAI && !options?.enableOpenAIRefreshKeyWatch)) return
       const acknowledged = nextKey === acknowledgedRefreshKey
       acknowledgedRefreshKey = undefined
       if (acknowledged) return
 
       _usageCache.delete(props.account.id)
-      requestAutoLoad()
+      requestAutoLoad(accountUsesPassiveUsageOnMount(props.account) ? 'passive' : undefined)
     })
   }
 

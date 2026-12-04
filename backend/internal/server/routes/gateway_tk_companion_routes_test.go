@@ -13,7 +13,7 @@ import (
 // Exercise RegisterGatewayRoutes through HTTP: scanning companion source alone
 // cannot detect a removed call from the public router into that companion.
 func TestGatewayCompanionRoutesRequireAPIKey(t *testing.T) {
-	router, _, _ := newKeyBillingRouteTestRouter(config.RunModeStandard)
+	router, _, _ := newKeyBillingRouteTestRouter(config.RunModeStandard, nil)
 	type route struct{ method, path string }
 	routes := []route{
 		{http.MethodGet, "/openrouter/v1/models"},

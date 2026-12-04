@@ -186,10 +186,10 @@ describe('resolveAvailableModels (transparent model picker)', () => {
     expect(out.every((r) => r.presentation.imageSizes === SEEDREAM_IMAGE_SIZES)).toBe(true)
   })
 
-  it('hides Grok imagine image models after text-only grok surface (2026-11-21)', () => {
+  it('keeps withdrawn Grok images out when the account serves only Grok text models', () => {
     const out = resolveAvailableModels(
       'image',
-      new Set(['grok-imagine-image', 'grok-imagine-image-quality', 'gemini-3.1-flash-image']),
+      new Set(['grok-4.7', 'gemini-3.1-flash-image']),
       new Map([
         ['grok-imagine-image', { perImage: 0.02, billingMode: 'image' }],
         ['grok-imagine-image-quality', { perImage: 0.07, billingMode: 'image' }],

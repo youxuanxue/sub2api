@@ -28,6 +28,21 @@ func RegisterGatewayRoutes(
 	bodyMemoryBudget := pkghttputil.NewBodyMemoryBudget(cfg.Gateway.RequestBodyMemoryBudgetBytes)
 	bodyLimit := middleware.RequestBodyLimit(cfg.Gateway.MaxBodySize, bodyMemoryBudget)
 	textBodyLimit := middleware.RequestBodyLimit(cfg.Gateway.TextMaxBodySize, bodyMemoryBudget)
+	// 分组链上的中间件（白名单、字段歧义检查、合成路由）会在 handler 之前读完
+	// 请求体，路由级的上限来不及生效；纯文本入口的上限必须在分组层按路由选择。
+	textBodyRoutes := map[string]bool{
+		"/v1/systemone":                   true,
+		"/v1/alpha/search":                true,
+		"/v1/embeddings":                  true,
+		"/backend-api/codex/alpha/search": true,
+	}
+	groupBodyLimit := func(c *gin.Context) {
+		if textBodyRoutes[c.FullPath()] {
+			textBodyLimit(c)
+			return
+		}
+		bodyLimit(c)
+	}
 	clientRequestID := middleware.ClientRequestID()
 	trajectoryID := middleware.TrajectoryID()
 	opsErrorLogger := handler.OpsErrorLoggerMiddleware(opsService)
@@ -37,6 +52,7 @@ func RegisterGatewayRoutes(
 		qaCapture = h.QACapture.Middleware()
 	}
 	groupModelAllowlist := middleware.GroupModelAllowlist()
+	rejectConflictingFields := middleware.RejectConflictingRequestFields()
 	compositeTarget := compositeTargetPlatformMiddleware(compositeResolver)
 	compositeGeminiTarget := compositeGeminiTargetPlatformMiddleware(compositeResolver)
 
@@ -52,7 +68,7 @@ func RegisterGatewayRoutes(
 
 	// API网关（Claude API兼容）
 	gateway := r.Group("/v1")
-	gateway.Use(bodyLimit)
+	gateway.Use(groupBodyLimit)
 	gateway.Use(clientRequestID)
 	gateway.Use(trajectoryID)
 	gateway.Use(opsErrorLogger)
@@ -64,6 +80,7 @@ func RegisterGatewayRoutes(
 	gatewayRoutes := newTerminalRouteRegistrar(gateway, terminalOutcomeRecorder)
 	gatewayRoutes.Register(http.MethodGet, "/sub2api/billing", Excluded("billing"), h.Gateway.KeyBillingInfo)
 	gateway.Use(groupModelAllowlist)
+	gateway.Use(rejectConflictingFields)
 	gateway.Use(compositeTarget)
 	gateway.Use(requireGroupAnthropic)
 	{
@@ -129,6 +146,7 @@ func RegisterGatewayRoutes(
 	gemini.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, settingService, cfg))
 	gemini.Use(qaCapture)
 	gemini.Use(groupModelAllowlist)
+	gemini.Use(rejectConflictingFields)
 	gemini.Use(compositeGeminiTarget)
 	gemini.Use(requireGroupGoogle)
 	geminiRoutes := newTerminalRouteRegistrar(gemini, terminalOutcomeRecorder)
@@ -148,35 +166,35 @@ func RegisterGatewayRoutes(
 	// OpenAI Responses API（不带v1前缀的别名）— keep the same OpenAI-compatible
 	// routing predicate as /v1/responses so newapi never drifts into a second path.
 	rootRoutes := newTerminalRouteRegistrar(r, terminalOutcomeRecorder)
-	rootRoutes.Register(http.MethodPost, "/responses", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, responsesHandler)
-	rootRoutes.Register(http.MethodPost, "/responses/*subpath", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, guardResponsesSubpath(responsesHandler))
-	rootRoutes.Register(http.MethodGet, "/responses", WebSocketTurn, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatResponsesWebSocketGET(h))
+	rootRoutes.Register(http.MethodPost, "/responses", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, responsesHandler)
+	rootRoutes.Register(http.MethodPost, "/responses/*subpath", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, guardResponsesSubpath(responsesHandler))
+	rootRoutes.Register(http.MethodGet, "/responses", WebSocketTurn, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatResponsesWebSocketGET(h))
 	// OpenAI Chat Completions API（不带v1前缀的别名）— auto-route based on group platform
-	rootRoutes.Register(http.MethodPost, "/chat/completions", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatChatCompletionsPOST(h))
-	rootRoutes.Register(http.MethodPost, "/embeddings", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatEmbeddingsHandler(h))
-	rootRoutes.Register(http.MethodPost, "/images/generations", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatImageGenerationsHandler(h))
-	rootRoutes.Register(http.MethodPost, "/images/edits", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatImageEditsHandler(h))
-	rootRoutes.Register(http.MethodPost, "/audio/speech", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))
-	rootRoutes.Register(http.MethodPost, "/audio/transcriptions", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, tkOpenAICompatAudioTranscriptionHandler(h))
-	rootRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, modelsHandler)
-	registerTKOpenAICompatImagePresignRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic)
-	registerTKOpenAICompatVideoRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic)
-	rootRoutes.Register(http.MethodPost, "/api/v3/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodGet, "/api/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodDelete, "/api/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodPost, "/v3/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodGet, "/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodDelete, "/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodPost, "/v1/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodGet, "/v1/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodDelete, "/v1/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodPost, "/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodGet, "/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodDelete, "/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
-	rootRoutes.Register(http.MethodPost, "/alpha/search", SyncInference, textBodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.OpenAIGateway.AlphaSearch)
-	rootRoutes.Register(http.MethodPost, "/messages/count_tokens", Excluded("count_tokens"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, countTokensHandler)
+	rootRoutes.Register(http.MethodPost, "/chat/completions", StreamInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatChatCompletionsPOST(h))
+	rootRoutes.Register(http.MethodPost, "/embeddings", SyncInference, textBodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatEmbeddingsHandler(h))
+	rootRoutes.Register(http.MethodPost, "/images/generations", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatImageGenerationsHandler(h))
+	rootRoutes.Register(http.MethodPost, "/images/edits", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatImageEditsHandler(h))
+	rootRoutes.Register(http.MethodPost, "/audio/speech", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))
+	rootRoutes.Register(http.MethodPost, "/audio/transcriptions", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioTranscriptionHandler(h))
+	rootRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, modelsHandler)
+	registerTKOpenAICompatImagePresignRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic)
+	registerTKOpenAICompatVideoRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic)
+	rootRoutes.Register(http.MethodPost, "/api/v3/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodGet, "/api/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodDelete, "/api/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodPost, "/v3/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodGet, "/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodDelete, "/v3/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodPost, "/v1/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodGet, "/v1/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodDelete, "/v1/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodPost, "/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodGet, "/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodDelete, "/contents/generations/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)
+	rootRoutes.Register(http.MethodPost, "/alpha/search", SyncInference, textBodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.AlphaSearch)
+	rootRoutes.Register(http.MethodPost, "/messages/count_tokens", Excluded("count_tokens"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, countTokensHandler)
 	codexDirect := r.Group("/backend-api/codex")
-	codexDirect.Use(bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic)
+	codexDirect.Use(groupBodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic)
 	codexRoutes := newTerminalRouteRegistrar(codexDirect, terminalOutcomeRecorder)
 	{
 		codexRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), h.OpenAIGateway.CodexModels)
@@ -187,15 +205,15 @@ func RegisterGatewayRoutes(
 		codexRoutes.Register(http.MethodPost, "/alpha/search", SyncInference, textBodyLimit, h.OpenAIGateway.AlphaSearch)
 		codexRoutes.Register(http.MethodGet, "/responses", WebSocketTurn, tkOpenAICompatResponsesWebSocketGET(h))
 	}
-	rootRoutes.Register(http.MethodPost, "/images/generations/async", AsyncSubmission, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.AsyncImage.Submit)
-	rootRoutes.Register(http.MethodPost, "/images/edits/async", AsyncSubmission, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.AsyncImage.Submit)
-	rootRoutes.Register(http.MethodGet, "/images/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.AsyncImage.Get)
+	rootRoutes.Register(http.MethodPost, "/images/generations/async", AsyncSubmission, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.AsyncImage.Submit)
+	rootRoutes.Register(http.MethodPost, "/images/edits/async", AsyncSubmission, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.AsyncImage.Submit)
+	rootRoutes.Register(http.MethodGet, "/images/tasks/:task_id", Excluded("status"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.AsyncImage.Get)
 
 	// TK: Grok voice/realtime/search (no /v1 prefix) — see gateway_tk_grok_voice_routes.go
 	registerTKGrokVoiceRoutesRoot(rootRoutes, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic)
 
 	// Antigravity 模型列表
-	rootRoutes.Register(http.MethodGet, "/antigravity/models", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, requireGroupAnthropic, h.Gateway.AntigravityModels)
+	rootRoutes.Register(http.MethodGet, "/antigravity/models", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.Gateway.AntigravityModels)
 
 	// Antigravity 专用路由（仅使用 antigravity 账户，不混合调度）
 	antigravityV1 := r.Group("/antigravity/v1")
@@ -208,6 +226,7 @@ func RegisterGatewayRoutes(
 	antigravityV1.Use(gin.HandlerFunc(apiKeyAuth))
 	antigravityV1.Use(qaCapture)
 	antigravityV1.Use(groupModelAllowlist)
+	antigravityV1.Use(rejectConflictingFields)
 	antigravityV1.Use(requireGroupAnthropic)
 	antigravityV1Routes := newTerminalRouteRegistrar(antigravityV1, terminalOutcomeRecorder)
 	{
@@ -227,6 +246,7 @@ func RegisterGatewayRoutes(
 	antigravityV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, settingService, cfg))
 	antigravityV1Beta.Use(qaCapture)
 	antigravityV1Beta.Use(groupModelAllowlist)
+	antigravityV1Beta.Use(rejectConflictingFields)
 	antigravityV1Beta.Use(requireGroupGoogle)
 	antigravityV1BetaRoutes := newTerminalRouteRegistrar(antigravityV1Beta, terminalOutcomeRecorder)
 	{
