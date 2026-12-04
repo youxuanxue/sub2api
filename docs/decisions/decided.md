@@ -51,6 +51,7 @@
 - **Volc Kimi 兼容族**（2026-11-17…20，前提均为直打证据 + 不违背 KVV）：丢弃 `refusal` / `summary_text`，丢弃 `type=text` 且 `text` 缺失或空串的 part；`type=file` 下缺/空 file 与非 PDF 本地 400，`video/*` → `video_url`，真 PDF 透传；thinking-off 下合法 temperature 归一到 0.6、thinking-on 归一到 1.0，非法值仍 400；丢弃夹在 `assistant.tool_calls` 与对应 `tool` 结果之间、无 `tool_calls` 的 assistant 文本。见 `volc-kimi-chat-compatibility.md`。
 - **Kimi 两套 effort 与递归 schema 文案**（2026-11-14）：有 `thinking.effort` 且思考未关时以它覆盖 `reasoning_effort`；带工具 `parameters` 的递归 schema 400 文案补 `parameters schema`。
 - **AG argon maxOutputTokens 只钳显式超大**（2026-11-17）：`gemini-4-argon*` 客户端显式设置大于 8192 才钳，未设字段不注入；合法域 clamp / 非法 budget 丢弃仍生效。
+- **上游内容策略 403 不 SetError 账号**（2026-12-04）：tokensea/NewAPI 等返回「内容策略拒绝 / 请调整请求内容」类 403 视为请求级拒绝，不 `handleAuthError`、不 temp-unschedulable；跟进请求不得因空池变成 Unsupported model。owner `ratelimit_service_tk_content_policy_403.go`。
 
 ## 模型目录与映射
 

@@ -932,6 +932,12 @@ func buildForbiddenErrorMessage(prefix string, upstreamMsg string, responseBody 
 // 第一次不改账号状态并继续换号，第二个不同账号再 403 时两个都不 SetError 并停止换号。
 // 没有该标记的调用保持永久禁用。
 func (s *RateLimitService) handle403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) (shouldDisable bool) {
+	// Request-scoped content-policy 403 (tokensea/NewAPI and similar). Must beat
+	// every platform ladder so a prompt reject cannot SetError the only fable
+	// supply accounts. See ratelimit_service_tk_content_policy_403.go.
+	if tkIsUpstreamContentPolicy403(upstreamMsg, responseBody) {
+		return tkSkipContentPolicy403AccountPenalty(account, upstreamMsg)
+	}
 	if account.Platform == PlatformAntigravity {
 		return s.handleAntigravity403(ctx, account, upstreamMsg, responseBody)
 	}
