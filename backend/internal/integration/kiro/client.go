@@ -459,6 +459,18 @@ func isKiroMonthlyQuotaLimitBody(body []byte) bool {
 	return strings.Contains(lower, "reached the limit") || strings.Contains(lower, "monthly_request_count")
 }
 
+// IsMonthlyQuotaException identifies the CLI runtime's account-wide quota rejection.
+func IsMonthlyQuotaException(body []byte) bool {
+	var rejection struct {
+		Type   string `json:"__type"`
+		Reason string `json:"reason"`
+	}
+	if json.Unmarshal(body, &rejection) != nil || rejection.Reason != "MONTHLY_REQUEST_COUNT" {
+		return false
+	}
+	return strings.TrimPrefix(rejection.Type, "com.amazon.kiro.runtimeservice#") == "ServiceQuotaExceededException"
+}
+
 // IsKiroLegacyUnsupportedVersionMask reports the Legacy Q cover story for
 // quota/entitlement failures. Prod evidence: Runtime 429 → Q HTTP 400 with this
 // exact client-update copy. It is not a trustworthy signal that TokenKey's
@@ -532,6 +544,9 @@ func callKiroAPIOnce(ctx context.Context, doer HTTPDoer, account *Account, paylo
 			errBody, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			lastErr = fmt.Errorf("HTTP %d from %s: %s", resp.StatusCode, ep.Name, string(errBody))
+			if resp.StatusCode == http.StatusBadRequest && IsMonthlyQuotaException(errBody) {
+				return lastErr
+			}
 			// A rejected image is request-scoped; another endpoint cannot fix it.
 			if resp.StatusCode == http.StatusBadRequest && IsUnsupportedImageFormatError(errBody) {
 				return lastErr
