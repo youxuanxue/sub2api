@@ -185,8 +185,8 @@ provider、实时和旧 QA 路径都交给应用处理，并已纳入现有 Cadd
 
 ## 本机凭据
 
-操作员本机（不进仓库）：`~/codes/keys/tokenkey-cn-admin.json`、
-`~/codes/keys/tokenkey-cn-rt.json`（0600）；完整初始化状态
+操作员本机（不进仓库）：`~/Documents/keys/tokenkey-cn-admin.json`、
+`~/Documents/keys/tokenkey-cn-rt.json`（0600）；完整初始化状态
 `~/.local/share/tokenkey/domestic-onboard`（0700）。禁止粘贴完整导出或 dry-run 日志。
 
 ## 监控与通知
