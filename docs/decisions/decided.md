@@ -67,6 +67,6 @@
 
 ## 计费与 SLA
 
-- **Kiro 缓存拆分**（2026-11-14）：满 1024 才拆；读侧 10% `cache_read` / 90% 输入价；新写后缀满 1024 全记 `cache_creation`（未知 TTL 按 1 小时写入价）。只影响新结算。
+- **Kiro 缓存拆分**（2026-12-04，覆盖 2026-11-14 的 10%/90% 口径）：满 1024 才拆；读侧 50% `cache_read` / 50% 输入价；新写后缀满 1024 全记 `cache_creation`（未知 TTL 按 1 小时写入价）。只影响新结算。
 - **正式 SLA 最终 429 计入分母、不计故障**（2026-11-25）：线网保证带 `Retry-After`；与最终 400 同口径。落库 `error_owner` 与运营 SLA（`error_count_sla`，含 routing 空池 429）不变。
 - **TTFT 硬编码 visible**（2026-11-17）：用量「首内容」列与 AG / Gemini 原生流 `first_token_ms`；keepalive / 纯 thought 不计，无可见内容显示「—」，不做配置开关。
