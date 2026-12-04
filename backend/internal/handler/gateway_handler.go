@@ -883,6 +883,14 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 // Returns models based on account configurations (model_mapping whitelist)
 // Falls back to default models if no whitelist is configured
 func (h *GatewayHandler) Models(c *gin.Context) {
+	if c.Param("model") == "/" {
+		list := strings.TrimSuffix(c.FullPath(), "/*model")
+		if c.Request.URL.RawQuery != "" {
+			list += "?" + c.Request.URL.RawQuery
+		}
+		c.Redirect(http.StatusMovedPermanently, list)
+		return
+	}
 	h.tkServeModels(c)
 }
 

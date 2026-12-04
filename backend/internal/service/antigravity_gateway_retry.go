@@ -162,6 +162,9 @@ func (s *AntigravityGatewayService) handleSmartRetry(p antigravityRetryLoopParam
 		p.account.IsOveragesEnabled() &&
 		!p.account.isCreditsExhausted() {
 		result := s.attemptCreditsOveragesRetry(p, baseURL, modelName, waitDuration, resp.StatusCode, respBody)
+		if p.ctx.Err() != nil && result.resp == nil {
+			return &smartRetryResult{action: smartRetryActionBreakWithResp, err: p.ctx.Err()}
+		}
 		if result.handled && result.resp != nil {
 			return &smartRetryResult{
 				action: smartRetryActionBreakWithResp,
@@ -596,6 +599,13 @@ func (s *AntigravityGatewayService) antigravityRetryLoop(p antigravityRetryLoopP
 		streamAttemptCtx, firstOutputGuard = armStreamFirstOutputGuard(base, budget)
 	}
 
+	attemptCancellation := func() error {
+		if err := streamFirstOutputFailoverIfBudgetFired(p.c, firstOutputGuard, streamAttemptCtx, callerCtx); err != nil {
+			return err
+		}
+		return streamAttemptCtx.Err()
+	}
+
 	// 预检查：模型限流 + overages 启用 + 积分未耗尽 → 直接注入 AI Credits
 	modelUnavailable := p.account.antigravityModelCapabilityUnavailable(p.ctx, p.requestedModel)
 	if p.requestedModel != "" && p.account.Platform == PlatformAntigravity &&
@@ -715,7 +725,7 @@ urlFallbackLoop:
 					logger.LegacyPrintf("service.antigravity_gateway", "%s status=request_failed retry=%d/%d error=%v", p.prefix, attempt, antigravityMaxRetries, err)
 					if !s.waitRetryBackoff(streamAttemptCtx, attempt, 0) {
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
-						return nil, streamAttemptCtx.Err()
+						return nil, attemptCancellation()
 					}
 					continue
 				}
@@ -736,11 +746,7 @@ urlFallbackLoop:
 
 				if p.creditsInjected && !p.readOnlyAccountState && shouldMarkCreditsExhausted(resp, respBody, nil) {
 					modelKey := resolveCreditsOveragesModelKey(p.ctx, p.account, "", p.requestedModel)
-					s.handleCreditsRetryFailure(p.ctx, p.prefix, modelKey, p.account, &http.Response{
-						StatusCode: resp.StatusCode,
-						Header:     resp.Header.Clone(),
-						Body:       io.NopCloser(bytes.NewReader(respBody)),
-					}, nil)
+					s.handleCreditsRetryFailure(p.ctx, p.prefix, modelKey, p.account, resp, respBody, nil)
 				}
 
 				// ★ 统一入口：自定义错误码 + 临时不可调度
@@ -759,7 +765,15 @@ urlFallbackLoop:
 				// 429/503 限流处理：区分 URL 级别限流、智能重试和账户配额限流
 				if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
 					// 尝试智能重试处理（OAuth 账号专用）
-					smartResult := s.handleSmartRetry(p, resp, respBody, baseURL, urlIdx, availableURLs)
+					retryParams := p
+					retryParams.ctx = streamAttemptCtx
+					smartResult := s.handleSmartRetry(retryParams, resp, respBody, baseURL, urlIdx, availableURLs)
+					if foErr := streamFirstOutputFailoverIfBudgetFired(p.c, firstOutputGuard, streamAttemptCtx, callerCtx); foErr != nil {
+						if smartResult.resp != nil && smartResult.resp.Body != nil {
+							_ = smartResult.resp.Body.Close()
+						}
+						return nil, foErr
+					}
 					switch smartResult.action {
 					case smartRetryActionContinueURL:
 						continue urlFallbackLoop
@@ -800,7 +814,7 @@ urlFallbackLoop:
 						}
 						if !s.waitRetryBackoff(streamAttemptCtx, attempt, minimumDelay) {
 							logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
-							return nil, streamAttemptCtx.Err()
+							return nil, attemptCancellation()
 						}
 						continue
 					}
@@ -837,7 +851,7 @@ urlFallbackLoop:
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d retry=%d/%d body=%s", p.prefix, resp.StatusCode, attempt, antigravityMaxRetries, truncateForLog(respBody, 500))
 						if !s.waitRetryBackoff(streamAttemptCtx, attempt, 0) {
 							logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
-							return nil, streamAttemptCtx.Err()
+							return nil, attemptCancellation()
 						}
 						// 追踪 INTERNAL 500：非匹配的 attempt 清除标记
 						if !isAntigravityInternalServerError(resp.StatusCode, respBody) {
@@ -848,7 +862,7 @@ urlFallbackLoop:
 				}
 
 				// INTERNAL 500 渐进惩罚：3 次重试全部命中特定 500 时递增计数器并惩罚
-				if allAttemptsInternal500 && isAntigravityInternalServerError(resp.StatusCode, respBody) {
+				if !p.readOnlyAccountState && allAttemptsInternal500 && isAntigravityInternalServerError(resp.StatusCode, respBody) {
 					s.handleInternal500ForModel(p.ctx, p.prefix, p.account, resolveFinalAntigravityModelKey(p.ctx, p.account, p.requestedModel))
 				}
 
@@ -871,7 +885,7 @@ urlFallbackLoop:
 	}
 
 	// 成功响应时清零 INTERNAL 500 连续失败计数器（覆盖所有成功路径，含 smart retry）
-	if resp != nil && resp.StatusCode < 400 {
+	if !p.readOnlyAccountState && resp != nil && resp.StatusCode < 400 {
 		s.resetInternal500Counter(p.ctx, p.prefix, p.account.ID)
 		// 同一个成功响应也证明 Google 的 VALIDATION_REQUIRED 挑战已解除，
 		// 清零验证阶梯轮数，避免账号带着旧计数进入下一次冷却升级。

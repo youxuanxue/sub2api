@@ -86,24 +86,31 @@ func TestAPIKeyServiceCreate_CustomKeyCollisionReturnsGenericError(t *testing.T)
 // 客户端无法据此判断 Key 是否存在。
 func TestAPIKeyServiceCreate_CustomKeyFailuresAreIndistinguishable(t *testing.T) {
 	tests := []struct {
-		name   string
-		key    string
-		exists bool
+		name      string
+		key       string
+		exists    bool
+		insertErr error
 	}{
 		{name: "too short", key: "sk-short", exists: false},
 		{name: "invalid characters", key: "sk-invalid key-0123456789", exists: false},
+		{name: "insert collision", key: "sk-race-key-0123456789", insertErr: ErrAPIKeyExists},
 		{name: "already taken", key: "sk-taken-key-0123456789", exists: true},
 	}
 
 	var first *infraerrors.ApplicationError
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &customKeyRepoStub{apiKeyRepoStub: &apiKeyRepoStub{}, exists: tt.exists}
-			svc := newCustomKeyService(repo, nil, nil)
+			repo := &customKeyRepoStub{apiKeyRepoStub: &apiKeyRepoStub{}, exists: tt.exists, createErr: tt.insertErr}
+			cache := &countingCreateAttemptsCache{apiKeyCacheStub: &apiKeyCacheStub{}}
+			svc := newCustomKeyService(repo, cache, nil)
 			key := tt.key
 
 			_, err := svc.Create(context.Background(), 7, CreateAPIKeyRequest{Name: "k", CustomKey: &key})
 			require.ErrorIs(t, err, ErrAPIKeyUnavailable)
+			require.Equal(t, 1, cache.attempts)
+			_, adminErr := svc.CreateAsAdmin(context.Background(), 7, CreateAPIKeyRequest{Name: "k", CustomKey: &key})
+			require.ErrorIs(t, adminErr, ErrAPIKeyUnavailable)
+			require.Equal(t, 1, cache.attempts)
 			require.False(t, errors.Is(err, ErrAPIKeyTooShort))
 			require.False(t, errors.Is(err, ErrAPIKeyInvalidChars))
 

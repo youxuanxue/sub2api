@@ -174,7 +174,7 @@ func TestOpenAIResponsesWebSocket_HTTPBridgeContinuationRequiresResolvedHistory(
 
 	// Seed connection binds resp_f1_seed to the API-key account 9921.
 	c1 := dial()
-	write(c1, `{"type":"response.create","model":"gpt-5.1","input":[{"type":"message","role":"user","content":"seed"}]}`)
+	write(c1, `{"type":"response.create","model":"gpt-6.1-sol","input":[{"type":"message","role":"user","content":"seed"}]}`)
 	msg, err := readUntilTerminal(c1)
 	require.NoError(t, err)
 	require.Equal(t, "resp_f1_seed", gjson.GetBytes(msg, "response.id").String(), string(msg))
@@ -183,7 +183,7 @@ func TestOpenAIResponsesWebSocket_HTTPBridgeContinuationRequiresResolvedHistory(
 	// Account affinity survives reconnect, but the HTTP bridge needs the parent history.
 	reconnected := dial()
 	defer func() { _ = reconnected.CloseNow() }()
-	const continuation = `{"type":"response.create","model":"gpt-5.1","previous_response_id":"resp_f1_seed","input":[{"type":"message","role":"user","content":"turn1"}]}`
+	const continuation = `{"type":"response.create","model":"gpt-6.1-sol","previous_response_id":"resp_f1_seed","input":[{"type":"message","role":"user","content":"turn1"}]}`
 	write(reconnected, continuation)
 	_, err = readUntilTerminal(reconnected)
 	require.Equal(t, coderws.StatusPolicyViolation, coderws.CloseStatus(err))
@@ -194,12 +194,21 @@ func TestOpenAIResponsesWebSocket_HTTPBridgeContinuationRequiresResolvedHistory(
 	require.NoError(t, err)
 	require.Equal(t, "resp_f1_turn1", gjson.GetBytes(msg, "response.id").String(), string(msg))
 
-	// A continuation on the original socket replays both input turns. The
-	// rejected reconnect must never send its delta to either upstream.
+	// A third turn receives a 429 before first output. Replay its full history on the replacement account.
+	write(c1, `{"type":"response.create","model":"gpt-6.1-sol","previous_response_id":"resp_f1_turn1","input":[{"type":"message","role":"user","content":"turn2"}]}`)
+	msg, err = readUntilTerminal(c1)
+	require.NoError(t, err)
+	require.Equal(t, "resp_f1_replayed", gjson.GetBytes(msg, "response.id").String(), string(msg))
+
 	upstream.mu.Lock()
 	defer upstream.mu.Unlock()
-	require.Len(t, upstream.bodies[9921], 2)
-	require.Empty(t, upstream.bodies[9922])
+	require.Len(t, upstream.bodies[9921], 3)
+	require.Len(t, upstream.bodies[9922], 1)
+	replayed := upstream.bodies[9922][0]
+	require.False(t, gjson.GetBytes(replayed, "previous_response_id").Exists())
+	for _, content := range []string{"seed", "ok-resp_f1_seed", "turn1", "ok-resp_f1_turn1", "turn2"} {
+		require.Contains(t, gjson.GetBytes(replayed, "input").Raw, content)
+	}
 	last := upstream.bodies[9921][1]
 	require.False(t, gjson.GetBytes(last, "previous_response_id").Exists())
 	require.Contains(t, gjson.GetBytes(last, "input").Raw, "seed")

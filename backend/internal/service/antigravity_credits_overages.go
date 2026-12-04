@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -201,28 +202,27 @@ func (s *AntigravityGatewayService) attemptCreditsOveragesRetry(
 		return &creditsOveragesRetryResult{handled: true, resp: creditsResp}
 	}
 
-	s.handleCreditsRetryFailure(p.ctx, p.prefix, modelKey, p.account, creditsResp, err)
+	var failureBody []byte
+	if creditsResp != nil && creditsResp.Body != nil {
+		failureBody = s.readUpstreamErrorBody(creditsResp)
+		_ = creditsResp.Body.Close()
+		if err == nil && isRequestScopedAntigravity429(creditsResp.StatusCode, failureBody) {
+			creditsResp.Body = io.NopCloser(bytes.NewReader(failureBody))
+			return &creditsOveragesRetryResult{handled: true, resp: creditsResp}
+		}
+	}
+	s.handleCreditsRetryFailure(p.ctx, p.prefix, modelKey, p.account, creditsResp, failureBody, err)
 	return &creditsOveragesRetryResult{handled: true}
 }
 
 func (s *AntigravityGatewayService) handleCreditsRetryFailure(
-	ctx context.Context,
-	prefix string,
-	modelKey string,
-	account *Account,
-	creditsResp *http.Response,
-	reqErr error,
+	ctx context.Context, prefix, modelKey string, account *Account,
+	creditsResp *http.Response, creditsRespBody []byte, reqErr error,
 ) {
-	var creditsRespBody []byte
 	creditsStatusCode := 0
 	if creditsResp != nil {
 		creditsStatusCode = creditsResp.StatusCode
-		if creditsResp.Body != nil {
-			creditsRespBody, _ = io.ReadAll(io.LimitReader(creditsResp.Body, 64<<10))
-			_ = creditsResp.Body.Close()
-		}
 	}
-
 	if shouldMarkCreditsExhausted(creditsResp, creditsRespBody, reqErr) && account != nil {
 		s.setCreditsExhausted(ctx, account)
 		logger.LegacyPrintf("service.antigravity_gateway", "%s credit_overages_failed model=%s account=%d marked_exhausted=true status=%d body=%s",

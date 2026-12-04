@@ -602,6 +602,29 @@ func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *User, group 
 	return user.CanBindGroup(group.ID, group.IsExclusive)
 }
 
+func (s *APIKeyService) selectKeyForCreation(ctx context.Context, userID int64, custom *string) (string, error) {
+	if custom == nil || *custom == "" {
+		key, err := s.GenerateKey()
+		if err != nil {
+			return "", fmt.Errorf("generate key: %w", err)
+		}
+		return key, nil
+	}
+	if err := s.ValidateCustomKey(*custom); err != nil {
+		slog.Info("custom_api_key_rejected", "user_id", userID, "reason", "invalid_format", "detail", err)
+		return "", ErrAPIKeyUnavailable
+	}
+	exists, err := s.apiKeyRepo.ExistsByKey(ctx, *custom)
+	if err != nil {
+		return "", fmt.Errorf("check key exists: %w", err)
+	}
+	if exists {
+		slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+		return "", ErrAPIKeyUnavailable
+	}
+	return *custom, nil
+}
+
 // Create 创建API Key
 func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIKeyRequest) (*APIKey, error) {
 	if err := validateCreateAPIKeyRequest(req); err != nil {
@@ -659,44 +682,18 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
-	var key string
 	isCustomKey := req.CustomKey != nil && *req.CustomKey != ""
-
-	// 判断是否使用自定义Key
 	if isCustomKey {
-		// 检查限流（仅对自定义key进行限流）
 		if err := s.checkAPIKeyRateLimit(ctx, userID); err != nil {
 			return nil, err
 		}
-
-		// 验证自定义Key格式。具体的失败原因只写入服务端日志：
-		// 客户端错误必须与"Key 已被占用"完全一致，否则创建接口会变成
-		// API Key 存在性探测器。
-		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			slog.Info("custom_api_key_rejected", "user_id", userID, "reason", "invalid_format", "detail", err)
-			return nil, ErrAPIKeyUnavailable
-		}
-
-		// 检查Key是否已存在
-		exists, err := s.apiKeyRepo.ExistsByKey(ctx, *req.CustomKey)
-		if err != nil {
-			return nil, fmt.Errorf("check key exists: %w", err)
-		}
-		if exists {
-			// Key已存在，增加错误计数；响应与格式错误保持一致，不暴露存在性。
+	}
+	key, err := s.selectKeyForCreation(ctx, userID, req.CustomKey)
+	if err != nil {
+		if errors.Is(err, ErrAPIKeyUnavailable) {
 			s.incrementAPIKeyErrorCount(ctx, userID)
-			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
-			return nil, ErrAPIKeyUnavailable
 		}
-
-		key = *req.CustomKey
-	} else {
-		// 生成随机API Key
-		var err error
-		key, err = s.GenerateKey()
-		if err != nil {
-			return nil, fmt.Errorf("generate key: %w", err)
-		}
+		return nil, err
 	}
 
 	if err := s.checkAPIKeyCreateLimits(ctx, userID); err != nil {

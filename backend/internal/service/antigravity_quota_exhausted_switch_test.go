@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -114,6 +115,32 @@ func TestAntigravityRetryLoop_QuotaExhausted_CreditsRetryFailed_SwitchesOnce(t *
 	require.True(t, ok, "got %v", out.err)
 	require.Equal(t, 2, out.calls, "original request + one credits retry, no further same-account attempts")
 	require.Equal(t, 1, out.cooled)
+}
+
+func TestAntigravityCreditsRetryReturnsBare429(t *testing.T) {
+	setupBare429Test(t)
+	account := bare429Account(21)
+	account.Type = AccountTypeOAuth
+	account.Extra = map[string]any{"allow_overages": true}
+	upstream := &mockSmartRetryUpstream{responses: []*http.Response{
+		{StatusCode: 429, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(quotaExhaustedAntigravity429Body))},
+		{StatusCode: 429, Header: http.Header{"Retry-After": []string{"17"}}, Body: io.NopCloser(strings.NewReader(bareAntigravity429Body))},
+	}, errors: []error{nil, nil}}
+	repo := &stubAntigravityAccountRepo{}
+	s := &AntigravityGatewayService{accountRepo: repo}
+	got, err := s.antigravityRetryLoop(antigravityRetryLoopParams{
+		ctx: context.Background(), account: account, accessToken: "token", action: "streamGenerateContent",
+		body: []byte(`{"model":"gemini-4-argon-high","request":{}}`), httpUpstream: upstream, accountRepo: repo, requestedModel: "gemini-4-argon-high",
+	})
+	require.NoError(t, err)
+	defer got.resp.Body.Close()
+	body, err := io.ReadAll(got.resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, bareAntigravity429Body, string(body))
+	require.Equal(t, 429, got.resp.StatusCode)
+	require.Equal(t, "17", got.resp.Header.Get("Retry-After"))
+	require.Len(t, upstream.requestBodies, 2)
+	require.Empty(t, repo.modelRateLimitCalls)
 }
 
 // 通用 429 只请求一次，由客户端决定何时重试。
