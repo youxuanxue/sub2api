@@ -999,7 +999,7 @@ type cacheControlPath struct {
 }
 
 func collectCacheControlPaths(body []byte) (invalidThinking []cacheControlPath, topLevelPaths []string, messagePaths []string, toolPaths []string, systemPaths []string) {
-	if gjson.GetBytes(body, "cache_control").Exists() {
+	if gjson.GetBytes(body, "cache_control").IsObject() {
 		topLevelPaths = append(topLevelPaths, "cache_control")
 	}
 
@@ -1109,8 +1109,9 @@ func enforceCacheControlLimit(body []byte) []byte {
 	return normalizeCacheControlTTLOrder(out)
 }
 
-// enforceCacheControlBlockLimit 强制执行 cache_control 块数量限制（最多 4 个）
-// 超限时优先移除工具断点，再移除 messages 断点，最后才移除 system 断点。
+// enforceCacheControlBlockLimit 强制执行 cache_control 块数量限制（最多 4 个）。
+// 顶层 cache_control 对象计入该上限且始终保留；超限时优先移除工具断点，
+// 再移除 messages 断点，最后才移除 system 断点。
 func enforceCacheControlBlockLimit(body []byte) []byte {
 	if len(body) == 0 {
 		return body
@@ -1142,24 +1143,8 @@ func enforceCacheControlBlockLimit(body []byte) []byte {
 		return body
 	}
 
-	// 超限：优先移除非标准 top-level，再从 tools/messages/system 中按稳定性递减移除。
+	// Preserve the top-level breakpoint and trim tools, messages, then system.
 	remaining := count - maxCacheControlBlocks
-	for _, path := range topLevelPaths {
-		if remaining <= 0 {
-			break
-		}
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := deleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
 	for i := len(toolPaths) - 1; i >= 0 && remaining > 0; i-- {
 		path := toolPaths[i]
 		if !gjson.GetBytes(out, path).Exists() {

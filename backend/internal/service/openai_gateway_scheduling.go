@@ -168,26 +168,33 @@ func (s *OpenAIGatewayService) GenerateSessionHash(c *gin.Context, body []byte) 
 		return session
 	}
 
-	sessionID := explicitOpenAIRequestSessionID(c, body)
-	if sessionID == "" && len(body) > 0 {
-		// NewAPI groups: sticky by stable system/tool prefix so Volc/GLM
-		// prompt cache survives independent user turns (see
-		// openai_gateway_scheduling_tk_newapi_prompt_cache.go).
-		if newAPIGroupPromptCacheStickyEnabled(c) {
+	isGrok := isGrokRequestContext(c)
+	sessionID := explicitOpenAIHeaderSessionID(c)
+	if sessionID == "" && isGrok {
+		sessionID = strings.TrimSpace(c.GetHeader(grokConversationIDHeader))
+	}
+	if sessionID == "" && newAPIGroupPromptCacheStickyEnabled(c) {
+		sessionID = explicitOpenAIRequestSessionID(c, body)
+		if sessionID == "" {
 			sessionID = deriveNewAPIPromptCacheSessionSeed(c, body)
-		} else {
-			sessionID = deriveOpenAIContentSessionSeed(body)
 		}
 	}
-	if sessionID == "" {
+	if sessionID != "" {
+		if isGrok {
+			sessionID = grokStickyAffinitySeed(sessionID, body)
+		}
+		currentHash, legacyHash := deriveOpenAISessionHashes(sessionID)
+		attachOpenAILegacySessionHashToGin(c, legacyHash)
+		return currentHash
+	}
+	if len(body) == 0 {
 		return ""
 	}
 
-	if isGrokRequestContext(c) {
-		sessionID = grokStickyAffinitySeed(sessionID, body)
+	currentHash, legacyHash := deriveOpenAIBodySessionHashes(body, isGrok)
+	if currentHash == "" {
+		return ""
 	}
-
-	currentHash, legacyHash := deriveOpenAISessionHashes(sessionID)
 	attachOpenAILegacySessionHashToGin(c, legacyHash)
 	return currentHash
 }
@@ -1115,6 +1122,9 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		// are not selected again before the bucket is rebuilt.
 		if reason := openAICompatibleAccountEligibilityFailureReason(ctx, acc, platform, requestedModel, false, requiredCapability); reason != "" {
 			filterStats.exclude(reason)
+			if reason == "model_rate_limited" {
+				filterStats.excludeModelRateLimited(ctx, acc, requestedModel)
+			}
 			continue
 		}
 		if !parentHealthyForShadow(acc, parentLookupL2) {

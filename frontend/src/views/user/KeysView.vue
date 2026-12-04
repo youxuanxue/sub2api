@@ -1153,69 +1153,29 @@
 
     <!-- CCS app selection (Antigravity or Universal keys) -->
     <BaseDialog
-      :show="showCcsClientSelect"
-      :title="t('keys.ccsClientSelect.title')"
+      :show="pendingCcsRow !== null"
+      :title="t(selectingCodexTransport ? 'keys.ccsClientSelect.transportTitle' : 'keys.ccsClientSelect.title')"
       width="narrow"
       @close="closeCcsClientSelect"
     >
       <div class="space-y-4">
-        <p class="text-sm text-gray-600 dark:text-gray-400">
-          {{ ccsAppSelectMode === 'universal'
-            ? t('keys.ccsClientSelect.universalDescription')
-            : t('keys.ccsClientSelect.description') }}
+        <p v-if="!selectingCodexTransport" class="text-sm text-gray-600 dark:text-gray-400">
+          {{ t(ccsAppSelectMode === 'universal' ? 'keys.ccsClientSelect.universalDescription' : 'keys.ccsClientSelect.description') }}
         </p>
-        <div
-          class="grid gap-3"
-          :class="ccsAppSelectMode === 'universal' ? 'grid-cols-2' : 'grid-cols-2'"
-        >
+        <div class="grid grid-cols-2 gap-3">
           <button
-            @click="handleCcsAppSelect('claude')"
+            v-for="option in ccsClientOptions"
+            :key="option.app"
+            type="button"
+            @click="handleCcsAppSelect(option.app)"
             class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
           >
-            <Icon name="terminal" size="xl" class="text-gray-600 dark:text-gray-400" />
+            <Icon :name="option.icon" size="xl" class="text-gray-600 dark:text-gray-400" />
             <span class="font-medium text-gray-900 dark:text-white">{{
-              t('keys.ccsClientSelect.claudeCode')
+              t(`keys.ccsClientSelect.${option.label}`)
             }}</span>
-            <span class="text-xs text-gray-500 dark:text-gray-400 text-center">{{
-              t('keys.ccsClientSelect.claudeCodeDesc')
-            }}</span>
-          </button>
-          <button
-            v-if="ccsAppSelectMode === 'universal'"
-            @click="handleCcsAppSelect('codex')"
-            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
-          >
-            <Icon name="terminal" size="xl" class="text-gray-600 dark:text-gray-400" />
-            <span class="font-medium text-gray-900 dark:text-white">{{
-              t('keys.ccsClientSelect.codexCli')
-            }}</span>
-            <span class="text-xs text-gray-500 dark:text-gray-400 text-center">{{
-              t('keys.ccsClientSelect.codexCliDesc')
-            }}</span>
-          </button>
-          <button
-            @click="handleCcsAppSelect('gemini')"
-            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
-          >
-            <Icon name="sparkles" size="xl" class="text-gray-600 dark:text-gray-400" />
-            <span class="font-medium text-gray-900 dark:text-white">{{
-              t('keys.ccsClientSelect.geminiCli')
-            }}</span>
-            <span class="text-xs text-gray-500 dark:text-gray-400 text-center">{{
-              t('keys.ccsClientSelect.geminiCliDesc')
-            }}</span>
-          </button>
-          <button
-            v-if="ccsAppSelectMode === 'universal'"
-            @click="handleCcsAppSelect('opencode')"
-            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
-          >
-            <Icon name="terminal" size="xl" class="text-gray-600 dark:text-gray-400" />
-            <span class="font-medium text-gray-900 dark:text-white">{{
-              t('keys.ccsClientSelect.openCode')
-            }}</span>
-            <span class="text-xs text-gray-500 dark:text-gray-400 text-center">{{
-              t('keys.ccsClientSelect.openCodeDesc')
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{
+              t(`keys.ccsClientSelect.${option.label}Desc`)
             }}</span>
           </button>
         </div>
@@ -1342,6 +1302,7 @@ import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, typ
 import {
   defaultCcsAppForPlatform,
   type CcSwitchApp,
+  type CcSwitchClientType,
 } from '@/utils/ccswitchImport'
 import { useCcSwitchImport } from '@/composables/useCcSwitchImport'
 import { resolveChromeBrand, resolveFacadeApiBaseUrl } from '@/features/home/marketProfile.tk'
@@ -1528,10 +1489,26 @@ const showDeleteDialog = ref(false)
 const showRotateDialog = ref(false)
 const showResetQuotaDialog = ref(false)
 const showResetRateLimitDialog = ref(false)
-const showCcsClientSelect = ref(false)
 const showColumnDropdown = ref(false)
 const pendingCcsRow = ref<ApiKey | null>(null)
-const ccsAppSelectMode = ref<'antigravity' | 'universal'>('antigravity')
+const ccsAppSelectMode = ref<'antigravity' | 'universal' | 'transport'>('antigravity')
+const selectingCodexTransport = computed(() => ccsAppSelectMode.value === 'transport')
+const ccsClientOptions = computed(() => {
+  if (selectingCodexTransport.value) return [
+    { app: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+    { app: 'codex-websocket', icon: 'terminal', label: 'codexWebSocket' }
+  ] as const
+  const common = [
+    { app: 'claude', icon: 'terminal', label: 'claudeCode' },
+    { app: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+  ] as const
+  if (ccsAppSelectMode.value === 'universal') return [
+    ...common,
+    { app: 'codex', icon: 'terminal', label: 'codexCli' },
+    { app: 'opencode', icon: 'terminal', label: 'openCode' }
+  ] as const
+  return common
+})
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
@@ -2220,42 +2197,47 @@ const importToCcswitch = (row: ApiKey) => {
   if (platform === PLATFORM_ANTIGRAVITY) {
     pendingCcsRow.value = row
     ccsAppSelectMode.value = 'antigravity'
-    showCcsClientSelect.value = true
     return
   }
 
   if (isUniversalKey(row)) {
     pendingCcsRow.value = row
     ccsAppSelectMode.value = 'universal'
-    showCcsClientSelect.value = true
     return
   }
 
+  if (platform === 'openai') {
+    pendingCcsRow.value = row
+    ccsAppSelectMode.value = 'transport'
+    return
+  }
   executeCcsImport(row, defaultCcsAppForPlatform(platform))
 }
 
-const executeCcsImport = (row: ApiKey, ccsApp: CcSwitchApp) => {
+const executeCcsImport = (row: ApiKey, ccsApp: CcSwitchApp, clientType?: CcSwitchClientType) => {
   const baseUrl = displayApiBaseUrl.value
   const providerName = resolveChromeBrand(window.location.hostname, publicSettings.value?.site_name)
   importToCcSwitch({
     key: row,
     ccsApp,
+    clientType,
     baseUrl,
     providerName,
   })
 }
 
-const handleCcsAppSelect = (ccsApp: CcSwitchApp) => {
-  if (pendingCcsRow.value) {
-    executeCcsImport(pendingCcsRow.value, ccsApp)
+const handleCcsAppSelect = (choice: CcSwitchApp | CcSwitchClientType) => {
+  if (!pendingCcsRow.value) return
+  if (choice === 'codex-http' || choice === 'codex-websocket') {
+    executeCcsImport(pendingCcsRow.value, 'codex', choice)
+  } else {
+    executeCcsImport(pendingCcsRow.value, choice)
   }
-  showCcsClientSelect.value = false
   pendingCcsRow.value = null
 }
 
 
 const closeCcsClientSelect = () => {
-  showCcsClientSelect.value = false
   pendingCcsRow.value = null
 }
 

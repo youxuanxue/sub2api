@@ -43,7 +43,7 @@ func (h *GatewayHandler) serveOpenRouterProviderModels(c *gin.Context) bool {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": err.Error(), "code": 400}})
 		return true
 	}
-	c.JSON(http.StatusOK, catalog)
+	writeModelCatalog(c, catalog)
 	return true
 }
 

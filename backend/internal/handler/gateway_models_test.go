@@ -1871,6 +1871,41 @@ func TestGatewayModels_UniversalKeyOmitsTypeSafeJev(t *testing.T) {
 	require.NotContains(t, modelIDsForTest(got.Data), typesafe.JevLatestModel)
 }
 
+func TestGatewayModels_UniversalRetrieveUsesAuthorizedCatalog(t *testing.T) {
+	const id = "vendor/callable"
+	capabilities := []service.UniversalCapability{{ID: id, Modalities: []service.UniversalModality{service.UniversalModalityChat}}}
+	h := &GatewayHandler{tkCapabilities: &us046CapabilitySource{byProtocol: map[service.UniversalProtocol][]service.UniversalCapability{
+		service.UniversalProtocolOpenAI: capabilities, service.UniversalProtocolAnthropic: capabilities,
+	}}}
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{UserID: 16, RoutingMode: service.RoutingModeUniversal, User: &service.User{ID: 16, Status: service.StatusActive}})
+	})
+	router.GET("/v1/models", h.Models)
+	router.GET("/v1/models/*model", h.Models)
+	for _, version := range []string{"", "2023-06-01"} {
+		request := func(path string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("anthropic-version", version)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec
+		}
+		list := request("/v1/models")
+		var catalog struct{ Data []json.RawMessage }
+		require.Equal(t, http.StatusOK, list.Code)
+		require.NoError(t, json.Unmarshal(list.Body.Bytes(), &catalog))
+		require.Len(t, catalog.Data, 1)
+		detail := request("/v1/models/vendor%2Fcallable")
+		require.Equal(t, http.StatusOK, detail.Code)
+		require.JSONEq(t, string(catalog.Data[0]), detail.Body.String())
+		require.Equal(t, http.StatusNotFound, request("/v1/models/hidden").Code)
+		redirect := request("/v1/models/?format=codex")
+		require.Equal(t, http.StatusMovedPermanently, redirect.Code)
+		require.Equal(t, "/v1/models?format=codex", redirect.Header().Get("Location"))
+	}
+}
+
 func TestGatewayCompositeRouteModelsAppearInBothCatalogs(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const groupID int64 = 7784
