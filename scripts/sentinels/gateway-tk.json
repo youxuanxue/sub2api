@@ -1875,7 +1875,7 @@
     {
       "path": "backend/internal/service/openai_ws_forwarder_ingress.go",
       "must_contain": [
-        "result, relayErr := sendAndRelay(turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort, currentAccountIdentitySource, currentTurnReplayInput, currentTurnReplayInputExists)",
+        "result, relayErr := sendAndRelay(turn, sessionLease, currentPayload, currentPayloadBytes, currentOriginalModel, currentImageBillingModel, currentImageSizeTier, currentImageInputSize, currentRequestedReasoningEffort, currentAccountIdentitySource, currentTurnReplayInput, currentTurnReplayInputExists, allowPrevResponseRecovery)",
         "finalErr := openAIWSIngressRelayResultError(relayErr)"
       ],
       "rationale": "The native ingress 429 path must pass the current turn's replay input into the failover builder and must not unwrap a current-turn failover error back into a first-packet replay."
@@ -7904,7 +7904,7 @@
     {
       "path": "backend/internal/service/openai_gateway_scheduling.go",
       "must_contain": [
-        "if newAPIGroupPromptCacheStickyEnabled(c) {",
+        "if sessionID == \"\" && newAPIGroupPromptCacheStickyEnabled(c) {",
         "sessionID = deriveNewAPIPromptCacheSessionSeed(c, body)"
       ],
       "rationale": "GenerateSessionHash must branch NewAPI groups onto deriveNewAPIPromptCacheSessionSeed before the default first-user content seed. Losing this hook silently restores account churn on NewAPI/Volc/GLM. See docs/approved/sticky-routing.md §11.6."
@@ -21039,7 +21039,7 @@
       "must_contain": [
         "s.tkDropStickyForUnusableAccount(ctx, groupID, sessionHash, account)",
         "if !tkGoogle429CorroboratesAccountLimit(body) {",
-        "resp.StatusCode == http.StatusTooManyRequests && !tkGoogle429CorroboratesAccountLimit(respBody)",
+        "if isRequestScopedAntigravity429(resp.StatusCode, respBody) {",
         "s.tkDropStickyForUnusableAccount(p.ctx, p.groupID, p.sessionHash, p.account)"
       ],
       "rationale": "Anchor the two injections that stop a cooled account from being replayed: the 429 branch must consult the corroboration predicate before cooling, and the model-rate-limit path must use the ownership-checked drop instead of an unconditional delete."

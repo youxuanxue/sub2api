@@ -25,6 +25,9 @@ import (
 // when disabled, groups with explicit mappings are generated locally;
 // otherwise ChatGPT manifests are proxied verbatim and custom API key manifests
 // receive provider-compatibility normalization plus short-lived caching.
+// When no upstream can serve /models (missing endpoint, 5xx, or an empty
+// manifest), a local fallback manifest is generated instead of failing the
+// request while the group still has a usable local model list (#5252).
 func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 	if c.Request.Context().Err() != nil {
 		return
@@ -160,6 +163,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 				return
 			}
 			if lastUpstreamErr != nil {
+				if h.writeLocalCodexModelsFallback(c, apiKey.Group, allowedModelIDs, candidateMode, lastUpstreamErr) {
+					return
+				}
 				h.errorResponse(c, infraerrors.Code(lastUpstreamErr), "upstream_error", infraerrors.Message(lastUpstreamErr))
 				return
 			}
@@ -176,13 +182,27 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			if service.IsRetryableCodexModelsManifestError(err) && switchCount < maxAccountSwitches {
-				failedAccountIDs[account.ID] = struct{}{}
-				switchCount++
-				lastUpstreamErr = err
-				continue
+			if service.IsRetryableCodexModelsManifestError(err) {
+				if switchCount < maxAccountSwitches {
+					failedAccountIDs[account.ID] = struct{}{}
+					switchCount++
+					lastUpstreamErr = err
+					continue
+				}
+				// All candidates failed (or the switch budget is exhausted): an
+				// upstream without a usable /models endpoint must not break the
+				// client model picker while the group can describe its models
+				// locally (#5252).
+				if h.writeLocalCodexModelsFallback(c, apiKey.Group, allowedModelIDs, candidateMode, err) {
+					return
+				}
 			}
 			h.errorResponse(c, infraerrors.Code(err), "upstream_error", infraerrors.Message(err))
+			return
+		}
+		// A 2xx manifest with no models is as unusable as a failed request for
+		// Codex clients. Prefer the local catalog when one exists.
+		if service.CodexModelsManifestIsEmpty(manifest.Body) && h.writeLocalCodexModelsFallback(c, apiKey.Group, allowedModelIDs, candidateMode, errors.New("upstream returned an empty models manifest")) {
 			return
 		}
 		if err := h.gatewayService.CompleteAPIKeyCodexModelsManifestForClient(manifest, account); err != nil {
@@ -204,6 +224,37 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		h.writeProjectedCodexModelsResponse(c, apiKey.Group, manifest, allowedModelIDs, candidateMode)
 		return
 	}
+}
+
+// writeLocalCodexModelsFallback writes a locally generated Codex manifest when
+// the selected upstreams cannot serve /models. It reports false when the local
+// model list is empty so the caller can preserve the original upstream error.
+func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, group *service.Group, allowed map[string]struct{}, candidateMode bool, upstreamErr error) bool {
+	if h == nil || h.gatewayService == nil {
+		return false
+	}
+	var groupID int64
+	if group != nil {
+		groupID = group.ID
+	}
+	reqLog := requestLogger(c, "handler.openai_gateway.codex_models", zap.Int64("group_id", groupID))
+	manifest, configured, err := h.gatewayService.BuildLocalCodexModelsFallbackManifest(
+		c.Request.Context(),
+		group,
+		"", // Revalidate after applying the caller's model permissions.
+	)
+	if err != nil {
+		reqLog.Warn("openai.codex_models_local_fallback_failed", zap.Error(err), zap.NamedError("upstream_error", upstreamErr))
+		return false
+	}
+	if !configured || manifest == nil {
+		return false
+	}
+	// The client gets a 200, so this is the only signal that the upstream
+	// /models endpoint is unusable for the group.
+	reqLog.Warn("openai.codex_models_local_fallback_served", zap.NamedError("upstream_error", upstreamErr))
+	h.writeProjectedCodexModelsResponse(c, group, manifest, allowed, candidateMode)
+	return true
 }
 
 func (h *OpenAIGatewayHandler) writeProjectedCodexModelsResponse(c *gin.Context, group *service.Group, manifest *service.OpenAIModelsResponse, allowed map[string]struct{}, candidateMode bool) {

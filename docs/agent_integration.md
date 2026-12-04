@@ -708,6 +708,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /images/tasks/:task_id` from `backend/internal/server/routes/gateway.go`
 - `POST /messages/count_tokens` from `backend/internal/server/routes/gateway.go`
 - `GET /models` from `backend/internal/server/routes/gateway.go`
+- `GET /models/:model` from `backend/internal/server/routes/gateway.go`
 - `POST /openrouter/v1/images` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
 - `GET /openrouter/v1/models` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
 - `POST /openrouter/v1/videos` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
@@ -764,6 +765,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /v1/messages` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/messages/count_tokens` from `backend/internal/server/routes/gateway.go`
 - `GET /v1/models` from `backend/internal/server/routes/gateway.go`
+- `GET /v1/models/:model` from `backend/internal/server/routes/gateway.go`
 - `GET /v1/realtime` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
 - `GET /v1/responses` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/responses` from `backend/internal/server/routes/gateway.go`

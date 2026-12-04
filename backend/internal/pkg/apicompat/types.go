@@ -39,6 +39,7 @@ type AnthropicRequest struct {
 	// default effort and silently changes the request semantics.
 	Reasoning    *ResponsesReasoning    `json:"reasoning,omitempty"`
 	OutputConfig *AnthropicOutputConfig `json:"output_config,omitempty"`
+	CacheControl *AnthropicCacheControl `json:"cache_control,omitempty"`
 }
 
 // AnthropicOutputConfig controls output generation parameters.

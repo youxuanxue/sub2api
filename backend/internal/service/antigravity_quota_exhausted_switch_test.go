@@ -89,22 +89,15 @@ func TestAntigravityRetryLoop_QuotaExhausted_SwitchesWithoutSameAccountRetries(t
 	require.Contains(t, events[0].Message, "exhausted your capacity")
 }
 
-// 只有 message 的 QUOTA_EXHAUSTED 同时是裸 429：立即切换，账号保持可用。
+// A message alone cannot attribute quota exhaustion to an account.
 func TestAntigravityRetryLoop_MessageOnlyQuotaExhausted_KeepsBare429Scope(t *testing.T) {
 	setupBare429Test(t)
-	c := newBare429TestContext()
-
-	first := runQuotaExhaustedLoop(t, c, bare429Account(13), quotaExhaustedMessageOnly429Body, nil)
-	_, ok := IsAntigravityAccountSwitchError(first.err)
-	require.True(t, ok)
-	require.Equal(t, 1, first.calls)
-	require.Zero(t, first.cooled, "no account-specific quota evidence")
-
-	second := runQuotaExhaustedLoop(t, c, bare429Account(6), quotaExhaustedMessageOnly429Body, nil)
-	_, ok = IsAntigravityAccountSwitchError(second.err)
-	require.True(t, ok, "still switches away immediately")
-	require.Equal(t, 1, second.calls)
-	require.Zero(t, second.cooled, "same request on a second account: not cooled (bare 429 scope)")
+	out := runQuotaExhaustedLoop(t, newBare429TestContext(), bare429Account(13), quotaExhaustedMessageOnly429Body, nil)
+	require.NoError(t, out.err)
+	require.NotNil(t, out.result)
+	require.Equal(t, http.StatusTooManyRequests, out.result.resp.StatusCode)
+	require.Equal(t, 1, out.calls)
+	require.Zero(t, out.cooled)
 }
 
 // 开启 overages 且积分重试失败：只额外尝试一次积分请求，随后切换，不再逐次重复积分重试。
@@ -123,8 +116,8 @@ func TestAntigravityRetryLoop_QuotaExhausted_CreditsRetryFailed_SwitchesOnce(t *
 	require.Equal(t, 1, out.cooled)
 }
 
-// 不变式：没有配额耗尽关键词的裸 429 仍走默认同号重试，重试用尽后返回 429 响应。
-func TestAntigravityRetryLoop_Bare429WithoutQuotaKeyword_StillRetriesSameAccount(t *testing.T) {
+// 通用 429 只请求一次，由客户端决定何时重试。
+func TestAntigravityRetryLoop_Bare429WithoutQuotaKeyword_ReturnsOnFirstAttempt(t *testing.T) {
 	setupBare429Test(t)
 
 	out := runQuotaExhaustedLoop(t, newBare429TestContext(), bare429Account(31), bareAntigravity429Body, nil)
@@ -132,7 +125,7 @@ func TestAntigravityRetryLoop_Bare429WithoutQuotaKeyword_StillRetriesSameAccount
 	require.NoError(t, out.err)
 	require.NotNil(t, out.result)
 	require.Equal(t, http.StatusTooManyRequests, out.result.resp.StatusCode)
-	require.Equal(t, antigravityMaxRetries, out.calls)
+	require.Equal(t, 1, out.calls)
 	require.Zero(t, out.cooled)
 }
 

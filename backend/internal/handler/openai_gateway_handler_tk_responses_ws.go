@@ -192,7 +192,7 @@ func (h *OpenAIGatewayHandler) tkWSBeforeTurn(
 		return nil
 	}
 	in.ReleaseTurnSlots()
-	userReleaseFunc, userAcquired, err := h.concurrencyHelper.TryAcquireUserSlotForAPIKey(ctx, in.Subject.UserID, in.Subject.Concurrency, in.APIKey.ID)
+	userReleaseFunc, userAcquired, err := h.acquireOpenAIWSUserSlot(ctx, in.Subject, in.APIKey.ID)
 	if err != nil {
 		return service.NewOpenAIWSClientCloseError(coderws.StatusInternalError, "failed to acquire user concurrency slot", err)
 	}

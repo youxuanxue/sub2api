@@ -25,7 +25,7 @@ func compatBare429(t *testing.T, svc *AntigravityGatewayService, c *gin.Context,
 	}
 	resp := &http.Response{
 		StatusCode: http.StatusTooManyRequests,
-		Header:     http.Header{},
+		Header:     http.Header{"Retry-After": []string{"17"}},
 		Body:       io.NopCloser(strings.NewReader(bareAntigravity429Body)),
 	}
 	return svc.handleAntigravityCompatHTTPError(context.Background(), c, bare429Account(accountID), call, resp)
@@ -42,17 +42,17 @@ func cooledAccounts(repo *stubAntigravityAccountRepo) map[int64]bool {
 	return cooled
 }
 
-func TestCompatHTTPError_Bare429_DoesNotCoolASecondAccount(t *testing.T) {
+func TestCompatHTTPError_Bare429ReturnsRetryAfter(t *testing.T) {
 	repo := &stubAntigravityAccountRepo{}
 	svc := &AntigravityGatewayService{accountRepo: repo}
 	c := newBare429TestContext()
-
-	for _, id := range []int64{7, 6} {
-		err := compatBare429(t, svc, c, id)
-		var failover *UpstreamFailoverError
-		require.ErrorAs(t, err, &failover, "the request still fails over from account %d", id)
-	}
-	require.Empty(t, cooledAccounts(repo), "accounts 7 and 6 must not be cooled by the request that cooled 2")
+	err := compatBare429(t, svc, c, 7)
+	require.Error(t, err)
+	var failover *UpstreamFailoverError
+	require.NotErrorAs(t, err, &failover)
+	require.Equal(t, http.StatusTooManyRequests, c.Writer.Status())
+	require.Equal(t, "17", c.Writer.Header().Get("Retry-After"))
+	require.Empty(t, cooledAccounts(repo))
 }
 
 func TestCompatHTTPError_Bare429_FirstAccountStaysAvailable(t *testing.T) {

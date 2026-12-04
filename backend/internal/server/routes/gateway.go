@@ -95,6 +95,7 @@ func RegisterGatewayRoutes(
 		// /models endpoint with a client_version query and expect the ChatGPT
 		// Codex manifest format; other clients keep the OpenAI-style list.
 		gatewayRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), modelsHandler)
+		gatewayRoutes.Register(http.MethodGet, "/models/:model", Excluded("model_catalog"), h.Gateway.Models)
 		gatewayRoutes.Register(http.MethodGet, "/usage", Excluded("usage"), h.Gateway.Usage)
 		gatewayRoutes.Register(http.MethodPost, "/live", AsyncSubmission, h.OpenAIGateway.Live)
 		gatewayRoutes.Register(http.MethodGet, "/live/:call_id", Excluded("status"), h.OpenAIGateway.LiveSideband)
@@ -177,6 +178,7 @@ func RegisterGatewayRoutes(
 	rootRoutes.Register(http.MethodPost, "/audio/speech", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioSpeechHandler(h))
 	rootRoutes.Register(http.MethodPost, "/audio/transcriptions", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, tkOpenAICompatAudioTranscriptionHandler(h))
 	rootRoutes.Register(http.MethodGet, "/models", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, modelsHandler)
+	rootRoutes.Register(http.MethodGet, "/models/:model", Excluded("model_catalog"), bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.Gateway.Models)
 	registerTKOpenAICompatImagePresignRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic)
 	registerTKOpenAICompatVideoRoutesNoPrefix(rootRoutes, h, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic)
 	rootRoutes.Register(http.MethodPost, "/api/v3/contents/generations/tasks", SyncInference, bodyLimit, clientRequestID, trajectoryID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), qaCapture, groupModelAllowlist, rejectConflictingFields, requireGroupAnthropic, h.OpenAIGateway.SeedanceTasks)

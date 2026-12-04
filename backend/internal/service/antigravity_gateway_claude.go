@@ -135,10 +135,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 	if err != nil {
 		// 检查是否是账号切换信号，转换为 UpstreamFailoverError 让 Handler 切换账号
 		if switchErr, ok := IsAntigravityAccountSwitchError(err); ok {
-			return nil, &UpstreamFailoverError{
-				StatusCode:        http.StatusServiceUnavailable,
-				ForceCacheBilling: switchErr.IsStickySession,
-			}
+			return nil, switchErr.failoverError()
 		}
 		// 区分客户端取消和真正的上游失败，返回更准确的错误消息
 		if IsClientClosedRequest(c, err) {
@@ -437,9 +434,15 @@ handleAntigravityClaudeResponse:
 				}
 			}
 
+			if isRequestScopedAntigravity429(resp.StatusCode, respBody) {
+				if delay := resp.Header.Get("Retry-After"); delay != "" {
+					c.Header("Retry-After", delay)
+				}
+				return nil, s.writeAntigravityRequestError(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), respBody)
+			}
 			s.handleUpstreamErrorAfterRetryLoop(ctx, c, prefix, account, resp.StatusCode, resp.Header, respBody, originalModel, 0, "", isStickySession)
 			if resp.StatusCode == http.StatusForbidden && googleGeneric403StopsFailover(ctx) {
-				return nil, s.writeAntigravityUpstream403(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), respBody)
+				return nil, s.writeAntigravityRequestError(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), respBody)
 			}
 
 			// Account configuration and model capability failures use the shared failover policy.

@@ -1819,6 +1819,12 @@ func openAIStreamFailedEventRetryableOnSameAccount(account *Account, payload []b
 		isOpenAITransientProcessingError(http.StatusBadRequest, message, payload)
 }
 
+// openAIStreamFailedAfterOutputKind is the ops upstream-error kind for failures
+// that arrive once semantic output has already been committed downstream. The
+// stream cannot be replayed at that point, so these events are diagnostics-only
+// and must stay distinguishable from pre-output failover attempts.
+const openAIStreamFailedAfterOutputKind = "stream_failed_after_output"
+
 func (s *OpenAIGatewayService) recordOpenAIStreamUpstreamError(
 	c *gin.Context,
 	account *Account,
@@ -2100,7 +2106,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 		if !codexState.sawBareError || codexState.sawResponseFailed || failureDelivered {
 			return
 		}
-		codexState.finalizeBareErrorAtStreamEnd(s, c, account, resp.Header, failedMessage, mappedModel)
+		codexState.finalizeBareErrorAtStreamEnd(s, c, account, resp.Header, failedMessage, mappedModel, upstreamRequestID, true)
 		if clientDisconnected {
 			return
 		}
