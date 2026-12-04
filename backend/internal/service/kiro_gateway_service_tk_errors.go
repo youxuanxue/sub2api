@@ -364,6 +364,11 @@ func classifyKiroForwardError(err error, model string) (*kiroForwardErrorObserva
 		}
 	}
 	if statusCode, body, ok := parseKiroHTTPError(msg); ok {
+		if statusCode == http.StatusBadRequest && kiroproto.IsMonthlyQuotaException(body) {
+			return &kiroForwardErrorObservation{
+				Kind: "failover", Reason: tkKiroQuotaLimitIncidentReason, Status: statusCode,
+			}, &UpstreamFailoverError{StatusCode: http.StatusPaymentRequired, ResponseBody: body}
+		}
 		if obs, classified, matched := classifyKiroLegacyUnsupportedVersionMask(statusCode, body, msg); matched {
 			return obs, classified
 		}
