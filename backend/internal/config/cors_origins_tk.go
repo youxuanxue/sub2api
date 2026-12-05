@@ -91,10 +91,14 @@ func appendDualFacadeCompanions(origins []string) []string {
 			needCallModel = true
 		case "https://callmodel.io":
 			needTokenKey = true
+			needCallModel = true
+		case "https://app.callmodel.io":
+			needTokenKey = true
+			needCallModel = true
 		}
 	}
 	if needCallModel {
-		origins = append(origins, "https://callmodel.io")
+		origins = append(origins, "https://callmodel.io", "https://app.callmodel.io")
 	}
 	if needTokenKey {
 		origins = append(origins, "https://tokenkey.dev")

@@ -8,6 +8,7 @@ import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
 import { resolveDocumentTitle } from '@/router/title'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
+import { captureAttributionParams, initGoogleTagIfConfigured } from '@/utils/analytics.tk'
 import './style.css'
 
 function initIOSViewportZoomFix() {
@@ -36,6 +37,8 @@ async function bootstrap() {
   // Apply theme class globally before app mount to keep all routes consistent.
   initThemeClass()
   initIOSViewportZoomFix()
+  captureAttributionParams()
+  initGoogleTagIfConfigured()
 
   const app = createApp(App)
   const pinia = createPinia()

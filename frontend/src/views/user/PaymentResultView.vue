@@ -117,6 +117,7 @@ import type { PublicOrderVerifyResult } from '@/api/payment'
 import type { OrderStatus, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { normalizePaymentMethodForDisplay, paymentMethodI18nKey } from './paymentUx'
+import { trackPurchaseConversion } from '@/utils/analytics.tk'
 
 const i18n = useI18n()
 const { t } = i18n
@@ -203,6 +204,20 @@ function setResolvedOrder(nextOrder: ResolvedOrder | null): void {
   order.value = nextOrder
   if (nextOrder && 'currency' in nextOrder && nextOrder.currency) {
     currency.value = normalizePaymentCurrency(nextOrder.currency)
+  }
+  if (nextOrder && isSuccessStatus(nextOrder.status) && hasAmountFields(nextOrder)) {
+    const txId =
+      'out_trade_no' in nextOrder && nextOrder.out_trade_no
+        ? String(nextOrder.out_trade_no)
+        : hasOrderId(nextOrder)
+          ? String(nextOrder.id)
+          : ''
+    trackPurchaseConversion({
+      transactionId: txId,
+      value: Number(nextOrder.pay_amount) || 0,
+      currency: currency.value,
+      paymentType: 'payment_type' in nextOrder ? nextOrder.payment_type : undefined,
+    })
   }
   refreshUserBalanceForSuccessfulOrder(nextOrder)
 }
