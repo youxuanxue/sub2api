@@ -52,6 +52,8 @@
 #                                     omit to preserve the host's current value
 #   GLOBAL_SITE_DOMAIN                required with candidate/live; omit with
 #                                     disabled, which clears the persisted value
+#   GLOBAL_APP_DOMAIN                 prod-only optional; set to persist/clear the
+#                                     companion console host (e.g. app.callmodel.io)
 #   API_ALIAS_DOMAIN                  prod-only optional; set to persist/clear the
 #                                     second machine host (e.g. api.callmodel.io)
 #   API_CN_DOMAIN                     prod-only optional; set to persist/clear the
@@ -124,8 +126,11 @@ APPLY_API_ALIAS=false
 TARGET_API_ALIAS_DOMAIN=""
 APPLY_API_CN=false
 TARGET_API_CN_DOMAIN=""
+APPLY_GLOBAL_APP=false
+TARGET_GLOBAL_APP_DOMAIN=""
 global_phase_is_set="${GLOBAL_SITE_PHASE+x}"
 global_domain_is_set="${GLOBAL_SITE_DOMAIN+x}"
+global_app_is_set="${GLOBAL_APP_DOMAIN+x}"
 api_alias_is_set="${API_ALIAS_DOMAIN+x}"
 api_cn_is_set="${API_CN_DOMAIN+x}"
 
@@ -168,6 +173,14 @@ if [[ "${KIND}" == prod ]]; then
         exit 1
         ;;
     esac
+  fi
+  if [[ -n "${global_app_is_set}" ]]; then
+    APPLY_GLOBAL_APP=true
+    TARGET_GLOBAL_APP_DOMAIN="${GLOBAL_APP_DOMAIN}"
+    if [[ -n "${TARGET_GLOBAL_APP_DOMAIN}" && ! "${TARGET_GLOBAL_APP_DOMAIN}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then
+      echo "sync_caddyfile_via_ssm: GLOBAL_APP_DOMAIN must be empty or a lowercase DNS hostname" >&2
+      exit 1
+    fi
   fi
   if [[ -n "${api_alias_is_set}" ]]; then
     APPLY_API_ALIAS=true
@@ -234,6 +247,8 @@ jq -n \
   --arg apply_global_profile "${APPLY_GLOBAL_PROFILE}" \
   --arg global_site_phase "${TARGET_GLOBAL_SITE_PHASE}" \
   --arg global_site_domain "${TARGET_GLOBAL_SITE_DOMAIN}" \
+  --arg apply_global_app "${APPLY_GLOBAL_APP}" \
+  --arg global_app_domain "${TARGET_GLOBAL_APP_DOMAIN}" \
   --arg apply_api_alias "${APPLY_API_ALIAS}" \
   --arg api_alias_domain "${TARGET_API_ALIAS_DOMAIN}" \
   --arg apply_api_cn "${APPLY_API_CN}" \
@@ -251,6 +266,8 @@ jq -n \
           ("APPLY_GLOBAL_PROFILE=" + ($apply_global_profile | @sh)),
           ("TARGET_GLOBAL_SITE_PHASE=" + ($global_site_phase | @sh)),
           ("TARGET_GLOBAL_SITE_DOMAIN=" + ($global_site_domain | @sh)),
+          ("APPLY_GLOBAL_APP=" + ($apply_global_app | @sh)),
+          ("TARGET_GLOBAL_APP_DOMAIN=" + ($global_app_domain | @sh)),
           ("APPLY_API_ALIAS=" + ($apply_api_alias | @sh)),
           ("TARGET_API_ALIAS_DOMAIN=" + ($api_alias_domain | @sh)),
           ("APPLY_API_CN=" + ($apply_api_cn | @sh)),
@@ -284,13 +301,14 @@ jq -n \
           "rollback() { rc=$?; echo \"::warning::sync failed; restoring previous Caddyfile and environment\"; if [ -f \"$ENV_BACKUP\" ]; then sudo cp -a \"$ENV_BACKUP\" \"$ENV_FILE\"; fi; if [ -f \"$BACKUP\" ]; then sudo sh -c \"cat '\''$BACKUP'\'' > '\''$LIVE'\''\"; sudo docker exec tokenkey-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | tail -5 || true; fi; exit $rc; }",
           "trap rollback ERR",
           "echo \"=== derive render vars (same set as boot UserData) ===\"",
-          "if [ \"$APPLY_GLOBAL_PROFILE\" = true ] || [ \"$APPLY_API_ALIAS\" = true ] || [ \"$APPLY_API_CN\" = true ]; then",
+          "if [ \"$APPLY_GLOBAL_PROFILE\" = true ] || [ \"${APPLY_GLOBAL_APP:-false}\" = true ] || [ \"$APPLY_API_ALIAS\" = true ] || [ \"$APPLY_API_CN\" = true ]; then",
           "  ENV_NEW=$ENV_FILE.new-$TS",
-          "  sudo awk -v apply_global=\"$APPLY_GLOBAL_PROFILE\" -v phase=\"$TARGET_GLOBAL_SITE_PHASE\" -v domain=\"$TARGET_GLOBAL_SITE_DOMAIN\" -v apply_alias=\"$APPLY_API_ALIAS\" -v alias=\"$TARGET_API_ALIAS_DOMAIN\" -v apply_cn=\"$APPLY_API_CN\" -v cn=\"$TARGET_API_CN_DOMAIN\" '\''BEGIN { phase_seen=0; domain_seen=0; alias_seen=0; cn_seen=0 } /^GLOBAL_SITE_PHASE=/ { if (apply_global == \"true\") { print \"GLOBAL_SITE_PHASE=\" phase; phase_seen=1; next } } /^GLOBAL_SITE_DOMAIN=/ { if (apply_global == \"true\") { print \"GLOBAL_SITE_DOMAIN=\" domain; domain_seen=1; next } } /^API_ALIAS_DOMAIN=/ { if (apply_alias == \"true\") { print \"API_ALIAS_DOMAIN=\" alias; alias_seen=1; next } } /^API_CN_DOMAIN=/ { if (apply_cn == \"true\") { print \"API_CN_DOMAIN=\" cn; cn_seen=1; next } } { print } END { if (apply_global == \"true\") { if (!phase_seen) print \"GLOBAL_SITE_PHASE=\" phase; if (!domain_seen) print \"GLOBAL_SITE_DOMAIN=\" domain } if (apply_alias == \"true\" && !alias_seen) print \"API_ALIAS_DOMAIN=\" alias; if (apply_cn == \"true\" && !cn_seen) print \"API_CN_DOMAIN=\" cn }'\'' \"$ENV_FILE\" | sudo tee \"$ENV_NEW\" >/dev/null",
+          "  sudo awk -v apply_global=\"$APPLY_GLOBAL_PROFILE\" -v phase=\"$TARGET_GLOBAL_SITE_PHASE\" -v domain=\"$TARGET_GLOBAL_SITE_DOMAIN\" -v apply_global_app=\"${APPLY_GLOBAL_APP:-false}\" -v global_app=\"${TARGET_GLOBAL_APP_DOMAIN:-}\" -v apply_alias=\"$APPLY_API_ALIAS\" -v alias=\"$TARGET_API_ALIAS_DOMAIN\" -v apply_cn=\"$APPLY_API_CN\" -v cn=\"$TARGET_API_CN_DOMAIN\" '\''BEGIN { phase_seen=0; domain_seen=0; global_app_seen=0; alias_seen=0; cn_seen=0 } /^GLOBAL_SITE_PHASE=/ { if (apply_global == \"true\") { print \"GLOBAL_SITE_PHASE=\" phase; phase_seen=1; next } } /^GLOBAL_SITE_DOMAIN=/ { if (apply_global == \"true\") { print \"GLOBAL_SITE_DOMAIN=\" domain; domain_seen=1; next } } /^GLOBAL_APP_DOMAIN=/ { if (apply_global_app == \"true\") { print \"GLOBAL_APP_DOMAIN=\" global_app; global_app_seen=1; next } } /^API_ALIAS_DOMAIN=/ { if (apply_alias == \"true\") { print \"API_ALIAS_DOMAIN=\" alias; alias_seen=1; next } } /^API_CN_DOMAIN=/ { if (apply_cn == \"true\") { print \"API_CN_DOMAIN=\" cn; cn_seen=1; next } } { print } END { if (apply_global == \"true\") { if (!phase_seen) print \"GLOBAL_SITE_PHASE=\" phase; if (!domain_seen) print \"GLOBAL_SITE_DOMAIN=\" domain } if (apply_global_app == \"true\" && !global_app_seen) print \"GLOBAL_APP_DOMAIN=\" global_app; if (apply_alias == \"true\" && !alias_seen) print \"API_ALIAS_DOMAIN=\" alias; if (apply_cn == \"true\" && !cn_seen) print \"API_CN_DOMAIN=\" cn }'\'' \"$ENV_FILE\" | sudo tee \"$ENV_NEW\" >/dev/null",
           "  sudo chown --reference=\"$ENV_FILE\" \"$ENV_NEW\"",
           "  sudo chmod --reference=\"$ENV_FILE\" \"$ENV_NEW\"",
           "  sudo mv \"$ENV_NEW\" \"$ENV_FILE\"",
           "  if [ \"$APPLY_GLOBAL_PROFILE\" = true ]; then echo \"global homepage phase persisted: $TARGET_GLOBAL_SITE_PHASE\"; fi",
+          "  if [ \"${APPLY_GLOBAL_APP:-false}\" = true ]; then echo \"global app domain persisted: ${TARGET_GLOBAL_APP_DOMAIN:-<empty>}\"; fi",
           "  if [ \"$APPLY_API_ALIAS\" = true ]; then echo \"api alias persisted: ${TARGET_API_ALIAS_DOMAIN:-<empty>}\"; fi",
           "  if [ \"$APPLY_API_CN\" = true ]; then echo \"api cn persisted: ${TARGET_API_CN_DOMAIN:-<empty>}\"; fi",
           "fi",
