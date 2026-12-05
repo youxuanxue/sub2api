@@ -20,10 +20,11 @@ describe('resolveHomepageProfile', () => {
     },
   )
 
-  it('selects the China model homepage only for the CallModel hostname', () => {
+  it('selects the China model homepage only for the CallModel hostnames', () => {
     expect(CHINA_EXPORT_HOSTNAME).toBe('callmodel.io')
     expect(resolveHomepageProfile('callmodel.io')).toBe('china-export')
     expect(resolveHomepageProfile('CALLMODEL.IO.')).toBe('china-export')
+    expect(resolveHomepageProfile('app.callmodel.io')).toBe('china-export')
   })
 
   it('does not treat lookalike or nested hostnames as the overseas entry', () => {
@@ -38,12 +39,19 @@ describe('resolveHomepageProfile', () => {
 })
 
 describe('resolveFacade', () => {
-  it('returns CallModel chrome and china-export narrative for the overseas host', () => {
+  it('returns CallModel chrome and china-export narrative for the overseas hosts', () => {
     expect(resolveFacade('callmodel.io')).toEqual({
       id: 'callmodel',
       brand: 'CallModel',
       apiOrigin: 'https://api.callmodel.io',
       humanOrigin: 'https://callmodel.io',
+      homeProfile: 'china-export',
+    })
+    expect(resolveFacade('app.callmodel.io')).toEqual({
+      id: 'callmodel',
+      brand: 'CallModel',
+      apiOrigin: 'https://api.callmodel.io',
+      humanOrigin: 'https://app.callmodel.io',
       homeProfile: 'china-export',
     })
   })
@@ -75,9 +83,12 @@ describe('resolveFacadeApiBaseUrl', () => {
     ).toBe(PRODUCT_API_ORIGIN)
   })
 
-  it('pins callmodel.io to api.callmodel.io even when Settings say TokenKey', () => {
+  it('pins callmodel.io and app.callmodel.io to api.callmodel.io even when Settings say TokenKey', () => {
     expect(
       resolveFacadeApiBaseUrl('callmodel.io', 'https://api.tokenkey.dev', 'https://callmodel.io'),
+    ).toBe(CHINA_EXPORT_API_ORIGIN)
+    expect(
+      resolveFacadeApiBaseUrl('app.callmodel.io', 'https://api.tokenkey.dev', 'https://app.callmodel.io'),
     ).toBe(CHINA_EXPORT_API_ORIGIN)
   })
 

@@ -7,6 +7,7 @@
 #   SITE_DOMAIN  optional human apex host, e.g. tokenkey.dev
 #                When unset and API_DOMAIN is api.*, derives apex by stripping api.
 #   GLOBAL_SITE_DOMAIN  optional CallModel (overseas) human facade, e.g. callmodel.io
+#   GLOBAL_APP_DOMAIN   optional companion console host, e.g. app.callmodel.io (served alongside GLOBAL_SITE_DOMAIN)
 #   GLOBAL_SITE_PHASE   disabled (default), candidate (302 admin kick), or live (301)
 #   API_ALIAS_DOMAIN    optional second machine host, e.g. api.callmodel.io
 #                       Reuses @machine allowlist; non-machine → GLOBAL_SITE_DOMAIN.
@@ -113,6 +114,7 @@ esac
 
 site_domain="${SITE_DOMAIN:-}"
 global_site_domain="${GLOBAL_SITE_DOMAIN:-}"
+global_app_domain="${GLOBAL_APP_DOMAIN:-}"
 global_site_phase="${GLOBAL_SITE_PHASE:-disabled}"
 api_alias_domain="${API_ALIAS_DOMAIN:-}"
 api_cn_domain="${API_CN_DOMAIN:-}"
@@ -126,6 +128,7 @@ fi
 case "${global_site_phase}" in
   disabled)
     global_site_domain=""
+    global_app_domain=""
     global_redirect_status="302"
     ;;
   candidate)
@@ -172,16 +175,22 @@ tmp="$(mktemp)"
 policy_tmp="$(mktemp)"
 trap 'rm -f "${tmp}" "${policy_tmp}"' EXIT
 
+global_vhost_domains="${global_site_domain}"
+if [[ -n "${global_app_domain}" && "${global_app_domain}" != "${global_site_domain}" ]]; then
+  global_vhost_domains="${global_site_domain}, ${global_app_domain}"
+fi
+
 export API_DOMAIN ACME_EMAIL
 export SITE_DOMAIN="${site_domain}"
 export GLOBAL_SITE_DOMAIN="${global_site_domain}"
+export GLOBAL_VHOST_DOMAINS="${global_vhost_domains}"
 export GLOBAL_REDIRECT_STATUS="${global_redirect_status}"
 export API_ALIAS_DOMAIN="${api_alias_domain}"
 export API_CN_DOMAIN="${api_cn_domain}"
 export CADDY_UPSTREAM_TARGET="${caddy_upstream_target}"
 export CADDY_UPSTREAM_WEIGHTS="${caddy_upstream_weights}"
 export CADDY_DIAL_TIMEOUT="${caddy_dial_timeout}"
-envsubst '$API_DOMAIN $ACME_EMAIL $SITE_DOMAIN $GLOBAL_SITE_DOMAIN $GLOBAL_REDIRECT_STATUS $API_ALIAS_DOMAIN $API_CN_DOMAIN $CADDY_UPSTREAM_TARGET $CADDY_UPSTREAM_WEIGHTS $CADDY_DIAL_TIMEOUT' < "${template}" > "${tmp}"
+envsubst '$API_DOMAIN $ACME_EMAIL $SITE_DOMAIN $GLOBAL_SITE_DOMAIN $GLOBAL_VHOST_DOMAINS $GLOBAL_REDIRECT_STATUS $API_ALIAS_DOMAIN $API_CN_DOMAIN $CADDY_UPSTREAM_TARGET $CADDY_UPSTREAM_WEIGHTS $CADDY_DIAL_TIMEOUT' < "${template}" > "${tmp}"
 
 strip_render_markers() {
   sed \

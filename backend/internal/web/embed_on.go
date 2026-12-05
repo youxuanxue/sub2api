@@ -336,8 +336,14 @@ func applyFacadeChromeDocument(html []byte, hostport, path string) []byte {
 
 	origin := storefrontCanonicalOrigin
 	ogImage := storefrontOGImageURL
-	if isChinaExportHomepageHost(hostport) {
-		origin = strings.TrimSuffix(chinaExportCanonicalURL, "/")
+	isCallModel := isChinaExportHomepageHost(hostport)
+	if isCallModel {
+		host := requestHostname(hostport)
+		if host != "" {
+			origin = "https://" + host
+		} else {
+			origin = strings.TrimSuffix(chinaExportCanonicalURL, "/")
+		}
 		ogImage = chinaExportOGImageURL
 	}
 	if path == "" {
@@ -351,6 +357,19 @@ func applyFacadeChromeDocument(html []byte, hostport, path string) []byte {
 		{`content="https://tokenkey.dev"`, `content="` + htmlpkg.EscapeString(canonical) + `"`},
 		{`href="https://tokenkey.dev/"`, `href="` + htmlpkg.EscapeString(canonical) + `"`},
 		{`content="https://tokenkey.dev/og-cover.png"`, `content="` + htmlpkg.EscapeString(ogImage) + `"`},
+	}
+	if isCallModel {
+		replacements = append(replacements,
+			struct{ old, new string }{`<html lang="zh-CN">`, `<html lang="en">`},
+			struct{ old, new string }{
+				`content="TokenKey - AI API Gateway. 每一次调用，都是官方品质。文本、图像、视频，一个 Key 全搞定。Official quality AI API access."`,
+				`content="` + htmlpkg.EscapeString(chinaExportMetaDescription) + `"`,
+			},
+			struct{ old, new string }{
+				`content="每一次调用，都是官方品质。一个 API Key，所有主流 AI 模型。文本、图像、视频。订阅配额，费用可预测。"`,
+				`content="` + htmlpkg.EscapeString(chinaExportOGDescription) + `"`,
+			},
+		)
 	}
 	for _, r := range replacements {
 		html = bytes.ReplaceAll(html, []byte(r.old), []byte(r.new))
