@@ -63,6 +63,7 @@ def _run_sync(kind: str = "prod", extra_env: dict[str, str] | None = None):
     }
     env.pop("GLOBAL_SITE_PHASE", None)
     env.pop("GLOBAL_SITE_DOMAIN", None)
+    env.pop("GLOBAL_APP_DOMAIN", None)
     env.pop("MAIN_GATEWAY_ALLOWED_CIDR", None)
     env.pop("ACME_EMAIL", None)
     env.pop("PROD_CADDY_ROLE", None)
@@ -500,6 +501,20 @@ class SyncCaddyfileRenderTest(unittest.TestCase):
         joined = _ssm_script_body(params)
         self.assertIn("TARGET_ACME_EMAIL='ops@example.com'", joined)
         self.assertIn('if [ -n "$TARGET_ACME_EMAIL" ]; then ACME_EMAIL="$TARGET_ACME_EMAIL"; fi', joined)
+
+    def test_prod_persists_global_app_domain(self) -> None:
+        proc, params = _run_sync("prod", {"GLOBAL_APP_DOMAIN": "app.callmodel.io"})
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        assert params is not None
+        joined = _ssm_script_body(params)
+        self.assertIn("APPLY_GLOBAL_APP='true'", joined)
+        self.assertIn("TARGET_GLOBAL_APP_DOMAIN='app.callmodel.io'", joined)
+
+    def test_prod_rejects_invalid_global_app_domain(self) -> None:
+        proc, params = _run_sync("prod", {"GLOBAL_APP_DOMAIN": "https://app.callmodel.io"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIsNone(params)
+        self.assertIn("GLOBAL_APP_DOMAIN must be empty or a lowercase DNS hostname", proc.stderr)
 
 class SyncCaddyfileEncodeVerifyTest(unittest.TestCase):
     """Post-reload encode guards: prod whitelist and no shorthand."""
