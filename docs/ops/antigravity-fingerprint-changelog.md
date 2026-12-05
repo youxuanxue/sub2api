@@ -80,3 +80,5 @@ Drift-fix recipe (see the `tokenkey-antigravity-fingerprint-alignment` skill):
 - 2026-10-29: bump DefaultUserAgentVersion 1.4.8 → 1.4.9（`brew upgrade --cask antigravity-cli` 后本机 `agy --version` 静态验证；UA 格式不变，本次未采集 wire 证据；关联 #2969）。
 
 - no-web-impact: fingerprint version pins only; no WebUI/API contract change.
+
+- 2026-12-05: bump `DefaultUserAgentVersion` 1.5.23 → 1.5.24 after `agy --version` reported 1.5.24. The static UA owner changed only its version; the MITM run captured no `v1internal` request, so HTTP body and non-version fields remain unverified.
