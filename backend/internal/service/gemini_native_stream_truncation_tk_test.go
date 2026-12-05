@@ -43,6 +43,26 @@ func geminiNativeTruncationCases() []geminiNativeTruncationCase {
 			wire: chunk + `data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":5}}` + "\n\n",
 		},
 		{
+			name: "snake_case_stop_is_silent",
+			wire: chunk + `data: {"candidates":[{"finish_reason":"STOP"}]}` + "\n\n",
+		},
+		{
+			name: "secondary_candidate_stop_is_silent",
+			wire: chunk + `data: {"candidates":[{"index":0},{"index":1,"finishReason":"STOP"}]}` + "\n\n",
+		},
+		{
+			name:          "unspecified_finish_reason_is_not_terminal",
+			wire:          chunk + `data: {"candidates":[{"finishReason":"FINISH_REASON_UNSPECIFIED"}]}` + "\n\n",
+			wantTruncated: true,
+			wantOpsEvent:  true,
+		},
+		{
+			name:          "numeric_zero_finish_reason_is_not_terminal",
+			wire:          chunk + `data: {"candidates":[{"finishReason":"0"}]}` + "\n\n",
+			wantTruncated: true,
+			wantOpsEvent:  true,
+		},
+		{
 			// MAX_TOKENS 是模型生成结果：守卫必须静默，不得换号。
 			name: "max_tokens_is_silent",
 			wire: chunk + `data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":5}}` + "\n\n",
@@ -234,6 +254,9 @@ func TestGeminiNativeEventHoldable(t *testing.T) {
 		{name: "function_call", raw: `{"candidates":[{"content":{"parts":[{"functionCall":{"name":"x"}}]}}]}`, want: false},
 		{name: "inline_data", raw: `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"abc"}}]}}]}`, want: false},
 		{name: "stop", raw: `{"candidates":[{"content":{"parts":[{"thoughtSignature":"SIG"}]},"finishReason":"STOP"}]}`, want: false},
+		{name: "snake_case_stop", raw: `{"candidates":[{"finish_reason":"STOP"}]}`, want: false},
+		{name: "secondary_candidate_stop", raw: `{"candidates":[{"index":0},{"index":1,"finishReason":"STOP"}]}`, want: false},
+		{name: "unspecified_finish_reason", raw: `{"candidates":[{"finishReason":"FINISH_REASON_UNSPECIFIED"}]}`, want: true},
 		{name: "error", raw: `{"error":{"code":503,"message":"overloaded","status":"UNAVAILABLE"}}`, want: false},
 	}
 	for _, tc := range cases {
