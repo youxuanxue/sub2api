@@ -36,7 +36,7 @@ const GeminiNativeStreamTruncatedCode = "upstream_stream_truncated"
 //
 // 四种终止信号任一出现即认为上游"讲完了"，不作截断处理：
 //
-//   - finishReason  —— 首候选给出任何非空枚举（STOP / MAX_TOKENS / SAFETY / ...）
+//   - finishReason  —— 任一候选给出有效枚举（STOP / MAX_TOKENS / SAFETY / ...）
 //   - blockReason   —— promptFeedback 整体拦截，生成前即终止
 //   - error 信封    —— 流内 Google 错误事件，已由 finalizeGeminiSSESignal 归因
 //   - [DONE]        —— 兼容上游沿用 OpenAI 哨兵
@@ -83,11 +83,41 @@ func (t *geminiNativeStreamTerminalState) ObserveEvent(payload []byte) {
 		t.sawTerminal = true
 		return
 	}
-	// 任何非空 finishReason 都是终止：模型侧枚举（MAX_TOKENS / SAFETY / ...）同样算
-	// 上游讲完了，不得判为截断。
-	if strings.TrimSpace(geminiPrimaryCandidate(payload).Get("finishReason").String()) != "" {
+	// 模型侧枚举（MAX_TOKENS / SAFETY / ...）同样算上游讲完了，不得判为截断。
+	// ProtoJSON 可能使用 snake_case，且多候选响应的终态可能出现在任一候选。
+	if geminiPayloadHasTerminalFinishReason(payload) {
 		t.sawTerminal = true
 	}
+}
+
+// geminiPayloadHasTerminalFinishReason reports whether any candidate carries a
+// meaningful finish reason. ProtoJSON accepts both JSON spellings. The
+// unspecified enum value is the protobuf zero value and does not terminate a
+// stream, even when encoded as the string "0".
+func geminiPayloadHasTerminalFinishReason(payload []byte) bool {
+	candidates := gjson.GetBytes(payload, "candidates")
+	if !candidates.IsArray() {
+		return false
+	}
+	terminal := false
+	candidates.ForEach(func(_, candidate gjson.Result) bool {
+		if geminiCandidateHasTerminalFinishReason(candidate) {
+			terminal = true
+			return false
+		}
+		return true
+	})
+	return terminal
+}
+
+func geminiCandidateHasTerminalFinishReason(candidate gjson.Result) bool {
+	for _, key := range []string{"finishReason", "finish_reason"} {
+		reason := strings.ToUpper(strings.TrimSpace(candidate.Get(key).String()))
+		if reason != "" && reason != "0" && reason != "FINISH_REASON_UNSPECIFIED" {
+			return true
+		}
+	}
+	return false
 }
 
 // IsTruncated 判定上游是否在任何终止信号之前结束。
@@ -118,7 +148,7 @@ func geminiNativeEventHoldable(payload []byte) bool {
 	}
 	holdable := true
 	candidates.ForEach(func(_, cand gjson.Result) bool {
-		if strings.TrimSpace(cand.Get("finishReason").String()) != "" {
+		if geminiCandidateHasTerminalFinishReason(cand) {
 			holdable = false
 			return false
 		}
