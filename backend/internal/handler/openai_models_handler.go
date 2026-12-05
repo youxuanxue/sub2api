@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -64,7 +65,10 @@ func writeOpenAIModelsResponse(c *gin.Context, manifest *service.OpenAIModelsRes
 // Both discovery endpoints consume the same final catalogue, after group/platform
 // selection and allowlist filtering. Preserve every field on the selected entry.
 func writeModelsListResponse(c *gin.Context, models any) {
-	response := gin.H{"object": "list", "data": models}
+	writeModelCatalog(c, gin.H{"object": "list", "data": models})
+}
+
+func writeModelCatalog(c *gin.Context, response any) {
 	if c.Param("model") == "" {
 		c.JSON(http.StatusOK, response)
 		return
@@ -85,7 +89,7 @@ func writeRetrievedModel(c *gin.Context, body []byte) {
 		writeOpenAIModelsError(c, http.StatusBadGateway, "upstream_error", "Invalid model catalogue")
 		return
 	}
-	modelID := c.Param("model")
+	modelID := strings.TrimPrefix(c.Param("model"), "/")
 	for _, raw := range catalog.Data {
 		var model map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &model); err != nil {

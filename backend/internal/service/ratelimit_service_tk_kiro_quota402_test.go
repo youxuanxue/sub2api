@@ -82,6 +82,23 @@ func TestClassifyKiroMonthlyQuota402DisablesAccount(t *testing.T) {
 	require.Contains(t, repo.lastErrorMsg, "reached the limit")
 }
 
+func TestKiroMonthlyQuota400DisablesAccount(t *testing.T) {
+	body := `{"__type":"com.amazon.kiro.runtimeservice#ServiceQuotaExceededException","reason":"MONTHLY_REQUEST_COUNT"}`
+	obs, classified := classifyKiroForwardError(fmt.Errorf("HTTP 400 from Kiro Runtime: %s", body), "claude-sonnet-5")
+	require.NotNil(t, obs)
+	require.Equal(t, http.StatusBadRequest, obs.Status)
+	var failover *UpstreamFailoverError
+	require.ErrorAs(t, classified, &failover)
+	require.Equal(t, http.StatusPaymentRequired, failover.StatusCode)
+	require.Equal(t, body, string(failover.ResponseBody))
+
+	svc, repo, blocker, incidents := newBridgePenaltyTestService()
+	require.True(t, svc.HandleUpstreamError(context.Background(), newEdgeUS4KiroAccount(), failover.StatusCode, nil, failover.ResponseBody))
+	require.Equal(t, 1, repo.setErrorCalls)
+	require.Equal(t, []string{tkKiroQuotaLimitIncidentReason}, blocker.reasons)
+	require.Equal(t, []string{tkKiroQuotaLimitIncidentReason}, incidents.reasons)
+}
+
 func TestHandleUpstreamError_Kiro402ReachedLimitUsesDedicatedReason(t *testing.T) {
 	repo := &rateLimitAccountRepoStub{}
 	blocker := &runtimeBlockRecorder{}

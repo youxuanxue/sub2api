@@ -180,8 +180,10 @@ class RunnerTest(unittest.TestCase):
         # "timed out after" (seal/digest/DB hangs) stays gateway.
         named = "node1 transfer timed out after 3600 seconds (SSH/jump path slow or stuck)"
         wrapped = '{"ok": false, "error": "%s"}' % named
+        pipe = "node1 transfer pipe broken while reading /var/lib/tokenkey/qa-source-receipts/.push-x: Connection reset by peer"
         self.assertEqual(host.archive_error_failure_class(named), 'node1_unreachable')
         self.assertEqual(host.archive_error_failure_class(wrapped), 'node1_unreachable')
+        self.assertEqual(host.archive_error_failure_class(pipe), 'node1_unreachable')
         self.assertEqual(
             host.archive_error_failure_class('seal digest mismatch'),
             'gateway_qa_archive_failed',
@@ -195,6 +197,39 @@ class RunnerTest(unittest.TestCase):
             host.archive_error_failure_class(
                 "Command '['ssh', '-T', 'source']' timed out after 3900 seconds"),
             'gateway_qa_archive_failed',
+        )
+
+    def test_hour_edge_seal_not_ready_is_soft_retry_not_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cfg = config(Path(directory))
+            detail = "hour unsealed: runtime runtime-a has no post-hour snapshot"
+
+            def source_command(config, source, command, hour, **kwargs):
+                raise policy.ArchiveDeferred(detail)
+
+            def database(config, phase, *args, **kwargs):
+                return {'db_anchor_utc': (HOUR + dt.timedelta(hours=2)).isoformat(), 'hours': []}
+
+            with mock.patch.object(host.socket, 'gethostname', return_value='fixture-data'), \
+                 mock.patch.object(host, 'source_command', side_effect=source_command), \
+                 mock.patch.object(host, 'database', side_effect=database):
+                result = host.run(cfg, apply=True)
+            self.assertTrue(result['ok'], result)
+            self.assertEqual(result['errors'], [])
+            self.assertNotIn('failure_class', result)
+            self.assertTrue(policy.seal_not_ready(detail))
+            self.assertFalse(policy.seal_not_ready('unresolved capture failure xyz'))
+
+    def test_subprocess_detail_prefers_json_error_over_bashrc_noise(self):
+        exc = host.subprocess.CalledProcessError(
+            1, ['qa-local-maintenance'],
+            output='',
+            stderr='/root/.bashrc: line 1: x: command not found\n'
+                   '{"ok": false, "error": "runtime r1 has no post-hour snapshot"}\n',
+        )
+        self.assertEqual(
+            policy.subprocess_detail(exc),
+            'runtime r1 has no post-hour snapshot',
         )
 
 
@@ -231,7 +266,10 @@ class InstallerTest(unittest.TestCase):
             self.assertNotIn('network-online', unit)
             self.assertNotIn('coordinator.service', unit)
             self.assertEqual('EnvironmentFile=' in unit, role == 'data')
-            self.assertIn('OnUnitInactiveSec=5min', generated['tokenkey-qa-retention.timer'])
+            timer = generated['tokenkey-qa-retention.timer']
+            self.assertIn('OnCalendar=*-*-* *:00,10,20,40,50:00 UTC', timer)
+            self.assertNotIn('OnUnitInactiveSec=', timer)
+            self.assertIn('Persistent=true', timer)
 
 
 class BackupGuardTest(unittest.TestCase):
@@ -244,9 +282,54 @@ class BackupGuardTest(unittest.TestCase):
             cfg.update(binary=str(binary), binary_sha256=hashlib.sha256(b'native').hexdigest())
             replies = [mock.Mock(stdout='soon'), mock.Mock(stdout=str(int(dt.datetime.now(dt.timezone.utc).timestamp()) + 60))]
             with mock.patch.object(host.subprocess, 'run', side_effect=replies) as run:
-                with self.assertRaisesRegex(policy.CoordinatorError, 'deferred'):
+                with self.assertRaisesRegex(policy.BackupDeferred, 'deferred'):
                     host.database(cfg, 'provision')
             self.assertEqual(run.call_count, 2)
+
+    def test_database_write_hard_fails_when_backup_timer_next_elapse_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'binary'
+            binary.write_bytes(b'native')
+            cfg = config(root)
+            cfg.update(binary=str(binary), binary_sha256=hashlib.sha256(b'native').hexdigest())
+            with mock.patch.object(host.subprocess, 'run', return_value=mock.Mock(stdout=' \n')) as run:
+                with self.assertRaisesRegex(policy.CoordinatorError, 'next elapse missing'):
+                    host.database(cfg, 'provision')
+            self.assertEqual(run.call_count, 1)
+
+    def test_database_write_defers_when_backup_operator_lock_held(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'binary'
+            binary.write_bytes(b'native')
+            cfg = config(root)
+            cfg.update(binary=str(binary), binary_sha256=hashlib.sha256(b'native').hexdigest())
+            far = str(int(dt.datetime.now(dt.timezone.utc).timestamp()) + 3600)
+            replies = [mock.Mock(stdout='later'), mock.Mock(stdout=far)]
+            with mock.patch.object(host.subprocess, 'run', side_effect=replies), \
+                    mock.patch('builtins.open', return_value=tempfile.TemporaryFile(mode='a')), \
+                    mock.patch.object(host.fcntl, 'flock', side_effect=BlockingIOError):
+                with self.assertRaisesRegex(policy.BackupDeferred, 'operator lock held'):
+                    host.database(cfg, 'provision')
+
+    def test_database_defers_when_lifecycle_advisory_lock_busy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'binary'
+            binary.write_bytes(b'native')
+            cfg = config(root)
+            cfg.update(binary=str(binary), binary_sha256=hashlib.sha256(b'native').hexdigest())
+            exc = host.subprocess.CalledProcessError(
+                1, ['qa-local-maintenance'],
+                output='',
+                stderr='{"ok": false, "error": "QA lifecycle advisory lock busy"}\n',
+            )
+            with mock.patch.object(host.subprocess, 'run', side_effect=exc):
+                with self.assertRaisesRegex(policy.BackupDeferred, 'advisory lock busy'):
+                    host.database(cfg, 'inspect')
+            self.assertTrue(policy.lifecycle_lock_busy('QA lifecycle advisory lock busy'))
+            self.assertFalse(policy.lifecycle_lock_busy('partition parent missing'))
 
 
 if __name__ == '__main__':

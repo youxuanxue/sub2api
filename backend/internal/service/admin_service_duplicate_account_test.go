@@ -272,6 +272,23 @@ func TestDuplicateAccountPreservesUngroupedState(t *testing.T) {
 	require.NotContains(t, repo.groupsOf, duplicate.ID)
 }
 
+func TestDuplicateAccountIdentityHeadersRequireNewOptIn(t *testing.T) {
+	ctx := context.Background()
+	repo := newDuplicateAccountRepoStub()
+	svc := &adminServiceImpl{accountRepo: repo, accountDuplicateRepo: repo}
+	source := headerOverrideVarsAccount(PlatformAnthropic, AccountTypeAPIKey, map[string]any{"x-user": "{{user_id}}", "x-region": "west"})
+	require.NoError(t, repo.Create(ctx, source))
+	duplicate, err := svc.DuplicateAccount(ctx, source.ID, "admin:1", "")
+	require.NoError(t, err)
+	headers := http.Header{}
+	duplicate.ApplyHeaderOverrides(headerOverrideUserContext(), headers)
+	require.Equal(t, []string{"west"}, headerValuesFold(headers, "x-region"))
+	require.Empty(t, headerValuesFold(headers, "x-user"))
+	sourceHeaders := http.Header{}
+	source.ApplyHeaderOverrides(headerOverrideUserContext(), sourceHeaders)
+	require.Equal(t, []string{"7"}, headerValuesFold(sourceHeaders, "x-user"))
+}
+
 func TestDuplicateAccountRemovesGeminiWebSession(t *testing.T) {
 	ctx := context.Background()
 	repo := newDuplicateAccountRepoStub()

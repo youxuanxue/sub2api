@@ -46,9 +46,7 @@ func (s *OpenAIGatewayService) collectOpenAICompatSelectionFailureStatsForReques
 			stats.ModelUnsupported++
 			stats.SampleMappingIDs = appendSelectionFailureSampleID(stats.SampleMappingIDs, acc.ID)
 		case "model_rate_limited":
-			stats.ModelRateLimited++
-			remaining, _, reason := acc.ModelRateLimitDiagnosisForRequest(ctx, requestedModel)
-			stats.SampleRateLimitIDs = appendSelectionFailureRateSample(stats.SampleRateLimitIDs, acc.ID, remaining.Truncate(0), reason)
+			stats.recordModelRateLimit(ctx, acc, requestedModel)
 		case "unschedulable":
 			stats.Unschedulable++
 			// Carry the naming reason, not just the count: this bucket absorbs every

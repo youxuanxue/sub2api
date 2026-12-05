@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,7 +53,14 @@ func boundInvalidOpenAIServiceTierValue(raw string) string {
 //     unknown value → *ErrInvalidOpenAIServiceTier (handler maps to HTTP 400),
 //     matching OpenAI's enum validation semantics
 func ValidateOpenAIServiceTierField(body []byte) (string, error) {
-	tierResult := gjson.GetBytes(body, "service_tier")
+	if !bytes.Contains(body, []byte(`"service_tier"`)) && !JSONMayEscapePlainASCII(body) {
+		return "", nil
+	}
+	return ValidateOpenAIServiceTierResult(parseRawJSONView(body).Get("service_tier"))
+}
+
+// ValidateOpenAIServiceTierResult 对已提取的 service_tier 字段值执行枚举校验。
+func ValidateOpenAIServiceTierResult(tierResult gjson.Result) (string, error) {
 	if !tierResult.Exists() || tierResult.Type == gjson.Null {
 		return "", nil
 	}
@@ -65,7 +73,7 @@ func ValidateOpenAIServiceTierField(body []byte) (string, error) {
 	}
 	norm := normalizedOpenAIServiceTierValue(raw)
 	if norm == "" {
-		return "", &ErrInvalidOpenAIServiceTier{Value: boundInvalidOpenAIServiceTierValue(raw)}
+		return "", &ErrInvalidOpenAIServiceTier{Value: strings.Clone(boundInvalidOpenAIServiceTierValue(raw))}
 	}
 	return norm, nil
 }

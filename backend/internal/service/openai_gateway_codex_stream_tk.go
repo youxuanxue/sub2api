@@ -12,6 +12,7 @@ import (
 // tkCodexFailureStreamState tracks Codex failure-terminal semantics for Responses
 // SSE streams (bare error before authoritative response.failed).
 type tkCodexFailureStreamState struct {
+	afterOutputFailureRecorded         bool
 	enabled                            bool
 	sawBareError                       bool
 	sawResponseFailed                  bool
@@ -110,11 +111,16 @@ func (st *tkCodexFailureStreamState) finalizeBareErrorAtStreamEnd(
 	account *Account,
 	respHeader http.Header,
 	failedMessage string,
-	canonicalModel string,
+	canonicalModel, requestID string,
+	passthrough bool,
 ) {
 	if st.enabled && st.sawBareError && !st.sawResponseFailed && st.bareErrorAccountSideEffectsPending {
 		s.handleOpenAIStreamTerminalAccountSideEffects(c, account, st.bareErrorPayload, failedMessage, respHeader, canonicalModel)
 		st.bareErrorAccountSideEffectsPending = false
+		if !st.afterOutputFailureRecorded {
+			s.recordOpenAIStreamUpstreamError(c, account, passthrough, requestID, openAIStreamFailedAfterOutputKind, st.bareErrorPayload, failedMessage)
+			st.afterOutputFailureRecorded = true
+		}
 	}
 }
 
@@ -172,7 +178,13 @@ func (in tkCodexStreamFailureInput) handleFailureEvent(
 	if outputStarted && !out.cyberHit {
 		in.codex.onOutputStartedFailureSideEffects(in.s, in.c, in.account, in.eventType, in.dataBytes, out.failedMessage, in.respHeader, in.canonicalModel)
 		if in.eventType == "response.failed" || !in.codex.enabled {
-			in.s.recordOpenAIStreamUpstreamError(in.c, in.account, in.passthrough, in.upstreamRequestID, "stream_failed", in.dataBytes, out.failedMessage)
+			if !in.codex.afterOutputFailureRecorded {
+				in.s.recordOpenAIStreamUpstreamError(in.c, in.account, in.passthrough, in.upstreamRequestID, openAIStreamFailedAfterOutputKind, in.dataBytes, out.failedMessage)
+				in.codex.afterOutputFailureRecorded = true
+			}
+			recordedUpstream = true
+		} else {
+			// A later successful terminal event can supersede this bare error.
 			recordedUpstream = true
 		}
 	}

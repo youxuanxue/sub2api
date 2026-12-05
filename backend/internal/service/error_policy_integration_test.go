@@ -104,7 +104,7 @@ func TestRetryLoop_ErrorPolicy_CustomErrorCodes(t *testing.T) {
 		{
 			name:              "429_in_custom_codes_matched",
 			upstreamStatus:    429,
-			upstreamBody:      `{"error":"rate limited"}`,
+			upstreamBody:      quotaExhaustedAntigravity429Body,
 			customCodes:       []any{float64(429)},
 			expectHandleError: 1,
 			expectUpstream:    1,
@@ -113,7 +113,7 @@ func TestRetryLoop_ErrorPolicy_CustomErrorCodes(t *testing.T) {
 		{
 			name:              "429_not_in_custom_codes_skipped",
 			upstreamStatus:    429,
-			upstreamBody:      `{"error":"rate limited"}`,
+			upstreamBody:      quotaExhaustedAntigravity429Body,
 			customCodes:       []any{float64(500)},
 			expectHandleError: 0,
 			expectUpstream:    1,
@@ -240,7 +240,7 @@ func TestRetryLoop_ErrorPolicy_TempUnschedulable(t *testing.T) {
 	t.Run("429_rate_limited_keyword_matches_rule", func(t *testing.T) {
 		saveAndSetBaseURLs(t)
 
-		upstream := &epFixedUpstream{statusCode: 429, body: `rate limited keyword`}
+		upstream := &epFixedUpstream{statusCode: 429, body: `{"error":{"message":"rate limited keyword","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure"}]}}`}
 		repo := &epAccountRepo{}
 		rlSvc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc := &AntigravityGatewayService{rateLimitService: rlSvc}
@@ -297,7 +297,7 @@ func TestRetryLoop_ErrorPolicy_TempUnschedulable(t *testing.T) {
 func TestRetryLoop_ErrorPolicy_NilRateLimitService(t *testing.T) {
 	saveAndSetBaseURLs(t)
 
-	upstream := &epFixedUpstream{statusCode: 429, body: `{"error":"rate limited"}`}
+	upstream := &epFixedUpstream{statusCode: 502, body: `{"error":"bad gateway"}`}
 	// rateLimitService is nil — must not panic
 	svc := &AntigravityGatewayService{rateLimitService: nil}
 
@@ -369,9 +369,9 @@ func TestRetryLoop_ErrorPolicy_NoPolicy_OriginalBehavior(t *testing.T) {
 	defer func() { _ = result.resp.Body.Close() }()
 
 	require.Equal(t, http.StatusTooManyRequests, result.resp.StatusCode)
-	require.Equal(t, antigravityMaxRetries, upstream.calls, "should exhaust all retries")
-	require.Equal(t, []int{1, 2}, retryAttempts, "should preserve the default retry schedule")
-	require.Equal(t, 1, handleErrorCount, "handleError should be called once after retries exhausted")
+	require.Equal(t, 1, upstream.calls)
+	require.Empty(t, retryAttempts)
+	require.Zero(t, handleErrorCount, "a bare 429 does not cool the account after retries")
 }
 
 // ---------------------------------------------------------------------------
@@ -425,6 +425,9 @@ func TestCustomErrorCode599_SkippedErrors_Return500_NoRateLimit(t *testing.T) {
 			upstream := &epFixedUpstream{
 				statusCode: upstreamStatus,
 				body:       `{"error":"some upstream error"}`,
+			}
+			if upstreamStatus == http.StatusTooManyRequests {
+				upstream.body = quotaExhaustedAntigravity429Body
 			}
 			repo := &epTrackingRepo{}
 			rlSvc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)

@@ -140,7 +140,7 @@ func newAntigravityCompatStreamSession(
 	writer *antigravityClientWriter,
 ) *antigravityCompatStreamSession {
 	return &antigravityCompatStreamSession{
-		processor:                   antigravity.NewStreamingProcessor(model),
+		processor:                   antigravity.NewGatewayStreamingProcessor(model),
 		adapter:                     adapter,
 		writer:                      writer,
 		usage:                       &ClaudeUsage{},

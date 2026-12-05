@@ -109,8 +109,11 @@ TRAFFIC_PATHS="$(python3 "$PLANNER" traffic-paths --plan-file "$PLAN_FILE")"
 echo "[run-post-release-check] phase=$PHASE since=$SINCE plan=$PLAN_FILE changes=$CHANGE_COUNT hooks=$HOOKS traffic_paths=$TRAFFIC_PATHS" >&2
 
 CP_OK="${CONTROL_PLANE_OK:-true}"
-if [ "$SKIP_PROBE" -eq 0 ]; then
-  if ! bash "$ROOT/ops/observability/probe-release-control-plane.sh" | tee "$OUT_DIR/control-plane.jsonl"; then
+if [ "$SKIP_PROBE" -eq 0 ] && [ "$TARGET" != "prod" ] && [ "$TARGET" != "cn-prod" ]; then
+  echo "[run-post-release-check] control-plane probe skipped: target=$TARGET is not a public site" >&2
+  CP_OK="true"
+elif [ "$SKIP_PROBE" -eq 0 ]; then
+  if ! bash "$ROOT/ops/observability/probe-release-control-plane.sh" --target "$TARGET" | tee "$OUT_DIR/control-plane.jsonl"; then
     CP_OK="false"
   else
     if python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1]) if l.startswith("{")];

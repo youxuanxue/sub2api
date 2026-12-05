@@ -10,6 +10,9 @@ import (
 	newapiconstant "github.com/QuantumNous/new-api/constant"
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	newapiintegration "github.com/Wei-Shaw/sub2api/internal/integration/newapi"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 type supportedProtocolsUpdateRecorder struct {
@@ -1041,4 +1044,27 @@ func applySupportedProtocolsUpdate(account *Account, update map[string]any) {
 		account.Extra = make(map[string]any)
 	}
 	account.Extra[SupportedProtocolsExtraKey] = update[SupportedProtocolsExtraKey]
+}
+
+func TestClaudeTemperatureEffectiveVersion(t *testing.T) {
+	const model = "claude-sonnet-4-6"
+	req, err := protocolrouter.ParseCanonicalRequest(protocolrouter.ProtocolMessages, protocolrouter.ResponsesPathNone, model, false, []byte(`{"model":"claude-sonnet-4-6","temperature":0,"max_tokens":15,"messages":[{"role":"user","content":"hi"}]}`))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		inbound, override string
+		omit              bool
+	}{
+		{"2026-10-21", "", true}, {"2026-10-21", "2023-06-01", false}, {"2023-06-01", "2026-10-21", true}, {"", "", false},
+	} {
+		account := &Account{ID: 42, Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: map[string]any{"base_url": "https://api.anthropic.com", "model_mapping": map[string]any{model: model}, credKeyHeaderOverrideEnabled: true, credKeyHeaderOverrides: map[string]any{"anthropic-version": tc.override}}}
+		attachTestProtocolCapability(account, protocolrouter.ProtocolMessages)
+		ctx := context.WithValue(context.Background(), ctxkey.AnthropicVersion, tc.inbound)
+		snap, err := protocolAccountSnapshotForRouting(ctx, account, req)
+		require.NoError(t, err)
+		plan, err := NewProtocolRouter().Plan(req, snap)
+		require.NoError(t, err)
+		require.Equal(t, tc.omit, plan.Adjustment() == protocolrouter.ClaudeTemperatureOmitted)
+		normalized, _ := normalizeClaudeOAuthRequestBody([]byte(`{"model":"claude-sonnet-4-6","messages":[]}`), model, claudeOAuthNormalizeOptions{omitDefaultTemperature: plan.TemperatureLocked()})
+		require.Equal(t, !tc.omit, gjson.GetBytes(normalized, "temperature").Exists())
+	}
 }

@@ -127,7 +127,7 @@ func groupModelAllowlistModelsFromBody(c *gin.Context) ([]string, bool) {
 // 由调用方决定是否继续读请求体或查询参数。
 func groupModelAllowlistModelFromParams(c *gin.Context) string {
 	if model := strings.TrimSpace(c.Param("model")); model != "" {
-		return model
+		return strings.TrimPrefix(model, "/")
 	}
 	if modelAction := strings.TrimSpace(c.Param("modelAction")); modelAction != "" {
 		modelAction = strings.TrimPrefix(modelAction, "/")

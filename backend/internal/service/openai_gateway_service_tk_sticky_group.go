@@ -93,7 +93,7 @@ func (s *OpenAIGatewayService) openAIAccountBelongsToSchedulingGroup(ctx context
 		return false
 	}
 	if groupID == nil || *groupID <= 0 {
-		return openAIStickyAccountMatchesGroup(account, nil)
+		return account.matchesSchedulingGroup(nil)
 	}
 	if openaiStickyAccountGroupMembershipKnown(account) {
 		return openaiStickyAccountStillInGroup(account, *groupID)

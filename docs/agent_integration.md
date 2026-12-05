@@ -92,6 +92,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/accounts/sync/crs/preview` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/today-stats/batch` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/upstream-billing-probe/batch` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/accounts/upstream-billing-probe/group-preview` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/accounts/upstream-billing-probe/settings` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/accounts/upstream-billing-probe/settings` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/accounts/usage/batch` from `backend/internal/server/routes/admin_tk_account_usage_batch_routes.go`
@@ -379,6 +380,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/admin/redeem-codes/export` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/redeem-codes/generate` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/redeem-codes/stats` from `backend/internal/server/routes/admin.go`
+- `GET /api/v1/admin/risk-control/accounts/search` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/risk-control/api-keys/test` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/risk-control/config` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/risk-control/config` from `backend/internal/server/routes/admin.go`
@@ -706,6 +708,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /images/tasks/:task_id` from `backend/internal/server/routes/gateway.go`
 - `POST /messages/count_tokens` from `backend/internal/server/routes/gateway.go`
 - `GET /models` from `backend/internal/server/routes/gateway.go`
+- `GET /models/*model` from `backend/internal/server/routes/gateway.go`
 - `POST /openrouter/v1/images` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
 - `GET /openrouter/v1/models` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
 - `POST /openrouter/v1/videos` from `backend/internal/server/routes/gateway_tk_openrouter_routes.go`
@@ -762,6 +765,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /v1/messages` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/messages/count_tokens` from `backend/internal/server/routes/gateway.go`
 - `GET /v1/models` from `backend/internal/server/routes/gateway.go`
+- `GET /v1/models/*model` from `backend/internal/server/routes/gateway.go`
 - `GET /v1/realtime` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
 - `GET /v1/responses` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/responses` from `backend/internal/server/routes/gateway.go`

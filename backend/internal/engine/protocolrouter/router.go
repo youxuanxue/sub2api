@@ -38,21 +38,22 @@ func New(catalog AdapterCatalog) *Router {
 }
 
 type Plan struct {
-	effectiveRequest CanonicalRequest
-	adjustment       string
-	accountID        int64
-	capabilityKey    string
-	requestDigest    RequestDigest
-	resolvedModel    string
-	inboundProtocol  Protocol
-	targetProtocol   Protocol
-	responsesPath    ResponsesPathKind
-	endpoint         string
-	adapterID        RouteAdapterID
-	transport        TransportID
-	routeKind        RouteKind
-	geminiProfile    GeminiEndpointProfile
-	reason           string
+	temperatureLocked bool
+	effectiveRequest  CanonicalRequest
+	adjustment        string
+	accountID         int64
+	capabilityKey     string
+	requestDigest     RequestDigest
+	resolvedModel     string
+	inboundProtocol   Protocol
+	targetProtocol    Protocol
+	responsesPath     ResponsesPathKind
+	endpoint          string
+	adapterID         RouteAdapterID
+	transport         TransportID
+	routeKind         RouteKind
+	geminiProfile     GeminiEndpointProfile
+	reason            string
 }
 
 func (p Plan) AccountID() int64                      { return p.accountID }
@@ -68,6 +69,7 @@ func (p Plan) Transport() TransportID                { return p.transport }
 func (p Plan) RouteKind() RouteKind                  { return p.routeKind }
 func (p Plan) Reason() string                        { return p.reason }
 func (p Plan) GeminiProfile() GeminiEndpointProfile  { return p.geminiProfile }
+func (p Plan) TemperatureLocked() bool               { return p.temperatureLocked }
 func (p Plan) Adjustment() string                    { return p.adjustment }
 func (p Plan) EffectiveRequestDigest() RequestDigest { return p.effectiveRequest.digest }
 func (p Plan) CompatibilityRank() int {
@@ -149,6 +151,16 @@ func (r *Router) plan(request CanonicalRequest, account AccountSnapshot, nativeO
 			continue
 		}
 		effective, adjustment := compatibleRequest(providerRequest, account.requestCapabilities(route.target))
+		temperatureLocked := officialTemperatureLocked(effective, route.target, endpoint, account.resolvedModel, account.anthropicVersion)
+		if temperatureLocked {
+			if next, changed := effective.WithoutUnsupportedTemperature(); changed {
+				effective = next
+				if adjustment != "" {
+					adjustment += ","
+				}
+				adjustment += ClaudeTemperatureOmitted
+			}
+		}
 		if droppedFields != "" {
 			next, _, ok := downgradeResponsesToChat(effective)
 			if !ok {
@@ -169,21 +181,22 @@ func (r *Router) plan(request CanonicalRequest, account AccountSnapshot, nativeO
 			}
 		}
 		plan := Plan{
-			effectiveRequest: effective,
-			adjustment:       adjustment,
-			accountID:        account.accountID,
-			capabilityKey:    account.capabilityKey,
-			requestDigest:    request.digest,
-			resolvedModel:    account.resolvedModel,
-			inboundProtocol:  request.inboundProtocol,
-			targetProtocol:   route.target,
-			responsesPath:    responsesPath,
-			endpoint:         endpoint,
-			adapterID:        route.adapterID,
-			transport:        route.transport,
-			routeKind:        route.kind,
-			geminiProfile:    account.geminiProfile,
-			reason:           string(route.kind),
+			temperatureLocked: temperatureLocked,
+			effectiveRequest:  effective,
+			adjustment:        adjustment,
+			accountID:         account.accountID,
+			capabilityKey:     account.capabilityKey,
+			requestDigest:     request.digest,
+			resolvedModel:     account.resolvedModel,
+			inboundProtocol:   request.inboundProtocol,
+			targetProtocol:    route.target,
+			responsesPath:     responsesPath,
+			endpoint:          endpoint,
+			adapterID:         route.adapterID,
+			transport:         route.transport,
+			routeKind:         route.kind,
+			geminiProfile:     account.geminiProfile,
+			reason:            string(route.kind),
 		}
 		if adjustment == "" {
 			return plan, nil

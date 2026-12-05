@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"strings"
@@ -59,25 +60,9 @@ func (s *APIKeyService) CreateAsAdmin(ctx context.Context, userID int64, req Cre
 		}
 	}
 
-	var key string
-	if req.CustomKey != nil && *req.CustomKey != "" {
-		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			return nil, err
-		}
-		exists, err := s.apiKeyRepo.ExistsByKey(ctx, *req.CustomKey)
-		if err != nil {
-			return nil, fmt.Errorf("check key exists: %w", err)
-		}
-		if exists {
-			return nil, ErrAPIKeyExists
-		}
-		key = *req.CustomKey
-	} else {
-		var err error
-		key, err = s.GenerateKey()
-		if err != nil {
-			return nil, fmt.Errorf("generate key: %w", err)
-		}
+	key, err := s.selectKeyForCreation(ctx, userID, req.CustomKey)
+	if err != nil {
+		return nil, err
 	}
 
 	apiKey := &APIKey{
@@ -103,6 +88,9 @@ func (s *APIKeyService) CreateAsAdmin(ctx context.Context, userID int64, req Cre
 	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
+		if req.CustomKey != nil && *req.CustomKey != "" && errors.Is(err, ErrAPIKeyExists) {
+			return nil, ErrAPIKeyUnavailable
+		}
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 

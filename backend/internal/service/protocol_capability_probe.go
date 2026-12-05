@@ -597,7 +597,7 @@ func applyProtocolProbeRequestIdentity(
 		applyGrokCLIHeaders(req.Header)
 	}
 	if account != nil {
-		account.ApplyHeaderOverrides(req.Header)
+		account.ApplyHeaderOverrides(req.Context(), req.Header)
 	}
 	return req
 }

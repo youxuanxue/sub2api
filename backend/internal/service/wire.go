@@ -294,8 +294,10 @@ func ProvideAccountUsageService(
 	identityCache IdentityCache,
 	tlsFPProfileService *TLSFingerprintProfileService,
 	oauthRefreshAPI *OAuthRefreshAPI,
+	openAIGatewayService *OpenAIGatewayService,
+	opsService *OpsService,
 ) *AccountUsageService {
-	return NewAccountUsageService(
+	service := NewAccountUsageService(
 		accountRepo,
 		usageLogRepo,
 		usageFetcher,
@@ -309,6 +311,11 @@ func ProvideAccountUsageService(
 		tlsFPProfileService,
 		oauthRefreshAPI,
 	)
+	service.agentIdentityWS = openAIGatewayService
+	if opsService != nil {
+		service.opsMonitoring = opsService
+	}
+	return service
 }
 
 func ProvideAccountTestService(

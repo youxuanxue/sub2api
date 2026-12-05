@@ -41,6 +41,7 @@
         v-if="usageInfo.five_hour"
         label="5h"
         :utilization="usageInfo.five_hour.utilization"
+        :estimated-total-cost="estimateWindowTotalCost(usageInfo.five_hour)"
         :resets-at="usageInfo.five_hour.resets_at"
         :window-stats="usageInfo.five_hour.window_stats"
         color="indigo"
@@ -49,7 +50,9 @@
         v-if="usageInfo.seven_day"
         label="7d"
         :utilization="usageInfo.seven_day.utilization"
+        :estimated-total-cost="estimateWindowTotalCost(usageInfo.seven_day)"
         :resets-at="usageInfo.seven_day.resets_at"
+        :window-stats="usageInfo.seven_day.window_stats"
         color="emerald"
       />
       <UsageProgressBar
@@ -119,7 +122,7 @@ import {
   accountUsageCellPropDefaults,
   type AccountUsageCellProps
 } from '../accountUsageCellProps'
-import { useAccountUsageFetch } from './useAccountUsageFetch'
+import { estimateWindowTotalCost, useAccountUsageFetch } from './useAccountUsageFetch'
 
 const props = withDefaults(defineProps<AccountUsageCellProps>(), accountUsageCellPropDefaults)
 

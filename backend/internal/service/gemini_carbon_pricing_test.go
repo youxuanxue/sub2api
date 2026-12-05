@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGeminiCarbonPricingAliases(t *testing.T) {
-	base := &LiteLLMModelPricing{InputCostPerToken: 2e-6, OutputCostPerToken: 10e-6, CacheReadInputTokenCost: 0.1e-6}
+	base := &LiteLLMModelPricing{InputCostPerToken: 4e-6, OutputCostPerToken: 20e-6, CacheReadInputTokenCost: 0.2e-6}
 	svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{"gemini-4-carbon": base}}
 	for _, model := range []string{
 		"gemini-4-carbon", "gemini-4-carbon-high", "gemini-4-carbon-medium", "gemini-4-carbon-low", "gemini-4-carbon-tiered",
@@ -51,11 +52,11 @@ func TestDefaultPricingIncludesGeminiCarbon(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
 	require.NoError(t, err)
 	svc := &PricingService{}
-	svc.pricingData, err = svc.parsePricingData(data)
+	svc.pricingData, err = svc.parsePricingSensorData(data)
 	require.NoError(t, err)
 	pricing := svc.GetIdentifiedModelPricing("gemini-4-carbon")
 	require.NotNil(t, pricing)
-	require.Equal(t, "vertex_ai-language-models", pricing.LiteLLMProvider)
+	require.Equal(t, "gemini", pricing.LiteLLMProvider)
 	require.InDelta(t, 4e-6, pricing.InputCostPerToken, 1e-15)
 	require.InDelta(t, 20e-6, pricing.OutputCostPerToken, 1e-15)
 	require.InDelta(t, 0.2e-6, pricing.CacheReadInputTokenCost, 1e-15)
@@ -64,7 +65,7 @@ func TestDefaultPricingIncludesGeminiCarbon(t *testing.T) {
 	require.InDelta(t, 0.36e-6, pricing.CacheReadInputTokenCostPriority, 1e-15)
 	require.Zero(t, pricing.LongContextInputTokenThreshold)
 	require.Zero(t, pricing.CacheStorageCostPerTokenPerHour)
-	require.Contains(t, svc.ListModelNamesByProvider("vertex_ai-language-models"), "gemini-4-carbon")
+	require.Contains(t, svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "gemini"}), "gemini-4-carbon")
 
 	var catalog map[string]map[string]any
 	require.NoError(t, json.Unmarshal(data, &catalog))

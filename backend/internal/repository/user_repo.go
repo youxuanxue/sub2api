@@ -21,6 +21,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/userallowedgroup"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
@@ -596,7 +597,7 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		q = q.Where(dbuser.IDIn(allowedUserIDs...))
 	}
 
-	usersQuery := q.
+	usersQuery := q.Clone().
 		Offset(params.Offset()).
 		Limit(params.Limit())
 	for _, order := range userListOrder(params) {
@@ -613,7 +614,7 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		// order for transaction-bound clients while using parallel reads for the
 		// normal pooled database client.
 		var err error
-		total, err = q.Clone().Count(userCtx)
+		total, err = q.Count(userCtx)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -625,7 +626,7 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		g, queryCtx := errgroup.WithContext(userCtx)
 		g.Go(func() error {
 			var err error
-			total, err = q.Clone().Count(queryCtx)
+			total, err = q.Count(queryCtx)
 			return err
 		})
 		g.Go(func() error {
@@ -719,6 +720,9 @@ func userListOrder(params pagination.PaginationParams) []func(*entsql.Selector) 
 	if sortBy == "last_used_at" {
 		return userLastUsedAtOrder(sortOrder)
 	}
+	if platform, metric, ok := parseUserUsageSort(sortBy); ok {
+		return userUsageOrder(platform, metric, sortOrder, time.Now())
+	}
 
 	var field string
 	defaultField := true
@@ -785,6 +789,65 @@ const latestUsedAtByUserIDsQuery = `
 		WHERE user_id = ANY($1)
 		GROUP BY user_id
 	`
+
+// Only known usage columns may select an aggregate; arbitrary sort keys retain
+// the existing ID fallback. "total" matches the displayed rolling 30-day cost.
+func parseUserUsageSort(key string) (platform, metric string, ok bool) {
+	for _, period := range []string{"today", "total"} {
+		column, found := strings.CutSuffix(key, "_"+period)
+		if !found {
+			continue
+		}
+		switch column {
+		case "usage":
+			return "", period, true
+		case "usage_anthropic", "usage_openai", "usage_google", "usage_gemini", "usage_antigravity":
+			return strings.TrimPrefix(column, "usage_"), period, true
+		}
+	}
+	return "", "", false
+}
+
+func userUsageOrder(platform, metric, sortOrder string, now time.Time) []func(*entsql.Selector) {
+	return []func(*entsql.Selector){func(s *entsql.Selector) {
+		ul := entsql.Table("usage_logs").As("ul")
+		usage := entsql.Select(ul.C("user_id")).
+			AppendSelectExpr(entsql.Expr("SUM(ul.actual_cost) AS cost")).
+			From(ul).
+			Where(entsql.ExprP(usageLogSuccessFilterUL)).
+			GroupBy(ul.C("user_id"))
+		// Keep the same time boundaries and platform attribution as
+		// GetBatchUserUsageStats, which supplies the values shown in the table.
+		if metric == "today" {
+			usage.Where(entsql.GTE(ul.C("created_at"), timezone.Today()))
+		} else {
+			usage.Where(entsql.GTE(ul.C("created_at"), now.AddDate(0, 0, -30))).
+				Where(entsql.LT(ul.C("created_at"), now))
+		}
+		if platform != "" {
+			g, a := entsql.Table("groups").As("g"), entsql.Table("accounts").As("a")
+			usage.LeftJoin(g).On(g.C("id"), ul.C("group_id")).
+				LeftJoin(a).On(a.C("id"), ul.C("account_id")).
+				Where(entsql.P(func(b *entsql.Builder) {
+					if platform == "google" {
+						b.WriteString(usageLogEffectivePlatformExpr + " IN ('gemini', 'antigravity', 'google')")
+					} else {
+						b.WriteString(usageLogEffectivePlatformExpr + " = ").Arg(platform)
+					}
+				}))
+		}
+		usage.As("user_usage_sort")
+		s.LeftJoin(usage).On(s.C(dbuser.FieldID), usage.C("user_id"))
+		direction := "DESC"
+		if sortOrder == pagination.SortOrderAsc {
+			direction = "ASC"
+		}
+		// Aggregate before LIMIT/OFFSET, retaining zero-usage users and using
+		// a unique tie-breaker so equal costs cannot shuffle across pages.
+		s.OrderExpr(entsql.Expr("COALESCE(" + usage.C("cost") + ", 0) " + direction))
+		s.OrderExpr(entsql.Expr(s.C(dbuser.FieldID) + " " + direction))
+	}}
+}
 
 func (r *userRepository) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs []int64) (map[int64]*time.Time, error) {
 	result := make(map[int64]*time.Time, len(userIDs))

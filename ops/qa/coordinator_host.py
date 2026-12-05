@@ -69,16 +69,36 @@ def database(config, phase, *args, dry_run=False):
             timer = "tokenkey-cn-postgres-backup.timer" if config["environment"] == "cn-prod" else "tokenkey-postgres-backup.timer"
             upcoming = subprocess.run(["systemctl", "show", timer, "-p", "NextElapseUSecRealtime", "--value"],
                                       capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+            if not upcoming:
+                # Missing next elapse = timer broken/disabled; keep paging (not soft yield).
+                raise policy.CoordinatorError("QA database work blocked: backup timer next elapse missing")
             next_epoch = subprocess.run(["date", "--date", upcoming, "+%s"], capture_output=True,
                                         text=True, timeout=10, check=True).stdout.strip()
-            if not upcoming or int(next_epoch) - dt.datetime.now(dt.timezone.utc).timestamp() < 360:
-                raise policy.CoordinatorError("QA database work deferred near scheduled backup")
+            if int(next_epoch) - dt.datetime.now(dt.timezone.utc).timestamp() < 360:
+                # Soft yield: schedules already avoid backup :30 slots; residual
+                # overlap (Persistent catch-up, overrun) must not page as failure.
+                raise policy.BackupDeferred("QA database work deferred near scheduled backup")
             backup_lock = stack.enter_context(open("/var/lib/tokenkey/postgres-backup/operator.lock", "a"))
-            fcntl.flock(backup_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=270)
+            try:
+                fcntl.flock(backup_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise policy.BackupDeferred(
+                    "QA database work deferred; backup operator lock held"
+                ) from exc
+        try:
+            completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=270)
+        except subprocess.CalledProcessError as exc:
+            detail = policy.subprocess_detail(exc)
+            if policy.lifecycle_lock_busy(detail):
+                # Retention/coordinator (or repair) held QAMA; next timer tick retries.
+                raise policy.BackupDeferred(detail) from exc
+            raise policy.CoordinatorError(detail) from exc
     value = json.loads(completed.stdout)
     if value.get("ok") is not True or value.get("phase") != phase:
-        raise policy.CoordinatorError("database maintenance receipt invalid")
+        detail = value.get("error") if isinstance(value.get("error"), str) else "database maintenance receipt invalid"
+        if policy.lifecycle_lock_busy(detail):
+            raise policy.BackupDeferred(detail)
+        raise policy.CoordinatorError(detail)
     return value
 
 
@@ -94,6 +114,8 @@ def archive_error_failure_class(error: str) -> str:
         # Raised by node1_remote.push_directory on TimeoutExpired — do not
         # use a bare "timed out after" (would mis-page seal/DB hangs to ops).
         "node1 transfer timed out",
+        # SSH/jump closed mid-stream → local tar SIGPIPE with empty stderr.
+        "node1 transfer pipe broken",
         "connection timed out during banner exchange",
         "connection to unknown port",
         "could not resolve hostname",
@@ -124,11 +146,14 @@ def source_command(config, source, command, hour, *, plan=None, apply=False):
                                   # push; keep above source remote.timeout (max 3600).
                                   timeout=3900 if command == "archive" else 300)
     except subprocess.CalledProcessError as exc:
-        # Preserve worker stderr so the data-machine receipt can classify node1
-        # vs gateway failures the same way #3222 did for tokenkey-qa-archive.
-        detail = (exc.stderr or "").strip() or (exc.stdout or "").strip() or str(exc)
+        # Preserve worker JSON error (stdout/stderr); ignore login-shell noise.
+        detail = policy.subprocess_detail(exc)
+        if policy.seal_not_ready(detail):
+            raise policy.ArchiveDeferred(detail) from exc
         raise policy.CoordinatorError(detail) from exc
     result = json.loads(completed.stdout)
+    if result.get("deferred") is True:
+        raise policy.ArchiveDeferred(str(result.get("reason") or "archive deferred"))
     if result.get("ok") is not True or result.get("source_id") != source["id"]:
         raise policy.CoordinatorError("application worker response identity invalid")
     if command == "cleanup" and (policy._hour(result.get("window_start", "")) != hour
@@ -171,6 +196,8 @@ def run(config, *, apply=False):
                 try:
                     database(config, "provision")
                     archive.atomic_json(provision, {"anchor": anchor.isoformat()})
+                except policy.BackupDeferred:
+                    pass
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     result["errors"].append({"operation": "provision", "error": str(exc)})
         incomplete = set(selected)
@@ -187,6 +214,10 @@ def run(config, *, apply=False):
                     if apply:
                         evidence = source_command(config, source, "archive", hour)
                         archive.atomic_json(path, evidence)
+                except policy.ArchiveDeferred:
+                    # Gateway ledger snapshot lags the UTC hour edge by up to
+                    # ~1m; leave the hour incomplete for the next 5m tick.
+                    continue
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     error = str(exc)
                     entry = {"source_id": source["id"], "hour": hour.isoformat(),
@@ -234,6 +265,14 @@ def main():
         result = run(config, apply=args.apply)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["ok"] else 1
+    except policy.BackupDeferred as exc:
+        print(json.dumps({
+            "ok": True,
+            "deferred": True,
+            "reason": str(exc),
+            "observed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }, sort_keys=True))
+        return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1

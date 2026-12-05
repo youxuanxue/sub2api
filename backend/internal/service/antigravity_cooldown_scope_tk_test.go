@@ -113,6 +113,26 @@ func TestAntigravityRetryLoop_Internal500_CoolsOnlyFailingModel(t *testing.T) {
 	require.True(t, account.IsSchedulableForModel("gemini-4-argon-high"))
 }
 
+func TestReadOnlyAntigravityProbePreservesHealthCounters(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
+		repo := &internal500ScopeRepo{}
+		cache := &recordingInternal500CounterCache{}
+		svc := &AntigravityGatewayService{accountRepo: repo, internal500Cache: cache, retryBackoff: func(context.Context, int) bool { return true }}
+		upstream := newInternal500Upstream(antigravityMaxRetries)
+		upstream.responses[0].StatusCode = status
+		result, err := svc.antigravityRetryLoop(antigravityRetryLoopParams{
+			ctx: context.Background(), account: antigravityTestAccount(901, ""), accessToken: "token", action: "generateContent", body: []byte(`{}`),
+			httpUpstream: upstream, requestedModel: "gemini-3.8-flash", readOnlyAccountState: true,
+		})
+		require.NoError(t, err)
+		require.Equal(t, status, result.resp.StatusCode)
+		result.resp.Body.Close()
+		require.Empty(t, repo.modelCalls)
+		require.Empty(t, cache.incrementCalls)
+		require.Empty(t, cache.resetCalls)
+	}
+}
+
 func TestHandleInternal500ForModel_UnresolvedModelFallsBackToAccountLadder(t *testing.T) {
 	repo := &internal500ScopeRepo{}
 	cache := &mockInternal500Cache{incrementCount: 1}

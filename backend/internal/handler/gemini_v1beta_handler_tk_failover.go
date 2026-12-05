@@ -35,7 +35,7 @@ func (h *GatewayHandler) handleGeminiFailoverExhausted(c *gin.Context, failoverE
 	statusCode := failoverErr.StatusCode
 	responseBody := failoverErr.ResponseBody
 	if failoverErr.ClientStatusCode > 0 {
-		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
+		applyRateLimitRetryAfter(c, failoverErr, h.cfg)
 		message := failoverErr.ClientMessage
 		if message == "" {
 			message = service.GatewayFailoverClientMessage(statusCode)

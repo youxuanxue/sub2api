@@ -155,9 +155,9 @@ func TestAntigravityRetryLoop_NoURLFallback_UsesConfiguredBaseURL(t *testing.T) 
 	require.NotNil(t, result.resp)
 	defer func() { _ = result.resp.Body.Close() }()
 	require.Equal(t, http.StatusTooManyRequests, result.resp.StatusCode)
-	require.True(t, handleErrorCalled)
-	require.Len(t, upstream.calls, antigravityMaxRetries)
-	require.Equal(t, []int{1, 2}, backoffAttempts)
+	require.False(t, handleErrorCalled, "no account quota evidence")
+	require.Len(t, upstream.calls, 1)
+	require.Empty(t, backoffAttempts)
 	for _, callURL := range upstream.calls {
 		require.True(t, strings.HasPrefix(callURL, prod))
 	}

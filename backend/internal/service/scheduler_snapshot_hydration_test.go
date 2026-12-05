@@ -148,7 +148,7 @@ func TestOpenAINewAcquiredSelectionResult_ReleasesSlotWhenHydrationFails(t *test
 	}
 	releaseCalls := 0
 
-	selection, err := svc.newAcquiredSelectionResult(context.Background(), &Account{ID: 1001}, func() {
+	selection, err := svc.newAcquiredSelectionResult(context.Background(), nil, &Account{ID: 1001}, func() {
 		releaseCalls++
 	})
 
@@ -173,7 +173,7 @@ func TestGatewayNewSelectionResult_ReleasesSlotWhenHydrationFails(t *testing.T) 
 	}
 	releaseCalls := 0
 
-	selection, err := svc.newSelectionResult(context.Background(), &Account{ID: 1002}, true, func() {
+	selection, err := svc.newSelectionResult(context.Background(), nil, &Account{ID: 1002}, true, func() {
 		releaseCalls++
 	}, nil)
 
@@ -274,7 +274,7 @@ func TestGatewayNewSelectionResult_AttachesMetadataPlanAfterCredentialHydration(
 			cache := &snapshotHydrationCache{accounts: map[int64]*Account{tt.full.ID: tt.full}}
 			svc := &GatewayService{schedulerSnapshot: NewSchedulerSnapshotService(cache, nil, nil, nil, nil)}
 
-			selection, err := svc.newSelectionResult(ctx, tt.metadata, false, nil, nil)
+			selection, err := svc.newSelectionResult(ctx, nil, tt.metadata, false, nil, nil)
 			if err != nil {
 				t.Fatalf("newSelectionResult after hydration: %v", err)
 			}

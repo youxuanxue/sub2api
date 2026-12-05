@@ -46,8 +46,10 @@ type CanonicalRequest struct {
 }
 
 type requestMemo struct {
-	downgradeOnce sync.Once
-	downgrade     downgradeOutcome
+	temperatureOnce       sync.Once
+	temperatureProjection *CanonicalRequest
+	downgradeOnce         sync.Once
+	downgrade             downgradeOutcome
 
 	chatToResponsesOnce sync.Once
 	chatToResponsesOK   bool

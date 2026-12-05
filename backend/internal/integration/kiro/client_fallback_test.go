@@ -204,6 +204,32 @@ func TestCallKiroAPI_RuntimeMonthlyQuota402DoesNotFallThrough(t *testing.T) {
 	}
 }
 
+func TestCallKiroAPI_RuntimeQuota400(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		body    string
+		monthly bool
+	}{
+		{"monthly", `{"__type":"com.amazon.kiro.runtimeservice#ServiceQuotaExceededException","reason":"MONTHLY_REQUEST_COUNT","message":"You have reached the limit."}`, true},
+		{"other quota", `{"__type":"ServiceQuotaExceededException","reason":"REQUEST_RATE"}`, false},
+		{"validation", `{"__type":"ValidationException","reason":"MONTHLY_REQUEST_COUNT"}`, false},
+		{"message only", `{"message":"You have reached the limit."}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doer := &hostStatusDoer{runtimeStatus: http.StatusBadRequest, runtimeBody: tc.body}
+			account := &Account{AccessToken: "tok", ProfileArn: "arn:aws:codewhisperer:us-east-1:1:profile/x"}
+			err := CallKiroAPIWithDoer(doer, account, &KiroPayload{}, nil)
+			if tc.monthly {
+				if len(doer.seen) != 1 || err == nil || !strings.Contains(err.Error(), tc.body) {
+					t.Fatalf("monthly rejection: hosts=%v err=%v", doer.seen, err)
+				}
+			} else if len(doer.seen) != 2 || err != nil {
+				t.Fatalf("expected successful fallback: hosts=%v err=%v", doer.seen, err)
+			}
+		})
+	}
+}
+
 func TestCallKiroAPI_RuntimeMonthlyQuotaReasonAloneDoesNotFallThrough(t *testing.T) {
 	doer := &hostStatusDoer{runtimeStatus: http.StatusPaymentRequired, runtimeBody: `{"reason":"MONTHLY_REQUEST_COUNT"}`}
 	account := &Account{AccessToken: "tok", ProfileArn: "arn:aws:codewhisperer:us-east-1:1:profile/x"}

@@ -149,7 +149,7 @@ func TestGeminiCompatNonStreamingMalformedImageFails(t *testing.T) {
 			var err error
 			switch protocol {
 			case "messages":
-				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-test")
+				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-test", false)
 			case "chat":
 				_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "gemini-test", false)
 			case "responses":
@@ -180,7 +180,7 @@ func TestGeminiCompatEmptyImageModelFailsOver(t *testing.T) {
 			var err error
 			switch protocol {
 			case "messages":
-				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-3.1-flash-image")
+				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-3.1-flash-image", false)
 			case "chat":
 				_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "gemini-3.1-flash-image", false)
 			case "responses":
