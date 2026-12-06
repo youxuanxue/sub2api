@@ -656,6 +656,7 @@ describe('AccountUsageCell', () => {
   it('Antigravity shows the 5-hour and weekly window of each quota group when the summary is present', async () => {
     getUsage.mockResolvedValue({
       antigravity_quota: {
+        'claude-sonnet-4-6': { utilization: 0, reset_time: '2026-11-04T20:52:48Z' },
         'gemini-3-flash': { utilization: 99, reset_time: '2026-11-11T15:52:48Z' }
       },
       antigravity_quota_groups: [
@@ -672,7 +673,7 @@ describe('AccountUsageCell', () => {
           name: 'Claude and GPT models',
           windows: [
             { window: '5h', utilization: 0, resets_at: null },
-            { window: 'weekly', utilization: 10, resets_at: '2026-11-11T15:52:48Z' }
+            { window: 'weekly', utilization: 100, resets_at: '2026-11-11T15:52:48Z' }
           ]
         },
         {
@@ -705,7 +706,7 @@ describe('AccountUsageCell', () => {
       'admin.accounts.usageWindow.antigravityGemini5h|60|2026-11-04T20:52:48Z',
       'admin.accounts.usageWindow.antigravityGeminiWeekly|25|2026-11-11T15:52:48Z',
       'admin.accounts.usageWindow.antigravityOther5h|0|',
-      'admin.accounts.usageWindow.antigravityOtherWeekly|10|2026-11-11T15:52:48Z',
+      'admin.accounts.usageWindow.antigravityOtherWeekly|100|2026-11-11T15:52:48Z',
       // Pro plans' separate Argon quota is its own row, not a second Claude/GPT week.
       'admin.accounts.usageWindow.antigravityArgonWeekly|20|2026-11-11T17:11:15Z'
     ])

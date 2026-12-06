@@ -277,6 +277,20 @@ func usageQuotaTiers(usage *UsageInfo) []domain.MonitorQuotaTier {
 		return nil
 	}
 	tiers := make([]domain.MonitorQuotaTier, 0, 8)
+	// Shared windows can be exhausted even when every model reports full quota.
+	// Keep model-specific tiers as well: a model can have a tighter limit.
+	for _, group := range usage.AntigravityQuotaGroups {
+		if group == nil {
+			continue
+		}
+		for _, window := range group.Windows {
+			if window != nil {
+				appendProgressTier(&tiers, window.Window, group.Key, &UsageProgress{
+					Utilization: window.Utilization, ResetsAt: window.ResetsAt,
+				})
+			}
+		}
+	}
 	appendProgressTier(&tiers, "5h", "", usage.FiveHour)
 	appendProgressTier(&tiers, "7d", "", usage.SevenDay)
 	appendProgressTier(&tiers, "7d-sonnet", "", usage.SevenDaySonnet)

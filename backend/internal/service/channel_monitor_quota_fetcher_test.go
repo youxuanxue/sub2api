@@ -633,6 +633,26 @@ func TestQuotaFetcher_SharedFetchStillRefetchesAfterCacheExpiry(t *testing.T) {
 
 // --- UsageInfo → tiers 归一 ---
 
+func TestUsageQuotaTiers_AntigravityExhaustedPool(t *testing.T) {
+	reset := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	for _, window := range []string{"5h", "weekly"} {
+		t.Run(window, func(t *testing.T) {
+			usage := &UsageInfo{
+				AntigravityQuota: map[string]*AntigravityModelQuota{"claude-sonnet-4-6": {Utilization: 0}},
+				AntigravityQuotaGroups: []*AntigravityQuotaGroup{{
+					Key: "3p", Windows: []*AntigravityQuotaWindow{{Window: window, Utilization: 100, ResetsAt: &reset}},
+				}},
+			}
+			snapshot := &domain.MonitorQuotaSnapshot{Success: true, Tiers: usageQuotaTiers(usage)}
+			result := deriveQuotaCheckResult(snapshot, "quota", time.Now())
+			require.Equal(t, MonitorStatusDegraded, result.Status)
+			require.Contains(t, snapshot.Tiers, domain.MonitorQuotaTier{
+				Window: window, Label: "3p", UsedPercent: 100, ResetAt: reset.Format(time.RFC3339),
+			})
+		})
+	}
+}
+
 func TestUsageQuotaTiers_MapsAllWindowKinds(t *testing.T) {
 	limit := int64(1000)
 	remaining := int64(400)
