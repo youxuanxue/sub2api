@@ -3722,7 +3722,7 @@ echo "=== sub2api: pnpm audit owner contract ==="
 if ! command -v python3 >/dev/null 2>&1; then
     echo "  FAIL: python3 not on PATH (required by pnpm-audit-contract.py)"
     errors=$((errors + 1))
-elif ! python3 -m unittest tools.test_run_pnpm_audit >/dev/null; then
+elif ! python3 -m unittest tools.test_run_pnpm_audit tools.test_check_pnpm_audit_exceptions >/dev/null; then
     errors=$((errors + 1))
 elif ! python3 ./scripts/checks/pnpm-audit-contract.py --quiet; then
     errors=$((errors + 1))
