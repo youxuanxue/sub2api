@@ -18,16 +18,7 @@ const ATTRIBUTION_KEYS = [
   'lang',
 ] as const
 
-export interface AttributionParams {
-  utm_source?: string
-  utm_medium?: string
-  utm_campaign?: string
-  utm_term?: string
-  utm_content?: string
-  gclid?: string
-  ref?: string
-  lang?: string
-}
+export type AttributionParams = Partial<Record<(typeof ATTRIBUTION_KEYS)[number], string>>
 
 export interface PurchaseConversionPayload {
   transactionId: string

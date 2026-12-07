@@ -30,11 +30,8 @@ const CALLMODEL_FACADE: SiteFacade = {
 }
 
 const CALLMODEL_APP_FACADE: SiteFacade = {
-  id: 'callmodel',
-  brand: CHINA_EXPORT_BRAND,
-  apiOrigin: CHINA_EXPORT_API_ORIGIN,
+  ...CALLMODEL_FACADE,
   humanOrigin: `https://${CHINA_EXPORT_APP_HOSTNAME}`,
-  homeProfile: 'china-export',
 }
 
 const TOKENKEY_FACADE: SiteFacade = {
