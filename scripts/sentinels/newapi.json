@@ -1662,12 +1662,24 @@
         "loadTKPricingOverlaySnapshot()",
         "case \"embedding\", \"image\", \"video\", \"audio\", \"tts\", \"audio_speech\", \"audio_transcription\", \"rerank\":",
         "newapiconstant.ChannelTypeAli",
+        "newapiconstant.ChannelTypeOpenAI",
+        "candidates = preferProtocolProbeModel(candidates, \"gpt-6.2-sol\")",
+        "candidates = preferProtocolProbeModel(candidates, \"gpt-6.1-sol\")",
+        "candidates = preferProtocolProbeModel(candidates, \"gpt-6-sol\")",
         "isOpenAIImageGenerationModel(model)",
         "isGrokVideoGenerationModel(model)",
         "antigravity.IsImageModel(model)",
         "[]string{openai.DefaultTestModel}"
       ],
-      "rationale": "Single bounded representative text-model owner shared by all protocol capability probes and text-governance classification. It deterministically prefers qwen-* for Ali channels, excludes registry-classified embedding/image/video/audio/speech/transcription/rerank models plus conservative private non-text aliases, caps model-specific fallback fanout, and prevents non-text-only accounts from blocking SSOT cutover readiness."
+      "rationale": "Single bounded representative text-model owner shared by all protocol capability probes and text-governance classification. It deterministically prefers qwen-* for Ali channels, prefers gpt-6.2-sol/6.1-sol/6-sol for OpenAI newapi channels before the 6-model cap (tokensea Responses-tools witness; alphabetical gpt-5.6-* otherwise stays first and leaves Responses unmarked), excludes registry-classified embedding/image/video/audio/speech/transcription/rerank models plus conservative private non-text aliases, caps model-specific fallback fanout, and prevents non-text-only accounts from blocking SSOT cutover readiness."
+    },
+    {
+      "path": "backend/internal/service/protocol_probe_audio_regression_tk_test.go",
+      "must_contain": [
+        "func TestNewAPIOpenAIProtocolProbePrefersResponsesToolsWitness(t *testing.T)",
+        "require.Equal(t, \"gpt-6.2-sol\", got[0]"
+      ],
+      "rationale": "Behavioral pin that newapi OpenAI channel probe candidates place gpt-6.2-sol first when present. Without this, an upstream rewrite can drop the OpenAI prefer block while leaving the Ali/qwen preference intact and still green against the generic protocol_probe_model_tk.go sentinel."
     },
     {
       "path": "backend/internal/service/protocol_capability_probe_test.go",

@@ -185,6 +185,8 @@ func TestChinaExportHomepageHostIsExact(t *testing.T) {
 	t.Parallel()
 
 	assert.True(t, isChinaExportHomepageHost("CALLMODEL.IO.:443"))
+	assert.True(t, isChinaExportHomepageHost("app.callmodel.io"))
+	assert.True(t, isChinaExportHomepageHost("APP.CALLMODEL.IO.:443"))
 	assert.False(t, isChinaExportHomepageHost("callmodel.io.example.com"))
 	assert.False(t, isChinaExportHomepageHost("global.tokenkey.dev"))
 	assert.False(t, isChinaExportHomepageHost("tokenkey.dev"))

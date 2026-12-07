@@ -10,6 +10,7 @@ export interface SiteFacade {
 }
 
 export const CHINA_EXPORT_HOSTNAME = 'callmodel.io'
+export const CHINA_EXPORT_APP_HOSTNAME = 'app.callmodel.io'
 export const CHINA_EXPORT_API_ORIGIN = 'https://api.callmodel.io'
 export const CHINA_EXPORT_BRAND = 'CallModel'
 export const PRODUCT_ORIGIN = 'https://tokenkey.dev'
@@ -28,6 +29,14 @@ const CALLMODEL_FACADE: SiteFacade = {
   homeProfile: 'china-export',
 }
 
+const CALLMODEL_APP_FACADE: SiteFacade = {
+  id: 'callmodel',
+  brand: CHINA_EXPORT_BRAND,
+  apiOrigin: CHINA_EXPORT_API_ORIGIN,
+  humanOrigin: `https://${CHINA_EXPORT_APP_HOSTNAME}`,
+  homeProfile: 'china-export',
+}
+
 const TOKENKEY_FACADE: SiteFacade = {
   id: 'tokenkey',
   brand: 'TokenKey',
@@ -42,7 +51,10 @@ export function normalizeHostname(hostname: string): string {
 
 /** Single owner for dual-facade brand chrome + homepage narrative. */
 export function resolveFacade(hostname: string): SiteFacade {
-  return normalizeHostname(hostname) === CHINA_EXPORT_HOSTNAME ? CALLMODEL_FACADE : TOKENKEY_FACADE
+  const host = normalizeHostname(hostname)
+  if (host === CHINA_EXPORT_HOSTNAME) return CALLMODEL_FACADE
+  if (host === CHINA_EXPORT_APP_HOSTNAME) return CALLMODEL_APP_FACADE
+  return TOKENKEY_FACADE
 }
 
 export function resolveHomepageProfile(hostname: string): HomepageProfile {
@@ -71,7 +83,7 @@ export function resolveFacadeApiBaseUrl(
   fallbackOrigin?: string | null,
 ): string {
   const host = normalizeHostname(hostname)
-  if (host === CHINA_EXPORT_HOSTNAME) {
+  if (host === CHINA_EXPORT_HOSTNAME || host === CHINA_EXPORT_APP_HOSTNAME) {
     return CHINA_EXPORT_API_ORIGIN
   }
   if (host === PRODUCT_HOSTNAME) {

@@ -244,6 +244,10 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	if groupUsesGeminiCompat {
 		fs = NewFailoverState(h.maxAccountSwitchesGemini, false)
 	}
+	// CF sticky release uses sessionHash; consume the same key so the next
+	// Responses turn skips the filtered account even when Gemini prefixes selection.
+	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(requestCtx, reqLog, "", apiKey.GroupID, sessionHash)
+	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 
 	for {
 		routingStart := time.Now()
@@ -383,6 +387,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 
 		if err != nil {
+			// BindStickySessionAfterProfitAdmission uses sessionHash (not the
+			// Gemini-prefixed selection key); clear the same binding on CF.
+			h.tkReleaseStickyAfterKiroContentFilter(c, reqLog, apiKey.GroupID, sessionHash, account.ID, err)
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if !gatewayForwardMayFailover(c, writerSizeBeforeForward, failoverErr) {

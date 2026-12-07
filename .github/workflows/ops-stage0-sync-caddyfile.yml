@@ -1,0 +1,138 @@
+name: Stage0 Caddyfile Sync
+
+# Hot-syncs canonical deploy/stage0/Caddyfile onto a running prod node via
+# Tencent TAT (tencent-ops), gated by the prod Environment approval job.
+# Mirrors prod-rolling-deploy.yml & ops-stage0-container-log-policy.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      node:
+        description: "Target prod node"
+        required: true
+        type: choice
+        default: entry
+        options: [entry, app-cand, app-old]
+      global_app_domain:
+        description: "Optional companion global console host (e.g. app.callmodel.io); leave blank to preserve existing value"
+        required: false
+        type: string
+        default: ""
+      confirm:
+        description: "Type sync-caddyfile-<node> to execute"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-stage0-sync-caddyfile-${{ inputs.node }}
+  cancel-in-progress: false
+
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: prod
+    steps:
+      - name: Prod approval gate
+        run: echo "prod Caddyfile sync approved by the prod Environment reviewer"
+
+  sync:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: tencent-ops
+    env:
+      INPUT_NODE: ${{ inputs.node }}
+      INPUT_GLOBAL_APP_DOMAIN: ${{ inputs.global_app_domain }}
+      INPUT_CONFIRM: ${{ inputs.confirm }}
+      TENCENTCLOUD_SECRET_ID: ${{ secrets.TENCENTCLOUD_SECRET_ID }}
+      TENCENTCLOUD_SECRET_KEY: ${{ secrets.TENCENTCLOUD_SECRET_KEY }}
+    steps:
+      # Trusted default-branch code only; tencent-ops is limited to main.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          submodules: recursive
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install tccli
+        run: python3 -m pip install 'tccli==3.1.198.1'
+
+      - name: Validate inputs and credentials
+        run: |
+          set -euo pipefail
+          if [ "$INPUT_CONFIRM" != "sync-caddyfile-${INPUT_NODE}" ]; then
+            echo "::error::confirm must be sync-caddyfile-${INPUT_NODE}" >&2
+            exit 1
+          fi
+          for key in TENCENTCLOUD_SECRET_ID TENCENTCLOUD_SECRET_KEY; do
+            if [ -z "${!key}" ]; then
+              echo "::error::$key is not configured" >&2
+              exit 1
+            fi
+          done
+
+      - name: Hot-sync Caddyfile via TAT
+        run: |
+          set -euo pipefail
+          CADDY_ROLE="app"
+          if [ "$INPUT_NODE" = "entry" ]; then
+            CADDY_ROLE="entry"
+          fi
+          chmod +x ops/stage0/probe-sync-caddyfile.sh
+          PROBE_ARGS=(
+            --target prod
+            --node "${INPUT_NODE}"
+            --via tat
+            --script ops/stage0/probe-sync-caddyfile.sh
+            --with deploy/stage0/Caddyfile
+            --with deploy/stage0/render-prod-caddyfile.sh
+            --with deploy/tencent/candidate-usw-20261022.json
+            --env CONFIRM_CADDY_SYNC=yes
+            --env "PROD_CADDY_ROLE=${CADDY_ROLE}"
+            --comment "workflow caddy sync (${INPUT_NODE})"
+            --timeout-seconds 240
+          )
+          if [ -n "${INPUT_GLOBAL_APP_DOMAIN}" ]; then
+            PROBE_ARGS+=(
+              --env APPLY_GLOBAL_APP=true
+              --env "TARGET_GLOBAL_APP_DOMAIN=${INPUT_GLOBAL_APP_DOMAIN}"
+            )
+          fi
+          bash ops/observability/run-probe.sh "${PROBE_ARGS[@]}"
+
+      - name: Verify external health
+        run: |
+          set -euo pipefail
+          bash ops/stage0/external_health.sh https://api.tokenkey.dev
+          if [ -n "${INPUT_GLOBAL_APP_DOMAIN}" ]; then
+            echo "Waiting for TLS certificate and 200 on https://${INPUT_GLOBAL_APP_DOMAIN}/ ..."
+            ok=false
+            for i in $(seq 1 18); do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://${INPUT_GLOBAL_APP_DOMAIN}/" 2>/dev/null || true)"
+              echo "attempt ${i}: status=${code:-err}"
+              if [ "$code" = "200" ]; then
+                ok=true
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ok" != "true" ]; then
+              echo "::warning::https://${INPUT_GLOBAL_APP_DOMAIN}/ did not return 200 within 90s (ACME issuance may still be in progress)"
+            fi
+          fi
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Stage0 Caddyfile sync"
+            echo "- node: \`${INPUT_NODE}\`"
+            echo "- global_app_domain: \`${INPUT_GLOBAL_APP_DOMAIN:-<preserved>}\`"
+            echo "- channel: tat (\`tencent-ops\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
