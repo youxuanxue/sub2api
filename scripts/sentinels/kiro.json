@@ -786,7 +786,8 @@
       "path": "backend/internal/service/kiro_session_recovery_test.go",
       "must_contain": [
         "TestGatewayService_KiroSessionRecoveryIsOneShotAndSessionScoped",
-        "TestGatewayService_KiroSessionRecoveryNoopsWithoutSessionIdentity"
+        "TestGatewayService_KiroSessionRecoveryNoopsWithoutSessionIdentity",
+        "TestGatewayService_ReleaseStickyAfterKiroContentFilterPreservesReboundAffinity"
       ],
       "rationale": "Focused owner-level evidence that recovery is session-scoped, consumed once, and absent without a stable session identity."
     },

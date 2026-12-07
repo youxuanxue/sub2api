@@ -5,7 +5,7 @@ approved_by: "user (implementation directive after root-cause review, 2026-07-21
 approved_at: 2026-07-21
 authors: [agent]
 created: 2026-07-21
-related_prs: [1398, 1407]
+related_prs: [1398, 1407, 3448]
 related_commits: []
 ---
 
