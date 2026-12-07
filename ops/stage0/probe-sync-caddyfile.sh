@@ -42,7 +42,15 @@ LIVE="$CADDY_DIR/Caddyfile"
 TS="$(date -u +%Y%m%d-%H%M%S)"
 
 if sudo docker inspect tokenkey-caddy >/dev/null 2>&1; then
+  echo "=== tokenkey-caddy mounts ==="
+  sudo docker inspect tokenkey-caddy --format '{{range .Mounts}}{{.Source}} -> {{.Destination}} ({{.Type}}){{"\n"}}{{end}}'
   LIVE_FROM_MOUNT="$(sudo docker inspect tokenkey-caddy --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy/Caddyfile"}}{{.Source}}{{end}}{{end}}')"
+  if [ -z "$LIVE_FROM_MOUNT" ]; then
+    DIR_FROM_MOUNT="$(sudo docker inspect tokenkey-caddy --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy"}}{{.Source}}{{end}}{{end}}')"
+    if [ -n "$DIR_FROM_MOUNT" ]; then
+      LIVE_FROM_MOUNT="${DIR_FROM_MOUNT}/Caddyfile"
+    fi
+  fi
   if [ -n "$LIVE_FROM_MOUNT" ]; then
     if [ -d "$LIVE_FROM_MOUNT" ]; then LIVE_FROM_MOUNT="$LIVE_FROM_MOUNT/Caddyfile"; fi
     if [ -f "$LIVE_FROM_MOUNT" ]; then
@@ -160,6 +168,13 @@ sudo docker run --rm -v "$CADDY_DIR/Caddyfile.new":/tmp/Caddyfile:ro caddy:2-alp
 echo "=== apply IN PLACE (cat-truncate preserves bind-mount inode) ==="
 sudo sh -c "cat '$CADDY_DIR/Caddyfile.new' > '$LIVE'"
 sudo rm -f "$CADDY_DIR/Caddyfile.new"
+
+if [ "$APPLY_GLOBAL_APP" = "true" ] && [ -n "$TARGET_GLOBAL_APP_DOMAIN" ]; then
+  sudo docker exec tokenkey-caddy grep -q "$TARGET_GLOBAL_APP_DOMAIN" /etc/caddy/Caddyfile || {
+    echo "ERROR: $TARGET_GLOBAL_APP_DOMAIN not visible inside container /etc/caddy/Caddyfile (wrote $LIVE)" >&2
+    exit 1
+  }
+fi
 
 echo "=== hot reload caddy ==="
 if [ "$APPLY_GLOBAL_APP" = "true" ] && [ -n "$TARGET_GLOBAL_APP_DOMAIN" ]; then
