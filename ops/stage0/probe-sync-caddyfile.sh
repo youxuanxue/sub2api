@@ -162,7 +162,11 @@ sudo sh -c "cat '$CADDY_DIR/Caddyfile.new' > '$LIVE'"
 sudo rm -f "$CADDY_DIR/Caddyfile.new"
 
 echo "=== hot reload caddy ==="
-sudo docker exec tokenkey-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+if [ "$APPLY_GLOBAL_APP" = "true" ] && [ -n "$TARGET_GLOBAL_APP_DOMAIN" ]; then
+  sudo docker exec tokenkey-caddy caddy reload --force --config /etc/caddy/Caddyfile --adapter caddyfile
+else
+  sudo docker exec tokenkey-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+fi
 
 echo "=== verify ==="
 sudo docker inspect tokenkey-caddy --format 'caddy state={{.State.Status}} running={{.State.Running}}'
@@ -176,13 +180,14 @@ fi
 grep -q 'header Content-Type application/json' "$LIVE" || { echo "encode whitelist missing" >&2; exit 1; }
 if [ "$APPLY_GLOBAL_APP" = "true" ] && [ -n "$TARGET_GLOBAL_APP_DOMAIN" ]; then
   grep -q "$TARGET_GLOBAL_APP_DOMAIN" "$LIVE" || { echo "GLOBAL_APP_DOMAIN $TARGET_GLOBAL_APP_DOMAIN missing in live Caddyfile" >&2; exit 1; }
-  echo "=== live email lines ==="
-  grep -n "email" "$LIVE" || true
+  sleep 12
   echo "=== caddy cert dirs ==="
   sudo docker exec tokenkey-caddy sh -c 'ls -la /data/caddy/certificates/* 2>/dev/null || true'
-  sleep 5
-  echo "=== caddy non-access TLS/ACME logs ==="
-  sudo docker logs tokenkey-caddy --tail 2000 2>&1 | grep -v '"logger":"http\.log\.access' | tail -n 40 || true
+  echo "=== caddy tls/acme logs (fast tail of LogPath) ==="
+  CADDY_LOG_PATH="$(sudo docker inspect tokenkey-caddy --format '{{.LogPath}}' 2>/dev/null || true)"
+  if [ -n "$CADDY_LOG_PATH" ] && sudo test -f "$CADDY_LOG_PATH"; then
+    sudo tail -c 20000000 "$CADDY_LOG_PATH" | grep -iE 'tls\.obtain|tls\.issuance|app\.callmodel\.io|acme' | tail -n 30 || true
+  fi
 fi
 
 trap - ERR
