@@ -42,3 +42,10 @@ exceptions:
     mitigation: "No Vue SSR pipeline in production; upgrade when Vue 3 ships a patched @vue/server-renderer"
     expires_on: "2027-01-06"
     owner: "security@your-domain"
+  - package: vue-i18n
+    package_version: "11.4.26"
+    advisory: "GHSA-mp7h-j8pr-w35w"
+    severity: high
+    reason: "GitHub lists 11.4.14 as fixed. OSV querybatch also matches 11.4.26 because its legacy range starting at 7.0.0 records the <9.0.0 bound only in database_specific."
+    mitigation: "Recheck https://github.com/advisories/GHSA-mp7h-j8pr-w35w and remove when OSV corrects the range."
+    expires_on: "2027-01-06"

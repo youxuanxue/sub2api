@@ -58,7 +58,8 @@
 - **Grok OAuth 只保留 4.3 / 4.5 / 4.6 / 4.7**（2026-11-21）：mapping floor = 四个 identity + `xai/`、`grok/` 同名别名；`x-ai/`、`-latest`、imagine / 4.20 / build / code-fast 撤掉；Studio 撤 grok-imagine 呈现。官方 Fast 不进 mapping（public API 不可用）。
 - **tokensea 独占只留 fable**（2026-12-02）：从供应源去掉可被 GPT / Kiro OAuth 承接的非 fable 模型（`gpt-5` / `gpt-5-mini` / `gpt-5.1` / `gpt-5.2` / `gpt-5.5`）并投影账号；保留 fable-5 / 5-1 / 5-2 与 OAuth 已能承接的 Claude / GPT 行。
 - **tokensea/default 承接 gpt-6\***（2026-12-02）：identity `gpt-6.1-sol`、`gpt-6-sol`（及已有 `gpt-6-luna` / `gpt-6.1-terra`）；别名 `gpt-6→gpt-6-astra`、`gpt-6.1→gpt-6.1-sol`、`gpt-6-terra→gpt-6.1-terra`、`gpt-5.6→gpt-5.6-sol`；`purchase_ratio=0.05`。
-- **account 139 分组**（2026-12-02）：同属 `GPT`(2) 与 `claude`(1)。供应源 Sync 只给 Anthropic `channel_type=14` 自动挂 `claude`，OpenAI 通道必须显式挂组。
+- **account 139 分组**（2026-12-07，取代 2026-12-02 的双组）：`tokensea/default · 档位 1` 只挂 `GPT`(2)。供应源 Sync 只给 Anthropic `channel_type=14` 自动挂 `claude`，OpenAI 通道必须显式挂组。
+- **account 139 Responses 能力**（2026-12-07）：上游 `agent.tokensea.ai` 直连 `/v1/responses`+tools 已 200/`function_call`；prod 共享 capability 从仅 `chat_completions` 补为 `chat_completions`+`responses`（139/140/219）。cn-prod 同形账号 258（source `tokensea/default`，GPT 组）同样补标并网关实测 200；anthropic 通道保持 `messages`，gemini 通道保持 `chat_completions`。newapi OpenAI 通道 protocol probe 优先用 `gpt-6.2-sol` 作 Responses 证人，避免 gpt-5.6-* 占满 6 模候选导致漏标。
 - **image-oai-0.7 不可恢复仍补 GPT 组**（2026-12-02）：17 个 `gpt-api-or*` 上游实测均为 `credit_balance_exhausted`，不 clear-error、不改 schedulable，保留该供应源并追加 `GPT`。
 - **NVIDIA Build 只留 kimi-k3.1-pro**（2026-11-19）：上游 kimi-k3 / glm-5.3 已 410 EOL，glm-5.3-flash 超时，kimi-k3.1-pro 直连 200。SSOT `nvidiaBuildModelTargets` + `tk_served_models.json` + bundle。
 - **Gemini 裸名映射**：只给实测可访问的账号加，档位 wire 不上公开目录。Neon 与 Hydrogen 裸名 → medium（2026-11-20 / 11-13）；Argon / Carbon 裸名默认 high（2026-11-21 更新；显式档位按请求）。
