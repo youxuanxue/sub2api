@@ -2,7 +2,6 @@ package service
 
 import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/tokenestimate"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -55,7 +54,7 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 			return payload
 		}
 		if !m.counted {
-			m.blocks = tokenestimate.Count(m.prefix) / 256
+			m.blocks = countUsageEstimateText(m.prefix) / 256
 			m.counted = true
 		}
 		write = max(0, min(m.blocks, u.InputTokens/256)*256-u.CacheReadInputTokens)
