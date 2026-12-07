@@ -98,11 +98,15 @@ func TestGatewayService_ReleaseStickyAfterKiroContentFilterPreservesReboundAffin
 	svc := &GatewayService{cache: store}
 	groupID := int64(7)
 
-	require.NoError(t, svc.ReleaseStickySessionAfterKiroContentFilter(context.Background(), &groupID, "session-a", 99))
-	require.Zero(t, store.setCalls, "must not clear a sticky binding another turn already moved")
+	released, err := svc.ReleaseStickySessionAfterKiroContentFilter(context.Background(), &groupID, "session-a", 99)
+	require.NoError(t, err)
+	require.False(t, released, "must not clear a sticky binding another turn already moved")
+	require.Zero(t, store.setCalls)
 	require.Equal(t, int64(7), store.sticky["session-a"])
 
-	require.NoError(t, svc.ReleaseStickySessionAfterKiroContentFilter(context.Background(), &groupID, "session-a", 7))
+	released, err = svc.ReleaseStickySessionAfterKiroContentFilter(context.Background(), &groupID, "session-a", 7)
+	require.NoError(t, err)
+	require.True(t, released)
 	require.Equal(t, 1, store.setCalls)
 	require.Equal(t, int64(7), store.accountID)
 	require.NotContains(t, store.sticky, "session-a")

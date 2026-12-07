@@ -33,7 +33,7 @@ func (h *GatewayHandler) tkReleaseStickyAfterKiroContentFilter(c *gin.Context, r
 	}
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 2*time.Second)
 	defer cancel()
-	releaseErr := h.gatewayService.ReleaseStickySessionAfterKiroContentFilter(releaseCtx, groupID, sessionKey, accountID)
+	released, releaseErr := h.gatewayService.ReleaseStickySessionAfterKiroContentFilter(releaseCtx, groupID, sessionKey, accountID)
 	if reqLog == nil {
 		return
 	}
@@ -42,6 +42,9 @@ func (h *GatewayHandler) tkReleaseStickyAfterKiroContentFilter(c *gin.Context, r
 			zap.Int64("account_id", accountID),
 			zap.Error(releaseErr),
 		)
+		return
+	}
+	if !released {
 		return
 	}
 	reqLog.Info("gateway.kiro_content_filter_sticky_released",

@@ -11,19 +11,23 @@ import (
 // failover, cooldown, or account-health penalty. The exclusion TTL only bounds
 // stale session state.
 //
-// If another turn already rebound the session to a different account, this is
-// a no-op: the healthy affinity is left alone and no exclusion marker is
-// written for this session.
-func (s *GatewayService) ReleaseStickySessionAfterKiroContentFilter(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
+// released is true only when this call wrote the one-shot exclusion (and
+// cleared a matching or empty sticky binding). If another turn already rebound
+// the session to a different account, this is a no-op: the healthy affinity is
+// left alone and no exclusion marker is written for this session.
+func (s *GatewayService) ReleaseStickySessionAfterKiroContentFilter(ctx context.Context, groupID *int64, sessionHash string, accountID int64) (released bool, err error) {
 	if s == nil || s.cache == nil || sessionHash == "" || accountID <= 0 {
-		return nil
+		return false, nil
 	}
 	bound, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
-		return err
+		return false, err
 	}
 	if bound > 0 && bound != accountID {
-		return nil
+		return false, nil
 	}
-	return s.RememberKiroSessionRecovery(ctx, groupID, sessionHash, accountID)
+	if err := s.RememberKiroSessionRecovery(ctx, groupID, sessionHash, accountID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
