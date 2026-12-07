@@ -18478,11 +18478,12 @@
       "path": "backend/internal/service/gemini_native_stream_truncation_tk.go",
       "must_contain": [
         "func (t *geminiNativeStreamTerminalState) IsTruncated() bool {",
-        "return t != nil && t.sawDataEvent && !t.sawTerminal",
+        "if t == nil || !t.sawDataEvent || t.sawTerminal {",
+        "for _, finished := range t.candidateFinished {",
         "func geminiNativeStreamClientAborted(ctx context.Context) bool {",
         "upstream_stream_truncated"
       ],
-      "rationale": "Gemini native/Antigravity pass-through streams must not end a clean upstream EOF as success: before this owner existed they returned nil error, shipping a half answer under HTTP 200 + usage 0/0 with no ops_upstream_error and no SLA, so a truncating account kept scoring healthy and kept its session stickiness. IsTruncated requires sawDataEvent so empty streams stay with finalizeGeminiSSESignal; any non-empty finishReason (MAX_TOKENS/SAFETY/RECITATION) is terminal because those are model-side results, not upstream faults."
+      "rationale": "Gemini native/Antigravity pass-through streams must not end a clean upstream EOF as success: before this owner existed they returned nil error, shipping a half answer under HTTP 200 + usage 0/0 with no ops_upstream_error and no SLA, so a truncating account kept scoring healthy and kept its session stickiness. IsTruncated requires sawDataEvent so empty streams stay with finalizeGeminiSSESignal; finish reasons complete individual observed candidates. A stream-wide terminal signal takes precedence."
     },
     {
       "path": "backend/internal/service/gemini_native_stream_truncation_tk_test.go",
@@ -18491,7 +18492,8 @@
         "func TestAntigravityGeminiStreamTruncationGuard(t *testing.T) {",
         "func TestGeminiNativeStreamTruncation_ClientAbortIsNotUpstreamFault(t *testing.T) {",
         "func TestAntigravityGeminiEmptyPrefixTruncationFailoversWithoutModelBytes(t *testing.T) {",
-        "geminiNativeTruncationCases()"
+        "geminiNativeTruncationCases()",
+        "secondary_stop_with_unfinished_primary_is_truncated"
       ],
       "rationale": "Both paths drive one shared case matrix so neither can drift, and every silent case asserts zero stream_truncated events — a guard that fires and swallows its own error would otherwise pass. Usable text, tools, and media already written stay a terminal stream_truncated error and must not failover. Antigravity signature-only, empty-text, and thought-only prefixes that end before any terminal event stay unwritten and return UpstreamFailoverError; a later real text or tool call flushes that prefix in order."
     },

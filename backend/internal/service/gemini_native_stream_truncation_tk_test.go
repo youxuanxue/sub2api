@@ -47,8 +47,22 @@ func geminiNativeTruncationCases() []geminiNativeTruncationCase {
 			wire: chunk + `data: {"candidates":[{"finish_reason":"STOP"}]}` + "\n\n",
 		},
 		{
-			name: "secondary_candidate_stop_is_silent",
-			wire: chunk + `data: {"candidates":[{"index":0},{"index":1,"finishReason":"STOP"}]}` + "\n\n",
+			name:          "secondary_stop_with_unfinished_primary_is_truncated",
+			wire:          chunk + `data: {"candidates":[{"index":0},{"index":1,"finishReason":"STOP"}]}` + "\n\n",
+			wantTruncated: true,
+			wantOpsEvent:  true,
+		},
+		{
+			name: "both_candidates_completed_in_separate_frames",
+			wire: chunk + `data: {"candidates":[{"index":1,"finish_reason":"STOP"}]}` + "\n\n" +
+				`data: {"candidates":[{"finishReason":"MAX_TOKENS"}]}` + "\n\n",
+		},
+		{
+			name: "second_candidate_started_after_primary_stop_is_truncated",
+			wire: chunk + `data: {"candidates":[{"finishReason":"STOP"}]}` + "\n\n" +
+				`data: {"candidates":[{"index":1,"content":{"parts":[{"text":"partial"}]}}]}` + "\n\n",
+			wantTruncated: true,
+			wantOpsEvent:  true,
 		},
 		{
 			name:          "unspecified_finish_reason_is_not_terminal",
