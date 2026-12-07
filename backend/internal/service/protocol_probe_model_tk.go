@@ -86,6 +86,15 @@ func protocolProbeModelCandidates(account *Account) []string {
 		// gpt-5.3-codex-spark sorts earlier and is absent on the same keys.
 		candidates = preferProtocolProbeModel(candidates, "gpt-6-luna")
 	}
+	if account.Platform == PlatformNewAPI && account.ChannelType == newapiconstant.ChannelTypeOpenAI {
+		// Tokensea/OpenAI newapi relays can serve Responses tools on gpt-6.2-sol
+		// while earlier alphabetical gpt-5.6-* witnesses return completed
+		// reasoning-only bodies (ModelSpecific). Prefer a Responses-tools
+		// witness before the 6-model cap drops it (prod account 139, 2026-12-07).
+		candidates = preferProtocolProbeModel(candidates, "gpt-6-sol")
+		candidates = preferProtocolProbeModel(candidates, "gpt-6.1-sol")
+		candidates = preferProtocolProbeModel(candidates, "gpt-6.2-sol")
+	}
 	if len(candidates) > protocolProbeMaxModels {
 		candidates = candidates[:protocolProbeMaxModels]
 	}
