@@ -2728,6 +2728,15 @@ func (h *OpenAIGatewayHandler) acquireOpenAIAccountSlot(
 		return nil, openAISlotAcquireFailed
 	}
 
+	writeAcquireError := func(err error) {
+		if errors.Is(err, service.ErrUniversalCapacityUnavailable) {
+			markOpsRoutingCapacityLimited(c)
+			status, errType, message := tkSelectFailureStatusMessage(c, err, "")
+			writeError(status, errType, "", message)
+			return
+		}
+		writeError(concurrencyErrorResponse(err, "account"))
+	}
 	fastReleaseFunc, fastAcquired, err := h.concurrencyHelper.TryAcquireAccountSlot(
 		ctx,
 		account.ID,
@@ -2735,8 +2744,7 @@ func (h *OpenAIGatewayHandler) acquireOpenAIAccountSlot(
 	)
 	if err != nil {
 		reqLog.Warn("openai.account_slot_quick_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-		status, errType, code, message := concurrencyErrorResponse(err, "account")
-		writeError(status, errType, code, message)
+		writeAcquireError(err)
 		return nil, openAISlotAcquireFailed
 	}
 	if fastAcquired {
@@ -2789,8 +2797,7 @@ func (h *OpenAIGatewayHandler) acquireOpenAIAccountSlot(
 	)
 	if err != nil {
 		reqLog.Warn("openai.account_slot_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-		status, errType, code, message := concurrencyErrorResponse(err, "account")
-		writeError(status, errType, code, message)
+		writeAcquireError(err)
 		return nil, openAISlotAcquireFailed
 	}
 
