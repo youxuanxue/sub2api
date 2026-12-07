@@ -786,7 +786,8 @@
       "path": "backend/internal/service/kiro_session_recovery_test.go",
       "must_contain": [
         "TestGatewayService_KiroSessionRecoveryIsOneShotAndSessionScoped",
-        "TestGatewayService_KiroSessionRecoveryNoopsWithoutSessionIdentity"
+        "TestGatewayService_KiroSessionRecoveryNoopsWithoutSessionIdentity",
+        "TestGatewayService_ReleaseStickyAfterKiroContentFilterPreservesReboundAffinity"
       ],
       "rationale": "Focused owner-level evidence that recovery is session-scoped, consumed once, and absent without a stable session identity."
     },
@@ -811,10 +812,11 @@
       "path": "backend/internal/handler/gateway_handler_kiro_recovery_test.go",
       "must_contain": [
         "TestGatewayHandlerMessages_KiroDisconnectMakesContinuationSelectAnotherAccount",
-        "TestGatewayHandlerMessages_NonKiroRequestDoesNotConsumeKiroRecovery",
+        "TestGatewayHandlerMessages_MixedGroupStillConsumesKiroRecovery",
+        "TestGatewayHandlerMessages_ContentFilterClearsStickyForNextRequest",
         "continuation must not call the failed account"
       ],
-      "rationale": "Handler-level regression evidence for the complete recovery journey: a committed Kiro stream ends without stopReason, the marker clears sticky state, Continue selects another account, and non-Kiro traffic cannot spend the Kiro-only one-shot marker."
+      "rationale": "Handler-level regression evidence for sticky recovery: a committed Kiro stream ends without stopReason and Continue selects another account; content-filter clears sticky for the next request without same-request failover; mixed Claude groups still consume the one-shot exclusion."
     },
     {
       "path": "backend/internal/service/kiro_gateway_service_tk_errors.go",
