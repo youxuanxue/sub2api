@@ -176,13 +176,13 @@ fi
 grep -q 'header Content-Type application/json' "$LIVE" || { echo "encode whitelist missing" >&2; exit 1; }
 if [ "$APPLY_GLOBAL_APP" = "true" ] && [ -n "$TARGET_GLOBAL_APP_DOMAIN" ]; then
   grep -q "$TARGET_GLOBAL_APP_DOMAIN" "$LIVE" || { echo "GLOBAL_APP_DOMAIN $TARGET_GLOBAL_APP_DOMAIN missing in live Caddyfile" >&2; exit 1; }
-  sleep 5
-  echo "=== caddy TLS/ACME logs (tail 400) ==="
-  sudo docker logs tokenkey-caddy --tail 400 2>&1 | grep -iE "app\.callmodel\.io|obtain|acme|cert|tls|error|challenge" | tail -n 30 || true
-  echo "=== caddy cert dirs ==="
-  sudo docker exec tokenkey-caddy sh -c 'ls -la /data/caddy/certificates/* 2>/dev/null || true'
   echo "=== live email lines ==="
   grep -n "email" "$LIVE" || true
+  echo "=== caddy cert dirs ==="
+  sudo docker exec tokenkey-caddy sh -c 'ls -la /data/caddy/certificates/* 2>/dev/null || true'
+  sleep 5
+  echo "=== caddy non-access TLS/ACME logs ==="
+  sudo docker logs tokenkey-caddy --tail 2000 2>&1 | grep -v '"logger":"http\.log\.access' | tail -n 40 || true
 fi
 
 trap - ERR
