@@ -228,6 +228,92 @@ func runGatewayHandlerKiroRecoveryRequest(t *testing.T, h *GatewayHandler, group
 	return c, rec
 }
 
+type gatewayHandlerKiroContentFilterUpstream struct {
+	accountIDs []int64
+}
+
+func (u *gatewayHandlerKiroContentFilterUpstream) Do(req *http.Request, proxyURL string, accountID int64, accountConcurrency int) (*http.Response, error) {
+	return u.DoWithTLS(req, proxyURL, accountID, accountConcurrency, nil)
+}
+
+func (u *gatewayHandlerKiroContentFilterUpstream) DoWithTLS(_ *http.Request, _ string, accountID int64, _ int, _ *tlsfingerprint.Profile) (*http.Response, error) {
+	u.accountIDs = append(u.accountIDs, accountID)
+	body := gatewayHandlerKiroEventFrame("metadataEvent", []byte(`{"stopReason":"CONTENT_FILTERED"}`))
+	body = append(body, gatewayHandlerKiroEventFrame("contextUsageEvent", []byte(`{"contextUsagePercentage":0.01}`))...)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(bytes.NewReader(body)),
+	}, nil
+}
+
+func TestGatewayHandlerMessages_ContentFilterClearsStickyForNextRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const sessionID = "123e4567-e89b-12d3-a456-426614174000"
+	const metadataUserID = "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_" + sessionID
+	group := &service.Group{ID: 2001, Hydrated: true, Platform: service.PlatformKiro, Status: service.StatusActive}
+	filtered := &service.Account{
+		ID: 1001, Name: "kiro-filtered", Platform: service.PlatformKiro, Type: service.AccountTypeOAuth,
+		Credentials: map[string]any{
+			"access_token": "at", "refresh_token": "rt",
+			"profile_arn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/filtered",
+			"region":      "us-east-1", "auth_method": "social",
+		},
+		Concurrency: 1, Priority: 1, Status: service.StatusActive, Schedulable: true,
+		AccountGroups: []service.AccountGroup{{AccountID: 1001, GroupID: group.ID}},
+	}
+	replacement := &service.Account{
+		ID: 1002, Name: "kiro-replacement", Platform: service.PlatformKiro, Type: service.AccountTypeOAuth,
+		Credentials: map[string]any{"access_token": "at", "intercept_warmup_requests": true},
+		Concurrency: 1, Priority: 1, Status: service.StatusActive, Schedulable: true,
+		AccountGroups: []service.AccountGroup{{AccountID: 1002, GroupID: group.ID}},
+	}
+	cache := newGatewayHandlerKiroRecoveryCache()
+	cache.sticky[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)] = filtered.ID
+	upstream := &gatewayHandlerKiroContentFilterUpstream{}
+	h, cleanup := newGatewayHandlerForKiroRecoveryTest(t, group, []*service.Account{filtered, replacement}, cache, upstream)
+	t.Cleanup(cleanup)
+
+	firstBody := []byte(`{"model":"claude-opus-4-8","max_tokens":256,"metadata":{"user_id":"` + metadataUserID + `"},"messages":[{"role":"user","content":"hi"}]}`)
+	_, firstRec := runGatewayHandlerKiroRecoveryRequest(t, h, group, firstBody)
+	require.Equal(t, http.StatusBadRequest, firstRec.Code)
+	require.Contains(t, firstRec.Body.String(), service.KiroContentFilteredClientMessage())
+	require.Equal(t, []int64{filtered.ID}, upstream.accountIDs, "the filtered request must not select another account")
+	require.Equal(t, filtered.ID, cache.recovery[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)])
+	require.Zero(t, cache.sticky[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)])
+
+	continueBody := []byte(`{"model":"claude-opus-4-8","max_tokens":256,"metadata":{"user_id":"` + metadataUserID + `"},"messages":[{"role":"user","content":[{"type":"text","text":"Warmup"}]}]}`)
+	continueCtx, continueRec := runGatewayHandlerKiroRecoveryRequest(t, h, group, continueBody)
+	selected, ok := continueCtx.Get(opsAccountIDKey)
+	require.True(t, ok)
+	require.Equal(t, replacement.ID, selected)
+	require.Equal(t, http.StatusOK, continueRec.Code)
+	require.Equal(t, []int64{filtered.ID}, upstream.accountIDs, "the next request must not return to the filtered account")
+}
+
+func TestGatewayHandlerMessages_SuccessfulTurnKeepsStickyBinding(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const sessionID = "123e4567-e89b-12d3-a456-426614174000"
+	const metadataUserID = "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_" + sessionID
+	group := &service.Group{ID: 2003, Hydrated: true, Platform: service.PlatformKiro, Status: service.StatusActive}
+	account := &service.Account{
+		ID: 1004, Name: "kiro-ok", Platform: service.PlatformKiro, Type: service.AccountTypeOAuth,
+		Credentials: map[string]any{"access_token": "at", "intercept_warmup_requests": true},
+		Concurrency: 1, Priority: 1, Status: service.StatusActive, Schedulable: true,
+		AccountGroups: []service.AccountGroup{{AccountID: 1004, GroupID: group.ID}},
+	}
+	cache := newGatewayHandlerKiroRecoveryCache()
+	cache.sticky[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)] = account.ID
+	h, cleanup := newGatewayHandlerForKiroRecoveryTest(t, group, []*service.Account{account}, cache, &gatewayHandlerKiroContentFilterUpstream{})
+	t.Cleanup(cleanup)
+
+	body := []byte(`{"model":"claude-opus-4-8","max_tokens":256,"metadata":{"user_id":"` + metadataUserID + `"},"messages":[{"role":"user","content":[{"type":"text","text":"Warmup"}]}]}`)
+	_, rec := runGatewayHandlerKiroRecoveryRequest(t, h, group, body)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, account.ID, cache.sticky[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)])
+	require.Zero(t, cache.recovery[gatewayHandlerKiroRecoveryKey(group.ID, sessionID)])
+}
+
 func TestGatewayHandlerMessages_KiroDisconnectMakesContinuationSelectAnotherAccount(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const sessionID = "123e4567-e89b-12d3-a456-426614174000"
@@ -279,10 +365,11 @@ func TestGatewayHandlerMessages_KiroDisconnectMakesContinuationSelectAnotherAcco
 	require.Equal(t, []int64{failed.ID}, upstream.accountIDs, "continuation must not call the failed account")
 }
 
-func TestGatewayHandlerMessages_NonKiroRequestDoesNotConsumeKiroRecovery(t *testing.T) {
+func TestGatewayHandlerMessages_MixedGroupStillConsumesKiroRecovery(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const sessionID = "123e4567-e89b-12d3-a456-426614174000"
 	const metadataUserID = "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_" + sessionID
+	// Billing group platform may be Anthropic while Kiro accounts still serve Claude.
 	group := &service.Group{ID: 2002, Hydrated: true, Platform: service.PlatformAnthropic, Status: service.StatusActive}
 	account := &service.Account{
 		ID: 1003, Name: "ag-warmup", Platform: service.PlatformAntigravity, Type: service.AccountTypeOAuth,
@@ -303,8 +390,8 @@ func TestGatewayHandlerMessages_NonKiroRequestDoesNotConsumeKiroRecovery(t *test
 	body := []byte(`{"model":"claude-sonnet-4-6","max_tokens":256,"metadata":{"user_id":"` + metadataUserID + `"},"messages":[{"role":"user","content":[{"type":"text","text":"Warmup"}]}]}`)
 	_, rec := runGatewayHandlerKiroRecoveryRequest(t, h, group, body)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Equal(t, 0, cache.consumeCall)
-	require.Equal(t, int64(999), cache.recovery[key])
+	require.Equal(t, 1, cache.consumeCall, "mixed Claude groups must still consume the one-shot exclusion")
+	require.Zero(t, cache.recovery[key])
 }
 
 var _ service.KiroSessionRecoveryStore = (*gatewayHandlerKiroRecoveryCache)(nil)

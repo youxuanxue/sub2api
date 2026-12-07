@@ -746,6 +746,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			}
 
 			if err != nil {
+				h.tkReleaseStickyAfterKiroContentFilter(c, reqLog, currentAPIKey.GroupID, sessionKey, account.ID, err)
 				h.tkRememberKiroSessionRecoveryOnDisconnect(c, reqLog, currentAPIKey.GroupID, sessionKey, account.ID, err)
 				// Beta policy block: return 400 immediately, no failover
 				var betaBlockedErr *service.BetaBlockedError

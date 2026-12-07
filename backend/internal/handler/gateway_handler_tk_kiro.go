@@ -22,6 +22,33 @@ func (h *GatewayHandler) handleKiroContentFilteredError(c *gin.Context, err erro
 	return true
 }
 
+// tkReleaseStickyAfterKiroContentFilter unpins the session after a content-filter
+// outcome so the next request can select a different account. Other errors are
+// ignored. The current request has already chosen its account and still returns
+// without failover.
+func (h *GatewayHandler) tkReleaseStickyAfterKiroContentFilter(c *gin.Context, reqLog *zap.Logger, groupID *int64, sessionKey string, accountID int64, err error) {
+	var contentFilteredErr *service.KiroContentFilteredError
+	if h == nil || h.gatewayService == nil || c == nil || c.Request == nil || !errors.As(err, &contentFilteredErr) {
+		return
+	}
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 2*time.Second)
+	defer cancel()
+	releaseErr := h.gatewayService.ReleaseStickySessionAfterKiroContentFilter(releaseCtx, groupID, sessionKey, accountID)
+	if reqLog == nil {
+		return
+	}
+	if releaseErr != nil {
+		reqLog.Warn("gateway.kiro_content_filter_sticky_release_failed",
+			zap.Int64("account_id", accountID),
+			zap.Error(releaseErr),
+		)
+		return
+	}
+	reqLog.Info("gateway.kiro_content_filter_sticky_released",
+		zap.Int64("account_id", accountID),
+	)
+}
+
 // tkHandleMessagesNonFailoverForwardError handles Messages-path forward errors that
 // must return immediately without failover (Kiro content-filter / invalid model /
 // invalid request + TK canonical ingress UA reject).
@@ -70,15 +97,21 @@ func (h *GatewayHandler) tkHandleMessagesNonFailoverForwardError(c *gin.Context,
 }
 
 func (h *GatewayHandler) tkConsumeKiroSessionRecovery(ctx context.Context, reqLog *zap.Logger, platform string, groupID *int64, sessionKey string) int64 {
-	if platform != service.PlatformKiro || sessionKey == "" {
+	// Recovery markers are written only by Kiro CF / post-output disconnect paths.
+	// Do not gate on the billing-group platform: mixed Claude groups still schedule
+	// Kiro accounts and must consume the one-shot exclusion.
+	_ = platform
+	if sessionKey == "" || h == nil || h.gatewayService == nil {
 		return 0
 	}
 	recoveryExcludedAccountID, recoveryErr := h.gatewayService.ConsumeKiroSessionRecovery(ctx, groupID, sessionKey)
 	if recoveryErr != nil {
-		reqLog.Warn("gateway.kiro_session_recovery_consume_failed", zap.Error(recoveryErr))
+		if reqLog != nil {
+			reqLog.Warn("gateway.kiro_session_recovery_consume_failed", zap.Error(recoveryErr))
+		}
 		return 0
 	}
-	if recoveryExcludedAccountID > 0 {
+	if recoveryExcludedAccountID > 0 && reqLog != nil {
 		reqLog.Warn("gateway.kiro_session_recovery_excluding_account",
 			zap.Int64("account_id", recoveryExcludedAccountID),
 		)
