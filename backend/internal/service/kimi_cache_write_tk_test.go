@@ -90,3 +90,10 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 		}
 	}
 }
+
+func TestKimiCacheWriteInvalidOptions(t *testing.T) {
+	for _, opts := range []string{`{"ttl":"30m"}`, `{"ttl":"1H"}`, `{"ttl":300}`, `{"mode":123}`} {
+		body := []byte(`{"model":"kimi-k3.1-pro","prompt_cache_options":` + opts + `}`)
+		require.Error(t, validateVolcKimiRequestLimits(body))
+	}
+}
