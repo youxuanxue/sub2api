@@ -84,26 +84,27 @@ jobs:
           if [ "$INPUT_NODE" = "entry" ]; then
             CADDY_ROLE="entry"
           fi
-          INSTANCE_ID="$(python3 -c '
-          import json, os, sys
-          m = json.load(open("deploy/tencent/candidate-usw-20261022.json", encoding="utf-8"))
-          node = os.environ["INPUT_NODE"]
-          if node == "entry":
-              print(m["entry"]["lighthouse_instance_id"])
-          else:
-              match = next((a for a in m["apps"] if a["name"] == node), None)
-              if not match:
-                  sys.exit(f"unknown node: {node}")
-              print(match["lighthouse_instance_id"])
-          ')"
-          echo "Syncing Caddyfile node=${INPUT_NODE} role=${CADDY_ROLE} instance=${INSTANCE_ID}"
-          export TOKENKEY_REMOTE_VIA=tat
-          export PROD_SSM_NODE="${INPUT_NODE}"
-          export PROD_CADDY_ROLE="${CADDY_ROLE}"
+          chmod +x ops/stage0/probe-sync-caddyfile.sh
+          PROBE_ARGS=(
+            --target prod
+            --node "${INPUT_NODE}"
+            --via tat
+            --script ops/stage0/probe-sync-caddyfile.sh
+            --with deploy/stage0/Caddyfile
+            --with deploy/stage0/render-prod-caddyfile.sh
+            --with deploy/tencent/candidate-usw-20261022.json
+            --env CONFIRM_CADDY_SYNC=yes
+            --env "PROD_CADDY_ROLE=${CADDY_ROLE}"
+            --comment "workflow caddy sync (${INPUT_NODE})"
+            --timeout-seconds 240
+          )
           if [ -n "${INPUT_GLOBAL_APP_DOMAIN}" ]; then
-            export GLOBAL_APP_DOMAIN="${INPUT_GLOBAL_APP_DOMAIN}"
+            PROBE_ARGS+=(
+              --env APPLY_GLOBAL_APP=true
+              --env "TARGET_GLOBAL_APP_DOMAIN=${INPUT_GLOBAL_APP_DOMAIN}"
+            )
           fi
-          bash ops/stage0/sync_caddyfile_via_ssm.sh prod "${INSTANCE_ID}" "workflow caddy sync (${INPUT_NODE})"
+          bash ops/observability/run-probe.sh "${PROBE_ARGS[@]}"
 
       - name: Verify external health
         run: |
