@@ -68,3 +68,30 @@ func TestAliProtocolProbeUsesTextModelAndRestoresThinkingChatRoute(t *testing.T)
 	require.Equal(t, protocolrouter.ProtocolChatCompletions, plan.TargetProtocol())
 	require.Equal(t, request.Digest(), plan.EffectiveRequestDigest(), "explicit thinking-off must remain intact")
 }
+
+func TestNewAPIOpenAIProtocolProbePrefersResponsesToolsWitness(t *testing.T) {
+	account := &Account{
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeOpenAI,
+		Credentials: map[string]any{
+			"api_key":  "test-only",
+			"base_url": "https://agent.tokensea.ai",
+			"model_mapping": map[string]any{
+				"gpt-5.6-luna":  "gpt-5.6-luna",
+				"gpt-5.6-sol":   "gpt-5.6-sol",
+				"gpt-5.6-terra": "gpt-5.6-terra",
+				"gpt-6-astra":   "gpt-6-astra",
+				"gpt-6-luna":    "gpt-6-luna",
+				"gpt-6-sol":     "gpt-6-sol",
+				"gpt-6.1-sol":   "gpt-6.1-sol",
+				"gpt-6.2-sol":   "gpt-6.2-sol",
+			},
+		},
+	}
+	got := protocolProbeModelCandidates(account)
+	require.Equal(t, "gpt-6.2-sol", got[0], "Responses tools witness must survive the 6-model probe cap")
+	require.Contains(t, got, "gpt-6.1-sol")
+	require.LessOrEqual(t, len(got), protocolProbeMaxModels)
+	require.NotEqual(t, "gpt-5.6-luna", got[0])
+}

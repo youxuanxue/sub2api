@@ -75,7 +75,12 @@ def iter_vulns(data: dict):
                 or advisory.get("overview")
                 or advisory.get("url")
             )
-            yield name, severity, advisory_id, title
+            findings = advisory.get("findings")
+            if not isinstance(findings, list) or not findings:
+                findings = [None]
+            for finding in findings:
+                version = finding.get("version") if isinstance(finding, dict) else None
+                yield name, severity, advisory_id, title, version
 
     vulnerabilities = data.get("vulnerabilities")
     if isinstance(vulnerabilities, dict):
@@ -108,7 +113,7 @@ def iter_vulns(data: dict):
                 titles.append(via)
             title = "; ".join([t for t in titles if t])
             for advisory_id in [a for a in advisories if a]:
-                yield name, severity, advisory_id, title
+                yield name, severity, advisory_id, title, None
 
 
 def normalize_severity(severity: str) -> str:
@@ -188,9 +193,8 @@ def main() -> int:
     missing_exceptions = []
     expired_exceptions = []
 
-    # 去重处理：同一包名 + advisory 可能在不同字段重复出现。
-    seen = set()
-    for name, severity, advisory_id, title in iter_vulns(audit):
+    # 每条 finding 都须匹配，避免同一公告下的混合版本被放行。
+    for name, severity, advisory_id, title, version in iter_vulns(audit):
         sev = normalize_severity(severity)
         if sev not in HIGH_SEVERITIES or not name:
             continue
@@ -201,11 +205,9 @@ def main() -> int:
             )
             continue
         key = (normalize_package(name), advisory_key)
-        if key in seen:
-            continue
-        seen.add(key)
         exc = exception_index.get(key)
-        if exc is None:
+        if exc is None or ("package_version" in exc["raw"] and
+                           (not version or version != exc["raw"]["package_version"])):
             missing_exceptions.append((name, sev, advisory_id, title))
             continue
         if exc["severity"] and exc["severity"] != sev:

@@ -5,7 +5,7 @@ approved_by: "user (implementation directive after root-cause review, 2026-07-21
 approved_at: 2026-07-21
 authors: [agent]
 created: 2026-07-21
-related_prs: [1398, 1407]
+related_prs: [1398, 1407, 3448]
 related_commits: []
 ---
 
@@ -35,6 +35,14 @@ rejection:
 All three surfaces use the client message `Request was blocked by upstream
 content filtering`. The outcome must not trigger account failover, account
 cooldown, token refresh, or other account-health penalties.
+
+The same outcome drops that session's sticky account binding and records a
+one-shot exclusion of the account that was filtered, but only when the sticky
+binding is missing or still points at the filtered account. If another turn
+already rebound the session elsewhere, sticky state is left alone. Only the
+next request in the session skips that account; the current request still
+returns 400 and does not select again. The exclusion is session state, not an
+account-health penalty.
 
 If Kiro emits assistant text, reasoning, or tool output before the same stop
 reason, the gateway preserves that output as a normal successful response. An
@@ -66,6 +74,7 @@ must not infer this outcome from mutable error text.
 - Native non-streaming and streaming Kiro paths return the typed policy error
   without response bytes or failover wrapping.
 - A filtered outcome with assistant output remains successful.
+- A content-filter outcome clears a matching (or empty) session sticky binding and excludes that account for the next request only; a sticky binding already rebound to another account is preserved. The filtered request itself does not select another account.
 - Native Chat Completions maps the typed error to 400.
 - Kiro mirror Chat Completions and Responses map the trusted header to 400
   without retrying or penalizing the account.
