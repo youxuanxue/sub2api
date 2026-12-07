@@ -81,10 +81,10 @@ class ParseUaTests(unittest.TestCase):
 
 class StructuredWireTests(unittest.TestCase):
     # Sanitized agy structured UA (Linux host); version tracks DefaultUserAgentVersion.
-    wire = "antigravity/cli/1.5.24 (aidev_client; os_type=linux; arch=amd64; cl=1023297289; auth_method=consumer)"
+    wire = "antigravity/cli/1.5.25 (aidev_client; os_type=linux; arch=amd64; cl=1023297289; auth_method=consumer)"
 
     def test_structured_host_parses_and_os_only_difference_is_informational(self):
-        self.assertEqual(eng.parse_ua(self.wire), ("1.5.24", "linux/amd64"))
+        self.assertEqual(eng.parse_ua(self.wire), ("1.5.25", "linux/amd64"))
         rows = eng.diff_bundle({"http": {"user_agent": self.wire}}, eng.load_antigravity_baseline())
         self.assertFalse(eng.has_actionable_mismatch(rows))
         statuses = {r.field: r.status for r in rows}
