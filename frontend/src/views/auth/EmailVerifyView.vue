@@ -202,6 +202,7 @@ import {
 } from '@/api/auth'
 import { apiClient } from '@/api/client'
 import { buildAuthErrorMessage } from '@/utils/authError'
+import { trackSignUpConversion } from '@/utils/analytics.tk'
 import { extractApiErrorCode } from '@/utils/apiError'
 import {
   formatRegistrationEmailSuffixWhitelistForMessage,
@@ -749,6 +750,7 @@ async function handleVerify(): Promise<void> {
     // Clear session data
     sessionStorage.removeItem('register_data')
     clearAllAffiliateReferralCodes()
+    trackSignUpConversion('email_verify')
 
     // Show success toast
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))

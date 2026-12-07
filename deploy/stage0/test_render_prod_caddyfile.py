@@ -22,6 +22,7 @@ def _render_proc(
     site_domain: str = "",
     acme_email: str = "ops@example.com",
     global_site_domain: str = "",
+    global_app_domain: str = "",
     global_site_phase: str = "disabled",
     api_alias_domain: str = "",
     api_cn_domain: str = "",
@@ -34,6 +35,7 @@ def _render_proc(
         "ACME_EMAIL": acme_email,
         "SITE_DOMAIN": site_domain,
         "GLOBAL_SITE_DOMAIN": global_site_domain,
+        "GLOBAL_APP_DOMAIN": global_app_domain,
         "GLOBAL_SITE_PHASE": global_site_phase,
         "API_ALIAS_DOMAIN": api_alias_domain,
         "API_CN_DOMAIN": api_cn_domain,
@@ -57,6 +59,7 @@ def _render(
     site_domain: str = "",
     acme_email: str = "ops@example.com",
     global_site_domain: str = "",
+    global_app_domain: str = "",
     global_site_phase: str = "disabled",
     api_alias_domain: str = "",
     api_cn_domain: str = "",
@@ -72,6 +75,7 @@ def _render(
             site_domain=site_domain,
             acme_email=acme_email,
             global_site_domain=global_site_domain,
+            global_app_domain=global_app_domain,
             global_site_phase=global_site_phase,
             api_alias_domain=api_alias_domain,
             api_cn_domain=api_cn_domain,
@@ -334,6 +338,16 @@ class RenderProdCaddyfileTest(unittest.TestCase):
         self.assertNotIn("status.tokenkey.dev {", rendered)
         self.assertNotIn("root * /data/status", rendered)
         self.assertNotIn("STATUS_SITE_DOMAIN", rendered)
+
+    def test_global_app_domain_renders_alongside_global_site_domain(self) -> None:
+        rendered = _render(
+            api_domain="api.tokenkey.dev",
+            global_site_domain="callmodel.io",
+            global_app_domain="app.callmodel.io",
+            global_site_phase="live",
+        )
+        self.assertIn("callmodel.io, app.callmodel.io {", rendered)
+        self.assertNotIn("GLOBAL_VHOST_DOMAINS", rendered)
 
 
 if __name__ == "__main__":

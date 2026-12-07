@@ -145,9 +145,9 @@ ${SITE_DOMAIN} {
 # END_APEX_VHOST
 
 # BEGIN_GLOBAL_VHOST
-# CallModel (or other GLOBAL_SITE_DOMAIN) full product facade: same SPA upstream as
-# apex. Admin stays on SITE_DOMAIN only. GLOBAL_REDIRECT_STATUS applies to /admin*.
-${GLOBAL_SITE_DOMAIN} {
+# CallModel (or other GLOBAL_SITE_DOMAIN / GLOBAL_APP_DOMAIN) full product facade:
+# same SPA upstream as apex. Admin stays on SITE_DOMAIN only. GLOBAL_REDIRECT_STATUS applies to /admin*.
+${GLOBAL_VHOST_DOMAINS} {
 	import tokenkey_tls
 	import tokenkey_encode_static
 

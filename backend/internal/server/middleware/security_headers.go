@@ -18,6 +18,12 @@ const (
 	NonceTemplate = "__CSP_NONCE__"
 	// CloudflareInsightsDomain is the domain for Cloudflare Web Analytics
 	CloudflareInsightsDomain = "https://static.cloudflareinsights.com"
+	// GoogleTagManagerDomain is the domain for Google Tag (GA4 / Google Ads) script.
+	GoogleTagManagerDomain = "https://www.googletagmanager.com"
+	// GoogleAdServicesDomain is the domain for Google Ads conversion tracking scripts.
+	GoogleAdServicesDomain = "https://www.googleadservices.com"
+	// GoogleAdsDoubleClickDomain is the domain for Google Ads remarketing/conversion scripts.
+	GoogleAdsDoubleClickDomain = "https://googleads.g.doubleclick.net"
 	// TencentCaptchaDomain is the Tencent Captcha 2.0 Web SDK domain (Chinese mainland site).
 	TencentCaptchaDomain = "https://turing.captcha.qcloud.com"
 	// TencentCaptchaStaticDomain is the Tencent Captcha static asset domain.
@@ -57,6 +63,9 @@ var requiredCSPDirectiveValues = []struct {
 	// 因此这里只允许 'self' 不会使其他默认 DENY 的管理/API 页面可被嵌入。
 	{"frame-src", "'self'"},
 	{"script-src", CloudflareInsightsDomain},
+	{"script-src", GoogleTagManagerDomain},
+	{"script-src", GoogleAdServicesDomain},
+	{"script-src", GoogleAdsDoubleClickDomain},
 	{"script-src", TencentCaptchaDomain},
 	{"frame-src", TencentCaptchaDomain},
 	{"style-src", TencentCaptchaStaticDomain},

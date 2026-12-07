@@ -95,7 +95,8 @@ func requestHostname(hostport string) string {
 }
 
 func isChinaExportHomepageHost(hostport string) bool {
-	return requestHostname(hostport) == "callmodel.io"
+	host := requestHostname(hostport)
+	return host == "callmodel.io" || host == "app.callmodel.io"
 }
 
 func prerenderHomeHTML(host string) string {

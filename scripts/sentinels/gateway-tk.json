@@ -20323,6 +20323,14 @@
       "rationale": "OpenAI protocol probes that declare gpt-6-luna must witness that published text model first. Otherwise gpt-5.3-codex-spark, which platform keys do not have, occupies the first witness."
     },
     {
+      "path": "backend/internal/service/protocol_probe_model_tk.go",
+      "must_contain": [
+        "account.Platform == PlatformNewAPI && account.ChannelType == newapiconstant.ChannelTypeOpenAI",
+        "candidates = preferProtocolProbeModel(candidates, \"gpt-6.2-sol\")"
+      ],
+      "rationale": "NewAPI OpenAI-channel protocol probes must prefer gpt-6.2-sol before the 6-model cap. Alphabetical gpt-5.6-* witnesses can return completed reasoning-only Responses bodies and leave the shared capability marked chat_completions-only, turning gpt-6.2-sol tool calls into local Chat Completions 400s (prod account 139 / cn-prod 258, 2026-12-07)."
+    },
+    {
       "path": "backend/internal/service/protocol_request_facts_tk.go",
       "must_contain": [
         "func protocolRoutingExplicitImageIntent(",

@@ -210,6 +210,8 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupUsesGeminiCompat {
 		fs = NewFailoverState(h.maxAccountSwitchesGemini, false)
 	}
+	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, "", apiKey.GroupID, selectionSessionHash)
+	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 
 	for {
 		routingStart := time.Now()
@@ -347,6 +349,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		}
 
 		if err != nil {
+			h.tkReleaseStickyAfterKiroContentFilter(c, reqLog, apiKey.GroupID, selectionSessionHash, account.ID, err)
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if !gatewayForwardMayFailover(c, writerSizeBeforeForward, failoverErr) {

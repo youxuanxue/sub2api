@@ -15,7 +15,7 @@ func TestResolveCORSAllowedOriginsTK_EnvWins(t *testing.T) {
 func TestResolveCORSAllowedOriginsTK_EmptyEnvFallsThroughToDerive(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "")
 	got := resolveCORSAllowedOriginsTK(nil, "https://tokenkey.dev")
-	require.Equal(t, []string{"https://tokenkey.dev", "https://callmodel.io"}, got)
+	require.Equal(t, []string{"https://tokenkey.dev", "https://callmodel.io", "https://app.callmodel.io"}, got)
 }
 
 func TestResolveCORSAllowedOriginsTK_YamlWhenEnvUnset(t *testing.T) {
@@ -30,12 +30,18 @@ func TestResolveCORSAllowedOriginsTK_DeriveFromFrontendAndDomains(t *testing.T) 
 	require.Equal(t, []string{
 		"https://tokenkey.dev",
 		"https://callmodel.io",
+		"https://app.callmodel.io",
 	}, got)
 }
 
 func TestResolveCORSAllowedOriginsTK_DeriveFrontendOnlyAddsCompanion(t *testing.T) {
 	got := resolveCORSAllowedOriginsTK(nil, "https://tokenkey.dev")
-	require.Equal(t, []string{"https://tokenkey.dev", "https://callmodel.io"}, got)
+	require.Equal(t, []string{"https://tokenkey.dev", "https://callmodel.io", "https://app.callmodel.io"}, got)
+}
+
+func TestResolveCORSAllowedOriginsTK_AppCallModelAddsCompanions(t *testing.T) {
+	got := resolveCORSAllowedOriginsTK(nil, "https://app.callmodel.io")
+	require.Equal(t, []string{"https://app.callmodel.io", "https://callmodel.io", "https://tokenkey.dev"}, got)
 }
 
 func TestResolveCORSAllowedOriginsTK_EmptyStaysEmptyWithoutFrontend(t *testing.T) {

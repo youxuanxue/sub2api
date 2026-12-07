@@ -394,6 +394,7 @@ import {
   validateInvitationCode
 } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
+import { trackSignUpConversion } from '@/utils/analytics.tk'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
 import {
   formatRegistrationEmailSuffixWhitelistForMessage,
@@ -1106,6 +1107,7 @@ async function performRegistration(): Promise<void> {
       ...(affCode ? { aff_code: affCode } : {})
     })
     clearAffiliateReferralCode()
+    trackSignUpConversion('email')
 
     // Show success toast
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))

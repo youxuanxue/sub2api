@@ -1,36 +1,40 @@
 import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ADVISORY = "GHSA-mp7h-j8pr-w35w"
 
 
-class ExactVersionExceptionTest(unittest.TestCase):
-    def test_exact_version_requires_every_finding_to_match(self):
-        checker = Path(__file__).with_name("check_pnpm_audit_exceptions.py")
+class ScopedExceptionTest(unittest.TestCase):
+    def test_version_and_advisory_scope(self):
+        future = "2099-01-01"
+        cases = [
+            (ADVISORY, ["11.4.26"], future, 0),
+            (ADVISORY, ["11.4.13"], future, 1),
+            (ADVISORY, ["11.4.26", "11.4.27"], future, 1),
+            (ADVISORY, [], future, 1),
+            ("GHSA-other", ["11.4.26"], future, 1),
+            (ADVISORY, ["11.4.26"], "2000-01-01", 1),
+        ]
         with tempfile.TemporaryDirectory() as tmp:
             audit = Path(tmp) / "audit.json"
             exceptions = Path(tmp) / "exceptions.yml"
-            exceptions.write_text(
-                "exceptions:\n  - package: example\n    advisory: GHSA-example\n"
-                "    severity: high\n    exact_version: 2.0.0\n"
-                "    mitigation: Verified upstream fix\n    expires_on: 2099-01-01\n"
-            )
-            for versions, expected in [
-                (["2.0.0"], 0), (["1.0.0"], 1), (["2.0.0", "1.0.0"], 1), ([], 1)
-            ]:
-                with self.subTest(versions=versions):
-                    advisory = {
-                        "module_name": "example", "github_advisory_id": "GHSA-example",
-                        "severity": "high", "title": "example",
-                        "findings": [{"version": v} for v in versions],
-                    }
-                    audit.write_text(json.dumps({"advisories": {"example": advisory}}))
-                    result = subprocess.run(
-                        [sys.executable, checker, "--audit", audit, "--exceptions", exceptions],
-                        capture_output=True, text=True, check=False,
+            for advisory, versions, expires, expected in cases:
+                with self.subTest(advisory=advisory, versions=versions, expires=expires):
+                    exceptions.write_text(
+                        f"exceptions:\n  - package: vue-i18n\n    advisory: {ADVISORY}\n"
+                        f"    severity: high\n    mitigation: test\n    expires_on: {expires}\n"
+                        '    package_version: "11.4.26"\n'
                     )
+                    audit.write_text(json.dumps({"advisories": {"1": {
+                        "module_name": "vue-i18n", "severity": "high", "github_advisory_id": advisory,
+                        "findings": [{"version": version} for version in versions],
+                    }}}))
+                    result = subprocess.run([sys.executable, str(ROOT / "tools/check_pnpm_audit_exceptions.py"),
+                                             "--audit", str(audit), "--exceptions", str(exceptions)],
+                                            capture_output=True, text=True)
                     self.assertEqual(result.returncode, expected, result.stderr)
-                    if expected:
-                        self.assertIn("Exception version mismatch", result.stderr)

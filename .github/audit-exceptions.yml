@@ -43,9 +43,9 @@ exceptions:
     expires_on: "2027-01-06"
     owner: "security@your-domain"
   - package: vue-i18n
+    package_version: "11.4.26"
     advisory: "GHSA-mp7h-j8pr-w35w"
     severity: high
-    exact_version: "11.4.26"
-    reason: "The upstream advisory fixes 11.x in 11.4.14. OSV querybatch also matches its open-ended 7.x range, whose last_known_affected_version_range is < 9.0.0."
-    mitigation: "Limit the exception to the verified installed version and remove it when OSV corrects the range."
+    reason: "GitHub lists 11.4.14 as fixed. OSV querybatch also matches 11.4.26 because its legacy range starting at 7.0.0 records the <9.0.0 bound only in database_specific."
+    mitigation: "Recheck https://github.com/advisories/GHSA-mp7h-j8pr-w35w and remove when OSV corrects the range."
     expires_on: "2027-01-06"
