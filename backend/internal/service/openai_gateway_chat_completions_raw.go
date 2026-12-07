@@ -351,6 +351,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	writeStreamHeaders := s.newStreamHeaderWriter(c, resp.Header)
 
 	var usage OpenAIUsage
+	cacheMeter := newKimiCacheWriteMeter(c, account, upstreamModel)
 	var firstTokenMs *int
 	clientDisconnected := false
 	// TK silent-refusal observer (post-stream ops event): see Wei-Shaw/sub2api#2556.
@@ -440,6 +441,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			}
 			trimmedPayload := strings.TrimSpace(payload)
 			if u := extractCCStreamUsage(payload); u != nil {
+				updated := cacheMeter.apply(payload, u)
+				line = line[:len(line)-len(payload)] + updated
+				payload = updated
 				usage = *u
 			}
 			if inBandError = detectChatStreamError(trimmedPayload); inBandError != nil {
@@ -450,9 +454,6 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			if trimmedPayload != "[DONE]" {
 				observer.ObserveOpenAI([]byte(payload), strings.TrimSpace(gjson.Get(payload, "type").String()))
 				usageOnlyChunk := isOpenAIChatUsageOnlyStreamChunk(payload)
-				if u := extractCCStreamUsage(payload); u != nil {
-					usage = *u
-				}
 				if firstTokenMs == nil && !usageOnlyChunk {
 					elapsed := int(time.Since(startTime).Milliseconds())
 					firstTokenMs = &elapsed
@@ -674,8 +675,12 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	observer.ObserveOpenAI(respBody, strings.TrimSpace(gjson.GetBytes(respBody, "type").String()))
 
 	var usage OpenAIUsage
+	cacheMeter := newKimiCacheWriteMeter(c, account, upstreamModel)
 	if parsedUsage, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
 		usage = parsedUsage
+		if cacheMeter != nil {
+			respBody = []byte(cacheMeter.apply(string(respBody), &usage))
+		}
 	}
 	var refusalObs chatRawStreamObservations
 	refusalObs.ObserveBufferedResponse(respBody)

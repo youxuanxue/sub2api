@@ -125,6 +125,7 @@ cn-prod（腾讯北京）发版与多应用机契约：[cn-prod 多应用机滚�
 | [`claude-temperature-compatibility.md`](claude-temperature-compatibility.md) | Claude 端点的 temperature 兼容决策与执行边界 |
 | [`candidate-eligibility-ssot.md`](candidate-eligibility-ssot.md) | Candidate scheduling policy and implementation boundary |
 | [`multimodal-supply-capability-ssot.md`](multimodal-supply-capability-ssot.md) | Multimodal supply gate: ContentKinds ∩ evidence-backed known-negatives (not a Plan rewrite) |
+| [`kimi-cache-write-metering.md`](kimi-cache-write-metering.md) | Kimi Chat 缓存写入量及 TTL 结算 |
 | [`volc-kimi-chat-compatibility.md`](volc-kimi-chat-compatibility.md) | Volc Agent Plan Kimi Chat compatibility（按日 Evidence 已删） |
 | [`kimi-input-error-remediation.md`](kimi-input-error-remediation.md) | Kimi 请求错误与请求体边界 |
 | [`kiro-stream-auth-reliability.md`](kiro-stream-auth-reliability.md) | Kiro 流/规则/刷新可靠性 |
