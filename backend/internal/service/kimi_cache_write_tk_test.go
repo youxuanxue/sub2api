@@ -1,0 +1,92 @@
+//go:build unit
+
+package service
+
+import (
+	"context"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+)
+
+func TestKimiCacheWriteSettlement(t *testing.T) {
+	for _, model := range []string{"kimi-k3", "kimi-k3.1-pro"} {
+		pricing := tkOverlayModelPricing(model)
+		require.NotNil(t, pricing)
+		unit := 13.0 / 6.7 / 1e6
+		if model == "kimi-k3" {
+			unit = 20.0 / 6.7 / 1e6
+		}
+		for _, tc := range []struct {
+			name, options, detail string
+			read, write           int
+			short                 bool
+		}{
+			{"default", "", "", 0, 1024, false},
+			{"five", `,"prompt_cache_options":{"ttl":"5m"}`, "", 0, 1024, true},
+			{"warm", `,"prompt_cache_options":{"ttl":"1h"}`, "", 1024, 0, false},
+			{"partial", "", "", 256, 768, false},
+			{"measured-zero", "", "0", 0, 0, false},
+			{"measured-write", "", "321", 256, 321, false},
+		} {
+			for _, stream := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/stream=%v", model, tc.name, stream), func(t *testing.T) {
+					body := fmt.Sprintf(`{"model":%q,"stream":%t,"messages":[{"role":"system","content":%q},{"role":"user","content":"ok"}]%s}`, model, stream, strings.Repeat(" book", 1100), tc.options)
+					detail := fmt.Sprintf(`"cached_tokens":%d`, tc.read)
+					if tc.detail != "" {
+						detail += `,"cache_write_tokens":` + tc.detail
+					}
+					usage := fmt.Sprintf(`{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{%s}}`, detail)
+					reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
+					if stream {
+						reply = "data: " + `{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}` + "\n\ndata: " + `{"choices":[],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+					}
+					account := volcEnginePlanTestAccount()
+					account.Credentials["api_key"] = "test"
+					account.Credentials["api_protocol"] = APIProtocolChatCompletions
+					up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+					if stream {
+						up.resp.Header.Set("Content-Type", "text/event-stream")
+					}
+					svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+					rec := httptest.NewRecorder()
+					c, _ := gin.CreateTestContext(rec)
+					c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+					result, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, []byte(body), "", "")
+					require.NoError(t, err)
+					payload := rec.Body.String()
+					if stream {
+						for _, line := range strings.Split(payload, "\n") {
+							if data, ok := extractOpenAISSEDataLine(line); ok && gjson.Get(data, "usage").IsObject() {
+								payload = data
+								break
+							}
+						}
+					}
+					w := gjson.Get(payload, "usage.prompt_tokens_details.cache_write_tokens")
+					require.True(t, w.Exists())
+					require.EqualValues(t, tc.write, w.Int())
+					require.NotContains(t, payload, "estimated")
+					tokens := result.Usage.billingUsageTokens()
+					require.Equal(t, 1183-tc.read-tc.write, tokens.InputTokens)
+					require.Equal(t, tc.read, tokens.CacheReadTokens)
+					require.Equal(t, tc.write, tokens.CacheCreationTokens)
+					writePrice := unit * 2
+					if tc.short {
+						writePrice = unit
+						require.Equal(t, tc.write, tokens.CacheCreation5mTokens)
+					} else {
+						require.Equal(t, tc.write, tokens.CacheCreation1hTokens)
+					}
+					cost := (&BillingService{}).computeCacheCreationCost(pricing, tokens, pricing.CacheCreationPricePerToken, 1)
+					require.InDelta(t, float64(tc.write)*writePrice, cost, 1e-12)
+				})
+			}
+		}
+	}
+}
