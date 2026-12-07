@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 )
 
 func TestConcurrencyErrorResponse(t *testing.T) {
@@ -73,6 +77,47 @@ func TestConcurrencyErrorResponse(t *testing.T) {
 			require.Equal(t, tt.wantType, errType)
 			require.Equal(t, tt.wantCode, code)
 			require.Equal(t, tt.wantMessage, message)
+		})
+	}
+}
+
+func TestOpenAIAccountSlotAcquireErrorResponse(t *testing.T) {
+	backendErr := errors.New("redis unavailable")
+	for _, tc := range []struct {
+		name       string
+		failOnCall int
+		err        error
+		status     int
+		retryAfter string
+	}{
+		{"immediate capacity", 1, service.ErrUniversalCapacityUnavailable, http.StatusTooManyRequests, tkNoAvailableAccountsRetryAfterSeconds},
+		{"waited capacity", 2, fmt.Errorf("recheck: %w", service.ErrUniversalCapacityUnavailable), http.StatusTooManyRequests, tkNoAvailableAccountsRetryAfterSeconds},
+		{"immediate backend failure", 1, backendErr, http.StatusServiceUnavailable, ""},
+		{"waited backend failure", 2, backendErr, http.StatusServiceUnavailable, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			cache := &concurrencyCacheMock{acquireAccountSlotFn: func(context.Context, int64, int, string) (bool, error) {
+				calls++
+				if calls == tc.failOnCall {
+					return false, tc.err
+				}
+				return false, nil // Busy on the fast path, so the handler enters the wait path.
+			}}
+			h := &OpenAIGatewayHandler{concurrencyHelper: NewConcurrencyHelper(service.NewConcurrencyService(cache), SSEPingFormatNone, 0)}
+			c, rec := newHelperTestContext(http.MethodPost, "/v1/chat/completions")
+			selection := &service.AccountSelectionResult{
+				Account:  &service.Account{ID: 1},
+				WaitPlan: &service.AccountWaitPlan{AccountID: 1, MaxConcurrency: 1, MaxWaiting: 1, Timeout: time.Second},
+			}
+			streamStarted := false
+			_, result := h.acquireResponsesAccountSlot(c, nil, "", selection, false, &streamStarted, zap.NewNop())
+
+			require.Equal(t, openAISlotAcquireFailed, result)
+			require.Equal(t, tc.failOnCall, calls)
+			require.Equal(t, tc.status, rec.Code)
+			require.Equal(t, tc.retryAfter, rec.Result().Header.Get("Retry-After"))
+			require.Equal(t, tc.status == http.StatusTooManyRequests, isOpsRoutingCapacityLimited(c))
 		})
 	}
 }
