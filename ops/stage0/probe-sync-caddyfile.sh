@@ -4,7 +4,8 @@
 #   --with deploy/stage0/Caddyfile
 #   --with deploy/stage0/render-prod-caddyfile.sh
 #   --with deploy/tencent/candidate-usw-20261022.json
-# Keeping assets gzipped via run-probe.sh stays well below TAT's 65536-byte limit.
+# Supports both app hosts (with /var/lib/tokenkey/.env) and pure entry hosts
+# (deriving existing render variables from the live Caddyfile + fleet matrix).
 set -euo pipefail
 
 if [ "${CONFIRM_CADDY_SYNC:-}" != "yes" ]; then
@@ -38,9 +39,7 @@ fi
 
 CADDY_DIR=/var/lib/tokenkey/caddy
 LIVE="$CADDY_DIR/Caddyfile"
-ENV_FILE=/var/lib/tokenkey/.env
 TS="$(date -u +%Y%m%d-%H%M%S)"
-ENV_BACKUP="$ENV_FILE.before-caddy-sync-$TS"
 
 if sudo docker inspect tokenkey-caddy >/dev/null 2>&1; then
   LIVE_FROM_MOUNT="$(sudo docker inspect tokenkey-caddy --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy/Caddyfile"}}{{.Source}}{{end}}{{end}}')"
@@ -53,20 +52,34 @@ if sudo docker inspect tokenkey-caddy >/dev/null 2>&1; then
   fi
 fi
 
+ENV_FILE=""
+for candidate in /var/lib/tokenkey/.env /var/lib/tokenkey/caddy/.env /var/lib/tokenkey/entry/.env /opt/tokenkey/.env; do
+  if [ -f "$candidate" ]; then
+    ENV_FILE="$candidate"
+    break
+  fi
+done
+
 BACKUP="${LIVE}.before-$TS"
-echo "=== sync Caddyfile (role=$CADDY_ROLE live=$LIVE backup=$BACKUP) ==="
+ENV_BACKUP=""
+echo "=== sync Caddyfile (role=$CADDY_ROLE live=$LIVE env=${ENV_FILE:-<entry-derived>} backup=$BACKUP) ==="
 [ -f "$LIVE" ] || { echo "probe-sync-caddyfile: no live Caddyfile at $LIVE" >&2; exit 1; }
-[ -f "$ENV_FILE" ] || { echo "probe-sync-caddyfile: no environment file at $ENV_FILE" >&2; exit 1; }
+
+echo "=== existing live vhosts ==="
+grep -E '^[a-z0-9., -]+\{$' "$LIVE" || true
 
 sudo mkdir -p "$CADDY_DIR"
 sudo cp -a "$LIVE" "$BACKUP"
-sudo cp -a "$ENV_FILE" "$ENV_BACKUP"
+if [ -n "$ENV_FILE" ]; then
+  ENV_BACKUP="$ENV_FILE.before-caddy-sync-$TS"
+  sudo cp -a "$ENV_FILE" "$ENV_BACKUP"
+fi
 
 rollback() {
   rc=$?
   trap - ERR
   echo "rollback: restoring previous Caddyfile and .env" >&2
-  if [ -f "$ENV_BACKUP" ]; then
+  if [ -n "$ENV_FILE" ] && [ -n "$ENV_BACKUP" ] && [ -f "$ENV_BACKUP" ]; then
     sudo cp -a "$ENV_BACKUP" "$ENV_FILE"
   fi
   if [ -f "$BACKUP" ]; then
@@ -77,26 +90,44 @@ rollback() {
 }
 trap rollback ERR
 
-if [ "$APPLY_GLOBAL_APP" = "true" ]; then
-  ENV_NEW="$ENV_FILE.new-$TS"
-  sudo awk -v global_app="$TARGET_GLOBAL_APP_DOMAIN" '
-    BEGIN { seen=0 }
-    /^GLOBAL_APP_DOMAIN=/ { print "GLOBAL_APP_DOMAIN=" global_app; seen=1; next }
-    { print }
-    END { if (!seen) print "GLOBAL_APP_DOMAIN=" global_app }
-  ' "$ENV_FILE" | sudo tee "$ENV_NEW" >/dev/null
-  sudo chown --reference="$ENV_FILE" "$ENV_NEW"
-  sudo chmod --reference="$ENV_FILE" "$ENV_NEW"
-  sudo mv "$ENV_NEW" "$ENV_FILE"
-  echo "global app domain persisted: ${TARGET_GLOBAL_APP_DOMAIN:-<empty>}"
+if [ -n "$ENV_FILE" ]; then
+  if [ "$APPLY_GLOBAL_APP" = "true" ]; then
+    ENV_NEW="$ENV_FILE.new-$TS"
+    sudo awk -v global_app="$TARGET_GLOBAL_APP_DOMAIN" '
+      BEGIN { seen=0 }
+      /^GLOBAL_APP_DOMAIN=/ { print "GLOBAL_APP_DOMAIN=" global_app; seen=1; next }
+      { print }
+      END { if (!seen) print "GLOBAL_APP_DOMAIN=" global_app }
+    ' "$ENV_FILE" | sudo tee "$ENV_NEW" >/dev/null
+    sudo chown --reference="$ENV_FILE" "$ENV_NEW"
+    sudo chmod --reference="$ENV_FILE" "$ENV_NEW"
+    sudo mv "$ENV_NEW" "$ENV_FILE"
+    echo "global app domain persisted: ${TARGET_GLOBAL_APP_DOMAIN:-<empty>}"
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+else
+  # Pure entry host without app .env: derive existing domains from live Caddyfile + fleet matrix.
+  API_DOMAIN="$(python3 -c 'import json; print(json.load(open("/tmp/candidate-usw-20261022.json"))["entry"]["domain"])')"
+  export API_DOMAIN
+  if grep -Eq '(^|[[:space:],])callmodel\.io([[:space:],{]|$)' "$LIVE"; then
+    export GLOBAL_SITE_DOMAIN="callmodel.io"
+    export GLOBAL_SITE_PHASE="live"
+  fi
+  if grep -Eq '(^|[[:space:],])api\.callmodel\.io([[:space:],{]|$)' "$LIVE"; then
+    export API_ALIAS_DOMAIN="api.callmodel.io"
+  fi
+  if grep -Eq '(^|[[:space:],])api-cn\.tokenkey\.dev([[:space:],{]|$)' "$LIVE"; then
+    export API_CN_DOMAIN="api-cn.tokenkey.dev"
+  fi
+  if [ "$APPLY_GLOBAL_APP" = "true" ]; then
+    export GLOBAL_APP_DOMAIN="$TARGET_GLOBAL_APP_DOMAIN"
+  fi
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-set +a
-
-[ -n "${API_DOMAIN:-}" ] || { echo "probe-sync-caddyfile: API_DOMAIN empty in $ENV_FILE" >&2; exit 1; }
+[ -n "${API_DOMAIN:-}" ] || { echo "probe-sync-caddyfile: API_DOMAIN empty" >&2; exit 1; }
 if [ -z "${ACME_EMAIL:-}" ]; then
   ACME_EMAIL="$(sed -n 's/^[[:space:]]*email[[:space:]][[:space:]]*\(.*\)$/\1/p' "$LIVE" | head -1)"
 fi
@@ -112,10 +143,15 @@ fi
 if [ "$site_domain" = "$API_DOMAIN" ]; then site_domain=""; fi
 export SITE_DOMAIN="$site_domain"
 
+echo "render vars: API_DOMAIN=${API_DOMAIN} SITE_DOMAIN=${SITE_DOMAIN:-} GLOBAL_SITE_PHASE=${GLOBAL_SITE_PHASE:-disabled} GLOBAL_SITE_DOMAIN=${GLOBAL_SITE_DOMAIN:-} GLOBAL_APP_DOMAIN=${GLOBAL_APP_DOMAIN:-} API_ALIAS_DOMAIN=${API_ALIAS_DOMAIN:-} API_CN_DOMAIN=${API_CN_DOMAIN:-}"
+
 sudo cp -f "$TEMPLATE_SRC" "$CADDY_DIR/Caddyfile.template"
 chmod +x "$RENDER_SRC"
 PROD_CADDY_ROLE="$CADDY_ROLE" PROD_FLEET_MATRIX="$MATRIX_SRC" \
   bash "$RENDER_SRC" "$CADDY_DIR/Caddyfile.template" "$CADDY_DIR/Caddyfile.new"
+
+echo "=== rendered vhosts ==="
+grep -E '^[a-z0-9., -]+\{$' "$CADDY_DIR/Caddyfile.new" || true
 
 echo "=== validate rendered config in throwaway caddy container ==="
 sudo docker run --rm -v "$CADDY_DIR/Caddyfile.new":/tmp/Caddyfile:ro caddy:2-alpine \
