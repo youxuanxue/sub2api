@@ -36,7 +36,7 @@ const GeminiNativeStreamTruncatedCode = "upstream_stream_truncated"
 //
 // 四种终止信号任一出现即认为上游"讲完了"，不作截断处理：
 //
-//   - finishReason  —— 首候选给出任何非空枚举（STOP / MAX_TOKENS / SAFETY / ...）
+//   - finishReason  —— 所有已出现的候选均给出有效枚举（STOP / MAX_TOKENS / SAFETY / ...）
 //   - blockReason   —— promptFeedback 整体拦截，生成前即终止
 //   - error 信封    —— 流内 Google 错误事件，已由 finalizeGeminiSSESignal 归因
 //   - [DONE]        —— 兼容上游沿用 OpenAI 哨兵
@@ -46,8 +46,9 @@ const GeminiNativeStreamTruncatedCode = "upstream_stream_truncated"
 type geminiNativeStreamTerminalState struct {
 	// sawDataEvent 表示上游至少发过一个可解析的 data 事件；零 data 事件的空流
 	// 由 finalizeGeminiSSESignal 登记 EMPTY_STREAM，不走截断判定。
-	sawDataEvent bool
-	sawTerminal  bool
+	sawDataEvent      bool
+	sawTerminal       bool // stream-wide signal (block, error or [DONE])
+	candidateFinished map[int64]bool
 }
 
 // ObserveDone 记录 [DONE] 哨兵。Gemini 原生 wire 不使用它，但兼容上游会发。
@@ -83,16 +84,47 @@ func (t *geminiNativeStreamTerminalState) ObserveEvent(payload []byte) {
 		t.sawTerminal = true
 		return
 	}
-	// 任何非空 finishReason 都是终止：模型侧枚举（MAX_TOKENS / SAFETY / ...）同样算
-	// 上游讲完了，不得判为截断。
-	if strings.TrimSpace(geminiPrimaryCandidate(payload).Get("finishReason").String()) != "" {
-		t.sawTerminal = true
+	// finishReason belongs to one candidate. Its siblings may continue in later frames.
+	candidates := gjson.GetBytes(payload, "candidates")
+	if !candidates.IsArray() {
+		return
 	}
+	candidates.ForEach(func(_, candidate gjson.Result) bool {
+		if t.candidateFinished == nil {
+			t.candidateFinished = make(map[int64]bool)
+		}
+		// ProtoJSON can omit the default index (zero).
+		index := candidate.Get("index").Int()
+		t.candidateFinished[index] = t.candidateFinished[index] || geminiCandidateHasTerminalFinishReason(candidate)
+		return true
+	})
+}
+
+func geminiCandidateHasTerminalFinishReason(candidate gjson.Result) bool {
+	for _, key := range []string{"finishReason", "finish_reason"} {
+		value := candidate.Get(key)
+		if value.Type != gjson.String && value.Type != gjson.Number {
+			continue
+		}
+		reason := strings.ToUpper(strings.TrimSpace(value.String()))
+		if reason != "" && reason != "0" && reason != "FINISH_REASON_UNSPECIFIED" {
+			return true
+		}
+	}
+	return false
 }
 
 // IsTruncated 判定上游是否在任何终止信号之前结束。
 func (t *geminiNativeStreamTerminalState) IsTruncated() bool {
-	return t != nil && t.sawDataEvent && !t.sawTerminal
+	if t == nil || !t.sawDataEvent || t.sawTerminal {
+		return false
+	}
+	for _, finished := range t.candidateFinished {
+		if !finished {
+			return true
+		}
+	}
+	return len(t.candidateFinished) == 0
 }
 
 // geminiNativeEventHoldable 判断这个事件能不能先扣住、不写给客户端。
@@ -118,7 +150,7 @@ func geminiNativeEventHoldable(payload []byte) bool {
 	}
 	holdable := true
 	candidates.ForEach(func(_, cand gjson.Result) bool {
-		if strings.TrimSpace(cand.Get("finishReason").String()) != "" {
+		if geminiCandidateHasTerminalFinishReason(cand) {
 			holdable = false
 			return false
 		}

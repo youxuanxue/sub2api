@@ -82,6 +82,18 @@ func TestScopedAdminUsageProjectionKeepsPlatformQuotaAndHidesCosts(t *testing.T)
 	require.NotNil(t, u.FiveHour.WindowStats, "裁剪不能更改共享缓存")
 }
 
+func TestScopedAdminUsagePreservesAntigravitySharedWindows(t *testing.T) {
+	a := &service.Account{ID: 1, Platform: "antigravity", Type: "oauth", GroupIDs: []int64{1}}
+	usage := &service.UsageInfo{
+		AntigravityQuota: map[string]*service.AntigravityModelQuota{"claude-sonnet-4-6": {Utilization: 0}},
+		AntigravityQuotaGroups: []*service.AntigravityQuotaGroup{{
+			Key: "3p", Windows: []*service.AntigravityQuotaWindow{{Window: "weekly", Utilization: 100}},
+		}},
+	}
+	out := scopedUsageDTO(usage, statisticsPolicy("accounts.usage.read"), a)
+	require.Equal(t, usage.AntigravityQuotaGroups, out["antigravity_quota_groups"])
+}
+
 func TestScopedAdminOpenAIQuotaActionsAndIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		action, path, method string
