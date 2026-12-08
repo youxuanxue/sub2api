@@ -107,6 +107,10 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 		return nil, err
 	}
 	bridgeModel = gjson.GetBytes(body, "model").String()
+	body, err = shapeOpenAIChatToolsReasoningEffort(body, bridgeModel)
+	if err != nil {
+		return nil, err
+	}
 	// Normalize thinking/Opus 5.5 temperature here; do not validateClaude55Request
 	// first — that would reject Sonnet/Haiku non-1 temperature before the pin.
 	body = applyNewAPIAnthropicThinkingTemperature(account, bridgeModel, body)
