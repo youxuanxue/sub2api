@@ -3548,7 +3548,9 @@
       "must_contain": [
         "StashUsageEstimateUpstreamBody(c, upstreamBody)",
         "applyVolcKimiRawChatCompletionsSSELine(account, originalModel, line)",
-        "applyVolcKimiRawChatCompletionsResponse(account, originalModel, respBody)"
+        "applyVolcKimiRawChatCompletionsResponse(account, originalModel, respBody)",
+        "updated := cacheMeter.apply(payload, u)",
+        "respBody = []byte(cacheMeter.apply(string(respBody), &usage))"
       ],
       "rationale": "Raw Chat (newapi raw, Volc Agent Plan, Grok, OpenAI-compatible) must hand its final provider-normalized outbound body to the zero-usage estimate owner so input is counted from what the upstream saw. See docs/approved/usage-estimate-fallback-ssot.md. Volc Kimi Moonshot wire shaping (finish_reason null + outer cached_tokens) runs on the same raw path."
     },
@@ -21490,6 +21492,22 @@
         "omitDefaultTemperature: plan.TemperatureLocked()"
       ],
       "rationale": "Preserve the plan decision during outbound default handling."
+    },
+    {
+      "path": "backend/internal/service/kimi_cache_write_tk.go",
+      "must_contain": [
+        "func newKimiCacheWriteMeter(",
+        "u.CacheCreation1hTokens = write"
+      ],
+      "rationale": "Preserve Kimi cache write metering and settlement across streaming and buffered Chat."
+    },
+    {
+      "path": "backend/internal/service/kimi_cache_write_tk_test.go",
+      "must_contain": [
+        "func TestKimiCacheWriteSettlement(",
+        "func TestKimiCacheWriteInvalidOptions("
+      ],
+      "rationale": "Preserve Kimi cache write metering and settlement across streaming and buffered Chat."
     }
   ]
 }

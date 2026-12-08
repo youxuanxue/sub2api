@@ -8766,6 +8766,8 @@
     "mode": "chat",
     "input_cost_per_token": 2.9850746268656716e-06,
     "output_cost_per_token": 1.4925373134328359e-05,
+    "cache_creation_input_token_cost": 2.9850746268656716e-06,
+    "cache_creation_input_token_cost_above_1hr": 5.970149253731343e-06,
     "cache_read_input_token_cost": 2.9850746268656716e-07,
     "max_input_tokens": 1048576,
     "max_output_tokens": 1048576,
@@ -8774,7 +8776,7 @@
     "supports_reasoning": true,
     "supports_vision": true,
     "supports_prompt_caching": true,
-    "source": "Moonshot China official Kimi K3 price https://platform.kimi.com/docs/pricing/chat-k3, captured 2026-07-20: cache-hit input ¥2.00/M, cache-miss input ¥20.00/M, output ¥100.00/M, divided by TokenKey CNY/USD=6.7. Account 83 uses api.moonshot.cn."
+    "source": "Moonshot official cache writes (5m/1h) CNY 20/40 per Mtok, https://platform.kimi.com/docs/pricing/chat verified 2026-12-07. Moonshot China official Kimi K3 price https://platform.kimi.com/docs/pricing/chat-k3, captured 2026-07-20: cache-hit input ¥2.00/M, cache-miss input ¥20.00/M, output ¥100.00/M, divided by TokenKey CNY/USD=6.7. Account 83 uses api.moonshot.cn."
   },
   "k3.1-pro": {
     "input_cost_per_token": 2e-06,
@@ -8801,13 +8803,15 @@
     "mode": "chat",
     "input_cost_per_token": 1.9402985074626867e-06,
     "output_cost_per_token": 1.0149253731343282e-05,
+    "cache_creation_input_token_cost": 1.9402985074626867e-06,
+    "cache_creation_input_token_cost_above_1hr": 3.8805970149253735e-06,
     "cache_read_input_token_cost": 1.9402985074626867e-07,
     "max_input_tokens": 1048576,
     "max_output_tokens": 131072,
     "supports_function_calling": true,
     "supports_reasoning": true,
     "supports_prompt_caching": true,
-    "source": "Public vendor is OEM moonshot, not the VolcEngine Agent Plan supply channel. List price captured from VolcEngine Ark model pricing https://www.volcengine.com/docs/82379/1099320 on 2026-10-27: kimi-k3.1-pro input ¥13/Mtok, cache-hit ¥1.30/Mtok, output ¥68/Mtok; CNY/USD=6.7. Cache storage ¥0.017/Mtok/hour is not a separate overlay field. Agent Plan personal overview lists 1024k context and 128k max output."
+    "source": "Moonshot official cache writes (5m/1h) CNY 13/26 per Mtok, https://platform.kimi.com/docs/pricing/chat verified 2026-12-07. Public vendor is OEM moonshot, not the VolcEngine Agent Plan supply channel. List price captured from VolcEngine Ark model pricing https://www.volcengine.com/docs/82379/1099320 on 2026-10-27: kimi-k3.1-pro input ¥13/Mtok, cache-hit ¥1.30/Mtok, output ¥68/Mtok; CNY/USD=6.7. Cache storage ¥0.017/Mtok/hour is not a separate overlay field. Agent Plan personal overview lists 1024k context and 128k max output."
   },
   "minimax-m2": {
     "litellm_provider": "volcengine",

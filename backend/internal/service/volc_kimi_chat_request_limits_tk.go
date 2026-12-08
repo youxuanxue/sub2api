@@ -98,6 +98,19 @@ func pinVolcKimiThinkingTemperature(body []byte) ([]byte, error) {
 }
 
 func validateVolcKimiRequestLimits(body []byte) error {
+	model := gjson.GetBytes(body, "model").String()
+	if model == "kimi-k3" || model == "kimi-k3.1-pro" {
+		options := gjson.GetBytes(body, "prompt_cache_options")
+		if options.Exists() && options.Type != gjson.Null && !options.IsObject() {
+			return newOpenAIInvalidParameterError("prompt_cache_options", "prompt_cache_options must be an object")
+		}
+		if ttl := options.Get("ttl"); ttl.Type != gjson.Null && (ttl.Type != gjson.String || (ttl.Str != "" && ttl.Str != "5m" && ttl.Str != "1h")) {
+			return newOpenAIInvalidParameterError("prompt_cache_options.ttl", "ttl must be 5m, 1h or empty")
+		}
+		if mode := options.Get("mode"); mode.Type != gjson.Null && (mode.Type != gjson.String || (mode.Str != "implicit" && mode.Str != "explicit")) {
+			return newOpenAIInvalidParameterError("prompt_cache_options.mode", "mode must be implicit or explicit")
+		}
+	}
 	if err := volcKimiNumberInRange(body, "temperature", 0, 2); err != nil {
 		return err
 	}

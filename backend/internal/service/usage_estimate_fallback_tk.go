@@ -162,7 +162,7 @@ func decideUsageEstimate(c *gin.Context, account *Account, model, upstreamModel,
 		return usageEstimateTokens{}, false
 	}
 	requestBody := usageEstimateRequestBody(c, inboundBody)
-	input := tokenestimate.Count(usageEstimateRequestText(requestBody))
+	input := countUsageEstimateText(usageEstimateRequestText(requestBody))
 	// K3 image tokens share the text input price. Count them only after a
 	// zero-usage decision, and only for this family: other models keep the
 	// text-only estimate. Remote image URLs stay uncounted.
@@ -171,7 +171,7 @@ func decideUsageEstimate(c *gin.Context, account *Account, model, upstreamModel,
 	}
 	est := usageEstimateTokens{
 		Input:  input,
-		Output: tokenestimate.Count(output),
+		Output: countUsageEstimateText(output),
 	}
 	if est.empty() {
 		return usageEstimateTokens{}, false
@@ -258,4 +258,9 @@ func openAIUsageLogBillingTier(result *OpenAIForwardResult) *string {
 	}
 	tier := result.BillingTier
 	return &tier
+}
+
+// countUsageEstimateText uses the same tokenizer for whole-request and prefix estimates.
+func countUsageEstimateText(text string) int {
+	return tokenestimate.Count(text)
 }
