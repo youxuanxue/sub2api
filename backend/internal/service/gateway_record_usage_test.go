@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -827,4 +828,38 @@ func TestGatewayServiceRecordUsage_FastSpeedHonouredKeepsPremium(t *testing.T) {
 	fastCost, err := svc.billingService.CalculateCostWithServiceTier("claude-opus-5", UsageTokens{InputTokens: 100, OutputTokens: 50}, 1.0, "fast")
 	require.NoError(t, err)
 	require.InDelta(t, fastCost.TotalCost, usageRepo.lastLog.TotalCost, 1e-10)
+}
+
+func TestGatewayServiceRecordUsage_ConfiguredUpstreamRequestIDHeader(t *testing.T) {
+	t.Parallel()
+
+	headers := http.Header{}
+	headers.Set("x-openai-request-id", "req_tokensea_messages")
+	headers.Set("x-request-id", "should-not-win")
+
+	usageRepo := &openAIRecordUsageLogRepoStub{}
+	billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+	svc := newGatewayRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
+
+	err := svc.RecordUsage(context.Background(), &RecordUsageInput{
+		Result: &ForwardResult{
+			RequestID:       "local:gateway-configured-header",
+			UpstreamHeaders: headers,
+			Usage:           ClaudeUsage{InputTokens: 5, OutputTokens: 3},
+			Model:           "claude-opus-5-5",
+			Duration:        time.Second,
+		},
+		APIKey: &APIKey{ID: 511},
+		User:   &User{ID: 611},
+		Account: &Account{
+			ID: 711,
+			Extra: map[string]any{
+				AccountExtraUpstreamRequestIDHeader: "x-openai-request-id",
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, usageRepo.lastLog)
+	require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
+	require.Equal(t, "req_tokensea_messages", *usageRepo.lastLog.UpstreamRequestID)
 }
