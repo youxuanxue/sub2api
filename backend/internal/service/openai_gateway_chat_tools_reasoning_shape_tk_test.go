@@ -1,0 +1,91 @@
+//go:build unit
+
+package service
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+)
+
+func TestShapeOpenAIChatToolsReasoningEffort(t *testing.T) {
+	t.Parallel()
+	body := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","reasoning":{"effort":"max"},"tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
+	got, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-6.2-sol")
+	require.NoError(t, err)
+	require.Equal(t, "none", gjson.GetBytes(got, "reasoning_effort").String())
+	require.Equal(t, "none", gjson.GetBytes(got, "reasoning.effort").String())
+
+	unchanged, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-6.1-sol")
+	require.NoError(t, err)
+	require.Equal(t, string(body), string(unchanged))
+
+	noTools := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
+	kept, err := shapeOpenAIChatToolsReasoningEffort(noTools, "gpt-6.2-sol")
+	require.NoError(t, err)
+	require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String())
+}
+
+func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol", "gpt-6-luna"} {
+		for _, effortField := range []string{`"reasoning_effort":"high"`, `"reasoning_effort":"medium"`, ``} {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			fields := `"model":"public","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]`
+			if effortField != "" {
+				fields = effortField + "," + fields
+			}
+			body := []byte(`{` + fields + `}`)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+			upstream := &httpUpstreamRecorder{resp: &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"id":"chat_1","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":1}}`)),
+			}}
+			svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+			account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1, Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://api.openai.com", "model_mapping": map[string]any{"public": model}}}
+			result, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, body, "")
+			require.NoError(t, err, model+"/"+effortField)
+			require.NotNil(t, result)
+			require.Equal(t, "none", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String(), model)
+			require.Len(t, gjson.GetBytes(upstream.lastBody, "tools").Array(), 1)
+		}
+	}
+}
+
+func TestGPT62RawChatNoneWithoutToolsStillRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		body := []byte(`{"model":"public","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}`)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+		svc := &OpenAIGatewayService{cfg: &config.Config{}}
+		account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public": model}}}
+		_, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, body, "")
+		require.ErrorContains(t, err, "does not support reasoning effort")
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+	}
+}
+
+func TestGPT61RawChatStillRequiresResponsesForTools(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public": "gpt-6.1-sol"}}}
+	svc := &OpenAIGatewayService{}
+	_, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(`{"model":"public","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`), "")
+	require.ErrorContains(t, err, "requires Responses")
+	require.Equal(t, 400, rec.Code)
+}

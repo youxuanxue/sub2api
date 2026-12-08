@@ -1015,16 +1015,16 @@ func TestBuildChatStreamErrorSSE(t *testing.T) {
 }
 
 func TestGPT6RawChatRejectsReasoningToolCalls(t *testing.T) {
-	for _, model := range []string{"gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"} {
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-		account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public": model}}}
-		svc := &OpenAIGatewayService{}
-		_, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(`{"model":"public","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`), "")
-		require.ErrorContains(t, err, "requires Responses")
-		require.Equal(t, 400, rec.Code)
-	}
+	// gpt-6.1-sol still requires Responses for any tools. gpt-6-sol/luna/6.2 pin
+	// reasoning_effort=none on the Chat outbound path instead of rejecting.
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public": "gpt-6.1-sol"}}}
+	svc := &OpenAIGatewayService{}
+	_, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(`{"model":"public","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`), "")
+	require.ErrorContains(t, err, "requires Responses")
+	require.Equal(t, 400, rec.Code)
 }
 
 func TestGPT6ReasoningModeAndSamplingCompatibility(t *testing.T) {

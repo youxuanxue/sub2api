@@ -2629,14 +2629,22 @@ func validateGPT61RawEffort(body []byte, model string) error {
 		!openai.IsGPT62SolModelSpelling(model) && !openai.IsGPT62AstraModelSpelling(model) {
 		return nil
 	}
+	allowNoneWithTools := openai.ChatCompletionsAllowsReasoningNoneWithTools(model) && chatBodyHasFunctionTools(body)
 	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
-		if err := openai.ValidateGPT61ReasoningEffort(model, gjson.GetBytes(body, path).String()); err != nil {
+		effort := gjson.GetBytes(body, path).String()
+		if allowNoneWithTools && strings.EqualFold(strings.TrimSpace(effort), "none") {
+			continue
+		}
+		if err := openai.ValidateGPT61ReasoningEffort(model, effort); err != nil {
 			return err
 		}
 	}
 	requestedModel := openai.CanonicalizeOpenAIModelAliasSpelling(gjson.GetBytes(body, "model").String())
 	for _, effort := range []string{"none", "minimal"} {
 		if strings.HasSuffix(strings.ToLower(requestedModel), "-"+effort) {
+			if allowNoneWithTools && effort == "none" {
+				continue
+			}
 			return openai.ValidateGPT61ReasoningEffort(model, effort)
 		}
 	}

@@ -112,8 +112,15 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 			require.Error(t, ValidateGPT62ReasoningEffort(model, effort), model+"/"+effort)
 			require.Error(t, ValidateGPT61ReasoningEffort(model, effort), model+"/"+effort)
 		}
-		require.True(t, RequiresResponsesForToolCalls(model), model)
+		require.False(t, RequiresResponsesForToolCalls(model), model)
+		require.True(t, ChatCompletionsToolsRequireReasoningNone(model), model)
+		require.True(t, ChatCompletionsAllowsReasoningNoneWithTools(model), model)
 	}
+	require.True(t, RequiresResponsesForToolCalls("gpt-6.1-sol"))
+	require.True(t, RequiresResponsesForToolCalls("gpt-6.1-terra"))
+	require.True(t, ChatCompletionsToolsRequireReasoningNone("gpt-6-sol"))
+	require.True(t, ChatCompletionsToolsRequireReasoningNone("gpt-6-luna"))
+	require.False(t, ChatCompletionsToolsRequireReasoningNone("gpt-6.1-sol"))
 	require.NoError(t, ValidateGPT62ReasoningEffort("gpt-6.1-sol", "none"))
 	require.NoError(t, ValidateGPT62ReasoningEffort("gpt-6-sol", "none"))
 }
