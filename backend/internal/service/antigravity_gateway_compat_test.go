@@ -1163,6 +1163,27 @@ func TestAntigravityCompatKeepaliveAfterFirstEvent(t *testing.T) {
 	require.NoError(t, reader.Close())
 }
 
+func TestAntigravityNonStreamingChatPreservesSeparateFinishReason(t *testing.T) {
+	frames := strings.Join([]string{
+		`data: {"response":{"candidates":[{"content":{"parts":[{"text":"partial answer"}]}}]}}`,
+		`data: {"response":{"candidates":[{"finishReason":"MAX_TOKENS"}]}}`,
+		`data: {"response":{"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3}}}`,
+	}, "\n\n") + "\n\n"
+	resp := antigravityCompatSuccessResponse()
+	resp.Body = io.NopCloser(strings.NewReader(frames))
+	upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{resp}}
+	svc := newAntigravityCompatService(config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, upstream)
+	body := []byte(`{"model":"gemini-3.1-pro-high","messages":[{"role":"user","content":"hello"}]}`)
+	c, recorder := newAntigravityCompatContext(http.MethodPost, "/v1/chat/completions", body)
+
+	_, err := svc.ForwardAsChatCompletions(c.Request.Context(), c, newAntigravityCompatAccount(AccountTypeOAuth), body, nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	choice := gjson.GetBytes(recorder.Body.Bytes(), "choices.0")
+	require.Equal(t, "partial answer", choice.Get("message.content").String())
+	require.Equal(t, "length", choice.Get("finish_reason").String())
+}
+
 func TestAntigravityMessagesGeminiFamilyUsesForwardGeminiWire(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

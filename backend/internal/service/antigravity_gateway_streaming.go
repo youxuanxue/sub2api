@@ -655,15 +655,7 @@ returnResponse:
 
 	// TK: Preserve tools, thought signatures and ordered media via the shared collector.
 	finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)
-	// A terminal event may have no parts, and a usage-only event may follow it.
-	// Keep its finish reason so callers can distinguish complete from partial images.
-	if finishReason != "" {
-		if candidates, ok := finalResponse["candidates"].([]any); ok && len(candidates) > 0 {
-			if candidate, ok := candidates[0].(map[string]any); ok {
-				candidate["finishReason"] = finishReason
-			}
-		}
-	}
+	setCollectedGeminiFinishReason(finalResponse, finishReason)
 
 	// Complete upstream JSON with no inlineData is a content outcome, not an
 	// account fault. Return a plain error so Images/native ingress fails once
@@ -724,6 +716,17 @@ func getOrCreateGeminiParts(response map[string]any) (result map[string]any, exi
 	}
 
 	return result, existingParts, setParts
+}
+
+// The terminal frame can arrive after the last content and before a usage-only frame.
+func setCollectedGeminiFinishReason(response map[string]any, finishReason string) {
+	candidates, _ := response["candidates"].([]any)
+	if finishReason == "" || len(candidates) == 0 {
+		return
+	}
+	if candidate, ok := candidates[0].(map[string]any); ok {
+		candidate["finishReason"] = finishReason
+	}
 }
 
 // mergeCollectedPartsToResponse 将收集的所有 parts 合并到 Gemini 响应中
@@ -926,6 +929,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any // 收集所有 parts（包括 text、thinking、functionCall、inlineData 等）
 	var meaningfulResponse bool
+	var finishReason string
 
 	type scanEvent struct {
 		line string
@@ -1024,8 +1028,12 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			}
 
 			// 最后的错误帧可能没有 parts，必须在聚合选择前保留失败原因。
-			if extractGeminiFinishReason(parsed) == "MALFORMED_FUNCTION_CALL" {
+			reason := extractGeminiFinishReason(parsed)
+			if reason == "MALFORMED_FUNCTION_CALL" {
 				return nil, nil, antigravity.ErrMalformedFunctionCall
+			}
+			if reason != "" {
+				finishReason = reason
 			}
 
 			last = parsed
@@ -1038,7 +1046,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 				// 收集所有 parts（text、thinking、functionCall、inlineData 等）
 				collectedParts = append(collectedParts, parts...)
 			}
-			if len(parts) > 0 || strings.TrimSpace(extractGeminiFinishReason(parsed)) != "" {
+			if len(parts) > 0 || strings.TrimSpace(reason) != "" {
 				meaningfulResponse = true
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())
@@ -1074,6 +1082,7 @@ returnResponse:
 	if len(collectedParts) > 0 {
 		finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)
 	}
+	setCollectedGeminiFinishReason(finalResponse, finishReason)
 
 	// Image models must deliver inlineData; empty success would still bill when
 	// ImageCount was hardcoded to 1. Fail closed before Claude/Chat conversion.
