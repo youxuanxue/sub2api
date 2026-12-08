@@ -81,7 +81,7 @@ func TestChatCompletionsToAnthropicRequest_StripsOpenAIOnlyExtras(t *testing.T) 
 	require.NotContains(t, string(raw), "json_object")
 }
 
-func TestChatCompletionsToAnthropicRequest_PinsTemperatureWhenThinking(t *testing.T) {
+func TestChatCompletionsToAnthropicRequest_OmitsTemperatureWhenDeprecated(t *testing.T) {
 	temp := 0.2
 	req := ChatCompletionsRequest{
 		Model:           "claude-opus-5-5",
@@ -94,6 +94,5 @@ func TestChatCompletionsToAnthropicRequest_PinsTemperatureWhenThinking(t *testin
 	require.NoError(t, err)
 	require.NotNil(t, out.Thinking)
 	require.Equal(t, "adaptive", out.Thinking.Type)
-	require.NotNil(t, out.Temperature)
-	require.InDelta(t, 1.0, *out.Temperature, 1e-9)
+	require.Nil(t, out.Temperature, "Opus 5.5 rejects any temperature field; omit instead of pin-to-1")
 }
