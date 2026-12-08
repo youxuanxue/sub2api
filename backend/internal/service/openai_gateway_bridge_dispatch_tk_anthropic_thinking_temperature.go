@@ -45,11 +45,9 @@ func newAPIClaudeRequestEnablesThinking(model string, body []byte) bool {
 	if model == "" || !strings.Contains(strings.ToLower(model), "claude") {
 		return false
 	}
-	// Opus 5.5+ is handled by the omit path above; keep this for older models
-	// that still accept temperature=1 under adaptive/thinking.
-	if claude.IsOpus55(model) {
-		return true
-	}
+	// Opus 5.5+ / RejectsTemperature models never reach the pin path
+	// (omitted above). Detect thinking for older Claude that still accept
+	// temperature=1 under adaptive/thinking.
 	if strings.HasSuffix(model, "-thinking") {
 		return true
 	}

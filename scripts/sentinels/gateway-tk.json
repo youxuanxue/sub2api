@@ -1556,17 +1556,18 @@
       "path": "backend/internal/pkg/apicompat/chat_to_anthropic_request.go",
       "must_contain": [
         "func pinAnthropicThinkingTemperature(",
-        "pinAnthropicThinkingTemperature(out)"
+        "pinAnthropicThinkingTemperature(out)",
+        "claude.RejectsTemperature(out.Model) || claude.HasFixedSampling(out.Model)"
       ],
-      "rationale": "Chat→Messages must pin temperature=1 when thinking is enabled, matching NewAPI bridge / open-source relays so Opus 5.5 adaptive does not 400 Magpie clients."
+      "rationale": "Chat→Messages omits temperature/top_p for models that deprecate sampling (Opus 5.5 / Claude 5.x / RejectsTemperature); older thinking-enabled Claude still pins temperature=1. Pinning Opus 5.5 to 1 still 400s upstream."
     },
     {
       "path": "backend/internal/pkg/apicompat/chat_to_anthropic_image_effort_test.go",
       "must_contain": [
         "TestChatCompletionsToAnthropicRequest_ImageURLAndReasoningEffort",
-        "TestChatCompletionsToAnthropicRequest_PinsTemperatureWhenThinking"
+        "TestChatCompletionsToAnthropicRequest_OmitsTemperatureWhenDeprecated"
       ],
-      "rationale": "Regression for Chat→Anthropic image url/base64 conversion, reasoning_effort→adaptive thinking, and temperature pin."
+      "rationale": "Regression for Chat→Anthropic image url/base64 conversion, reasoning_effort→adaptive thinking, and omit-vs-pin temperature policy for deprecated-sampling models."
     },
     {
       "path": "backend/internal/handler/gemini_v1beta_handler.go",
@@ -5313,27 +5314,30 @@
       "must_contain": [
         "func applyNewAPIAnthropicThinkingTemperature",
         "func newAPIClaudeRequestEnablesThinking",
-        "account.ChannelType != newapiconstant.ChannelTypeAnthropic"
+        "account.ChannelType != newapiconstant.ChannelTypeAnthropic",
+        "tkModelDeprecatesSamplingParams(model) || claude.RejectsTemperature(model)",
+        "tkStripTopLevelSamplingFields(body, body)"
       ],
-      "rationale": "Anthropic rejects non-1 temperature when thinking is on. The helper pins temperature=1 for Anthropic-channel Claude requests that will think: Opus 5.5 (adaptive by default), -thinking suffix, reasoning_effort/reasoning.effort, reasoning.max_tokens, or thinking.type enabled/adaptive/between_tools. It must not reject the client; normalize outbound like new-api/LiteLLM."
+      "rationale": "Anthropic Opus 5.5 / Claude 5.x deprecate sampling: omit temperature/top_p/top_k entirely (pinning to 1 still 400s). Older Claude with thinking still pins non-1 temperature to 1. Anthropic-channel only; must not local-400 the client."
     },
     {
       "path": "backend/internal/service/openai_gateway_bridge_dispatch_tk_anthropic_thinking_temperature_test.go",
       "must_contain": [
-        "TestApplyNewAPIAnthropicThinkingTemperature_PinsNonDefaultTemperature",
+        "TestApplyNewAPIAnthropicThinkingTemperature_OmitsDeprecatedSampling",
+        "TestApplyNewAPIAnthropicThinkingTemperature_PinsLegacyThinkingTemperature",
         "TestApplyNewAPIAnthropicThinkingTemperature_LeavesUnconstrainedRequests",
         "opus55 default thinking without signal"
       ],
-      "rationale": "Regression for the thinking-temperature pin: Opus 5.5 without thinking signals, reasoning_effort/reasoning.effort/max_tokens, thinking.type, and -thinking set temperature to 1; already-1, non-Opus without thinking signal, omitted temperature, non-Claude, and non-Anthropic channel stay unchanged."
+      "rationale": "Regression: Opus 5.5 / Sonnet 5.5 omit sampling even when temperature is already 1; legacy sonnet-4-5 with thinking still pins to 1; unconstrained / non-Anthropic bodies stay unchanged."
     },
     {
       "path": "backend/internal/service/gateway_request_opus55_temperature_test.go",
       "must_contain": [
-        "TestOpus55NonDefaultTemperature_NormalizedNotRejected",
+        "TestOpus55Temperature_OmittedNotPinned",
         "validateClaude55Request",
         "applyNewAPIAnthropicThinkingTemperature"
       ],
-      "rationale": "Opus 5.5 non-default temperature must pass validateClaude55Request and be pinned on the Anthropic newapi bridge; local client 400 for this sampling conflict is forbidden (policy A / open-source relay normalize)."
+      "rationale": "Opus 5.5 non-default temperature must pass validateClaude55Request and be omitted (not pinned to 1) on the Anthropic newapi bridge; local client 400 for this sampling conflict is forbidden."
     },
     {
       "path": "backend/internal/service/openai_codex_transform.go",
