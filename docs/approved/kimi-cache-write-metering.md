@@ -22,8 +22,8 @@ approved_by: "产品负责人，2026-12-07 会话确认"
 
 ## 客户对账与验收
 
-在已校准的 Kimi Chat 线路，普通 JSON 和 SSE 最终 usage 使用同一组计量字段。客户读取 `prompt_tokens_details.cache_write_tokens` 和 `cached_tokens` 核对本次写入量和命中量。用户用量 CSV 提供请求 ID、缓存读写量、5m/1h 写量和实扣。供应侧提供独立模板计数时可透传 `template_cached_tokens`。
+在已校准的 Kimi Chat 线路，普通 JSON 和 SSE 最终 usage 使用同一组计量字段。客户读取 `prompt_tokens_details.cache_write_tokens` 和 `cached_tokens` 核对本次写入量和命中量。用户用量 CSV 提供请求 ID、缓存读写量、5m/1h 写量和实扣。供应侧提供独立模板计数时透传 `prompt_tokens_details.template_cached_tokens`，未提供时省略。缺少写量计量依据时也保留字段缺失。
 
-流式调用建议开启 `stream_options.include_usage`，在最终 usage 读取计量。已完成结算的请求可以通过用量明细核对。命中率在有读量的样本中按缓存读量总和除以 prompt token 总和计算。验收用同一条线路和新的固定前缀，比较首次写入和重复命中的量，并逐笔核对各档写量；部分命中时可同时有新增写入。
+流式调用建议开启 `stream_options.include_usage`，在最终 usage 读取计量，两档 Msh 写入响应头不作为验收依据。已完成结算的请求可以通过用量明细核对。命中率在有读量的样本中按缓存读量总和除以 prompt token 总和计算。验收用同一条线路和新的固定前缀，比较首次写入和重复命中的量，并逐笔核对各档写量；部分命中时可同时有新增写入。
 
 `implicit` 为支持的使用方式。现有接口接受 `explicit` 的兼容写法，不提供只读保证。省略 TTL、空字符串和 null 对应 1h 写入计费档；5m、1h 使用对应价格，30m 和其他非法档位返回 400。计费默认值不提供供应侧物理保留时间保证。每百万 token 的 K3.1 Pro 基价为普通输入 ¥13、5m 写 ¥13、1h 写 ¥26、读 ¥1.30、输出 ¥68，账户实扣以用户用量明细为准。

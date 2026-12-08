@@ -39,7 +39,7 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 					body := fmt.Sprintf(`{"model":%q,"stream":%t,"messages":[{"role":"system","content":%q},{"role":"user","content":"ok"}]%s}`, model, stream, strings.Repeat(" book", 1100), tc.options)
 					detail := fmt.Sprintf(`"cached_tokens":%d`, tc.read)
 					if tc.detail != "" {
-						detail += `,"cache_write_tokens":` + tc.detail
+						detail += `,"cache_write_tokens":` + tc.detail + `,"template_cached_tokens":17`
 					}
 					usage := fmt.Sprintf(`{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{%s}}`, detail)
 					reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
@@ -72,7 +72,15 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 					require.True(t, w.Exists())
 					require.EqualValues(t, tc.write, w.Int())
 					require.NotContains(t, payload, "estimated")
-					require.False(t, gjson.Get(payload, "usage.prompt_tokens_details.cache_write_source").Exists())
+					details := gjson.Get(payload, "usage.prompt_tokens_details").Map()
+					expectedFields := 2
+					if tc.detail != "" {
+						expectedFields++
+						require.EqualValues(t, 17, details["template_cached_tokens"].Int())
+					}
+					require.Contains(t, details, "cached_tokens")
+					require.Len(t, details, expectedFields)
+					require.EqualValues(t, tc.read, details["cached_tokens"].Int())
 					tokens := result.Usage.billingUsageTokens()
 					require.Equal(t, 1183-tc.read-tc.write, tokens.InputTokens)
 					require.Equal(t, tc.read, tokens.CacheReadTokens)
@@ -101,10 +109,17 @@ func TestKimiCacheWriteInvalidOptions(t *testing.T) {
 
 func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {
 	for _, tools := range []string{"", `,"tools":[]`} {
-		body := []byte(`{"messages":[{"role":"user","content":"calculate"}],"tool_choice":"required"` + tools + `}`)
-		_, err := applyMoonshotK3DynamicToolsShape("kimi-k3.1-pro", body)
-		var invalid *OpenAIInvalidParameterError
-		require.ErrorAs(t, err, &invalid)
-		require.Equal(t, "tool_choice", invalid.Param)
+		body := []byte(`{"model":"kimi-k3.1-pro","messages":[{"role":"system","content":"helper"},{"role":"user","content":"calculate"},{"role":"system","content":null}],"tool_choice":"required"` + tools + `}`)
+		account := volcEnginePlanTestAccount()
+		account.Credentials["api_protocol"] = APIProtocolChatCompletions
+		account.Credentials["api_key"] = "test"
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body)))
+		svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+		_, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
+		require.Error(t, err)
+		require.Equal(t, 400, rec.Code)
+		require.Equal(t, "tool_choice", gjson.Get(rec.Body.String(), "error.param").String())
 	}
 }
