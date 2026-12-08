@@ -125,14 +125,14 @@ test('customer model summary uses one aggregate request with the exact user wind
   expect(downloads).toEqual([])
 })
 
-test('user downloads cache write attribution with the billed request', async ({ page }) => {
+test('user downloads cache write totals with the billed request', async ({ page }) => {
   const user = { id: 10, email: 'user@example.test', role: 'user', status: 'active', balance: 10, concurrency: 1 }
   await page.addInitScript(user => {
     localStorage.setItem('auth_token', 'fixture-session')
     localStorage.setItem('auth_user', JSON.stringify(user))
     localStorage.setItem('tokenkey_locale', 'en')
   }, user)
-  const row = { id: 1, created_at: '2026-12-08T00:00:00Z', request_id: 'cache-cold', model: 'kimi-k3.1-pro', input_tokens: 175, output_tokens: 32, cache_creation_tokens: 768, cache_read_tokens: 0, cache_creation_5m_tokens: 0, cache_creation_1h_tokens: 768, cache_write_source: 'estimated', actual_cost: 0.0036446269 }
+  const row = { id: 1, created_at: '2026-12-08T00:00:00Z', request_id: 'cache-cold', model: 'kimi-k3.1-pro', input_tokens: 175, output_tokens: 32, cache_creation_tokens: 768, cache_read_tokens: 0, cache_creation_5m_tokens: 0, cache_creation_1h_tokens: 768, actual_cost: 0.0036446269 }
   await page.route('**/setup/status', route => route.fulfill({ json: { code: 0, data: { needs_setup: false } } }))
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname
@@ -148,6 +148,6 @@ test('user downloads cache write attribution with the billed request', async ({ 
   const chunks = []
   for await (const chunk of stream!) chunks.push(chunk)
   const csv = Buffer.concat(chunks).toString('utf8')
-  expect(csv).toContain('Request ID,Cache Creation 5m Tokens,Cache Creation 1h Tokens,Cache Write Source')
-  expect(csv).toContain('cache-cold,0,768,estimated')
+  expect(csv).toContain('Request ID,Cache Creation 5m Tokens,Cache Creation 1h Tokens')
+  expect(csv).toContain('cache-cold,0,768')
 })

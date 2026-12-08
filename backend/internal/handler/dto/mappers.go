@@ -757,7 +757,6 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		CacheCreation1hTokens:     l.CacheCreation1hTokens,
 		CacheCreation30mTokens:    l.CacheCreation30mTokens,
 		CacheCreation12hTokens:    l.CacheCreation12hTokens,
-		CacheWriteSource:          l.CacheWriteSource,
 		InputCost:                 l.InputCost,
 		OutputCost:                l.OutputCost,
 		CacheCreationCost:         l.CacheCreationCost,

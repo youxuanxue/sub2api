@@ -766,7 +766,6 @@ const exportToCSV = async () => {
       'Request ID',
       'Cache Creation 5m Tokens',
       'Cache Creation 1h Tokens',
-      'Cache Write Source',
     ]
     const rows = allLogs.map((log) => [
       log.created_at,
@@ -787,7 +786,6 @@ const exportToCSV = async () => {
       log.request_id,
       log.cache_creation_5m_tokens,
       log.cache_creation_1h_tokens,
-      log.cache_write_source ?? '',
     ].map(escapeCSVValue))
     const csvContent = [
       headers.map(escapeCSVValue).join(','),

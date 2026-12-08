@@ -309,20 +309,6 @@ func (_c *UsageLogCreate) SetNillableCacheCreation12hTokens(v *int) *UsageLogCre
 	return _c
 }
 
-// SetCacheWriteSource sets the "cache_write_source" field.
-func (_c *UsageLogCreate) SetCacheWriteSource(v string) *UsageLogCreate {
-	_c.mutation.SetCacheWriteSource(v)
-	return _c
-}
-
-// SetNillableCacheWriteSource sets the "cache_write_source" field if the given value is not nil.
-func (_c *UsageLogCreate) SetNillableCacheWriteSource(v *string) *UsageLogCreate {
-	if v != nil {
-		_c.SetCacheWriteSource(*v)
-	}
-	return _c
-}
-
 // SetInputCost sets the "input_cost" field.
 func (_c *UsageLogCreate) SetInputCost(v float64) *UsageLogCreate {
 	_c.mutation.SetInputCost(v)
@@ -1069,10 +1055,6 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec.SetField(usagelog.FieldCacheCreation12hTokens, field.TypeInt, value)
 		_node.CacheCreation12hTokens = value
 	}
-	if value, ok := _c.mutation.CacheWriteSource(); ok {
-		_spec.SetField(usagelog.FieldCacheWriteSource, field.TypeString, value)
-		_node.CacheWriteSource = value
-	}
 	if value, ok := _c.mutation.InputCost(); ok {
 		_spec.SetField(usagelog.FieldInputCost, field.TypeFloat64, value)
 		_node.InputCost = value
@@ -1697,24 +1679,6 @@ func (u *UsageLogUpsert) UpdateCacheCreation12hTokens() *UsageLogUpsert {
 // AddCacheCreation12hTokens adds v to the "cache_creation_12h_tokens" field.
 func (u *UsageLogUpsert) AddCacheCreation12hTokens(v int) *UsageLogUpsert {
 	u.Add(usagelog.FieldCacheCreation12hTokens, v)
-	return u
-}
-
-// SetCacheWriteSource sets the "cache_write_source" field.
-func (u *UsageLogUpsert) SetCacheWriteSource(v string) *UsageLogUpsert {
-	u.Set(usagelog.FieldCacheWriteSource, v)
-	return u
-}
-
-// UpdateCacheWriteSource sets the "cache_write_source" field to the value that was provided on create.
-func (u *UsageLogUpsert) UpdateCacheWriteSource() *UsageLogUpsert {
-	u.SetExcluded(usagelog.FieldCacheWriteSource)
-	return u
-}
-
-// ClearCacheWriteSource clears the value of the "cache_write_source" field.
-func (u *UsageLogUpsert) ClearCacheWriteSource() *UsageLogUpsert {
-	u.SetNull(usagelog.FieldCacheWriteSource)
 	return u
 }
 
@@ -2659,27 +2623,6 @@ func (u *UsageLogUpsertOne) AddCacheCreation12hTokens(v int) *UsageLogUpsertOne 
 func (u *UsageLogUpsertOne) UpdateCacheCreation12hTokens() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.UpdateCacheCreation12hTokens()
-	})
-}
-
-// SetCacheWriteSource sets the "cache_write_source" field.
-func (u *UsageLogUpsertOne) SetCacheWriteSource(v string) *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetCacheWriteSource(v)
-	})
-}
-
-// UpdateCacheWriteSource sets the "cache_write_source" field to the value that was provided on create.
-func (u *UsageLogUpsertOne) UpdateCacheWriteSource() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateCacheWriteSource()
-	})
-}
-
-// ClearCacheWriteSource clears the value of the "cache_write_source" field.
-func (u *UsageLogUpsertOne) ClearCacheWriteSource() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearCacheWriteSource()
 	})
 }
 
@@ -3864,27 +3807,6 @@ func (u *UsageLogUpsertBulk) AddCacheCreation12hTokens(v int) *UsageLogUpsertBul
 func (u *UsageLogUpsertBulk) UpdateCacheCreation12hTokens() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.UpdateCacheCreation12hTokens()
-	})
-}
-
-// SetCacheWriteSource sets the "cache_write_source" field.
-func (u *UsageLogUpsertBulk) SetCacheWriteSource(v string) *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetCacheWriteSource(v)
-	})
-}
-
-// UpdateCacheWriteSource sets the "cache_write_source" field to the value that was provided on create.
-func (u *UsageLogUpsertBulk) UpdateCacheWriteSource() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateCacheWriteSource()
-	})
-}
-
-// ClearCacheWriteSource clears the value of the "cache_write_source" field.
-func (u *UsageLogUpsertBulk) ClearCacheWriteSource() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearCacheWriteSource()
 	})
 }
 

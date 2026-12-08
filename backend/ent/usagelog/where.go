@@ -170,11 +170,6 @@ func CacheCreation12hTokens(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldCacheCreation12hTokens, v))
 }
 
-// CacheWriteSource applies equality check predicate on the "cache_write_source" field. It's identical to CacheWriteSourceEQ.
-func CacheWriteSource(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEQ(FieldCacheWriteSource, v))
-}
-
 // InputCost applies equality check predicate on the "input_cost" field. It's identical to InputCostEQ.
 func InputCost(v float64) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldInputCost, v))
@@ -1383,81 +1378,6 @@ func CacheCreation12hTokensLT(v int) predicate.UsageLog {
 // CacheCreation12hTokensLTE applies the LTE predicate on the "cache_creation_12h_tokens" field.
 func CacheCreation12hTokensLTE(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldLTE(FieldCacheCreation12hTokens, v))
-}
-
-// CacheWriteSourceEQ applies the EQ predicate on the "cache_write_source" field.
-func CacheWriteSourceEQ(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEQ(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceNEQ applies the NEQ predicate on the "cache_write_source" field.
-func CacheWriteSourceNEQ(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNEQ(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceIn applies the In predicate on the "cache_write_source" field.
-func CacheWriteSourceIn(vs ...string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldIn(FieldCacheWriteSource, vs...))
-}
-
-// CacheWriteSourceNotIn applies the NotIn predicate on the "cache_write_source" field.
-func CacheWriteSourceNotIn(vs ...string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNotIn(FieldCacheWriteSource, vs...))
-}
-
-// CacheWriteSourceGT applies the GT predicate on the "cache_write_source" field.
-func CacheWriteSourceGT(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldGT(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceGTE applies the GTE predicate on the "cache_write_source" field.
-func CacheWriteSourceGTE(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldGTE(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceLT applies the LT predicate on the "cache_write_source" field.
-func CacheWriteSourceLT(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldLT(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceLTE applies the LTE predicate on the "cache_write_source" field.
-func CacheWriteSourceLTE(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldLTE(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceContains applies the Contains predicate on the "cache_write_source" field.
-func CacheWriteSourceContains(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldContains(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceHasPrefix applies the HasPrefix predicate on the "cache_write_source" field.
-func CacheWriteSourceHasPrefix(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldHasPrefix(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceHasSuffix applies the HasSuffix predicate on the "cache_write_source" field.
-func CacheWriteSourceHasSuffix(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldHasSuffix(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceIsNil applies the IsNil predicate on the "cache_write_source" field.
-func CacheWriteSourceIsNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldIsNull(FieldCacheWriteSource))
-}
-
-// CacheWriteSourceNotNil applies the NotNil predicate on the "cache_write_source" field.
-func CacheWriteSourceNotNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNotNull(FieldCacheWriteSource))
-}
-
-// CacheWriteSourceEqualFold applies the EqualFold predicate on the "cache_write_source" field.
-func CacheWriteSourceEqualFold(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEqualFold(FieldCacheWriteSource, v))
-}
-
-// CacheWriteSourceContainsFold applies the ContainsFold predicate on the "cache_write_source" field.
-func CacheWriteSourceContainsFold(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldContainsFold(FieldCacheWriteSource, v))
 }
 
 // InputCostEQ applies the EQ predicate on the "input_cost" field.
