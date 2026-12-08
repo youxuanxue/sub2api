@@ -10,10 +10,9 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestOpus55NonDefaultTemperature_NormalizedNotRejected(t *testing.T) {
-	// Policy A: Opus 5.5 defaults to adaptive thinking and Anthropic rejects
-	// non-default temperature, but the gateway normalizes on the Anthropic
-	// newapi bridge instead of returning a local client 400.
+func TestOpus55Temperature_OmittedNotPinned(t *testing.T) {
+	// Anthropic Opus 5.5 / API 2026-10-21 reject any temperature field,
+	// including 1. Normalize by omitting rather than local 400 or pin-to-1.
 	body := []byte(`{"model":"claude-opus-5-5","temperature":0.2,"messages":[{"role":"user","content":"hi"}]}`)
 	require.NoError(t, validateClaude55Request(body, "claude-opus-5-5"))
 
@@ -22,6 +21,6 @@ func TestOpus55NonDefaultTemperature_NormalizedNotRejected(t *testing.T) {
 		"claude-opus-5-5",
 		body,
 	)
-	require.InDelta(t, 1.0, gjson.GetBytes(got, "temperature").Float(), 1e-9)
+	require.False(t, gjson.GetBytes(got, "temperature").Exists(), string(got))
 	require.Equal(t, "hi", gjson.GetBytes(got, "messages.0.content").String())
 }

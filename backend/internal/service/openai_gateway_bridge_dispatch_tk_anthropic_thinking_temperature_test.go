@@ -10,7 +10,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestApplyNewAPIAnthropicThinkingTemperature_PinsNonDefaultTemperature(t *testing.T) {
+func TestApplyNewAPIAnthropicThinkingTemperature_OmitsDeprecatedSampling(t *testing.T) {
 	account := &Account{ChannelType: newapiconstant.ChannelTypeAnthropic}
 	cases := []struct {
 		name string
@@ -18,7 +18,7 @@ func TestApplyNewAPIAnthropicThinkingTemperature_PinsNonDefaultTemperature(t *te
 	}{
 		{
 			name: "reasoning_effort",
-			body: `{"model":"claude-opus-5-5","temperature":0.2,"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`,
+			body: `{"model":"claude-opus-5-5","temperature":0.2,"top_p":0.9,"top_k":40,"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`,
 		},
 		{
 			name: "reasoning max_tokens",
@@ -32,6 +32,36 @@ func TestApplyNewAPIAnthropicThinkingTemperature_PinsNonDefaultTemperature(t *te
 			name: "opus55 default thinking without signal",
 			body: `{"model":"claude-opus-5-5","temperature":0.2,"messages":[{"role":"user","content":"hi"}]}`,
 		},
+		{
+			name: "temperature already 1 still omitted",
+			body: `{"model":"claude-opus-5-5","temperature":1,"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`,
+		},
+		{
+			name: "sonnet 5.5",
+			body: `{"model":"claude-sonnet-5-5","temperature":0.4,"top_p":0.99,"messages":[{"role":"user","content":"hi"}]}`,
+		},
+		{
+			name: "haiku 5.5 fixed sampling",
+			body: `{"model":"claude-haiku-5-5","temperature":0.3,"top_p":0.99,"messages":[{"role":"user","content":"hi"}]}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := applyNewAPIAnthropicThinkingTemperature(account, gjson.Get(tc.body, "model").String(), []byte(tc.body))
+			require.False(t, gjson.GetBytes(got, "temperature").Exists(), string(got))
+			require.False(t, gjson.GetBytes(got, "top_p").Exists(), string(got))
+			require.False(t, gjson.GetBytes(got, "top_k").Exists(), string(got))
+			require.Equal(t, "hi", gjson.GetBytes(got, "messages.0.content").String())
+		})
+	}
+}
+
+func TestApplyNewAPIAnthropicThinkingTemperature_PinsLegacyThinkingTemperature(t *testing.T) {
+	account := &Account{ChannelType: newapiconstant.ChannelTypeAnthropic}
+	cases := []struct {
+		name string
+		body string
+	}{
 		{
 			name: "reasoning.effort xhigh",
 			body: `{"model":"claude-sonnet-4-5","temperature":0.3,"reasoning":{"effort":"xhigh"},"messages":[{"role":"user","content":"hi"}]}`,
@@ -63,17 +93,12 @@ func TestApplyNewAPIAnthropicThinkingTemperature_LeavesUnconstrainedRequests(t *
 		body    string
 	}{
 		{
-			name:    "temperature already 1",
-			account: anthropic,
-			body:    `{"model":"claude-opus-5-5","temperature":1,"reasoning_effort":"low","messages":[]}`,
-		},
-		{
 			name:    "non-opus without thinking signal",
 			account: anthropic,
 			body:    `{"model":"claude-sonnet-4-5","temperature":0.2,"messages":[]}`,
 		},
 		{
-			name:    "temperature omitted",
+			name:    "temperature omitted on opus55",
 			account: anthropic,
 			body:    `{"model":"claude-opus-5-5","reasoning_effort":"medium","messages":[]}`,
 		},

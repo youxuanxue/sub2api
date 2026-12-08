@@ -9,19 +9,25 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-// applyNewAPIAnthropicThinkingTemperature pins temperature to 1 when the
-// outbound Claude request will run with thinking enabled. new-api's Claude
-// adaptor copies client temperature and only rewrites it for "-thinking" /
-// a few Opus 4.x effort suffixes; otherwise Anthropic returns
-// "temperature may only be set to 1 when thinking is enabled".
+// applyNewAPIAnthropicThinkingTemperature normalizes outbound sampling for
+// Anthropic-channel new-api relays.
 //
-// Policy (aligned with new-api / LiteLLM / CLIProxyAPI): normalize outbound
-// sampling instead of failing the client. Opus 5.5 defaults to adaptive
-// thinking, so any non-default temperature on that model is pinned even
-// without an explicit thinking field.
+// Policy (aligned with Anthropic Opus 5.5 migration + API 2026-10-21):
+//   - Models that deprecate sampling (Opus 4.7+/Claude 5.x family, plus
+//     claude.RejectsTemperature): omit temperature/top_p/top_k entirely.
+//     Pinning to 1 still 400s with "`temperature` is deprecated for this model".
+//   - Older Claude with thinking enabled: pin non-1 temperature to 1 so
+//     Anthropic does not reject "temperature may only be set to 1 when thinking
+//     is enabled".
 func applyNewAPIAnthropicThinkingTemperature(account *Account, model string, body []byte) []byte {
 	if len(body) == 0 || account == nil || account.ChannelType != newapiconstant.ChannelTypeAnthropic {
 		return body
+	}
+	// Match Chat→Anthropic pinAnthropicThinkingTemperature: omit for the
+	// fixed-sampling set (incl. haiku-5-5) plus the broader TK deprecate gate
+	// (any sonnet/opus major ≥5, opus 4.7+).
+	if tkModelDeprecatesSamplingParams(model) || claude.HasFixedSampling(model) {
+		return tkStripTopLevelSamplingFields(body, body)
 	}
 	if !newAPIClaudeRequestEnablesThinking(model, body) {
 		return body
@@ -42,11 +48,9 @@ func newAPIClaudeRequestEnablesThinking(model string, body []byte) bool {
 	if model == "" || !strings.Contains(strings.ToLower(model), "claude") {
 		return false
 	}
-	// Opus 5.5 adaptive thinking is on by default at Anthropic; non-1
-	// temperature is rejected even when the client omits thinking fields.
-	if claude.IsOpus55(model) {
-		return true
-	}
+	// Opus 5.5+ / RejectsTemperature models never reach the pin path
+	// (omitted above). Detect thinking for older Claude that still accept
+	// temperature=1 under adaptive/thinking.
 	if strings.HasSuffix(model, "-thinking") {
 		return true
 	}

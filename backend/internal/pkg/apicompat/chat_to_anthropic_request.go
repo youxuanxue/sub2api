@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 )
 
 // ChatCompletionsToAnthropicRequest retains Messages cache placement locally;
@@ -68,16 +70,25 @@ func ChatCompletionsToAnthropicRequest(req *ChatCompletionsRequest) (*AnthropicR
 	if req.MaxCompletionTokens != nil && *req.MaxCompletionTokens > 0 {
 		out.MaxTokens = *req.MaxCompletionTokens
 	}
-	// Align with new-api / LiteLLM / applyNewAPIAnthropicThinkingTemperature:
-	// Anthropic rejects non-1 temperature when thinking is enabled (Opus 5.5
-	// adaptive is on by default after conversion). Pin outbound sampling
-	// instead of failing the Chat client.
+	// Align with applyNewAPIAnthropicThinkingTemperature / Anthropic Opus 5.5
+	// migration: models that deprecate sampling omit temperature entirely;
+	// older thinking-enabled Claude pins non-1 temperature to 1.
 	pinAnthropicThinkingTemperature(out)
 	return out, nil
 }
 
 func pinAnthropicThinkingTemperature(out *AnthropicRequest) {
-	if out == nil || out.Thinking == nil {
+	if out == nil {
+		return
+	}
+	// API 2026-10-21 / Opus 5.5 migration: omit sampling rather than pin to 1.
+	// HasFixedSampling already covers RejectsTemperature models.
+	if claude.HasFixedSampling(out.Model) {
+		out.Temperature = nil
+		out.TopP = nil
+		return
+	}
+	if out.Thinking == nil {
 		return
 	}
 	switch out.Thinking.Type {
