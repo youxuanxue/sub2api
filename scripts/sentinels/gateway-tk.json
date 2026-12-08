@@ -1557,9 +1557,9 @@
       "must_contain": [
         "func pinAnthropicThinkingTemperature(",
         "pinAnthropicThinkingTemperature(out)",
-        "claude.RejectsTemperature(out.Model) || claude.HasFixedSampling(out.Model)"
+        "claude.HasFixedSampling(out.Model)"
       ],
-      "rationale": "Chat→Messages omits temperature/top_p for models that deprecate sampling (Opus 5.5 / Claude 5.x / RejectsTemperature); older thinking-enabled Claude still pins temperature=1. Pinning Opus 5.5 to 1 still 400s upstream."
+      "rationale": "Chat→Messages omits temperature/top_p for HasFixedSampling models (Opus 5.5 / Claude 5.x / haiku-5-5); older thinking-enabled Claude still pins temperature=1. Pinning Opus 5.5 to 1 still 400s upstream."
     },
     {
       "path": "backend/internal/pkg/apicompat/chat_to_anthropic_image_effort_test.go",
@@ -5315,10 +5315,10 @@
         "func applyNewAPIAnthropicThinkingTemperature",
         "func newAPIClaudeRequestEnablesThinking",
         "account.ChannelType != newapiconstant.ChannelTypeAnthropic",
-        "tkModelDeprecatesSamplingParams(model) || claude.RejectsTemperature(model)",
+        "tkModelDeprecatesSamplingParams(model) || claude.HasFixedSampling(model)",
         "tkStripTopLevelSamplingFields(body, body)"
       ],
-      "rationale": "Anthropic Opus 5.5 / Claude 5.x deprecate sampling: omit temperature/top_p/top_k entirely (pinning to 1 still 400s). Older Claude with thinking still pins non-1 temperature to 1. Anthropic-channel only; must not local-400 the client."
+      "rationale": "Anthropic Opus 5.5 / Claude 5.x / HasFixedSampling deprecate sampling: omit temperature/top_p/top_k entirely (pinning to 1 still 400s). Aligns with Chat pinAnthropicThinkingTemperature. Older Claude with thinking still pins non-1 temperature to 1. Anthropic-channel only; must not local-400 the client."
     },
     {
       "path": "backend/internal/service/openai_gateway_bridge_dispatch_tk_anthropic_thinking_temperature_test.go",

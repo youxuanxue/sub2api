@@ -23,7 +23,10 @@ func applyNewAPIAnthropicThinkingTemperature(account *Account, model string, bod
 	if len(body) == 0 || account == nil || account.ChannelType != newapiconstant.ChannelTypeAnthropic {
 		return body
 	}
-	if tkModelDeprecatesSamplingParams(model) || claude.RejectsTemperature(model) {
+	// Match Chat→Anthropic pinAnthropicThinkingTemperature: omit for the
+	// fixed-sampling set (incl. haiku-5-5) plus the broader TK deprecate gate
+	// (any sonnet/opus major ≥5, opus 4.7+).
+	if tkModelDeprecatesSamplingParams(model) || claude.HasFixedSampling(model) {
 		return tkStripTopLevelSamplingFields(body, body)
 	}
 	if !newAPIClaudeRequestEnablesThinking(model, body) {

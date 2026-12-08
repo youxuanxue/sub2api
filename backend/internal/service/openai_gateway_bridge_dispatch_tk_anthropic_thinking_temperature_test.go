@@ -40,6 +40,10 @@ func TestApplyNewAPIAnthropicThinkingTemperature_OmitsDeprecatedSampling(t *test
 			name: "sonnet 5.5",
 			body: `{"model":"claude-sonnet-5-5","temperature":0.4,"top_p":0.99,"messages":[{"role":"user","content":"hi"}]}`,
 		},
+		{
+			name: "haiku 5.5 fixed sampling",
+			body: `{"model":"claude-haiku-5-5","temperature":0.3,"top_p":0.99,"messages":[{"role":"user","content":"hi"}]}`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

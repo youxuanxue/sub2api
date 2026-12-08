@@ -82,7 +82,8 @@ func pinAnthropicThinkingTemperature(out *AnthropicRequest) {
 		return
 	}
 	// API 2026-10-21 / Opus 5.5 migration: omit sampling rather than pin to 1.
-	if claude.RejectsTemperature(out.Model) || claude.HasFixedSampling(out.Model) {
+	// HasFixedSampling already covers RejectsTemperature models.
+	if claude.HasFixedSampling(out.Model) {
 		out.Temperature = nil
 		out.TopP = nil
 		return
