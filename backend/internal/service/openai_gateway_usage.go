@@ -401,6 +401,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		CacheCreation1hTokens:    result.Usage.CacheCreation1hTokens,
 		CacheCreation30mTokens:   result.Usage.CacheCreation30mInputTokens,
 		CacheCreation12hTokens:   result.Usage.CacheCreation12hInputTokens,
+		CacheWriteSource:         result.Usage.CacheWriteSource,
 		CacheReadTokens:          result.Usage.CacheReadInputTokens,
 		ImageOutputTokens:        result.Usage.ImageOutputTokens,
 		ImageInputTokens:         result.Usage.ImageInputTokens,

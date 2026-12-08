@@ -93,6 +93,8 @@ func (UsageLog) Fields() []ent.Field {
 		field.Int("cache_creation_12h_tokens").
 			Default(0),
 
+		field.String("cache_write_source").Optional(),
+
 		// 成本字段
 		field.Float("input_cost").
 			Default(0).

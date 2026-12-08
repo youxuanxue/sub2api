@@ -51,7 +51,8 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 	}
 	if !reported {
 		if wire.Get("prompt_tokens_details.cached_tokens").Type != gjson.Number || m.prefix == "" {
-			return payload
+			u.CacheWriteSource = "unavailable"
+			return setKimiCacheWriteSource(payload, u.CacheWriteSource)
 		}
 		if !m.counted {
 			m.blocks = countUsageEstimateText(m.prefix) / 256
@@ -74,5 +75,14 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 		u.CacheCreation1hTokens = write
 	}
 	logger.L().Info("kimi cache write metering", zap.String("request_id", m.requestID), zap.Int64("account_id", m.accountID), zap.String("model", m.model), zap.String("source", source), zap.String("billing_ttl", m.ttl), zap.Int("cache_write_tokens", write), zap.Int("cached_tokens", u.CacheReadInputTokens))
+	u.CacheWriteSource = source
+	return setKimiCacheWriteSource(updated, source)
+}
+
+func setKimiCacheWriteSource(payload, source string) string {
+	updated, err := sjson.Set(payload, "usage.prompt_tokens_details.cache_write_source", source)
+	if err != nil {
+		return payload
+	}
 	return updated
 }

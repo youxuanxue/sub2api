@@ -66,6 +66,7 @@ This does not change protocolrouter.Plan, account selection, billing or schema.
   The outgoing definitions are restricted to exactly the allowed set; mode and
   tool result history are preserved. Missing/duplicate references, unsupported
   tool types, empty sets and legacy function API combinations fail explicitly.
+- For kimi-k3 and kimi-k3.1-pro, required tool choice with no tools after dynamic promotion returns HTTP 400 with param `tool_choice`. Callers can declare top-level tools or use the system message format below.
 - Existing `auto`, `required`, `none` and ordinary tool round trips retain their
   existing behavior. This patch does not claim native allowed-tools support.
 - Moonshot dynamic tool injection is owned by `applyMoonshotK3DynamicToolsShape`.

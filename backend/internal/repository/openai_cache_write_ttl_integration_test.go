@@ -39,7 +39,7 @@ func TestUsageLogRepositoryCacheWriteTTLRoundTrip(t *testing.T) {
 			log := &service.UsageLog{
 				UserID: user.ID, APIKeyID: key.ID, AccountID: account.ID,
 				RequestID: uuid.NewString(), Model: "gpt-6-luna", InputTokens: 3,
-				CacheCreationTokens: 2399, CacheCreation30mTokens: 9, CacheCreation12hTokens: 2390,
+				CacheWriteSource: "upstream", CacheCreationTokens: 2399, CacheCreation30mTokens: 9, CacheCreation12hTokens: 2390,
 				CreatedAt: time.Now().UTC(),
 			}
 			switch mode {
@@ -57,6 +57,7 @@ func TestUsageLogRepositoryCacheWriteTTLRoundTrip(t *testing.T) {
 			}
 			stored, err := repo.GetByID(ctx, log.ID)
 			require.NoError(t, err)
+			require.Equal(t, "upstream", stored.CacheWriteSource)
 			require.Equal(t, 2399, stored.CacheCreationTokens)
 			require.Equal(t, 9, stored.CacheCreation30mTokens)
 			require.Equal(t, 2390, stored.CacheCreation12hTokens)

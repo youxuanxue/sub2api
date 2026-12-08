@@ -2016,6 +2016,7 @@ export interface UsageLog {
   cache_creation_1h_tokens: number
   cache_creation_30m_tokens?: number
   cache_creation_12h_tokens?: number
+  cache_write_source?: string
 
   input_cost: number
   output_cost: number

@@ -44,6 +44,9 @@ func applyMoonshotK3DynamicToolsShape(model string, body []byte) ([]byte, error)
 		kept = append(kept, msg.Value())
 	}
 	if len(promoted) == 0 {
+		if (model == "kimi-k3.1-pro" || model == "kimi-k3") && gjson.GetBytes(body, "tool_choice").String() == "required" && len(gjson.GetBytes(body, "tools").Array()) == 0 {
+			return body, newOpenAIInvalidParameterError("tool_choice", "tool_choice required needs at least one tool in tools or system message tools")
+		}
 		return body, nil
 	}
 

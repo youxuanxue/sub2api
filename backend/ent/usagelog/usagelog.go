@@ -60,6 +60,8 @@ const (
 	FieldCacheCreation30mTokens = "cache_creation_30m_tokens"
 	// FieldCacheCreation12hTokens holds the string denoting the cache_creation_12h_tokens field in the database.
 	FieldCacheCreation12hTokens = "cache_creation_12h_tokens"
+	// FieldCacheWriteSource holds the string denoting the cache_write_source field in the database.
+	FieldCacheWriteSource = "cache_write_source"
 	// FieldInputCost holds the string denoting the input_cost field in the database.
 	FieldInputCost = "input_cost"
 	// FieldOutputCost holds the string denoting the output_cost field in the database.
@@ -185,6 +187,7 @@ var Columns = []string{
 	FieldCacheCreation1hTokens,
 	FieldCacheCreation30mTokens,
 	FieldCacheCreation12hTokens,
+	FieldCacheWriteSource,
 	FieldInputCost,
 	FieldOutputCost,
 	FieldCacheCreationCost,
@@ -416,6 +419,11 @@ func ByCacheCreation30mTokens(opts ...sql.OrderTermOption) OrderOption {
 // ByCacheCreation12hTokens orders the results by the cache_creation_12h_tokens field.
 func ByCacheCreation12hTokens(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCacheCreation12hTokens, opts...).ToFunc()
+}
+
+// ByCacheWriteSource orders the results by the cache_write_source field.
+func ByCacheWriteSource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCacheWriteSource, opts...).ToFunc()
 }
 
 // ByInputCost orders the results by the input_cost field.

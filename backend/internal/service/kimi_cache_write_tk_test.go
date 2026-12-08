@@ -71,7 +71,12 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 					w := gjson.Get(payload, "usage.prompt_tokens_details.cache_write_tokens")
 					require.True(t, w.Exists())
 					require.EqualValues(t, tc.write, w.Int())
-					require.NotContains(t, payload, "estimated")
+					source := "estimated"
+					if tc.detail != "" {
+						source = "upstream"
+					}
+					require.Equal(t, source, result.Usage.CacheWriteSource)
+					require.Equal(t, source, gjson.Get(payload, "usage.prompt_tokens_details.cache_write_source").String())
 					tokens := result.Usage.billingUsageTokens()
 					require.Equal(t, 1183-tc.read-tc.write, tokens.InputTokens)
 					require.Equal(t, tc.read, tokens.CacheReadTokens)
@@ -96,4 +101,23 @@ func TestKimiCacheWriteInvalidOptions(t *testing.T) {
 		body := []byte(`{"model":"kimi-k3.1-pro","prompt_cache_options":` + opts + `}`)
 		require.Error(t, validateVolcKimiRequestLimits(body))
 	}
+}
+
+func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {
+	for _, tools := range []string{"", `,"tools":[]`} {
+		body := []byte(`{"messages":[{"role":"user","content":"calculate"}],"tool_choice":"required"` + tools + `}`)
+		_, err := applyMoonshotK3DynamicToolsShape("kimi-k3.1-pro", body)
+		var invalid *OpenAIInvalidParameterError
+		require.ErrorAs(t, err, &invalid)
+		require.Equal(t, "tool_choice", invalid.Param)
+	}
+}
+
+func TestKimiUnknownWriteDoesNotReportZero(t *testing.T) {
+	m := &kimiCacheWriteMeter{ttl: "1h"}
+	u := OpenAIUsage{InputTokens: 900}
+	result := m.apply(`{"usage":{"prompt_tokens":900,"prompt_tokens_details":{"cached_tokens":0}}}`, &u)
+	require.Equal(t, "unavailable", gjson.Get(result, "usage.prompt_tokens_details.cache_write_source").String())
+	require.False(t, gjson.Get(result, "usage.prompt_tokens_details.cache_write_tokens").Exists())
+	require.Equal(t, "unavailable", u.CacheWriteSource)
 }

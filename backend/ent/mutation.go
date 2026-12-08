@@ -56601,6 +56601,7 @@ type UsageLogMutation struct {
 	addcache_creation_30m_tokens *int
 	cache_creation_12h_tokens    *int
 	addcache_creation_12h_tokens *int
+	cache_write_source           *string
 	input_cost                   *float64
 	addinput_cost                *float64
 	output_cost                  *float64
@@ -57891,6 +57892,55 @@ func (m *UsageLogMutation) AddedCacheCreation12hTokens() (r int, exists bool) {
 func (m *UsageLogMutation) ResetCacheCreation12hTokens() {
 	m.cache_creation_12h_tokens = nil
 	m.addcache_creation_12h_tokens = nil
+}
+
+// SetCacheWriteSource sets the "cache_write_source" field.
+func (m *UsageLogMutation) SetCacheWriteSource(s string) {
+	m.cache_write_source = &s
+}
+
+// CacheWriteSource returns the value of the "cache_write_source" field in the mutation.
+func (m *UsageLogMutation) CacheWriteSource() (r string, exists bool) {
+	v := m.cache_write_source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCacheWriteSource returns the old "cache_write_source" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldCacheWriteSource(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCacheWriteSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCacheWriteSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCacheWriteSource: %w", err)
+	}
+	return oldValue.CacheWriteSource, nil
+}
+
+// ClearCacheWriteSource clears the value of the "cache_write_source" field.
+func (m *UsageLogMutation) ClearCacheWriteSource() {
+	m.cache_write_source = nil
+	m.clearedFields[usagelog.FieldCacheWriteSource] = struct{}{}
+}
+
+// CacheWriteSourceCleared returns if the "cache_write_source" field was cleared in this mutation.
+func (m *UsageLogMutation) CacheWriteSourceCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldCacheWriteSource]
+	return ok
+}
+
+// ResetCacheWriteSource resets all changes to the "cache_write_source" field.
+func (m *UsageLogMutation) ResetCacheWriteSource() {
+	m.cache_write_source = nil
+	delete(m.clearedFields, usagelog.FieldCacheWriteSource)
 }
 
 // SetInputCost sets the "input_cost" field.
@@ -59403,7 +59453,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 48)
+	fields := make([]string, 0, 49)
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -59472,6 +59522,9 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.cache_creation_12h_tokens != nil {
 		fields = append(fields, usagelog.FieldCacheCreation12hTokens)
+	}
+	if m.cache_write_source != nil {
+		fields = append(fields, usagelog.FieldCacheWriteSource)
 	}
 	if m.input_cost != nil {
 		fields = append(fields, usagelog.FieldInputCost)
@@ -59602,6 +59655,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.CacheCreation30mTokens()
 	case usagelog.FieldCacheCreation12hTokens:
 		return m.CacheCreation12hTokens()
+	case usagelog.FieldCacheWriteSource:
+		return m.CacheWriteSource()
 	case usagelog.FieldInputCost:
 		return m.InputCost()
 	case usagelog.FieldOutputCost:
@@ -59707,6 +59762,8 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldCacheCreation30mTokens(ctx)
 	case usagelog.FieldCacheCreation12hTokens:
 		return m.OldCacheCreation12hTokens(ctx)
+	case usagelog.FieldCacheWriteSource:
+		return m.OldCacheWriteSource(ctx)
 	case usagelog.FieldInputCost:
 		return m.OldInputCost(ctx)
 	case usagelog.FieldOutputCost:
@@ -59926,6 +59983,13 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCacheCreation12hTokens(v)
+		return nil
+	case usagelog.FieldCacheWriteSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCacheWriteSource(v)
 		return nil
 	case usagelog.FieldInputCost:
 		v, ok := value.(float64)
@@ -60441,6 +60505,9 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldSubscriptionID) {
 		fields = append(fields, usagelog.FieldSubscriptionID)
 	}
+	if m.FieldCleared(usagelog.FieldCacheWriteSource) {
+		fields = append(fields, usagelog.FieldCacheWriteSource)
+	}
 	if m.FieldCleared(usagelog.FieldAccountRateMultiplier) {
 		fields = append(fields, usagelog.FieldAccountRateMultiplier)
 	}
@@ -60520,6 +60587,9 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldSubscriptionID:
 		m.ClearSubscriptionID()
+		return nil
+	case usagelog.FieldCacheWriteSource:
+		m.ClearCacheWriteSource()
 		return nil
 	case usagelog.FieldAccountRateMultiplier:
 		m.ClearAccountRateMultiplier()
@@ -60633,6 +60703,9 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldCacheCreation12hTokens:
 		m.ResetCacheCreation12hTokens()
+		return nil
+	case usagelog.FieldCacheWriteSource:
+		m.ResetCacheWriteSource()
 		return nil
 	case usagelog.FieldInputCost:
 		m.ResetInputCost()
