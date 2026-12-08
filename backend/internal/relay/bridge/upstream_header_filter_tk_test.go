@@ -99,3 +99,39 @@ func TestUpstreamHeaderFilterStripsOnFlush(t *testing.T) {
 		t.Fatalf("supplier headers leaked on flush: %v", h)
 	}
 }
+
+func TestUpstreamHeaderFilterCapturesPreStripHeadersForBilling(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	c.Header("X-Request-Id", "tk-req")
+
+	restore := filterUpstreamResponseHeaders(c)
+	defer restore()
+
+	c.Writer.Header().Set("X-Openai-Request-Id", "req_tokensea_bridge")
+	c.Writer.Header().Set("X-Dashscope-Providerdeployid", "dash-hidden")
+	c.Writer.Header().Set("Content-Type", "application/json")
+	if _, err := c.Writer.Write([]byte(`{"ok":true}`)); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	if got := recorder.Header().Get("X-Openai-Request-Id"); got != "" {
+		t.Fatalf("client leaked x-openai-request-id: %q", got)
+	}
+	captured := CapturedUpstreamResponseHeaders(c)
+	if captured == nil {
+		t.Fatal("expected captured upstream headers")
+	}
+	if got := captured.Get("X-Openai-Request-Id"); got != "req_tokensea_bridge" {
+		t.Fatalf("captured x-openai-request-id = %q", got)
+	}
+	if got := captured.Get("X-Dashscope-Providerdeployid"); got != "dash-hidden" {
+		t.Fatalf("captured supplier header = %q", got)
+	}
+	outcome := attachCapturedUpstreamHeaders(c, &DispatchOutcome{Model: "m"})
+	if outcome.UpstreamHeaders.Get("X-Openai-Request-Id") != "req_tokensea_bridge" {
+		t.Fatalf("DispatchOutcome missing captured header: %v", outcome.UpstreamHeaders)
+	}
+}

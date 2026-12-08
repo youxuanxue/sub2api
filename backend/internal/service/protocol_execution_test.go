@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -357,6 +358,8 @@ func TestProtocolExecutionRouterFailsBeforeNetworkWhenExecutorIsMissing(t *testi
 func TestForwardResultFromOpenAIPreservesRouteBillingFacts(t *testing.T) {
 	effort := "high"
 	tier := "priority"
+	headers := http.Header{}
+	headers.Set("x-openai-request-id", "req_bridge_1")
 	got := ForwardResultFromOpenAI(&OpenAIForwardResult{
 		RequestID:                     "req_1",
 		Usage:                         OpenAIUsage{InputTokens: 14, OutputTokens: 3, CacheCreationInputTokens: 2, CacheReadInputTokens: 5, ImageOutputTokens: 11},
@@ -370,6 +373,7 @@ func TestForwardResultFromOpenAIPreservesRouteBillingFacts(t *testing.T) {
 		ServiceTier:                   &tier,
 		ImageCount:                    1,
 		SearchCount:                   2,
+		UpstreamHeaders:               headers,
 	})
 	if got == nil || got.RequestID != "req_1" || got.Model != "client-model" || got.UpstreamModel != "wire-model" {
 		t.Fatalf("converted result identity = %#v", got)
@@ -382,11 +386,16 @@ func TestForwardResultFromOpenAIPreservesRouteBillingFacts(t *testing.T) {
 		!got.UpstreamResponseModelConflict || !got.Stream || got.FirstTokenMs == nil || *got.FirstTokenMs != 9 {
 		t.Fatalf("converted route facts = %#v", got)
 	}
+	if got.UpstreamHeaders.Get("x-openai-request-id") != "req_bridge_1" {
+		t.Fatalf("converted UpstreamHeaders = %#v", got.UpstreamHeaders)
+	}
 }
 
 func TestOpenAIForwardResultFromForwardPreservesRouteBillingFacts(t *testing.T) {
 	effort := "high"
 	tier := "priority"
+	headers := http.Header{}
+	headers.Set("x-openai-request-id", "req_bridge_gemini")
 	got := OpenAIForwardResultFromForward(&ForwardResult{
 		RequestID:                     "req_gemini",
 		Usage:                         ClaudeUsage{InputTokens: 13, OutputTokens: 8, CacheCreationInputTokens: 3, CacheReadInputTokens: 5, ImageOutputTokens: 21},
@@ -400,6 +409,7 @@ func TestOpenAIForwardResultFromForwardPreservesRouteBillingFacts(t *testing.T) 
 		ServiceTier:                   &tier,
 		ImageCount:                    2,
 		SearchCount:                   4,
+		UpstreamHeaders:               headers,
 	})
 	if got == nil || got.RequestID != "req_gemini" || got.Model != "client-model" || got.UpstreamModel != "wire-model" {
 		t.Fatalf("converted result identity = %#v", got)
@@ -411,6 +421,9 @@ func TestOpenAIForwardResultFromForwardPreservesRouteBillingFacts(t *testing.T) 
 	if got.ReasoningEffort != &effort || got.ServiceTier != &tier || got.ImageCount != 2 || got.SearchCount != 4 ||
 		!got.UpstreamResponseModelConflict || !got.Stream || got.FirstTokenMs == nil || *got.FirstTokenMs != 12 {
 		t.Fatalf("converted route facts = %#v", got)
+	}
+	if got.UpstreamHeaders.Get("x-openai-request-id") != "req_bridge_gemini" {
+		t.Fatalf("converted UpstreamHeaders = %#v", got.UpstreamHeaders)
 	}
 }
 

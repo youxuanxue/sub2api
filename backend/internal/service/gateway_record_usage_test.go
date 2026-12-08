@@ -837,29 +837,56 @@ func TestGatewayServiceRecordUsage_ConfiguredUpstreamRequestIDHeader(t *testing.
 	headers.Set("x-openai-request-id", "req_tokensea_messages")
 	headers.Set("x-request-id", "should-not-win")
 
-	usageRepo := &openAIRecordUsageLogRepoStub{}
-	billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
-	svc := newGatewayRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
+	t.Run("records_configured_header", func(t *testing.T) {
+		usageRepo := &openAIRecordUsageLogRepoStub{}
+		billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+		svc := newGatewayRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
 
-	err := svc.RecordUsage(context.Background(), &RecordUsageInput{
-		Result: &ForwardResult{
-			RequestID:       "local:gateway-configured-header",
-			UpstreamHeaders: headers,
-			Usage:           ClaudeUsage{InputTokens: 5, OutputTokens: 3},
-			Model:           "claude-opus-5-5",
-			Duration:        time.Second,
-		},
-		APIKey: &APIKey{ID: 511},
-		User:   &User{ID: 611},
-		Account: &Account{
-			ID: 711,
-			Extra: map[string]any{
-				AccountExtraUpstreamRequestIDHeader: "x-openai-request-id",
+		err := svc.RecordUsage(context.Background(), &RecordUsageInput{
+			Result: &ForwardResult{
+				RequestID:       "local:gateway-configured-header",
+				UpstreamHeaders: headers.Clone(),
+				Usage:           ClaudeUsage{InputTokens: 5, OutputTokens: 3},
+				Model:           "claude-opus-5-5",
+				Duration:        time.Second,
 			},
-		},
+			APIKey: &APIKey{ID: 511},
+			User:   &User{ID: 611},
+			Account: &Account{
+				ID: 711,
+				Extra: map[string]any{
+					AccountExtraUpstreamRequestIDHeader: "x-openai-request-id",
+				},
+			},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, usageRepo.lastLog)
+		require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
+		require.Equal(t, "req_tokensea_messages", *usageRepo.lastLog.UpstreamRequestID)
 	})
-	require.NoError(t, err)
-	require.NotNil(t, usageRepo.lastLog)
-	require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
-	require.Equal(t, "req_tokensea_messages", *usageRepo.lastLog.UpstreamRequestID)
+
+	t.Run("defaults_for_newapi_bridge_headers", func(t *testing.T) {
+		usageRepo := &openAIRecordUsageLogRepoStub{}
+		billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+		svc := newGatewayRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
+
+		// Mimic gateway_bridge_dispatch wiring: ForwardResult.UpstreamHeaders comes from
+		// DispatchOutcome after pre-strip capture (x-openai-request-id is not client-visible).
+		err := svc.RecordUsage(context.Background(), &RecordUsageInput{
+			Result: &ForwardResult{
+				RequestID:       "local:gateway-newapi-default-header",
+				UpstreamHeaders: headers.Clone(),
+				Usage:           ClaudeUsage{InputTokens: 5, OutputTokens: 3},
+				Model:           "gpt-6-astra",
+				Duration:        time.Second,
+			},
+			APIKey:  &APIKey{ID: 512},
+			User:    &User{ID: 612},
+			Account: &Account{ID: 712, Platform: PlatformNewAPI},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, usageRepo.lastLog)
+		require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
+		require.Equal(t, "req_tokensea_messages", *usageRepo.lastLog.UpstreamRequestID)
+	})
 }
