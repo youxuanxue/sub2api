@@ -28,7 +28,7 @@ func TestPublicCatalog_PlanSuppliedModelsKeepOEMVendor(t *testing.T) {
 		"kimi-k3.1-pro":       "moonshot",
 		"qwen3.7-plus":        "dashscope",
 		"doubao-seed-2.1-pro": "volcengine", // ByteDance OEM / Ark native
-		"minimax-m3":          "minimax",
+		"minimax-m4":          "minimax",
 		"minimax-m3.1-flash":  "minimax",
 	}
 	for id, want := range cases {

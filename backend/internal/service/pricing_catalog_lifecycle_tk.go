@@ -51,6 +51,11 @@ var catalogModelWithdrawals = []catalogModelWithdrawal{
 		ModelIDs: []string{"minimax-m2.7"},
 	},
 	{
+		Source:   "https://www.volcengine.com/docs/82379/2366394",
+		Sunset:   "2026-12-08",
+		ModelIDs: []string{"minimax-m3"},
+	},
+	{
 		Source: "https://www.volcengine.com/docs/82379/2375486",
 		Sunset: "2026-10-08",
 		ModelIDs: []string{

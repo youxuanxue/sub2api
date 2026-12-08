@@ -295,6 +295,7 @@ var volcEngineAgentPlanForbiddenModelMappingKeys = []string{
 	"kimi-k2.6",
 	"kimi-k2.7-code",
 	"minimax-m2.7",
+	"minimax-m3",
 }
 
 func volcEngineAgentPlanMappingKeyForbidden(key string) bool {
