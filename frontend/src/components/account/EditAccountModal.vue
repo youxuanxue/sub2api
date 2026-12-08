@@ -4261,7 +4261,7 @@ const showUpstreamBillingProbeControls = computed(
   () => props.account?.type === 'apikey' && supportsUpstreamBillingProbe(props.account.platform)
 )
 const mixedScheduling = ref(false) // For antigravity accounts: enable mixed scheduling
-// 上游ID：直接上游声明请求标识的响应头名，留空不记录。
+// 上游ID：直接上游声明请求标识的响应头名；留空按平台默认探测。
 const upstreamRequestIdHeader = ref('')
 const readUpstreamRequestIdHeader = (extra: unknown): string => {
   const value = (extra as Record<string, unknown> | undefined)?.upstream_request_id_header

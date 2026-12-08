@@ -577,6 +577,7 @@ func ForwardResultFromOpenAI(result *OpenAIForwardResult) *ForwardResult {
 		ImageSizeBreakdown:            imageSizeBreakdown,
 		SearchCount:                   result.SearchCount,
 		AudioUsage:                    result.AudioUsage,
+		UpstreamHeaders:               cloneHTTPHeader(result.UpstreamHeaders),
 		protocolRouteFacts:            result.protocolRouteFacts,
 	}
 }
@@ -615,6 +616,7 @@ func OpenAIForwardResultFromForward(result *ForwardResult) *OpenAIForwardResult 
 		ImageSizeBreakdown:            imageSizeBreakdown,
 		SearchCount:                   result.SearchCount,
 		AudioUsage:                    result.AudioUsage,
+		UpstreamHeaders:               cloneHTTPHeader(result.UpstreamHeaders),
 		protocolRouteFacts:            result.protocolRouteFacts,
 	}
 }

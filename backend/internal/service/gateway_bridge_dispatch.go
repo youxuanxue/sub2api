@@ -129,12 +129,13 @@ func (s *GatewayService) ForwardAsChatCompletionsDispatched(
 		upstreamModel = out.Model
 	}
 	return &ForwardResult{
-		Model:         out.Model,
-		UpstreamModel: upstreamModel,
-		Stream:        out.Stream,
-		Duration:      out.Duration,
-		Usage:         claudeUsageFromNewAPIDTO(out.Usage),
-		ImageCount:    out.ImageCount,
+		Model:           out.Model,
+		UpstreamModel:   upstreamModel,
+		Stream:          out.Stream,
+		Duration:        out.Duration,
+		Usage:           claudeUsageFromNewAPIDTO(out.Usage),
+		ImageCount:      out.ImageCount,
+		UpstreamHeaders: out.UpstreamHeaders,
 	}, nil
 }
 
@@ -187,10 +188,11 @@ func (s *GatewayService) ForwardAsResponsesDispatched(
 		upstreamModel = out.Model
 	}
 	return &ForwardResult{
-		Model:         out.Model,
-		UpstreamModel: upstreamModel,
-		Stream:        out.Stream,
-		Duration:      out.Duration,
-		Usage:         claudeUsageFromNewAPIDTO(out.Usage),
+		Model:           out.Model,
+		UpstreamModel:   upstreamModel,
+		Stream:          out.Stream,
+		Duration:        out.Duration,
+		Usage:           claudeUsageFromNewAPIDTO(out.Usage),
+		UpstreamHeaders: out.UpstreamHeaders,
 	}, nil
 }

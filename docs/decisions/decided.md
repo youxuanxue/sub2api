@@ -22,6 +22,7 @@
 
 ## QA 采集与归档
 
+- **用量默认记录上游 request id**（2026-12-08）：`usage_logs.upstream_request_id` 默认按平台候选响应头探测落库（如 OpenAI/NewAPI：`x-openai-request-id`→`x-oneapi-request-id`→`x-request-id`→`request-id`；Anthropic：`request-id` 优先）。账户 `extra.upstream_request_id_header` 仅作覆盖（只读指定头）；留空不再表示「不记录」。owner `upstream_request_id.go` + 中央计费 `RecordUsage`。
 - **按用户关闭采集**（2026-11-18）：`users.qa_capture_enabled` 默认 true；false 时网关不持久化该用户请求/响应正文与 QA blob。Admin API 与用户编辑 UI 可改，站点级 `qa_capture.enabled` 可保持开启。
 - **现网角色口径**（2026-12-02，覆盖 11-18 的 compute@tk.com 结论）：`role=admin` → false，其余未软删用户 → true；经 Admin API 写入以失效 auth cache。
 - **false 同时抑制 ops_error_logs**（2026-11-21）：只针对能归因到用户的条目；平台级故障与未认证流量照常记录，否则运维会对真实事故失明。owner `handler/ops_error_logger_tk_qa_capture_optout.go`。
