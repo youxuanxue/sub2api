@@ -1625,9 +1625,12 @@
     {
       "path": "backend/internal/service/antigravity_gateway_streaming.go",
       "must_contain": [
-        "candidate[\"finishReason\"] = finishReason"
+        "finalResponse := metadata.response(last, lastWithParts, collectedParts)",
+        "if isGeminiTerminalFinishReason(reason)",
+        "candidate[\"finishReason\"] = extractGeminiFinishReason(m.terminal)",
+        "response[\"usageMetadata\"] = m.usageMetadata"
       ],
-      "rationale": "Retain terminal SSE reasons independently of image parts and later usage-only events; otherwise the Images facade mistakes complete output for partial output."
+      "rationale": "Keep terminal status and reported usage across separate Antigravity frames so buffered clients preserve truncation, image completion and metering."
     },
     {
       "path": "backend/internal/service/gemini_images_adapter_tk_test.go",
@@ -10551,7 +10554,7 @@
     {
       "path": "backend/internal/service/antigravity_gateway_streaming.go",
       "must_contain": [
-        "finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)",
+        "mergeCollectedPartsToResponse(pickGeminiCollectResult(last, lastWithParts), parts)",
         "return antigravity.IsImageModel(model)"
       ],
       "rationale": "isImageGenerationModel delegates to the canonical antigravity.IsImageModel (single source of truth for gemini-native image detection; #814 R-002 consolidation). antigravity_gateway_service.go is a large gateway file that attracts upstream merges; one that rewrites this helper could silently restore the old hardcoded gemini-image allowlist body, re-forking the predicate into 3 divergent copies and silently failing to bill future gemini image models (imageCount never fires). Pinning the one-line delegation keeps the dedup mechanical. Pairs with the antigravity.IsImageModel definition sentinel (antigravity.json) and the TestIsImageGenerationModel_DelegatesToCanonical behavioral guard."

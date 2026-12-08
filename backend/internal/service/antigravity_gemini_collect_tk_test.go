@@ -19,7 +19,9 @@ func TestAntigravityGeminiCollectPreservesEarlyToolsAndThinking(t *testing.T) {
 	chunks := []string{
 		`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"echo","args":{"value":"OK"}},"thoughtSignature":"tool-signature"},{"text":"private thought","thought":true}]}}]}`,
 		`{"candidates":[{"content":{"role":"model","parts":[{"text":"Done","thoughtSignature":"text-signature"},{"inlineData":{"mimeType":"image/png","data":"first"}}]}}]}`,
-		`{"candidates":[{"content":{"role":"model","parts":[{"text":"."},{"inlineData":{"mimeType":"image/png","data":"second"}}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":7}}`,
+		`{"candidates":[{"content":{"role":"model","parts":[{"text":"."},{"inlineData":{"mimeType":"image/png","data":"second"}}]}}]}`,
+		`{"candidates":[{"finishReason":"STOP"}]}`,
+		`{"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":7}}`,
 	}
 	var wire strings.Builder
 	for _, chunk := range chunks {
@@ -32,6 +34,9 @@ func TestAntigravityGeminiCollectPreservesEarlyToolsAndThinking(t *testing.T) {
 	result, err := newAntigravityTestService(&config.Config{}).handleGeminiStreamToNonStreaming(c, &http.Response{Body: io.NopCloser(strings.NewReader(wire.String()))}, time.Now(), "gemini-3.8-flash")
 	require.NoError(t, err)
 	require.Equal(t, 11, result.usage.InputTokens)
+	require.Equal(t, 7, result.usage.OutputTokens)
+	require.EqualValues(t, 11, gjson.GetBytes(rec.Body.Bytes(), "usageMetadata.promptTokenCount").Int())
+	require.EqualValues(t, 7, gjson.GetBytes(rec.Body.Bytes(), "usageMetadata.candidatesTokenCount").Int())
 	require.Equal(t, "STOP", gjson.GetBytes(rec.Body.Bytes(), "candidates.0.finishReason").String())
 	var output map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &output))

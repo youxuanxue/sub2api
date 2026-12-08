@@ -106,12 +106,16 @@ func geminiCandidateHasTerminalFinishReason(candidate gjson.Result) bool {
 		if value.Type != gjson.String && value.Type != gjson.Number {
 			continue
 		}
-		reason := strings.ToUpper(strings.TrimSpace(value.String()))
-		if reason != "" && reason != "0" && reason != "FINISH_REASON_UNSPECIFIED" {
+		if isGeminiTerminalFinishReason(value.String()) {
 			return true
 		}
 	}
 	return false
+}
+
+func isGeminiTerminalFinishReason(reason string) bool {
+	reason = strings.ToUpper(strings.TrimSpace(reason))
+	return reason != "" && reason != "0" && reason != "FINISH_REASON_UNSPECIFIED"
 }
 
 // IsTruncated 判定上游是否在任何终止信号之前结束。

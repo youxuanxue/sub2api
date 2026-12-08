@@ -489,12 +489,11 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	scanner.Buffer(scanBuf[:0], maxLineSize)
 	scanner.Split(newBoundedSSESplit(s.settingService.cfg, maxLineSize, nil))
 
-	usage := &ClaudeUsage{}
+	var metadata collectedGeminiMetadata
 	var firstTokenMs *int
 	var last map[string]any
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any
-	var finishReason string
 
 	type scanEvent struct {
 		line string
@@ -601,17 +600,11 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 
 			last = parsed
 
-			// 提取 usage
-			if u := extractGeminiUsage(inner); u != nil {
-				usage = u
-			}
+			metadata.observe(parsed, inner)
 
 			// Check for MALFORMED_FUNCTION_CALL
 			if candidates, ok := parsed["candidates"].([]any); ok && len(candidates) > 0 {
 				if cand, ok := candidates[0].(map[string]any); ok {
-					if fr, ok := cand["finishReason"].(string); ok && fr != "" {
-						finishReason = fr
-					}
 					if fr, ok := cand["finishReason"].(string); ok && fr == "MALFORMED_FUNCTION_CALL" {
 						logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] MALFORMED_FUNCTION_CALL detected in forward non-stream collect")
 						if content, ok := cand["content"]; ok {
@@ -640,9 +633,6 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	}
 
 returnResponse:
-	// 选择最后一个有效响应
-	finalResponse := pickGeminiCollectResult(last, lastWithParts)
-
 	// 处理空响应情况 — 触发同账号重试 + failover 切换账号
 	if last == nil && lastWithParts == nil {
 		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] warning: empty stream response (gemini non-stream), triggering failover")
@@ -654,8 +644,7 @@ returnResponse:
 	}
 
 	// TK: Preserve tools, thought signatures and ordered media via the shared collector.
-	finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)
-	setCollectedGeminiFinishReason(finalResponse, finishReason)
+	finalResponse := metadata.response(last, lastWithParts, collectedParts)
 
 	// Complete upstream JSON with no inlineData is a content outcome, not an
 	// account fault. Return a plain error so Images/native ingress fails once
@@ -672,7 +661,7 @@ returnResponse:
 	}
 	c.Data(http.StatusOK, "application/json", respBody)
 
-	return &antigravityStreamResult{usage: usage, firstTokenMs: firstTokenMs}, nil
+	return &antigravityStreamResult{usage: &metadata.usage, firstTokenMs: firstTokenMs}, nil
 }
 
 // getOrCreateGeminiParts 获取 Gemini 响应的 parts 结构，返回深拷贝和更新回调
@@ -718,15 +707,44 @@ func getOrCreateGeminiParts(response map[string]any) (result map[string]any, exi
 	return result, existingParts, setParts
 }
 
-// The terminal frame can arrive after the last content and before a usage-only frame.
-func setCollectedGeminiFinishReason(response map[string]any, finishReason string) {
-	candidates, _ := response["candidates"].([]any)
-	if finishReason == "" || len(candidates) == 0 {
-		return
+// Text, terminal status and cumulative usage can arrive in three different frames.
+type collectedGeminiMetadata struct {
+	terminal      map[string]any
+	usageMetadata any
+	usage         ClaudeUsage
+}
+
+func (m *collectedGeminiMetadata) observe(frame map[string]any, raw []byte) string {
+	reason := extractGeminiFinishReason(frame)
+	if isGeminiTerminalFinishReason(reason) {
+		m.terminal = frame
 	}
-	if candidate, ok := candidates[0].(map[string]any); ok {
-		candidate["finishReason"] = finishReason
+	if frame["usageMetadata"] != nil {
+		if usage := extractGeminiUsage(raw); usage != nil {
+			m.usage = *usage
+			m.usageMetadata = frame["usageMetadata"]
+		}
 	}
+	return reason
+}
+
+func (m *collectedGeminiMetadata) response(last, lastWithParts map[string]any, parts []map[string]any) map[string]any {
+	if m.terminal != nil {
+		last = m.terminal
+	}
+	response := mergeCollectedPartsToResponse(pickGeminiCollectResult(last, lastWithParts), parts)
+	if m.terminal != nil && lastWithParts != nil {
+		candidates, _ := response["candidates"].([]any)
+		if len(candidates) > 0 {
+			if candidate, ok := candidates[0].(map[string]any); ok {
+				candidate["finishReason"] = extractGeminiFinishReason(m.terminal)
+			}
+		}
+	}
+	if m.usageMetadata != nil {
+		response["usageMetadata"] = m.usageMetadata
+	}
+	return response
 }
 
 // mergeCollectedPartsToResponse 将收集的所有 parts 合并到 Gemini 响应中
@@ -929,7 +947,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any // 收集所有 parts（包括 text、thinking、functionCall、inlineData 等）
 	var meaningfulResponse bool
-	var finishReason string
+	var metadata collectedGeminiMetadata
 
 	type scanEvent struct {
 		line string
@@ -1028,12 +1046,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			}
 
 			// 最后的错误帧可能没有 parts，必须在聚合选择前保留失败原因。
-			reason := extractGeminiFinishReason(parsed)
+			reason := metadata.observe(parsed, inner)
 			if reason == "MALFORMED_FUNCTION_CALL" {
 				return nil, nil, antigravity.ErrMalformedFunctionCall
-			}
-			if reason != "" {
-				finishReason = reason
 			}
 
 			last = parsed
@@ -1046,7 +1061,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 				// 收集所有 parts（text、thinking、functionCall、inlineData 等）
 				collectedParts = append(collectedParts, parts...)
 			}
-			if len(parts) > 0 || strings.TrimSpace(reason) != "" {
+			if len(parts) > 0 || metadata.terminal != nil {
 				meaningfulResponse = true
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())
@@ -1075,14 +1090,7 @@ returnResponse:
 		}
 	}
 
-	// 选择最后一个有效响应
-	finalResponse := pickGeminiCollectResult(last, lastWithParts)
-
-	// 将收集的所有 parts 合并到最终响应中
-	if len(collectedParts) > 0 {
-		finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)
-	}
-	setCollectedGeminiFinishReason(finalResponse, finishReason)
+	finalResponse := metadata.response(last, lastWithParts, collectedParts)
 
 	// Image models must deliver inlineData; empty success would still bill when
 	// ImageCount was hardcoded to 1. Fail closed before Claude/Chat conversion.
