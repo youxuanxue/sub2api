@@ -21556,6 +21556,58 @@
         "out.UpstreamHeaders = CapturedUpstreamResponseHeaders(c)"
       ],
       "rationale": "DispatchOutcome must carry CapturedUpstreamResponseHeaders so gateway bridge dispatch can populate ForwardResult/OpenAIForwardResult.UpstreamHeaders for RecordUsage."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_chat_tools_reasoning_shape_tk.go",
+      "must_contain": [
+        "func shapeOpenAIChatToolsReasoningEffort(body []byte, model string) ([]byte, error)",
+        "openai.ChatCompletionsToolsRequireReasoningNone(model)",
+        "chatBodyHasFunctionTools(body)",
+        "sjson.SetBytes(out, \"reasoning_effort\", \"none\")"
+      ],
+      "rationale": "Chat outbound owner that pins reasoning_effort=none when gpt-6-sol/luna/6.2-sol/astra carry function tools, so declared chat_completions stays usable without Plan forced Responses (prod OpenCode/tokensea 400)."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_chat_tools_reasoning_shape_tk_test.go",
+      "must_contain": [
+        "func TestShapeOpenAIChatToolsReasoningEffort(",
+        "func TestGPT62RawChatToolsShapeReasoningNoneAndForward(",
+        "func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(",
+        "NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools"
+      ],
+      "rationale": "Focused regressions for Chat tools effort pin: helper unit, raw Chat forward, and the NewAPI/tokensea dispatch path that produced the prod Provider API 400."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_chat_completions_raw.go",
+      "must_contain": [
+        "shapedBody, shapeErr := shapeOpenAIChatToolsReasoningEffort(body, upstreamModel)",
+        "openai.RequiresResponsesForToolCalls(upstreamModel) && chatBodyHasFunctionTools(body)"
+      ],
+      "rationale": "Raw Chat Completions must apply the tools+reasoning_effort=none pin before GPT-6.1/6.2 effort validation and before the remaining RequiresResponsesForToolCalls gate (6.1-sol/terra only)."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_bridge_dispatch.go",
+      "must_contain": [
+        "body, err = shapeOpenAIChatToolsReasoningEffort(body, bridgeModel)"
+      ],
+      "rationale": "NewAPI Chat bridge dispatch (tokensea/OpenAI channels) must pin tools+effort before adaptor forward — the prod OpenCode gpt-6.2-sol path that previously leaked Provider API 400."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_request_body.go",
+      "must_contain": [
+        "allowNoneWithTools := openai.ChatCompletionsAllowsReasoningNoneWithTools(model) && chatBodyHasFunctionTools(body)",
+        "if allowNoneWithTools && strings.EqualFold(strings.TrimSpace(effort), \"none\")"
+      ],
+      "rationale": "gpt-6.2-sol/astra normally reject reasoning_effort=none, but Chat Completions with function tools requires the none escape hatch after outbound shaping."
+    },
+    {
+      "path": "backend/internal/pkg/openai/constants.go",
+      "must_contain": [
+        "func ChatCompletionsToolsRequireReasoningNone(model string) bool",
+        "func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool",
+        "return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)"
+      ],
+      "rationale": "RequiresResponsesForToolCalls stays on gpt-6.1-sol/terra only; gpt-6.2-sol/astra Chat tools are served via reasoning_effort=none pin predicates instead of forced Responses."
     }
   ]
 }
