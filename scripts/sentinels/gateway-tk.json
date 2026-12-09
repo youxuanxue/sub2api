@@ -21515,6 +21515,7 @@
       "must_contain": [
         "func TestKimiCacheWriteSettlement(",
         "func TestKimiCacheWriteInvalidOptions(",
+        "func TestKimiCacheWriteHeadersSurviveLargeStreamPending(",
         "rec.Header().Get(kimiCacheWriteHeader5m)"
       ],
       "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, and settlement across streaming and buffered Chat."

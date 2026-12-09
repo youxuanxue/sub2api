@@ -482,15 +482,13 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			}
 		}
 		if !clientOutputStarted && pendingBytes+len(line)+1 > candidateChatPendingLimit {
-			if cacheMeter != nil && !cacheMeter.ready {
-				// Unlock header hold with zeros so long streams are not pinned
-				// in memory waiting for a late usage chunk.
-				cacheMeter.ensureHeaders()
-			}
 			if !businessOutputSeen {
 				pendingLimitExceeded = true
 				break
 			}
+			// businessOutputSeen but still holding for Kimi Msh headers: keep
+			// buffering until usage settles. Do not unlock with write=0 — that
+			// value means "no write" on the Moonshot wire, not "unknown".
 		}
 		writeLine(line)
 		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
