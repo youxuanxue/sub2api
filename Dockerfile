@@ -52,6 +52,8 @@ RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/stor
 COPY sub2api/frontend/ ./
 COPY sub2api/scripts/checks/frontend-dist-freshness.py /build/sub2api/scripts/checks/frontend-dist-freshness.py
 COPY sub2api/docs/legal/ /build/sub2api/docs/legal/
+# vue-tsc on this tree OOMs the default Node heap (release v1.8.405 GHA evidence).
+ENV NODE_OPTIONS=--max-old-space-size=8192
 RUN pnpm run build
 
 # -----------------------------------------------------------------------------

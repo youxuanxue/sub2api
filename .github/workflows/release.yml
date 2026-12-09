@@ -140,6 +140,9 @@ jobs:
         working-directory: frontend
 
       - name: Build frontend
+        # vue-tsc on this tree OOMs the default ~2GiB Node heap (seen on v1.8.405).
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm run build
         working-directory: frontend
 
