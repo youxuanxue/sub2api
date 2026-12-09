@@ -27,6 +27,8 @@ on:
         description: Optional git ref/SHA for manual SSOT delta offline gate
         required: false
         type: string
+  # Private Actions budget: Monday schedule only fills browser + security
+  # (not a full CI duplicate of main push). Push skips those heavy jobs.
   schedule:
     - cron: '0 3 * * 1'
 
@@ -78,7 +80,7 @@ jobs:
 
   shell:
     needs: changes
-    if: (github.event_name != 'workflow_dispatch' || inputs.suite != 'unit-cache-benchmark') && (needs.changes.outputs.all == 'true' || needs.changes.outputs.deploy == 'true')
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.suite != 'unit-cache-benchmark') && (needs.changes.outputs.all == 'true' || needs.changes.outputs.deploy == 'true')
     # macos-15 runners queued for minutes, and assigned jobs sat ~15 minutes
     # with no steps (2026-10-22). These checks are bash/sh. The lifecycle test
     # fakes container, curl, and plutil; permission reads accept BSD and GNU stat.
@@ -437,10 +439,10 @@ jobs:
 
   candidate-browser:
     needs: changes
-    # Private Actions budget: Playwright e2e stays mandatory on main push /
-    # manual suite, but is skipped on pull_request syncs (~5–6 billable min
-    # each). PRs still run unit/integration/lint/frontend checks.
-    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
+    # Private Actions budget: Playwright e2e on Monday schedule + manual suite
+    # only (~4 billable min). Skipped on push/PR; PRs still run unit/
+    # integration/lint/frontend checks.
+    if: ((github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -538,9 +540,9 @@ jobs:
 
   backend-security:
     needs: changes
-    # Skip on pull_request to conserve private Actions minutes; main push +
-    # Monday schedule + manual security suite still cover the gate.
-    if: (github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true')
+    # Private Actions budget: skip push/PR; Monday schedule + manual security
+    # suite cover gosec + govulncheck.
+    if: ((github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -569,21 +571,11 @@ jobs:
           expected=$(awk '/^go /{print $2; exit}' backend/go.mod)
           go version | grep -Fq "go${expected}"
       - name: Run gosec lint
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.14.0
           args: --enable-only gosec --concurrency=4 --timeout=30m
           working-directory: backend
-      - name: Note gosec scope (push/PR runs)
-        # Honesty signal: on push/PR this job runs ONLY govulncheck — gosec static
-        # analysis is gated to schedule/dispatch above. Without this note a green
-        # `backend-security` check on a PR reads as "gosec passed" when it never
-        # ran. Zero-cost; surfaces the gap in the log + step summary.
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        run: |
-          echo "::notice title=gosec scope::gosec static analysis runs weekly (Mon 03:00 UTC) and on manual dispatch — NOT on push/PR. This run executed govulncheck only."
-          echo "ℹ️ \`backend-security\` on push/PR runs **govulncheck only**. gosec static analysis runs weekly (Mon 03:00 UTC) + manual dispatch (\`suite: security\`)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run govulncheck
         working-directory: backend
         run: |
@@ -596,7 +588,8 @@ jobs:
 
   frontend-security:
     needs: changes
-    if: (github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.frontend == 'true')
+    # Private Actions budget: skip push/PR; Monday schedule + manual security.
+    if: ((github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -619,6 +612,7 @@ jobs:
         uses: ./.github/actions/pnpm-audit
 
   release-helpers:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

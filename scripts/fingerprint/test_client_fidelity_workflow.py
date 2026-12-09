@@ -19,7 +19,7 @@ class ClientFidelityWorkflowContractTest(unittest.TestCase):
 
     def test_one_scheduled_manual_umbrella_remains(self) -> None:
         self.assertIn("schedule:", self.text)
-        self.assertIn('cron: "3 23 * * 3"', self.text)
+        self.assertIn('cron: "3 23 1,15 * *"', self.text)
         self.assertIn("workflow_dispatch:", self.text)
         self.assertIn("release-scan:", self.text)
         self.assertIn("prod-aggregate:", self.text)

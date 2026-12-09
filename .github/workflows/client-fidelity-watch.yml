@@ -1,14 +1,14 @@
 name: Client Fidelity Watch
 
-# Umbrella weekly watch: client release poll → prompt registry gate → prod aggregate.
+# Umbrella biweekly watch: client release poll → prompt registry gate → prod aggregate.
 # One schedule, one report artifact, unified issue labels (client-fidelity-watch + signal type).
 # Prod actionable drift and registry-gate failure fail the workflow (red).
-# Daily cadence retired for private Actions minutes; workflow_dispatch remains.
+# Weekly→biweekly for private Actions minutes; workflow_dispatch remains.
 
 on:
   schedule:
-    # GitHub cron is UTC. Wednesday 23:03 ≈ Thursday 07:03 Asia/Shanghai.
-    - cron: "3 23 * * 3"
+    # Biweekly (1st/15th UTC). Was weekly Wed 23:03 ≈ Thu 07:03 Asia/Shanghai.
+    - cron: "3 23 1,15 * *"
   workflow_dispatch:
     inputs:
       since:

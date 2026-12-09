@@ -4,7 +4,8 @@ on:
   schedule:
     # Weekly Sun — private Actions budget. issue_comment trigger removed (it was
     # the dominant burner on tracking threads). push/dispatch remain.
-    - cron: '20 21 * * 0'
+    # Biweekly (1st/15th UTC). Was weekly Sun 21:20 UTC.
+    - cron: '20 21 1,15 * *'
   push:
     branches: [main]
     paths:
