@@ -3,9 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	newapitypes "github.com/QuantumNous/new-api/types"
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai_compat"
 	"github.com/gin-gonic/gin"
@@ -33,7 +31,7 @@ func (s *OpenAIGatewayService) tkTryRouteOpenAIForwardProtocol(
 			result, err = s.forwardResponsesViaNativeAnthropic(ctx, c, account, outBody, reqModel)
 			return result, outBody, true, err
 		case protocolrouter.ProtocolChatCompletions:
-			result, err = s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, outBody)
+			result, err = s.forwardResponsesViaRawChatCompletions(ctx, c, account, outBody)
 			return result, outBody, true, err
 		case protocolrouter.ProtocolResponses:
 			// Continue through the native Responses transport below.
@@ -64,51 +62,10 @@ func (s *OpenAIGatewayService) tkTryRouteOpenAIForwardProtocol(
 	}
 
 	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
-		result, err = s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, outBody)
+		result, err = s.forwardResponsesViaRawChatCompletions(ctx, c, account, outBody)
 		return result, outBody, true, err
 	}
 	return nil, outBody, false, nil
-}
-
-// forwardResponsesViaChatCompletionsFallback serves /v1/responses through Chat
-// Completions. NewAPI bridge accounts (Gemini channel_type=24, etc.) must use
-// the in-process adaptor — raw HTTP to the supplier /v1/chat/completions skips
-// generateContent conversion and returns "contents is required" (prod 2026-12-09
-// gemini-4-neon /v1/responses on account 644).
-func (s *OpenAIGatewayService) forwardResponsesViaChatCompletionsFallback(
-	ctx context.Context,
-	c *gin.Context,
-	account *Account,
-	body []byte,
-) (*OpenAIForwardResult, error) {
-	if s != nil && s.ShouldDispatchToNewAPIBridge(account, BridgeEndpointChatCompletions) {
-		return s.forwardResponsesViaNewAPIBridgeChatCompletionsPrepared(ctx, c, account, body)
-	}
-	return s.forwardResponsesViaRawChatCompletions(ctx, c, account, body)
-}
-
-func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletionsPrepared(
-	ctx context.Context,
-	c *gin.Context,
-	account *Account,
-	body []byte,
-) (*OpenAIForwardResult, error) {
-	body = applyStickyToNewAPIBridge(ctx, c, s.settingService, account, body, "")
-	if !protocolExecutionBound(ctx) {
-		body = rewriteNewAPIBridgeBodyModel(account, body, "")
-	}
-	auth := bridgeAuthFromGin(c)
-	// Responses→Chat plans and unplanned force-chat both bind as OpenAI Chat so
-	// Gemini/other NewAPI adaptors share the same generateContent path as
-	// /v1/chat/completions ingress.
-	body, in, err := bindProtocolPlanToNewAPIBridge(ctx, account, body, auth.UserID, auth.GroupName, newapitypes.RelayFormatOpenAI)
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(in.APIKey) == "" {
-		return nil, &NewAPIRelayError{Err: errBridgeMissingCredential("api_key")}
-	}
-	return s.forwardResponsesViaNewAPIBridgeChatCompletions(ctx, c, account, body, in)
 }
 
 func shouldForwardOpenAIResponsesViaRawChatCompletions(account *Account) bool {
