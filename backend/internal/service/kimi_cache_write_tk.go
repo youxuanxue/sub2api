@@ -1,6 +1,9 @@
 package service
 
 import (
+	"net/http"
+	"strconv"
+
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -8,11 +11,19 @@ import (
 	"go.uber.org/zap"
 )
 
+const (
+	kimiCacheWriteHeader5m = "Msh-Usage-Cache-Write-Tokens-5m"
+	kimiCacheWriteHeader1h = "Msh-Usage-Cache-Write-Tokens-1h"
+)
+
 type kimiCacheWriteMeter struct {
 	prefix           string
 	blocks           int
 	counted          bool
 	ttl              string
+	write            int
+	ready            bool
+	header           http.Header
 	accountID        int64
 	model, requestID string
 }
@@ -25,14 +36,21 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 	body, _ := raw.([]byte)
 	ttl := gjson.GetBytes(body, "prompt_cache_options.ttl").String()
 	if ttl == "" {
-		ttl = "1h"
+		ttl = "5m"
 	}
 	msg := gjson.GetBytes(body, "messages.0")
 	prefix := ""
 	if msg.Get("role").String() == "system" && msg.Get("content").Type == gjson.String {
 		prefix = msg.Get("content").String()
 	}
-	return &kimiCacheWriteMeter{prefix: prefix, ttl: ttl, accountID: account.ID, model: model, requestID: c.Writer.Header().Get("X-Request-ID")}
+	return &kimiCacheWriteMeter{
+		prefix:    prefix,
+		ttl:       ttl,
+		header:    c.Writer.Header(),
+		accountID: account.ID,
+		model:     model,
+		requestID: c.Writer.Header().Get("X-Request-ID"),
+	}
 }
 
 func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
@@ -68,11 +86,47 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 		return payload
 	}
 	u.CacheCreationInputTokens = write
+	u.CacheCreation5mTokens = 0
+	u.CacheCreation1hTokens = 0
 	if m.ttl == "5m" {
 		u.CacheCreation5mTokens = write
 	} else {
 		u.CacheCreation1hTokens = write
 	}
+	m.settle(write)
 	logger.L().Info("kimi cache write metering", zap.String("request_id", m.requestID), zap.Int64("account_id", m.accountID), zap.String("model", m.model), zap.String("source", source), zap.String("billing_ttl", m.ttl), zap.Int("cache_write_tokens", write), zap.Int("cached_tokens", u.CacheReadInputTokens))
 	return updated
+}
+
+// ensureHeaders emits request-TTL bucket headers once. Call after apply or at
+// stream/buffer end so clients always see both Msh headers, even with zero write.
+func (m *kimiCacheWriteMeter) ensureHeaders() {
+	if m == nil || m.ready {
+		return
+	}
+	m.settle(0)
+}
+
+func (m *kimiCacheWriteMeter) settle(write int) {
+	if m == nil || m.ready {
+		return
+	}
+	m.write = write
+	m.ready = true
+	m.writeResponseHeaders()
+}
+
+func (m *kimiCacheWriteMeter) writeResponseHeaders() {
+	if m == nil || m.header == nil {
+		return
+	}
+	five, one := 0, 0
+	switch m.ttl {
+	case "5m":
+		five = m.write
+	case "1h":
+		one = m.write
+	}
+	m.header.Set(kimiCacheWriteHeader5m, strconv.Itoa(five))
+	m.header.Set(kimiCacheWriteHeader1h, strconv.Itoa(one))
 }

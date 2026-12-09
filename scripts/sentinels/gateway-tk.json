@@ -21504,17 +21504,21 @@
       "path": "backend/internal/service/kimi_cache_write_tk.go",
       "must_contain": [
         "func newKimiCacheWriteMeter(",
+        "kimiCacheWriteHeader5m = \"Msh-Usage-Cache-Write-Tokens-5m\"",
+        "ttl = \"5m\"",
         "u.CacheCreation1hTokens = write"
       ],
-      "rationale": "Preserve Kimi cache write metering and settlement across streaming and buffered Chat."
+      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, and settlement across streaming and buffered Chat."
     },
     {
       "path": "backend/internal/service/kimi_cache_write_tk_test.go",
       "must_contain": [
         "func TestKimiCacheWriteSettlement(",
-        "func TestKimiCacheWriteInvalidOptions("
+        "func TestKimiCacheWriteInvalidOptions(",
+        "func TestKimiCacheWriteHeadersSurviveLargeStreamPending(",
+        "rec.Header().Get(kimiCacheWriteHeader5m)"
       ],
-      "rationale": "Preserve Kimi cache write metering and settlement across streaming and buffered Chat."
+      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, and settlement across streaming and buffered Chat."
     },
     {
       "path": "backend/internal/service/upstream_request_id.go",
