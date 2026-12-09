@@ -6,6 +6,11 @@ on:
     paths-ignore:
       - 'backend/cmd/server/VERSION'
   pull_request:
+    # Private Actions budget: do NOT run on every synchronize (push to the
+    # branch). CI fires when the PR is opened/reopened or marked ready for
+    # review. Re-run after later pushes via Actions "Re-run jobs",
+    # workflow_dispatch, or toggle draft → ready.
+    types: [opened, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       suite:

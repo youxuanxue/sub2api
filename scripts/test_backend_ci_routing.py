@@ -97,6 +97,15 @@ class BackendCIRoutingTest(unittest.TestCase):
                 self.assertIn("playwright install chromium", installs)
                 self.assertNotIn("--with-deps", installs)
 
+    def test_pull_request_skips_synchronize_for_actions_budget(self) -> None:
+        triggers = self.workflow.get("on", self.workflow.get(True))
+        pr = triggers["pull_request"]
+        self.assertEqual(
+            set(pr["types"]),
+            {"opened", "reopened", "ready_for_review"},
+        )
+        self.assertNotIn("synchronize", pr["types"])
+
     def test_weekly_smoke_is_not_registered_on_pull_request_runs(self) -> None:
         self.assertNotIn("compile-smoke", self.jobs)
         self.assertNotIn("new-api-bump-smoke", self.jobs)
