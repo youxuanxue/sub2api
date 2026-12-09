@@ -578,13 +578,29 @@ jobs:
           working-directory: backend
       - name: Run govulncheck
         working-directory: backend
+        env:
+          # Leave room for package loading, the runner agent and the kernel.
+          GOMEMLIMIT: 3500MiB
+          GOMAXPROCS: "2"
         run: |
           # Pin govulncheck (was @latest). An unpinned @latest is non-reproducible
           # and a supply-chain surface — a bad upstream release would silently
           # break or poison this gate. Contrast the pinned golangci-lint and
           # new-api (pinned by SHA). Bump deliberately.
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-          govulncheck ./...
+          # Whole-module symbol analysis can exceed the VM's physical memory.
+          # Add only the missing capacity on this ephemeral hosted runner.
+          available_kib=$(awk '/^(MemTotal|SwapTotal):/ {sum += $2} END {print sum}' /proc/meminfo)
+          extra_mib=$((14336 - available_kib / 1024))
+          if (( extra_mib > 0 )); then
+            swap_file="$RUNNER_TEMP/govulncheck.swap"
+            sudo install -m 600 /dev/null "$swap_file"
+            sudo fallocate -l "${extra_mib}M" "$swap_file"
+            sudo mkswap "$swap_file"
+            sudo swapon "$swap_file"
+          fi
+          free -h
+          /usr/bin/time -v govulncheck ./...
 
   frontend-security:
     needs: changes

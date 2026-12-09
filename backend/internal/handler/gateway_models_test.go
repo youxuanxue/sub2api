@@ -394,7 +394,7 @@ func TestGatewayModels_UnmappedOpenAIAccountsSupplementMappedModels(t *testing.T
 		}
 	}
 	require.NotContains(t, codexDefaults, "gpt-5.5")
-	require.NotContains(t, codexDefaults, "gpt-5", "legacy alias resolves to retired Codex supply")
+	require.Contains(t, codexDefaults, "gpt-5", "unmapped account admits the public alias")
 	// A passthrough OAuth sibling admits defaults under the same retirement
 	// filter; its stale mapping keys must never reach the catalog.
 	passthroughAccount := service.Account{

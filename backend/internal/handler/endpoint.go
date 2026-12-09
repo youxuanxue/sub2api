@@ -334,7 +334,18 @@ func GetInboundEndpoint(c *gin.Context) string {
 // GetUpstreamEndpoint derives the upstream endpoint from the context
 // and the account platform. Handlers call this after scheduling an
 // account, passing account.Platform.
+//
+// 优先级：真实出站记录 > 平台运行时端点 > 入站推导兜底。
+// 显式记录的端点（service.SetOpsUpstreamEndpoint，由实际 forwarder 在发送前
+// 写入）优先于任何 group/platform 推导——即使 group 平台是 composite；
+// 仅在没有任何实际出站记录时才回退到 DeriveUpstreamEndpoint，且推导值只是
+// 兜底，不代表真实出站。
 func GetUpstreamEndpoint(c *gin.Context, platform string) string {
+	// 实际 forwarder 在发送前写入的端点拥有最高优先级，对所有平台生效
+	// （含 composite 组与 api_protocol adaptive 的真实 path）。
+	if endpoint := service.GetOpsUpstreamEndpoint(c); endpoint != "" {
+		return endpoint
+	}
 	// OpenAI-compatible forwarding records the route selected by the immutable
 	// protocol plan. Error paths may not have a result object, so this shared
 	// runtime fact must win over platform-based inference for Ops and QA.

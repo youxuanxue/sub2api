@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -93,15 +94,15 @@ func defaultFetchAntigravityRemoteImage(ctx context.Context, rawURL string) (ant
 }
 
 func antigravityRemoteImageURLAllowed(ctx context.Context, rawURL string) error {
-	u, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil || u.URL == nil {
+	u, err := url.Parse(rawURL)
+	if err != nil {
 		return fmt.Errorf("invalid image URL")
 	}
-	scheme := strings.ToLower(u.URL.Scheme)
+	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("image URL scheme must be http or https")
 	}
-	host := u.URL.Hostname()
+	host := u.Hostname()
 	if host == "" {
 		return fmt.Errorf("image URL host is empty")
 	}

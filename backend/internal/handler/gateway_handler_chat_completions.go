@@ -121,12 +121,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		writeBillingError := func(status int, code, message string) {
 			h.chatCompletionsErrorResponse(c, status, code, message)
 		}
-		fallbackAPIKey, handled := h.tkResolveCCOnlyFallback(c, apiKey, reqLog, writeForbidden, writeBillingError)
+		_, handled := h.tkResolveCCOnlyFallback(c, apiKey, reqLog, writeForbidden, writeBillingError)
 		if handled {
 			return
 		}
-		apiKey = fallbackAPIKey
-		channelMapping, _ = h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 	}
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
 		h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
@@ -205,6 +203,14 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupUsesGeminiCompat && selectionSessionHash != "" {
 		selectionSessionHash = "gemini:" + selectionSessionHash
 	}
+	// composite 账号池请求状态（B2：generic CC 循环池化）。池激活判定与 generic
+	// 调度器共用同一谓词（ctx 携带候选池且无 resolved 平台）；非池请求 poolDenials
+	// 恒为空、attempt 策略与委派分支不生效，整条路径零变化。
+	isPoolRequest := service.GenericCompositePoolActive(c.Request.Context())
+	if isPoolRequest && h.rejectCompositePoolCyberSessionBlocked(c, apiKey, body, reqModel, cyberBlockFormatChat) {
+		return
+	}
+	poolDenials := newCompositePoolPlatformDenials()
 	// 3. Account selection + failover loop
 	fs := NewFailoverState(h.maxAccountSwitches, false)
 	if groupUsesGeminiCompat {
@@ -212,13 +218,26 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	}
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, "", apiKey.GroupID, selectionSessionHash)
 	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
+	var lastPolicyFailure compositePoolAttemptPolicyFailure
+	schedAPIKey := apiKey
+	schedChannelMapping := channelMapping
+	schedReqModel := reqModel
 
 	for {
 		routingStart := time.Now()
 		if failoverClientGone(c) {
 			return
 		}
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, selectionSessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
+		// 池请求把业务限制 deny 过的平台按 deniedPlatforms 整平台 mask 后重选
+		//（候选池 immutable，mask 只叠加在当前请求 ctx 之上）；无 deny 时
+		// 返回原 ctx，非池请求不经此分支，选号 ctx 与原行为一致。
+		selectCtx := c.Request.Context()
+		if isPoolRequest {
+			if maskedCtx, ok := compositePoolSelectionRetryContext(selectCtx, poolDenials); ok {
+				selectCtx = maskedCtx
+			}
+		}
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(selectCtx, schedAPIKey.GroupID, selectionSessionHash, schedReqModel, fs.FailedAccountIDs, "", int64(0))
 		if err != nil {
 			if failoverClientGone(c) {
 				reqLog.Info("gateway.cc.account_select_aborted_client_disconnected", zap.Error(err))
@@ -240,6 +259,17 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			default:
 				if fs.LastFailoverErr != nil {
 					h.handleCCFailoverExhausted(c, fs.LastFailoverErr, streamStarted)
+				} else if lastPolicyFailure.denied() {
+					streamAwareWrite := func(cc *gin.Context, status int, code, message string) {
+						if streamStarted {
+							h.handleStreamingAwareError(cc, status, code, message, true)
+							return
+						}
+						h.chatCompletionsErrorResponse(cc, status, code, message)
+					}
+					respondCompositePoolAttemptPolicyFailure(c, lastPolicyFailure, streamAwareWrite)
+				} else if streamStarted {
+					h.handleStreamingAwareError(c, http.StatusBadGateway, "server_error", "All available accounts exhausted", true)
 				} else {
 					h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "server_error",
 						service.GatewayFailoverClientMessage(http.StatusBadGateway))
@@ -251,7 +281,67 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.openAISecurityAuditError) {
 			return
 		}
+		prevQuotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+		var switchedGroup bool
+		var nextCtx context.Context
+		schedAPIKey, nextCtx, schedChannelMapping, schedReqModel, isPoolRequest, poolDenials, switchedGroup = h.syncSelectionEffectiveGroup(
+			c, apiKey, schedAPIKey, c.Request.Context(), schedChannelMapping, reqModel, schedReqModel, isPoolRequest, poolDenials, selection)
+		if switchedGroup && !isPoolRequest {
+			if nextQuotaPlatform := service.QuotaPlatform(nextCtx, apiKey); nextQuotaPlatform != "" && nextQuotaPlatform != prevQuotaPlatform {
+				if quotaErr := compositePoolAttemptQuotaError(h.billingCacheService, nextCtx, apiKey, subscription, nextQuotaPlatform); quotaErr != nil {
+					releaseCompositePoolSelection(selection)
+					h.gatewayService.ReleaseAccountSession(context.Background(), account, selectionSessionHash)
+					streamAwareWrite := func(cc *gin.Context, status int, code, message string) {
+						if streamStarted {
+							h.handleStreamingAwareError(cc, status, code, message, true)
+							return
+						}
+						h.chatCompletionsErrorResponse(cc, status, code, message)
+					}
+					respondCompositePoolAttemptPolicyFailure(c, compositePoolAttemptPolicyFailure{QuotaErr: quotaErr}, streamAwareWrite)
+					return
+				}
+			}
+		}
 		setOpsSelectedAccountFrom(c, account)
+
+		// composite 账号池 per-attempt 平台策略：对实际选中平台补做 user×platform
+		// 配额预检与渠道映射/限制（准入 CheckBillingEligibility 时池没有 resolved
+		// 平台、这两个维度被跳过；不得只后扣不预检）。检查为纯读，不写 RPM/计数，
+		// 放在槽位获取前：deny 不占并发槽。CC 循环无 previous_response_id 状态，
+		// 无 pinned 分支；deny 记入 poolDenials 后按 masked 候选池整平台重选，
+		// 候选全部被业务限制时按原语义终止，不误报 model unsupported。
+		attemptPolicy := compositePoolAttemptPolicy{AttemptCtx: c.Request.Context(), Mapping: schedChannelMapping}
+		isPoolAttempt := false
+		if isPoolRequest && compositePoolAttemptPolicyApplies(c, schedAPIKey) {
+			attemptPolicy = evaluateCompositePoolAttemptPolicyForBillingGroup(
+				c.Request.Context(), h.billingCacheService, h.openAIGatewayService, apiKey, schedAPIKey, subscription, account, reqModel, false)
+			isPoolAttempt = true
+			if attemptPolicy.Failure.denied() {
+				releaseCompositePoolSelection(selection)
+				// 选号链可能已为该账号注册会话槽（键与选号一致）：排除前释放
+				//（镜像 Messages 池分支）。
+				h.gatewayService.ReleaseAccountSession(context.Background(), account, selectionSessionHash)
+				if attemptPolicy.Failure.deniesPlatform() {
+					poolDenials.deny(account.Platform)
+				}
+				lastPolicyFailure = attemptPolicy.Failure
+				fs.FailedAccountIDs[account.ID] = struct{}{}
+				// 候选全部被业务限制：按 deny 原因明确终止（后续重选不再尝试）。
+				if _, ok := compositePoolSelectionRetryContext(c.Request.Context(), poolDenials); !ok {
+					streamAwareWrite := func(cc *gin.Context, status int, code, message string) {
+						if streamStarted {
+							h.handleStreamingAwareError(cc, status, code, message, true)
+							return
+						}
+						h.chatCompletionsErrorResponse(cc, status, code, message)
+					}
+					respondCompositePoolAttemptPolicyFailure(c, attemptPolicy.Failure, streamAwareWrite)
+					return
+				}
+				continue
+			}
+		}
 
 		// 4. Acquire account concurrency slot
 		accountReleaseFunc := selection.ReleaseFunc
@@ -317,19 +407,65 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		writerSizeBeforeForward := c.Writer.Size()
 		forwardStart := time.Now()
 		var result *service.ForwardResult
+		// 池委派 OpenAI 网关链时的原始结果：按 OpenAI 口径入账（见 submitDelegatedOpenAIUsage）。
+		var delegatedResult *service.OpenAIForwardResult
+		billingChannelMapping := resolveBillingChannelMappingForAttempt(apiKey, schedAPIKey, channelMapping, attemptPolicy.Mapping)
+		delegated := false
+		c.Set(gatewayDelegatedOpenAIAttempt, false)
 		setActualUpstreamEndpoint(c, "")
 		// TK: ProtocolExecutors wiring — see gateway_handler_tk_chat_completions_execute.go
-		result, err = h.executeChatCompletionsSelectedProtocol(c, c.Request.Context(), selection, account, channelMapping, reqModel, parsedReq)
+		result, err = h.executeChatCompletionsSelectedProtocol(c, attemptPolicy.AttemptCtx, selection, account, schedAPIKey, attemptPolicy.Mapping, reqModel, parsedReq)
 		stampForwardRequestedReasoningEffort(result, service.RequestedReasoningEffortFromContext(c.Request.Context()))
 		tkRecordForwardResponseTail(c, forwardStart)
 
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
 		}
+		if service.IsReasoningEffortPolicyDenied(err) && c.Writer.Size() == writerSizeBeforeForward {
+			respondOpenAIReasoningEffortPolicyError(c, err, func(cc *gin.Context, status int, code, message string) {
+				if streamStarted {
+					h.handleStreamingAwareError(cc, status, code, message, true)
+					return
+				}
+				h.chatCompletionsErrorResponse(cc, status, code, message)
+			})
+			return
+		}
+
+		delegatedAttempt := compositeOrPoolDispatchActive(isPoolRequest, schedAPIKey) && c.GetBool(gatewayDelegatedOpenAIAttempt) && compositePoolAccountDelegatesChatCompletionsToOpenAI(account)
+		if result != nil && delegatedAttempt {
+			delegatedResult = result.DelegatedOpenAIResult
+			delegated = delegatedResult != nil
+		}
+		if delegatedAttempt {
+			h.recordDelegatedCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, body, clientRequestedUsageFields(c, billingChannelMapping, reqModel, ""))
+		}
+
+		// 池委派 OpenAI 网关链的结果按 OpenAI 口径入账（见 submitDelegatedOpenAIUsage）。
+		submitDelegatedUsage := func() {
+			quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+			if isPoolAttempt {
+				quotaPlatform = service.QuotaPlatform(attemptPolicy.AttemptCtx, apiKey)
+			}
+			h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{
+				Result:             delegatedResult,
+				APIKey:             apiKey,
+				Account:            account,
+				Subscription:       subscription,
+				QuotaPlatform:      quotaPlatform,
+				PricingAt:          pricingAt,
+				Body:               body,
+				ForwardErr:         err,
+				ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, delegatedResult.UpstreamModel),
+				LogComponent:       "handler.gateway.chat_completions",
+			})
+		}
 
 		// Forward returns a result for successful or delivered partial output.
 		// Settle it once before branching; pre-output failures return nil.
-		if result != nil {
+		if delegated {
+			submitDelegatedUsage()
+		} else if result != nil {
 			setOpsClaudeUsageContext(c, result.Usage)
 			setOpsForwardResultContext(c, result.UpstreamModel, reqModel)
 			h.tkSubmitClaudeGatewayForwardUsage(tkClaudeGatewayForwardUsageInput{
@@ -341,7 +477,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				ReqModel:           reqModel,
 				Body:               body,
 				PricingAt:          pricingAt,
-				ChannelUsageFields: clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel),
+				ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel),
 				ReqLog:             reqLog,
 				LogFailedEvent:     "gateway.cc.record_usage_failed",
 				ForwardErr:         err,
@@ -368,7 +504,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 					return
 				}
 			}
-			upstreamErrorAlreadyCommunicated := gatewayForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
+			upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, delegatedAttempt, writerSizeBeforeForward, err)
 			wroteFallback := false
 			if !upstreamErrorAlreadyCommunicated {
 				wroteFallback = h.ensureForwardErrorResponseForError(c, err, streamStarted)

@@ -23,7 +23,7 @@ func TestCodexRetiredModelAdmission(t *testing.T) {
 			{name: "alias into retired", requested: "client-alias", mapped: "gpt-5.5"},
 			{name: "spelling and effort", requested: "openai/GPT5.5-high"},
 			{name: "dated model", requested: "gpt-5.5-2026-04-23"},
-			{name: "legacy wire alias", requested: "gpt-5"},
+			{name: "legacy wire alias follows account mapping", requested: "gpt-5", allowed: true},
 			{name: "compat alias", requested: "gpt-5.5-pro"},
 			{name: "passthrough", requested: "gpt-5.5", passthrough: true},
 			{name: "passthrough ignores remap", requested: "gpt-5.5", mapped: "gpt-6-sol", passthrough: true},

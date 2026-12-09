@@ -1469,7 +1469,7 @@ func TestNormalizeCodexModel_FollowsCodexModelMapOwner(t *testing.T) {
 func TestNormalizeCodexModel_RemovedModelsFallbackToSupportedTargets(t *testing.T) {
 	cases := map[string]string{
 		"":                   "gpt-5.5",
-		"gpt-5":              "gpt-5.5",
+		"gpt-5":              "gpt-5",
 		"gpt-5-mini":         "gpt-5.5",
 		"gpt-5-nano":         "gpt-5.5",
 		"gpt-5.1":            "gpt-5.5",

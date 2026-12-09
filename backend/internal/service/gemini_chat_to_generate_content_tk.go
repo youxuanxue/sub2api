@@ -385,7 +385,7 @@ func convertChatToolsToGemini(tools []apicompat.ChatTool) (functions []any, buil
 
 func chatBuiltinGeminiKey(toolType string) string {
 	switch strings.ToLower(strings.TrimSpace(toolType)) {
-	case "web_search", "google_search":
+	case "web_search", "web_search_preview", "google_search":
 		return "googleSearch"
 	case "code_execution":
 		return "codeExecution"

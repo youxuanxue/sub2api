@@ -547,8 +547,10 @@ func ForwardResultFromOpenAI(result *OpenAIForwardResult) *ForwardResult {
 		imageSizeBreakdown[size] = count
 	}
 	return &ForwardResult{
-		RequestID:            result.RequestID,
-		availabilityObserved: result.availabilityObserved,
+		DelegatedOpenAIResult:       result,
+		UpstreamResponseServiceTier: result.UpstreamResponseServiceTier,
+		RequestID:                   result.RequestID,
+		availabilityObserved:        result.availabilityObserved,
 		Usage: ClaudeUsage{
 			InputTokens:              max(0, result.Usage.InputTokens-result.Usage.CacheReadInputTokens-result.Usage.CacheCreationInputTokens),
 			OutputTokens:             result.Usage.OutputTokens,

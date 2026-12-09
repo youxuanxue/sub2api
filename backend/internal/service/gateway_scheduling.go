@@ -44,9 +44,16 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 	if hasForcePlatform && forcePlatform != "" {
 		platform = forcePlatform
 	} else if groupID != nil {
+		origGroupID := derefGroupID(groupID)
 		group, resolvedGroupID, err := s.resolveGatewayGroup(ctx, groupID)
 		if err != nil {
 			return nil, err
+		}
+		if group == nil {
+			return nil, ErrGroupNotFound
+		}
+		if derefGroupID(resolvedGroupID) != origGroupID {
+			ctx = WithoutCompositeRouteContext(ctx)
 		}
 		groupID = resolvedGroupID
 		ctx = s.withGroupContext(ctx, group)
@@ -59,15 +66,25 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 			if !ok {
 				return nil, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", ErrNoAvailableAccounts, requestedModel)
 			}
-			platform = decision.TargetPlatform
-			requestedModel = decision.UpstreamModel
-			ctx = WithCompositeRouteDecision(ctx, decision)
+			if isCompositePoolDecision(decision) {
+				// 多平台候选池：generic 网关成为统一池执行器，按候选平台跨平台选号。
+				// 平台保持 composite 哨兵（仅用于日志/诊断，下游门按 ctx 候选池判定）；
+				// 池不改写请求体模型，最终平台由选号结果决定。候选池写回 ctx
+				//（immutable），供 listSchedulableAccounts 与 sticky/模型门使用。
+				ctx = WithCompositeRouteDecision(ctx, decision)
+				platform = PlatformComposite
+			} else {
+				platform = decision.TargetPlatform
+				requestedModel = decision.UpstreamModel
+				ctx = WithCompositeRouteDecision(ctx, decision)
+			}
 		}
 	} else {
 		// 无分组时只使用原生 anthropic 平台
 		platform = PlatformAnthropic
 	}
 	ctx = s.withGatewayProfitControlGate(ctx, groupID)
+	ctx = s.withCompositePoolWindowSettings(ctx)
 
 	// Claude Code 限制可能已将 groupID 解析为 fallback group，
 	// 渠道限制预检查必须使用解析后的分组。
@@ -118,15 +135,29 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	cfg := s.schedulingConfig()
 
 	// 检查 Claude Code 客户端限制（可能会替换 groupID 为降级分组）
+	origGroupID := derefGroupID(groupID)
 	group, groupID, err := s.checkClaudeCodeRestriction(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
+	if derefGroupID(groupID) != origGroupID {
+		ctx = WithoutCompositeRouteContext(ctx)
+	}
 	ctx = s.withGroupContext(ctx, group)
 	ctx = s.withGatewayProfitControlGate(ctx, groupID)
 
+	ctx, platform, hasForcePlatform, err := s.resolvePlatform(ctx, groupID, group, requestedModel)
+	if err != nil {
+		return nil, err
+	}
+	if derefGroupID(groupID) != origGroupID {
+		if upstreamModel, ok := ResolvedUpstreamModelFromContext(ctx); ok && upstreamModel != "" {
+			requestedModel = upstreamModel
+		}
+	}
+
 	// Claude Code 限制可能已将 groupID 解析为 fallback group，
-	// 渠道限制预检查必须使用解析后的分组。
+	// 渠道限制预检查必须在解析出目标平台/账号池与上游模型后执行。
 	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
 		slog.Warn("channel pricing restriction blocked request",
 			"group_id", derefGroupID(groupID),
@@ -217,10 +248,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		}
 	}
 
-	platform, hasForcePlatform, err := s.resolvePlatform(ctx, groupID, group, requestedModel)
-	if err != nil {
-		return nil, err
-	}
+	ctx = s.withCompositePoolWindowSettings(ctx)
 	preferOAuth := platform == PlatformGemini
 	if s.debugModelRoutingEnabled() && requestedModel != "" && modelRoutingAppliesToTargetPlatform(platform) {
 		logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] load-aware enabled: group_id=%v model=%s session=%s platform=%s", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), platform)
@@ -302,6 +330,30 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 					filteredModelScope++
 					modelScopeSkippedIDs = append(modelScopeSkippedIDs, account.ID)
 				}
+				continue
+			}
+			if !s.isGatewayAccountProfitEligible(ctx, account) {
+				continue
+			}
+			if !s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, useMixed) {
+				filteredPlatform++
+				continue
+			}
+			if requestedModel != "" && !s.gatewaySchedulingModelSupported(ctx, account, requestedModel) {
+				filteredModelMapping++
+				continue
+			}
+			if s.needsUpstreamChannelRestrictionCheck(ctx, groupID) && s.isUpstreamModelRestrictedByChannel(ctx, *groupID, account, requestedModel) {
+				filteredChannelRestricted++
+				continue
+			}
+			if !s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) {
+				filteredModelScope++
+				modelScopeSkippedIDs = append(modelScopeSkippedIDs, account.ID)
+				continue
+			}
+			// 配额检查
+			if !s.isAccountSchedulableForQuota(account) {
 				continue
 			}
 			// 窗口费用检查（非粘性会话路径）
@@ -900,6 +952,15 @@ func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64
 	}
 }
 
+// ClaudeCodeFallbackPending reports when model admission must wait for the scheduling group.
+func ClaudeCodeFallbackPending(ctx context.Context, group *Group) bool {
+	if group == nil || !group.ClaudeCodeOnly || group.FallbackGroupID == nil {
+		return false
+	}
+	forced, _ := ctx.Value(ctxkey.ForcePlatform).(string)
+	return forced == "" && !IsClaudeCodeClient(ctx) && !IsClaudeDesktopGatewayClient(ctx)
+}
+
 // checkClaudeCodeRestriction 检查分组的 Claude Code 客户端限制
 // 如果分组启用了 claude_code_only 且请求不是来自 Claude Code 客户端：
 //   - 有降级分组：返回降级分组的 ID
@@ -922,42 +983,57 @@ func (s *GatewayService) checkClaudeCodeRestriction(ctx context.Context, groupID
 	return group, resolvedID, nil
 }
 
-func (s *GatewayService) resolvePlatform(ctx context.Context, groupID *int64, group *Group, requestedModel string) (string, bool, error) {
+// resolvePlatform 解析本次请求的调度平台。返回值携带可能被池决策写回的 ctx：
+// composite account_pool 决策在此把 immutable 候选池写入 ctx（供 listSchedulableAccounts
+// 与 sticky/模型门使用），平台返回 composite 哨兵（仅用于日志/诊断）；单平台请求
+// 保持原语义，不写任何池值。
+func (s *GatewayService) resolvePlatform(ctx context.Context, groupID *int64, group *Group, requestedModel string) (context.Context, string, bool, error) {
 	forcePlatform, hasForcePlatform := ctx.Value(ctxkey.ForcePlatform).(string)
 	if hasForcePlatform && forcePlatform != "" {
-		return forcePlatform, true, nil
+		return ctx, forcePlatform, true, nil
+	}
+	if platform, ok := ResolvedTargetPlatformFromContext(ctx); ok {
+		return ctx, platform, false, nil
 	}
 	if group != nil {
 		if group.Platform == PlatformComposite {
 			decision, ok, err := s.resolveCompositeRouteDecision(ctx, group, requestedModel, CompositeRouteEndpointAny)
 			if err != nil {
-				return "", false, err
+				return ctx, "", false, err
 			}
 			if !ok {
-				return "", false, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", ErrNoAvailableAccounts, requestedModel)
+				return ctx, "", false, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", ErrNoAvailableAccounts, requestedModel)
 			}
-			return decision.TargetPlatform, false, nil
+			if isCompositePoolDecision(decision) {
+				// 池决策写回 ctx（immutable 候选池），平台保持 composite 哨兵用于日志。
+				return WithCompositeRouteDecision(ctx, decision), PlatformComposite, false, nil
+			}
+			return WithCompositeRouteDecision(ctx, decision), decision.TargetPlatform, false, nil
 		}
-		return group.Platform, false, nil
+		return ctx, group.Platform, false, nil
 	}
 	if groupID != nil {
 		group, err := s.resolveGroupByID(ctx, *groupID)
 		if err != nil {
-			return "", false, err
+			return ctx, "", false, err
 		}
 		if group.Platform == PlatformComposite {
 			decision, ok, err := s.resolveCompositeRouteDecision(ctx, group, requestedModel, CompositeRouteEndpointAny)
 			if err != nil {
-				return "", false, err
+				return ctx, "", false, err
 			}
 			if !ok {
-				return "", false, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", ErrNoAvailableAccounts, requestedModel)
+				return ctx, "", false, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", ErrNoAvailableAccounts, requestedModel)
 			}
-			return decision.TargetPlatform, false, nil
+			if isCompositePoolDecision(decision) {
+				// 池决策写回 ctx（immutable 候选池），平台保持 composite 哨兵用于日志。
+				return WithCompositeRouteDecision(ctx, decision), PlatformComposite, false, nil
+			}
+			return WithCompositeRouteDecision(ctx, decision), decision.TargetPlatform, false, nil
 		}
-		return group.Platform, false, nil
+		return ctx, group.Platform, false, nil
 	}
-	return PlatformAnthropic, false, nil
+	return ctx, PlatformAnthropic, false, nil
 }
 
 func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *int64, platform string, hasForcePlatform bool) ([]Account, bool, error) {
@@ -965,6 +1041,13 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 }
 
 func (s *GatewayService) listSchedulableAccountsForModel(ctx context.Context, groupID *int64, platform string, hasForcePlatform bool, requestedModel string) ([]Account, bool, error) {
+	if GenericCompositePoolActive(ctx) {
+		accounts, err := s.listSchedulableAccountsForCompositePool(ctx, groupID, CompositeCandidatePlatformsFromContext(ctx))
+		return accounts, false, err
+	}
+	return s.listSchedulablePlatformBucket(ctx, groupID, platform, hasForcePlatform, requestedModel)
+}
+func (s *GatewayService) listSchedulablePlatformBucket(ctx context.Context, groupID *int64, platform string, hasForcePlatform bool, requestedModel string) ([]Account, bool, error) {
 	platforms, useMixed, allowClaudeCrossPlatform := schedulablePlatformsForRequest(platform, hasForcePlatform, requestedModel)
 	if s.schedulerSnapshot != nil {
 		if allowClaudeCrossPlatform {
@@ -1180,6 +1263,9 @@ func (s *GatewayService) isAccountAllowedForPlatform(account *Account, platform 
 }
 
 func (s *GatewayService) isAccountAllowedForPlatformModel(ctx context.Context, account *Account, platform string, useMixed bool, requestedModel string) bool {
+	if GenericCompositePoolActive(ctx) {
+		return s.gatewayCompositePoolAllowsAccount(ctx, account) && s.gatewaySchedulingModelSupported(ctx, account, requestedModel)
+	}
 	if s.isAccountAllowedForPlatform(account, platform, useMixed) {
 		return true
 	}
@@ -1220,6 +1306,61 @@ func accountExplicitlyMapsRequestedModel(account *Account, requestedModel string
 		}
 	}
 	return false
+}
+
+// gatewaySchedulingPlatformMatchesAccount 是 generic 调度选号/sticky/抢槽后复检的
+// 账号平台门：composite account_pool 激活时改用候选池成员校验（池 immutable，
+// 防止 sticky 命中池外账号导致池塌缩），单平台请求保持
+// isAccountAllowedForPlatform 原语义（含混合调度展开）。
+func (s *GatewayService) gatewayParentAccountLookup(ctx context.Context) func(int64) *Account {
+	return func(id int64) *Account {
+		if s == nil {
+			return nil
+		}
+		if s.schedulerSnapshot != nil {
+			if a, err := s.schedulerSnapshot.GetAccount(ctx, id); err == nil && a != nil {
+				return a
+			}
+		}
+		if s.accountRepo == nil {
+			return nil
+		}
+		a, _ := s.accountRepo.GetByID(ctx, id)
+		return a
+	}
+}
+
+func (s *GatewayService) gatewayCompositePoolAllowsAccount(ctx context.Context, account *Account) bool {
+	return genericCompositePoolAllowsAccount(ctx, account) &&
+		parentHealthyForShadow(account, s.gatewayParentAccountLookup(ctx))
+}
+
+func (s *GatewayService) gatewaySchedulingPlatformMatchesAccount(ctx context.Context, account *Account, platform string, useMixed bool) bool {
+	if GenericCompositePoolActive(ctx) {
+		return s.gatewayCompositePoolAllowsAccount(ctx, account)
+	}
+	return s.isAccountAllowedForPlatform(account, platform, useMixed)
+}
+
+// gatewaySchedulingModelSupported 是 generic 调度选号/sticky 的模型能力门：
+// 池请求先按契约共享谓词（含 OpenAI passthrough 例外）拦截跨平台冒领，再复用
+// isModelSupportedByAccountWithContext 保留 Antigravity thinking 后缀、Bedrock
+// 模型解析与 OpenAI 退役订阅模型等平台能力校验；单平台请求保持原语义不变。
+func (s *GatewayService) gatewaySchedulingModelSupported(ctx context.Context, account *Account, requestedModel string) bool {
+	if account == nil || requestedModel == "" {
+		return true
+	}
+	if GenericCompositePoolActive(ctx) {
+		claimModel := requestedModel
+		if publicModel, ok := RequestedPublicModelFromContext(ctx); ok && publicModel != "" {
+			claimModel = publicModel
+		}
+		passthroughUnfiltered := compositePoolUnfilteredAPIKey(ctx, account)
+		if !CompositeAccountMeetsClaimTier(ctx, account, claimModel) && !passthroughUnfiltered {
+			return false
+		}
+	}
+	return s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)
 }
 
 func (s *GatewayService) isAccountSchedulableForSelection(account *Account) bool {
@@ -1312,6 +1453,8 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		return releaseProtocolSelectionOnPlanError(selection, err)
 	}
 	selection.Account = hydrated
+	selection.EffectiveGroup, _ = ctx.Value(ctxkey.Group).(*Group)
+	selection.SelectionCtx = ctx
 	selection = attachSelectionProfitGate(ctx, selection)
 	return attachProtocolPlan(ctx, selection)
 }
@@ -2374,13 +2517,18 @@ func accountAdmitsRequestedModelWithContext(ctx context.Context, account *Accoun
 		eligible, _ := protocolRequestEligibilityReason(ctx, account, requestedModel)
 		return eligible
 	}
-	return accountAdmitsRequestedModel(account, requestedModel, thinkingEnabledFromCtx(ctx))
+	return accountAdmitsSchedulingModel(ctx, account, requestedModel, thinkingEnabledFromCtx(ctx))
 }
 
 // isModelSupportedByAccountWithContext uses Plan as the only model+protocol
 // gate when this request is already under protocol routing. Ungoverned or
 // no-context callers keep the same platform extras via accountAdmitsRequestedModel.
 func (s *GatewayService) isModelSupportedByAccountWithContext(ctx context.Context, account *Account, requestedModel string) bool {
+	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount && !compositePoolUnfilteredAPIKey(ctx, account) && !compositeMixedSchedulingExpandedAccount(ctx, account) {
+		if publicModel, ok := RequestedPublicModelFromContext(ctx); ok && !CompositeAccountMeetsClaimTier(ctx, account, publicModel) {
+			return false
+		}
+	}
 	return accountAdmitsRequestedModelWithContext(ctx, account, requestedModel)
 }
 
@@ -2394,4 +2542,41 @@ func (s *GatewayService) WithSingleAntigravityAccountGroupProbe(ctx context.Cont
 	return WithSingleAccountRetryProbe(ctx, func(probeCtx context.Context) bool {
 		return s.IsSingleAntigravityAccountGroup(probeCtx, probeGroupID)
 	})
+}
+
+func (s *GatewayService) listSchedulableAccountsForCompositePool(ctx context.Context, groupID *int64, platforms []string) ([]Account, error) {
+	merged := make([]Account, 0, len(platforms)*4)
+	seen := make(map[int64]struct{}, len(platforms)*4)
+	for _, platform := range platforms {
+		// 本次请求被策略 deny 的平台：整平台跳过（候选池本身不变）。
+		if compositePoolPlatformDenied(ctx, platform) {
+			continue
+		}
+		// 池桶强制单平台语义（hasForcePlatform=true）：避免 snapshot 把 anthropic
+		// 候选桶展开成 mixed 桶、混入非候选平台的 antigravity 账号。
+		bucket, _, err := s.listSchedulablePlatformBucket(ctx, groupID, platform, true, "")
+		if err != nil {
+			return nil, err
+		}
+		for i := range bucket {
+			if _, duplicate := seen[bucket[i].ID]; duplicate {
+				continue
+			}
+			// 与 sticky / 负载感知路径同一池成员门；legacy 选号循环不逐账号复检池成员资格，在取号时统一过滤。
+			if !s.gatewayCompositePoolAllowsAccount(ctx, &bucket[i]) {
+				continue
+			}
+			seen[bucket[i].ID] = struct{}{}
+			merged = append(merged, bucket[i])
+		}
+	}
+	return merged, nil
+}
+
+func compositeMixedSchedulingExpandedAccount(ctx context.Context, account *Account) bool {
+	if account == nil || account.Platform != PlatformAntigravity || !account.IsMixedSchedulingEnabled() {
+		return false
+	}
+	resolved, ok := ResolvedTargetPlatformFromContext(ctx)
+	return ok && (resolved == PlatformAnthropic || resolved == PlatformGemini)
 }

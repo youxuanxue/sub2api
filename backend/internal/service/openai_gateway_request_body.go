@@ -266,28 +266,42 @@ func deleteOpenAIResponsesNoneReasoningEffortFromObject(account *Account, body m
 }
 
 // normalizeDeepSeekResponsesRequestBody 适配无状态 CN Responses 端点：
-// 强制 store=false 并清除 previous_response_id（DeepSeek / Kimi 官方
-// Responses 均不支持服务端状态存储，携带这些字段会被拒绝）。
+// 强制 store=false 并清除 previous_response_id（DeepSeek / Kimi / Ollama Cloud
+// 官方 Responses 均不支持服务端状态存储，携带这些字段会被拒绝）。
 //
 // DeepSeek 另需把 Codex/OpenAI 的 input_image.image_url 写成线上 serde
 // 要求的 url 字段；openai 平台但 base_url 指向 api.deepseek.com 的映射
 // 账号同样走这条出站改写（Codex 贴图会 422 missing field url）。
 // 非 CN / 非 DeepSeek 上游原样返回。
-func normalizeDeepSeekResponsesRequestBody(account *Account, body []byte) []byte {
+//
+// 请求体携带非 null 的 conversation 时返回 *openAIResponsesStatelessFieldError
+// 且不改写 body：一律 400 是产品选择——显式失败优于静默丢上下文——不是该用法
+// 不存在。依赖 conversation 的客户端把历史存在服务端、通常不重发 input，静默剥离
+// 等于静默丢上下文（回答质量下降且零错误信号）。已知代价是 conversation + 完整
+// input 的 non-stream 用法被误伤；出现真实此类客户端时按平台/账号开关显式
+// 放行，不得回退静默剥离。
+//
+// 判定用 Type != gjson.Null 而非 Exists()：gjson 对 JSON null 也返回
+// Exists()==true（Raw 非空），而 conversation: null 语义上与「省略该字段」等价
+// （很多客户端会把可选字段序列化成 null），必须按无会话依赖正常出站。
+func normalizeDeepSeekResponsesRequestBody(account *Account, body []byte) ([]byte, error) {
 	if account == nil {
-		return body
+		return body, nil
 	}
 	applyStateless := account.UsesNativeCNResponses()
 	applyImages := shouldAliasDeepSeekResponsesInputImages(account)
 	if !applyStateless && !applyImages {
-		return body
+		return body, nil
+	}
+	if applyStateless && gjson.GetBytes(body, "conversation").Type != gjson.Null {
+		return body, &openAIResponsesStatelessFieldError{field: "conversation"}
 	}
 
 	normalized := body
 	if applyStateless {
 		patched, err := sjson.SetBytes(normalized, "store", false)
 		if err != nil {
-			return body
+			return body, fmt.Errorf("force responses store=false: %w", err)
 		}
 		normalized = patched
 		if stripped, err := sjson.DeleteBytes(normalized, "previous_response_id"); err == nil {
@@ -297,11 +311,11 @@ func normalizeDeepSeekResponsesRequestBody(account *Account, body []byte) []byte
 
 	var requestBody map[string]any
 	if err := decodeOpenAIJSONUseNumber(normalized, &requestBody); err != nil {
-		return normalized
+		return normalized, nil
 	}
 	input, exists := requestBody["input"]
 	if !exists {
-		return normalized
+		return normalized, nil
 	}
 
 	changed := false
@@ -317,23 +331,51 @@ func normalizeDeepSeekResponsesRequestBody(account *Account, body []byte) []byte
 		}
 	}
 	if !changed {
-		return normalized
+		return normalized, nil
 	}
 	rebuilt, err := marshalOpenAIUpstreamJSON(requestBody)
 	if err != nil {
-		return normalized
+		return normalized, nil
 	}
-	return rebuilt
+	normalized = rebuilt
+	return normalized, nil
+}
+
+// openAIResponsesStatelessFieldError 标记请求体携带无状态 Responses 端点不支持
+// 的服务端状态字段（如 conversation）。网关必须把它应答为 400
+// invalid_request_error，不得向上游转发，也不得触发账号 failover。
+type openAIResponsesStatelessFieldError struct {
+	field string
+}
+
+func (e *openAIResponsesStatelessFieldError) Error() string {
+	return fmt.Sprintf(
+		"%s is not supported on this stateless /responses endpoint: omit it and send the full input with store=false",
+		e.field,
+	)
+}
+
+// respondOpenAIStatelessFieldError 按 stripOpenAIResponsesInputNamespaces 的先例
+// 把无状态端点不支持的字段应答为 400 invalid_request_error（由服务层写出响应，
+// handler 侧 ensureForwardErrorResponse 检测到响应已提交便不再追加 fallback）。
+// 写前 MarkResponseCommitted 与 cyber_policy / grok content 拒绝及 ollama_cloud
+// 定价预检 400 同款：本 400 的错误消息（"%s is not supported ..."）不在
+// openAIForwardErrorAlreadyCommunicated 识别的消息前缀里，不置位的话 handler 会因
+// Writer 已写出而向 JSON body 尾部追加 SSE 终止帧，污染响应体。
+func respondOpenAIStatelessFieldError(c *gin.Context, statelessErr *openAIResponsesStatelessFieldError) {
+	if c == nil {
+		return
+	}
+	writeServiceLocalInvalidRequestResponse(c, statelessErr.Error())
 }
 
 func shouldAliasDeepSeekResponsesInputImages(account *Account) bool {
 	return targetsDeepSeekAPIHost(account)
 }
 
-// aliasDeepSeekResponsesInputImages 把图片 part 改写成 DeepSeek 能反序列化
-// 的形状：type=input_image，同时带字符串字段 image_url 与 url。
-// 文档与部分 400 提 image_url；线上 serde 要求 url。只发其中一个都会踩坑。
-// 仅有 file_id、没有可用 URL 的 part 原样保留。
+// aliasDeepSeekResponsesInputImages 把图片 part 改写成 DeepSeek 官方形状：
+// type=input_image，同时只保留字符串字段 image_url。仅有 file_id、没有可用
+// URL 的 part 原样保留。
 func aliasDeepSeekResponsesInputImages(input any) (any, bool) {
 	items, ok := asDeepSeekResponsesSlice(input)
 	if !ok {
@@ -415,18 +457,18 @@ func aliasDeepSeekResponsesImagePart(part map[string]any) bool {
 		part["image_url"] = imageURL
 		changed = true
 	}
-	if current, ok := part["url"].(string); !ok || strings.TrimSpace(current) != imageURL {
-		part["url"] = imageURL
+	if _, exists := part["url"]; exists {
+		delete(part, "url")
 		changed = true
 	}
 	return changed
 }
 
 func extractDeepSeekResponsesImageURL(part map[string]any) string {
-	if imageURL := deepSeekResponsesURLValue(part["url"]); imageURL != "" {
+	if imageURL := deepSeekResponsesURLValue(part["image_url"]); imageURL != "" {
 		return imageURL
 	}
-	if imageURL := deepSeekResponsesURLValue(part["image_url"]); imageURL != "" {
+	if imageURL := deepSeekResponsesURLValue(part["url"]); imageURL != "" {
 		return imageURL
 	}
 	if imageURL := deepSeekResponsesURLValue(part["image"]); imageURL != "" {
@@ -1922,16 +1964,16 @@ type openAIResponsesCompatibilityOptions struct {
 	Compact bool
 }
 
-func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *Account, opts openAIResponsesCompatibilityOptions) ([]byte, bool, error) {
-	_ = opts.Config // MH accepts config for legacy-ingress; TK path uses the compact/lite flags.
-	return normalizeOpenAIResponsesCompatibilityBody(body, account, opts.ResponsesLite, opts.Compact)
-}
-
 func normalizeOpenAIResponsesWebSocketCompatibilityBody(body []byte, account *Account, responsesLite bool) ([]byte, bool, error) {
 	return normalizeOpenAIResponsesCompatibilityBodyWithOptions(body, account, openAIResponsesCompatibilityOptions{ResponsesLite: responsesLite})
 }
 
 func normalizeOpenAIResponsesCompatibilityBody(body []byte, account *Account, responsesLite, compact bool) ([]byte, bool, error) {
+	return normalizeOpenAIResponsesCompatibilityBodyWithOptions(body, account, openAIResponsesCompatibilityOptions{ResponsesLite: responsesLite, Compact: compact})
+}
+
+func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *Account, opts openAIResponsesCompatibilityOptions) ([]byte, bool, error) {
+	responsesLite, compact := opts.ResponsesLite, opts.Compact
 	if account == nil || !account.IsOpenAI() {
 		return body, false, nil
 	}
@@ -1939,7 +1981,7 @@ func normalizeOpenAIResponsesCompatibilityBody(body []byte, account *Account, re
 	changed := false
 	if account.IsOpenAIOAuthLike() {
 		var err error
-		normalized, changed, err = normalizeOpenAIResponsesLegacyIngress(body)
+		normalized, changed, err = normalizeOpenAIResponsesLegacyIngressWithConfig(opts.Config, body)
 		if err != nil {
 			return body, false, err
 		}
@@ -2598,6 +2640,8 @@ func supportsOpenAIReasoningEffortMax(model string) bool {
 	normalized := strings.ToLower(lastOpenAIModelSegment(model))
 	normalized = strings.ReplaceAll(normalized, "_", "-")
 	switch {
+	case normalized == "minimax-m4":
+		return true
 	case strings.HasPrefix(normalized, "deepseek-v4"), strings.HasPrefix(normalized, "deepseek-flash"):
 		// deepseek-flash（= DeepSeek-V4.1-Flash）与 v4 系同为 low/high/max 档位。
 		return true

@@ -106,7 +106,3 @@ func (s *GatewayService) isAccountSchedulableForAnthropicWindow(ctx context.Cont
 	util, ok := anthropicAccountWindowUtilization(account, time.Now())
 	return schedulableForWindowUtil(util, ok, threshold, reserve, enabled, isSticky)
 }
-
-func leastUtilizedAnthropicAccount(dropped []*Account, now time.Time) *Account {
-	return leastUtilizedByWindowUtil(dropped, now, anthropicAccountWindowUtilization)
-}

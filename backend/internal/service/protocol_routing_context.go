@@ -127,7 +127,7 @@ func protocolRequestEligibilityReason(ctx context.Context, account *Account, req
 		}
 		return false, "protocol_route_unavailable"
 	}
-	if requestedModel != "" && !accountAdmitsRequestedModel(account, requestedModel, thinkingEnabledFromCtx(ctx)) {
+	if requestedModel != "" && !accountAdmitsSchedulingModel(ctx, account, requestedModel, thinkingEnabledFromCtx(ctx)) {
 		return false, "model_not_supported"
 	}
 	return true, ""

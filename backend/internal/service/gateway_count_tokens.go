@@ -107,6 +107,19 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	}
 	body = getBody()
 
+	// 多协议 API Key 供应商（国产厂商、聚合平台、Ollama Cloud）的 Anthropic 兼容层均未
+	// 提供 /v1/messages/count_tokens：与 OpenAI 族链 ForwardCountTokensAsAnthropic 同口径
+	// 本地估算，不发上游（跨族账号池会把这类账号交给本链，转发只会常态 404）。
+	if account.IsMultiProtocolAPIKey() {
+		estimated, err := estimateAnthropicCountTokensLocally(body)
+		if err != nil {
+			s.countTokensError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+			return fmt.Errorf("count_tokens: estimate input tokens locally: %w", err)
+		}
+		c.JSON(http.StatusOK, gin.H{"input_tokens": estimated})
+		return nil
+	}
+
 	// 应用模型映射：
 	// - APIKey 账号：使用账号级别的显式映射（如果配置），否则透传原始模型名
 	// - OAuth/SetupToken 账号：使用 Anthropic 标准映射（短ID → 长ID）
@@ -441,14 +454,19 @@ func (s *GatewayService) buildCountTokensRequestAnthropicAPIKeyPassthrough(
 ) (*http.Request, error) {
 	body = stripDeferredToolCacheControl(body)
 	body = s.applyUpstreamAnthropicFastSpeed(ctx, c, account, gjson.GetBytes(body, "model").String(), body)
+	// 与 buildUpstreamRequestAnthropicAPIKeyPassthrough 同源的 base 协议化：
+	// CN/多协议账号按协议 base 拼 /v1/messages/count_tokens（无 ?beta=true）；
+	// classic anthropic 保持 GetBaseURL()+"/v1/messages/count_tokens?beta=true"。
 	targetURL := claudeAPICountTokensURL
 	baseURL := anthropicMessagesAPIKeyBaseURL(account)
-	if baseURL != "" {
-		validatedURL, err := s.validateUpstreamBaseURL(baseURL)
+	if account.Type == AccountTypeAPIKey {
+		protocolTargetURL, err := s.anthropicUpstreamTargetURL(account, "/v1/messages/count_tokens")
 		if err != nil {
 			return nil, err
 		}
-		targetURL = validatedURL + "/v1/messages/count_tokens?beta=true"
+		if protocolTargetURL != "" {
+			targetURL = protocolTargetURL
+		}
 	}
 	body = sanitizeCountTokensRequestBody(body)
 
@@ -507,13 +525,12 @@ func (s *GatewayService) buildCountTokensRequest(ctx context.Context, c *gin.Con
 	messagesBaseURL := account.GetBaseURL()
 	if account.Type == AccountTypeAPIKey {
 		messagesBaseURL = anthropicMessagesAPIKeyBaseURL(account)
-		baseURL := messagesBaseURL
-		if baseURL != "" {
-			validatedURL, err := s.validateUpstreamBaseURL(baseURL)
-			if err != nil {
-				return nil, nil, err
-			}
-			targetURL = validatedURL + "/v1/messages/count_tokens?beta=true"
+		protocolTargetURL, err := s.anthropicUpstreamTargetURL(account, "/v1/messages/count_tokens")
+		if err != nil {
+			return nil, nil, err
+		}
+		if protocolTargetURL != "" {
+			targetURL = protocolTargetURL
 		}
 	} else if account.IsCustomBaseURLEnabled() {
 		customURL := account.GetCustomBaseURL()

@@ -26,7 +26,8 @@ export const CONCRETE_PLATFORM_OPTIONS = [
   { value: 'opencode_go', label: 'OpenCode' },
   { value: 'typesafe', label: 'TypeSafe / Jev' },
   { value: 'command_code', label: 'Command Code' },
-  { value: 'cline', label: 'Cline' }
+  { value: 'cline', label: 'Cline' },
+  { value: 'ollama_cloud', label: 'Ollama Cloud' }
 ] as const satisfies readonly PlatformOption<AccountPlatform>[]
 
 /** Platforms that can own a group. */

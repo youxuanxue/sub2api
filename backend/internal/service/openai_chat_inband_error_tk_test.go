@@ -55,9 +55,9 @@ func TestChatInBandErrorPreservesFailureAndUsage(t *testing.T) {
 				case "raw":
 					result, err = svc.streamRawChatCompletions(c, resp, account, "test", "test", "test", nil, nil, time.Now(), 0)
 				case "responses":
-					result, err = svc.streamChatCompletionsAsResponses(c, resp, "test", nil, nil, false, nil, "test", "test", nil, nil, time.Now(), account)
+					result, err = svc.streamChatCompletionsAsResponses(c, resp, account, "test", nil, nil, false, nil, "test", "test", nil, nil, time.Now())
 				case "buffered":
-					result, err = svc.bufferStreamChatCompletionsAsResponses(c, resp, "test", "test", "test", nil, nil, time.Now(), account)
+					result, err = svc.bufferStreamChatCompletionsAsResponses(c, resp, account, "test", "test", "test", nil, nil, time.Now())
 				case "messages":
 					result, err = svc.streamChatCompletionsAsAnthropic(c, resp, account, "test", "test", "test", nil, nil, time.Now())
 				}
@@ -100,9 +100,9 @@ func TestChatInBandErrorRetainsRetryAdvice(t *testing.T) {
 				case "raw":
 					_, err = svc.streamRawChatCompletions(c, resp, account, "test", "test", "test", nil, nil, time.Now(), 0)
 				case "responses":
-					_, err = svc.streamChatCompletionsAsResponses(c, resp, "test", nil, nil, false, nil, "test", "test", nil, nil, time.Now(), account)
+					_, err = svc.streamChatCompletionsAsResponses(c, resp, account, "test", nil, nil, false, nil, "test", "test", nil, nil, time.Now())
 				case "buffered":
-					_, err = svc.bufferStreamChatCompletionsAsResponses(c, resp, "test", "test", "test", nil, nil, time.Now(), account)
+					_, err = svc.bufferStreamChatCompletionsAsResponses(c, resp, account, "test", "test", "test", nil, nil, time.Now())
 				case "messages":
 					_, err = svc.streamChatCompletionsAsAnthropic(c, resp, account, "test", "test", "test", nil, nil, time.Now())
 				}

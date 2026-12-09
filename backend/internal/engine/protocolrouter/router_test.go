@@ -654,3 +654,26 @@ func TestRouteRegistryEntriesPlanAndExecuteTheirDeclaredAdapter(t *testing.T) {
 		})
 	}
 }
+
+func TestResponsesToMessagesEffortPreservation(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{"reasoning":{"effort":"low"}}`, true},
+		{`{"reasoning":{"effort":"medium"}}`, true},
+		{`{"reasoning":{"effort":"high"}}`, true},
+		{`{"reasoning":{"effort":"xhigh"}}`, true},
+		{`{"reasoning":{"effort":"max"}}`, true},
+		{`{"reasoning":{"effort":"unknown"}}`, false},
+		{`{"reasoning":{"effort":"medium","summary":"auto"}}`, false},
+		{`{"reasoning":{"effort":"medium","extra":true}}`, false},
+		{`{"reasoning_effort":"high"}`, false},
+		{`{"reasoning":{"effort":"high"},"thinking":{"type":"enabled"}}`, false},
+	} {
+		req := CanonicalRequest{body: []byte(tc.body), profile: RequestProfile{Reasoning: ReasoningEffort}}
+		if got := preservesResponsesReasoningForMessages(req); got != tc.want {
+			t.Errorf("preservesResponsesReasoningForMessages(%s) = %t, want %t", tc.body, got, tc.want)
+		}
+	}
+}

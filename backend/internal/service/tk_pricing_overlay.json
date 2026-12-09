@@ -30,6 +30,7 @@
     "gemini-web-nano-banana-pro": "gemini-3-pro-image",
     "gpt-6.1": "gpt-6.1-sol",
     "gpt-image-2.6": "gpt-image-2.6-flare",
+    "gpt-image-2.6-flare-2026-11-06": "gpt-image-2.6-flare",
     "qwen4.0-max": "qwen4-max",
     "qwen4.0-max-preview": "qwen4-max-preview"
   },

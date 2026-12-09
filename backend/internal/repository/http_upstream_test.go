@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -150,10 +151,13 @@ func TestTLSFingerprintHTTP2TransportRoundTripsHTTP2(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 	// The test server uses a self-signed certificate. Keep the production
 	// transport's HTTP/2 wiring and replace only the TLS dialer for the fixture.
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
 	transport.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return (&tls.Dialer{Config: &tls.Config{
-			InsecureSkipVerify: true, // test fixture only
-			NextProtos:         []string{"h2", "http/1.1"},
+			RootCAs:    roots,
+			MinVersion: tls.VersionTLS12,
+			NextProtos: []string{"h2", "http/1.1"},
 		}}).DialContext(ctx, network, addr)
 	}
 

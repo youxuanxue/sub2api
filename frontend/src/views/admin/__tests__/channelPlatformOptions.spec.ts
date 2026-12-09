@@ -29,7 +29,7 @@ describe('Composite channel platform options', () => {
     // Catalog list is backend-derived; TK ChannelsView currently pins GATEWAY_PLATFORMS
     // for newapi round-trip safety until builtin catalog includes TokenKey platforms.
     expect(listPlatformIds()).toEqual(
-      expect.arrayContaining(['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go']),
+      expect.arrayContaining(['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe', 'ollama_cloud'])
     )
     const source = readFileSync(resolve('src/views/admin/ChannelsView.vue'), 'utf8')
     expect(source).toContain('GATEWAY_PLATFORMS')

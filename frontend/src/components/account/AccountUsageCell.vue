@@ -55,7 +55,7 @@ function onOpenCodeUpdated(state: NonNullable<Account['opencode_go_usage']>) {
 const activeCell = computed(() => {
   const { account } = props
 
-  if (account.ollama_cloud_usage?.eligible) {
+  if (account.ollama_cloud_usage && (account.platform === 'ollama_cloud' || account.ollama_cloud_usage.eligible)) {
     return OllamaCloudUsageCell
   }
 

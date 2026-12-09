@@ -41,12 +41,12 @@ func openAICompatEligibilityReason(
 	if account == nil {
 		return openAICompatIneligibleAccountNil
 	}
-	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount {
-		if model, present := RequestedPublicModelFromContext(ctx); present && !explicitModelMappingClaims(*account, model) {
+	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount && !compositePoolUnfilteredAPIKey(ctx, account) {
+		if model, present := RequestedPublicModelFromContext(ctx); present && !CompositeAccountMeetsClaimTier(ctx, account, model) {
 			return "account_model_not_owned"
 		}
 	}
-	if !account.IsOpenAICompatPoolMember(platform) {
+	if !openAISchedulingPlatformMatchesAccount(ctx, account, platform) {
 		return fmt.Sprintf("%s(account_platform=%s requested=%s)",
 			openAICompatIneligibleNotPoolMember, account.Platform, platform)
 	}
@@ -77,6 +77,9 @@ func openAICompatEligibilityReason(
 // openAIRequestEligibilityReason owns request support for both scheduler modes.
 // Account state and pool admission are evaluated separately from compatibility.
 func openAIRequestEligibilityReason(ctx context.Context, account *Account, requestedModel string, requireCompact bool, requiredCapability OpenAIEndpointCapability) string {
+	if openAICompositePoolActive(ctx) && !openAISchedulingModelSupported(ctx, account, requestedModel, requireCompact) {
+		return openAICompatIneligibleModelUnsupported
+	}
 	admissionModel := requestedModel
 	if requireCompact && account != nil {
 		if compactModel, matched := account.ResolveCompactMappedModel(strings.TrimSpace(requestedModel)); matched {

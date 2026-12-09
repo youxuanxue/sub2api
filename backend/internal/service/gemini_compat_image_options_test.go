@@ -110,7 +110,7 @@ func TestGeminiCompatStreamsPreserveImagesOnce(t *testing.T) {
 			case "chat":
 				_, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-test", false, false)
 			case "responses":
-				_, err = svc.handleResponsesStreamingResponseFromGemini(c, resp, time.Now(), "gemini-test", false)
+				_, err = svc.handleResponsesStreamingResponseFromGemini(context.Background(), c, resp, time.Now(), "gemini-test", false, geminiOpenAIForwardOptions{})
 			}
 			require.NoError(t, err)
 			var deltas strings.Builder
@@ -151,9 +151,9 @@ func TestGeminiCompatNonStreamingMalformedImageFails(t *testing.T) {
 			case "messages":
 				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-test", false)
 			case "chat":
-				_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "gemini-test", false)
+				_, err = svc.handleOpenAINonStreamingResponseFromGemini(context.Background(), c, resp, "gemini-test", false, geminiOpenAIForwardOptions{})
 			case "responses":
-				_, err = svc.handleResponsesNonStreamingResponseFromGemini(c, resp, "gemini-test", false)
+				_, err = svc.handleResponsesNonStreamingResponseFromGemini(context.Background(), c, resp, "gemini-test", false, geminiOpenAIForwardOptions{})
 			}
 			require.Error(t, err)
 			require.Equal(t, http.StatusBadGateway, recorder.Code)
@@ -182,9 +182,9 @@ func TestGeminiCompatEmptyImageModelFailsOver(t *testing.T) {
 			case "messages":
 				_, err = svc.handleNonStreamingResponse(c, resp, "gemini-3.1-flash-image", false)
 			case "chat":
-				_, err = svc.handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "gemini-3.1-flash-image", false)
+				_, err = svc.handleOpenAINonStreamingResponseFromGemini(context.Background(), c, resp, "gemini-3.1-flash-image", false, geminiOpenAIForwardOptions{})
 			case "responses":
-				_, err = svc.handleResponsesNonStreamingResponseFromGemini(c, resp, "gemini-3.1-flash-image", false)
+				_, err = svc.handleResponsesNonStreamingResponseFromGemini(context.Background(), c, resp, "gemini-3.1-flash-image", false, geminiOpenAIForwardOptions{})
 			}
 			var failover *UpstreamFailoverError
 			require.ErrorAs(t, err, &failover)
@@ -234,7 +234,7 @@ func TestGeminiCompatStreamsRejectIncompleteOrMalformedEvents(t *testing.T) {
 				case "chat":
 					result, err = svc.handleChatCompletionsStreamingResponseFromGemini(c, resp, time.Now(), "gemini-test", false, false)
 				case "responses":
-					result, err = svc.handleResponsesStreamingResponseFromGemini(c, resp, time.Now(), "gemini-test", false)
+					result, err = svc.handleResponsesStreamingResponseFromGemini(context.Background(), c, resp, time.Now(), "gemini-test", false, geminiOpenAIForwardOptions{})
 				}
 				require.Error(t, err)
 				require.NotContains(t, recorder.Body.String(), `"message_stop"`)

@@ -300,7 +300,7 @@
       "path": "backend/internal/service/admin_account_tk_create.go",
       "rationale": "CreateAccount and UpdateAccount are separate persistence boundaries and must both invoke the Moonshot regional resolver. The two context-specific anchors distinguish the create call (followed by unconditional Grok create validation) from the update call (followed by conditional Grok refresh validation), so one surviving call cannot mask deletion of the other. (create boundary companion)",
       "must_contain": [
-        "if err := resolveNewAPIMoonshotBaseURLOnSave(ctx, account); err != nil {\n\t\treturn nil, err\n\t}\n\tif err := resolveGrokTokenOnSave"
+        "if err := resolveNewAPIMoonshotBaseURLOnSave(ctx, account); err != nil {\n\t\treturn nil, err\n\t}\n\tif err := validateOllamaCloudAccountModelPricingGate"
       ]
     },
     {

@@ -319,5 +319,19 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 	if account == nil {
 		return
 	}
+	if account.IsOllamaCloud() && account.Type == AccountTypeAPIKey {
+		supported := account.UsesNativeCNResponses()
+		mode := openai_compat.ResponsesSupportModeAuto
+		if supported {
+			mode = openai_compat.ResponsesSupportModeForceResponses
+		}
+		if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{
+			openai_compat.ExtraKeyResponsesSupported: supported,
+			openai_compat.ExtraKeyResponsesMode:      string(mode),
+		}); err != nil {
+			slog.Warn("openai_responses_probe_marker_persist_failed", "account_id", account.ID, "platform", account.Platform, "responses_mode", string(mode), "err", err)
+		}
+		return
+	}
 	_, _ = s.probeOpenAIAPIKeyResponsesSupport(ctx, account)
 }

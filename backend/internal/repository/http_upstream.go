@@ -217,6 +217,7 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 	// 执行请求
 	// #nosec G704 -- req host is validated by validateRequestHost before dispatch.
 	client := s.httpClientForUpstreamRequest(entry.client, req)
+	client = s.httpClientWithGzip(client)
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	req, observation := observeUpstreamRequest(req, entry, accountID)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
@@ -280,6 +281,7 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 
 	// #nosec G704 -- req host is validated by validateRequestHost before dispatch.
 	client := s.httpClientForUpstreamRequest(entry.client, req)
+	client = s.httpClientWithGzip(client)
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	req, observation := observeUpstreamRequest(req, entry, accountID)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
