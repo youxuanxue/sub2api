@@ -147,7 +147,7 @@ if echo "$HEAD_MSG" | grep -qE '\[skip ci\]|\[ci skip\]'; then
   echo "" >&2
   echo "  b) If the commit is already on origin/main and you must release it" >&2
   echo "     unchanged, push the tag anyway and immediately recover via:" >&2
-  echo "       gh workflow run release.yml -f tag=$TAG -f simple_release=false" >&2
+  echo "       gh workflow run release.yml -f operation=release -f tag=$TAG -f simple_release=false" >&2
   echo "     (this bypasses [skip ci] because workflow_dispatch is exempt)." >&2
   echo "" >&2
   echo "Offending lines:" >&2
