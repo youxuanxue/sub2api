@@ -143,6 +143,16 @@
         <div class="mb-12 flex flex-col items-center justify-between gap-12 lg:flex-row lg:gap-16">
           <!-- Left: Text Content -->
           <div class="min-w-0 flex-1 text-center lg:text-left">
+            <router-link
+              to="/models"
+              data-testid="home-whats-new-pill"
+              class="mb-5 inline-flex max-w-full items-center gap-2 rounded-full border border-primary-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-gray-700 shadow-sm backdrop-blur-sm transition-colors hover:border-primary-300 hover:bg-primary-50/70 dark:border-primary-800/70 dark:bg-dark-800/80 dark:text-dark-200 dark:hover:border-primary-700"
+            >
+              <span class="shrink-0 rounded-full bg-primary-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                {{ t('home.hero.whatsNewBadge') }}
+              </span>
+              <span class="truncate">{{ t('home.hero.whatsNewText') }}</span>
+            </router-link>
             <h1
               class="mb-5 text-[2.75rem] font-semibold leading-[1.05] tracking-normal text-gray-950 dark:text-white sm:text-5xl lg:text-[4.5rem]"
             >
@@ -307,6 +317,12 @@
                   >{{ homeProviderModalityLabel(mod) }}</span
                 >
               </div>
+              <p
+                v-if="card.modelsKey"
+                class="text-xs leading-snug text-gray-500 dark:text-dark-400"
+              >
+                {{ t(card.modelsKey) }}
+              </p>
               <div v-if="card.protocolTagKeys?.length" class="flex flex-wrap gap-1">
                 <span
                   v-for="tagKey in card.protocolTagKeys"
@@ -574,7 +590,7 @@
             </p>
           </div>
 
-          <div class="mt-10 grid gap-3 md:grid-cols-2 lg:grid-cols-3" data-testid="china-model-list">
+          <div class="mt-10 grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="china-model-list">
             <div
               v-for="(model, index) in chinaModelCards"
               :key="model.name"
@@ -749,12 +765,14 @@ const seedanceProof = {
 } as const
 
 const chinaModelCards = [
-  { name: 'Seedance', glyph: 'SD', color: 'bg-primary-600', descriptionKey: 'home.chinaExport.models.seedance' },
-  { name: 'Seedream', glyph: 'SR', color: 'bg-blue-600', descriptionKey: 'home.chinaExport.models.seedream' },
-  { name: 'Qwen', glyph: 'Q', color: 'bg-amber-600', descriptionKey: 'home.chinaExport.models.qwen' },
+  { name: 'Qwen & Wan', glyph: 'Q', color: 'bg-amber-600', descriptionKey: 'home.chinaExport.models.qwen' },
+  { name: 'HappyHorse', glyph: 'HH', color: 'bg-primary-600', descriptionKey: 'home.chinaExport.models.happyhorse' },
   { name: 'DeepSeek', glyph: 'D', color: 'bg-indigo-600', descriptionKey: 'home.chinaExport.models.deepseek' },
-  { name: 'GLM', glyph: 'G', color: 'bg-cyan-700', descriptionKey: 'home.chinaExport.models.glm' },
+  { name: 'MiniMax', glyph: 'M', color: 'bg-rose-600', descriptionKey: 'home.chinaExport.models.minimax' },
   { name: 'Kimi', glyph: 'K', color: 'bg-violet-600', descriptionKey: 'home.chinaExport.models.kimi' },
+  { name: 'GLM', glyph: 'G', color: 'bg-cyan-700', descriptionKey: 'home.chinaExport.models.glm' },
+  { name: 'Seedream', glyph: 'SR', color: 'bg-blue-600', descriptionKey: 'home.chinaExport.models.seedream' },
+  { name: 'Seedance', glyph: 'SD', color: 'bg-teal-700', descriptionKey: 'home.chinaExport.models.seedance' },
 ] as const
 
 const deepseekCurl = `curl ${CHINA_EXPORT_API_ORIGIN}/v1/chat/completions \\

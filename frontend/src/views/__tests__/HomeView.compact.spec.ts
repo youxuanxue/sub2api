@@ -229,7 +229,16 @@ describe('HomeView compact mode', () => {
     const wrapper = mountHome()
     const models = wrapper.get('[data-testid="china-model-list"]').findAll('h3').map((node) => node.text())
 
-    expect(models).toEqual(['Seedance', 'Seedream', 'Qwen', 'DeepSeek', 'GLM', 'Kimi'])
+    expect(models).toEqual([
+      'Qwen & Wan',
+      'HappyHorse',
+      'DeepSeek',
+      'MiniMax',
+      'Kimi',
+      'GLM',
+      'Seedream',
+      'Seedance',
+    ])
     expect(wrapper.text()).toContain('home.chinaExport.startFree')
     expect(wrapper.text()).not.toContain('home.chinaExport.creditDisclaimer')
     expect(wrapper.get('[data-testid="seedance-proof-video"]').attributes('src')).toBe(
@@ -273,5 +282,17 @@ describe('HomeView compact mode', () => {
     expect(href).toBe(
       '/register?redirect=%2Fquickstart%3Fmodel%3Ddeepseek-flash%26protocol%3Dopenai',
     )
+  })
+
+  it('renders the What\'s New pill and refreshed provider flagship lineup on the main homepage', () => {
+    const wrapper = mountHome()
+
+    const pill = wrapper.get('[data-testid="home-whats-new-pill"]')
+    expect(pill.text()).toContain('home.hero.whatsNewBadge')
+    expect(pill.text()).toContain('home.hero.whatsNewText')
+    expect(wrapper.text()).toContain('home.providers.claudeModels')
+    expect(wrapper.text()).toContain('home.providers.qwenModels')
+    expect(wrapper.text()).toContain('home.providers.chinaFlagshipsModels')
+    expect(wrapper.text()).not.toContain('home.providers.kiro')
   })
 })

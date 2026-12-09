@@ -24,7 +24,7 @@ type HomeLocaleOverlay = {
 const chinaExportEn = {
   eyebrow: 'Built for global teams',
   heroTitle: "China's leading AI models. One API.",
-  heroSubtitle: 'Seedance, Seedream, Qwen, DeepSeek, GLM and Kimi. One balance, one key, one OpenAI-compatible endpoint.',
+  heroSubtitle: 'Qwen & Wan 3.0, HappyHorse 1.1, DeepSeek, MiniMax M4, Kimi, GLM, Seedream and Seedance. One balance, one key, one OpenAI-compatible endpoint.',
   startFree: 'Start free',
   openQuickstart: 'Open quickstart',
   browseModels: 'Browse all models',
@@ -38,12 +38,14 @@ const chinaExportEn = {
   modelsSubtitle: 'The order changes what you discover first, not what your account can call. Every TokenKey user keeps access to the full catalog.',
   featured: 'Featured',
   models: {
+    qwen: 'Qwen 4 Max, Wan 3.0 Video and Wan 2.7 Image from Alibaba Cloud for language, image and video workflows.',
+    happyhorse: 'HappyHorse 1.1 text-to-video, image-to-video and reference-to-video generation via unified video API.',
+    deepseek: 'DeepSeek V4.1 and V4 Pro for fast, capable reasoning and chat through an OpenAI-compatible API.',
+    minimax: 'MiniMax M4 flagship reasoning, multimodal vision and long-context workflows.',
+    kimi: 'Kimi K3.1 Pro from Moonshot AI for long-context reasoning, coding and agent workflows.',
+    glm: 'GLM-5.3 from Zhipu AI for language, reasoning and multimodal agent applications.',
+    seedream: 'Seedream 5.0 image generation and editing for product, campaign and concept work.',
     seedance: 'Video generation for cinematic motion and creative production workflows.',
-    seedream: 'Image generation and editing for product, campaign and concept work.',
-    qwen: 'Alibaba Cloud language and multimodal models for production applications.',
-    deepseek: 'Fast, capable reasoning and chat through an OpenAI-compatible API.',
-    glm: 'Zhipu AI language and multimodal models for agents and applications.',
-    kimi: 'Moonshot AI models for long-context reasoning, coding and agent workflows.',
   },
   verifyEyebrow: 'Verify your key',
   verifyTitle: 'Your first response in one request.',
@@ -57,7 +59,7 @@ const chinaExportEn = {
   faq: {
     models: {
       q: 'Which models can I use now?',
-      a: 'Start with Seedance, Seedream, Qwen, DeepSeek, GLM and Kimi, then browse the full TokenKey catalog. Availability is shown in the shared model catalog and is not restricted by the homepage you used.',
+      a: 'Start with Qwen & Wan 3.0, HappyHorse 1.1, DeepSeek V4.1, MiniMax M4, Kimi K3.1 Pro, GLM-5.3 and Seedream, then browse the full TokenKey catalog. Availability is shown in the shared model catalog and is not restricted by the homepage you used.',
     },
     credit: {
       q: 'How does the free trial work?',
@@ -77,7 +79,7 @@ const chinaExportEn = {
 const chinaExportZh = {
   eyebrow: '为全球团队打造',
   heroTitle: '中国领先 AI 模型，一个 API。',
-  heroSubtitle: 'Seedance、Seedream、通义千问、DeepSeek、GLM 和 Kimi。共用余额、统一 Key、兼容 OpenAI 的接口。',
+  heroSubtitle: '通义千问 / Wan 3.0、HappyHorse 1.1、DeepSeek、MiniMax M4、Kimi、GLM、Seedream 和 Seedance。共用余额、统一 Key、兼容 OpenAI 的接口。',
   startFree: '免费试用',
   openQuickstart: '打开快速开始',
   browseModels: '浏览全部模型',
@@ -91,12 +93,14 @@ const chinaExportZh = {
   modelsSubtitle: '首页顺序只决定你先看到什么，不限制账户可调用的模型。每个 TokenKey 用户都可访问完整模型目录。',
   featured: '主推',
   models: {
+    qwen: '阿里云 Qwen 4 Max、Wan 3.0 视频与 Wan 2.7 图像模型，覆盖语言与多模态生产应用。',
+    happyhorse: 'HappyHorse 1.1 文生视频、图生视频与参考图生视频，统一视频接口直接调用。',
+    deepseek: 'DeepSeek V4.1 与 V4 Pro，通过兼容 OpenAI 的 API 使用高效推理和对话模型。',
+    minimax: 'MiniMax M4 旗舰模型，支持深度推理、视觉理解与超长上下文工作流。',
+    kimi: '月之暗面 Kimi K3.1 Pro，面向长上下文推理、编程和智能体工作流。',
+    glm: '智谱 AI GLM-5.3 语言与多模态模型，面向智能体和生产应用。',
+    seedream: 'Seedream 5.0 面向产品、营销和概念设计的图像生成与编辑。',
     seedance: '面向电影感运动和创意制作工作流的视频生成。',
-    seedream: '面向产品、营销和概念设计的图像生成与编辑。',
-    qwen: '面向生产应用的阿里云语言与多模态模型。',
-    deepseek: '通过兼容 OpenAI 的 API 使用高效的推理和对话模型。',
-    glm: '面向智能体和应用的智谱 AI 语言与多模态模型。',
-    kimi: '面向长上下文推理、编程和智能体工作流的月之暗面模型。',
   },
   verifyEyebrow: '验证你的 Key',
   verifyTitle: '一次请求，拿到首个响应。',
@@ -110,7 +114,7 @@ const chinaExportZh = {
   faq: {
     models: {
       q: '现在可以使用哪些模型？',
-      a: '可以从 Seedance、Seedream、通义千问、DeepSeek、GLM 和 Kimi 开始，再浏览 TokenKey 完整模型目录。模型可用性以共用目录为准，不受你访问的首页限制。',
+      a: '可以从通义千问 / Wan 3.0、HappyHorse 1.1、DeepSeek V4.1、MiniMax M4、Kimi K3.1 Pro、GLM-5.3 和 Seedream 开始，再浏览 TokenKey 完整模型目录。模型可用性以共用目录为准，不受你访问的首页限制。',
     },
     credit: {
       q: '免费试用如何开通？',
@@ -133,6 +137,8 @@ const en: HomeLocaleOverlay = {
     hero: {
       title: STOREFRONT_SEO.en.heroTitle,
       subtitle: STOREFRONT_SEO.en.heroSubtitle,
+      whatsNewBadge: 'NEW',
+      whatsNewText: 'Nano Banana Pro / 2 (70% off images) · HappyHorse 1.1 & Wan 3.0 Video · MiniMax M4',
     },
     tags: {
       subscriptionToApi: 'Direct Access',
@@ -149,7 +155,7 @@ const en: HomeLocaleOverlay = {
       },
       stability: {
         title: 'Every Modality, One Key',
-        desc: 'Text, image, video, and code. Claude, GPT, Gemini, Qwen — all through a single API key. Built-in Studio for multimodal workflows.',
+        desc: 'Text, image, video, and code. Claude 5.5, GPT-6.2, Gemini 4, Qwen / Wan, DeepSeek, Kimi, and MiniMax — all through a single API key with built-in Studio.',
       },
       billing: {
         title: 'Predictable, Quota-based Pricing',
@@ -203,10 +209,15 @@ const en: HomeLocaleOverlay = {
       supported: 'Supported',
       compatible: 'Compatible',
       claude: 'Claude',
+      claudeModels: 'Opus 5.5 · Sonnet 5.5 · Fable 5.2',
       gpt: 'GPT',
+      gptModels: 'GPT-6.2 · GPT-Image-2.6',
       gemini: 'Gemini',
-      kiro: 'Kiro',
-      qwen: 'Alibaba Cloud Qwen',
+      geminiModels: 'Gemini 4 · Nano Banana Pro / 2 · Veo 3.1',
+      qwen: 'Qwen & Wan',
+      qwenModels: 'Qwen 4 Max · Wan 3.0 Video · HappyHorse 1.1',
+      chinaFlagships: 'China Flagships',
+      chinaFlagshipsModels: 'DeepSeek V4.1 · Kimi K3.1 Pro · GLM-5.3 · MiniMax M4',
       compatTitle: '100+ Models',
       compatTagline: 'Full protocol matrix',
       compatProtocolMessages: 'Messages',
@@ -226,7 +237,7 @@ const en: HomeLocaleOverlay = {
       },
       creativeStudio: {
         title: 'Creative Studio',
-        desc: 'Generate images with GPT, videos with Gemini and Runway, all from a unified workspace.',
+        desc: 'Generate images with Nano Banana (70% off) and GPT-Image-2.6, and videos with Veo 3.1, Wan 3.0, and HappyHorse 1.1 — all from a unified workspace.',
       },
       teamSharing: {
         title: 'Team API Sharing',
@@ -242,7 +253,7 @@ const en: HomeLocaleOverlay = {
         },
         models: {
           q: 'Which AI models are supported?',
-          a: 'Claude, GPT, Gemini, Qwen, plus 100+ curated models on a full protocol matrix—Anthropic Messages, OpenAI Chat Completions, Responses, and more. Text, image, and video.',
+          a: 'Claude 5.5 & Fable 5.2, GPT-6.2, Gemini 4 & Nano Banana, Qwen / Wan 3.0 / HappyHorse 1.1, DeepSeek V4.1, Kimi K3.1 Pro, GLM-5.3, and MiniMax M4, plus 100+ curated models across Anthropic Messages, OpenAI Chat Completions, and Responses. Text, image, and video.',
         },
         billing: {
           q: 'How does billing work?',
@@ -275,6 +286,8 @@ const zh: HomeLocaleOverlay = {
     hero: {
       title: STOREFRONT_SEO.zh.heroTitle,
       subtitle: STOREFRONT_SEO.zh.heroSubtitle,
+      whatsNewBadge: '上新',
+      whatsNewText: 'Nano Banana Pro / 2 3折生图 · HappyHorse 1.1 & Wan 3.0 视频 · MiniMax M4',
     },
     tags: {
       subscriptionToApi: '原生接入',
@@ -291,7 +304,7 @@ const zh: HomeLocaleOverlay = {
       },
       stability: {
         title: '全模态覆盖',
-        desc: '文本、图像、视频。Claude / GPT / Gemini / 通义千问。一个 Key 全搞定。内置 Studio 创作工作台。',
+        desc: '文本、图像、视频。Claude 5.5 / GPT-6.2 / Gemini 4 / 通义万相 / DeepSeek / Kimi / MiniMax，一个 Key 全搞定。内置 Studio 创作工作台。',
       },
       billing: {
         title: '订阅配额，费用可预测',
@@ -345,10 +358,15 @@ const zh: HomeLocaleOverlay = {
       supported: '已支持',
       compatible: '可接入',
       claude: 'Claude',
+      claudeModels: 'Opus 5.5 · Sonnet 5.5 · Fable 5.2',
       gpt: 'GPT',
+      gptModels: 'GPT-6.2 · GPT-Image-2.6',
       gemini: 'Gemini',
-      kiro: 'Kiro',
-      qwen: '通义千问',
+      geminiModels: 'Gemini 4 · Nano Banana Pro / 2 · Veo 3.1',
+      qwen: '通义 / 万相',
+      qwenModels: 'Qwen 4 Max · Wan 3.0 Video · HappyHorse 1.1',
+      chinaFlagships: '国产旗舰',
+      chinaFlagshipsModels: 'DeepSeek V4.1 · Kimi K3.1 Pro · GLM-5.3 · MiniMax M4',
       compatTitle: '100+ 模型',
       compatTagline: '全协议矩阵',
       compatProtocolMessages: 'Messages',
@@ -368,7 +386,7 @@ const zh: HomeLocaleOverlay = {
       },
       creativeStudio: {
         title: '创意工作室',
-        desc: '用 GPT 生成图像，用 Gemini 和 Runway 生成视频，统一工作台一站搞定。',
+        desc: '用 Nano Banana（3 折生图）和 GPT-Image-2.6 生成图像，用 Veo 3.1、Wan 3.0 与 HappyHorse 1.1 生成视频，统一工作台一站搞定。',
       },
       teamSharing: {
         title: '团队 API 共享',
@@ -384,7 +402,7 @@ const zh: HomeLocaleOverlay = {
         },
         models: {
           q: '支持哪些 AI 模型？',
-          a: 'Claude、GPT、Gemini、通义千问等一级平台，外加 100+ 精选模型；覆盖 Anthropic Messages、OpenAI Chat Completions、Responses 等全协议矩阵，文本 / 图像 / 视频一体接入。',
+          a: 'Claude 5.5 / Fable 5.2、GPT-6.2、Gemini 4 / Nano Banana、通义千问 / Wan 3.0 / HappyHorse 1.1、DeepSeek V4.1、Kimi K3.1 Pro、GLM-5.3、MiniMax M4，外加 100+ 精选模型；覆盖 Anthropic Messages、OpenAI Chat Completions、Responses 等全协议矩阵，文本 / 图像 / 视频一体接入。',
         },
         billing: {
           q: '计费方式是怎样的？',

@@ -27,6 +27,8 @@ export interface HomeProviderCard {
   badge: HomeProviderBadge
   /** optional second line (e.g. protocol-matrix tagline on the compat card) */
   taglineKey?: string
+  /** optional flagship model lineup rendered as a subtle sub-label */
+  modelsKey?: string
   /** protocol surface pills shown on the compat card */
   protocolTagKeys?: string[]
   /** additional modalities beyond text (image gen, video gen) */
@@ -34,11 +36,49 @@ export interface HomeProviderCard {
 }
 
 export const HOME_PROVIDER_CARDS: HomeProviderCard[] = [
-  { id: 'claude', labelKey: 'home.providers.claude', glyph: 'C', gradient: 'from-orange-400 to-orange-500', badge: 'supported' },
-  { id: 'gpt', labelKey: 'home.providers.gpt', glyph: 'G', gradient: 'from-green-500 to-green-600', badge: 'supported', modalities: ['image'] },
-  { id: 'gemini', labelKey: 'home.providers.gemini', glyph: 'G', gradient: 'from-blue-500 to-blue-600', badge: 'supported', modalities: ['image', 'video'] },
-  { id: 'kiro', labelKey: 'home.providers.kiro', glyph: 'K', gradient: 'from-indigo-500 to-indigo-600', badge: 'supported' },
-  { id: 'qwen', labelKey: 'home.providers.qwen', glyph: 'Q', gradient: 'from-violet-500 to-purple-600', badge: 'supported', modalities: ['image'] },
+  {
+    id: 'claude',
+    labelKey: 'home.providers.claude',
+    modelsKey: 'home.providers.claudeModels',
+    glyph: 'C',
+    gradient: 'from-orange-400 to-orange-500',
+    badge: 'supported',
+  },
+  {
+    id: 'gpt',
+    labelKey: 'home.providers.gpt',
+    modelsKey: 'home.providers.gptModels',
+    glyph: 'G',
+    gradient: 'from-green-500 to-green-600',
+    badge: 'supported',
+    modalities: ['image'],
+  },
+  {
+    id: 'gemini',
+    labelKey: 'home.providers.gemini',
+    modelsKey: 'home.providers.geminiModels',
+    glyph: 'G',
+    gradient: 'from-blue-500 to-blue-600',
+    badge: 'supported',
+    modalities: ['image', 'video'],
+  },
+  {
+    id: 'qwen',
+    labelKey: 'home.providers.qwen',
+    modelsKey: 'home.providers.qwenModels',
+    glyph: 'Q',
+    gradient: 'from-violet-500 to-purple-600',
+    badge: 'supported',
+    modalities: ['image', 'video'],
+  },
+  {
+    id: 'china-flagships',
+    labelKey: 'home.providers.chinaFlagships',
+    modelsKey: 'home.providers.chinaFlagshipsModels',
+    glyph: '✦',
+    gradient: 'from-indigo-500 to-cyan-600',
+    badge: 'supported',
+  },
   // 协议矩阵卡: 100+ 模型 + 客户端常见 API 形态，措辞准确、不夸大 OpenAI-compat 数量。
   {
     id: 'compat',
