@@ -183,15 +183,6 @@
       "parse_error"
     ]
   },
-  "prune-worker-pets.sh": {
-    "companions": [],
-    "verdicts": [
-      "OK",
-      "DRY-RUN",
-      "SKIPPED",
-      "FAILED"
-    ]
-  },
   "retire_dormant_media_storage_remote.sh": {
     "companions": [
       "ops/stage0/retire_dormant_media_storage.py",

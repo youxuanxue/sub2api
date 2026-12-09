@@ -14,8 +14,8 @@ name: Upstream Merge Needed
 
 on:
   schedule:
-    # GitHub cron is UTC. Weekly Fri — private Actions budget.
-    # Biweekly (1st/15th UTC). Was weekly Fri 20:00 UTC.
+    # GitHub cron is UTC. Biweekly (1st/15th) for private Actions budget;
+    # was weekly Fri 20:00 UTC.
     - cron: '0 20 1,15 * *'
   workflow_dispatch:
 

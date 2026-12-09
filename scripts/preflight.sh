@@ -3773,8 +3773,8 @@ else
 fi
 
 # ---- sub2api: auto-merge protected paths -------------------------------------
-# Paths whose push to main publishes (gemini-web image, pricing to prod) must
-# be listed for dev-rules' auto-merge-low-risk in .preflight/high-risk-anchor.conf.
+# Paths whose push to main publishes (pricing to prod) must be listed for
+# dev-rules' auto-merge-low-risk in .preflight/high-risk-anchor.conf.
 # Gate: scripts/checks/auto-merge-protected-paths.py.
 echo ""
 

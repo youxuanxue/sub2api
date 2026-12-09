@@ -2,8 +2,8 @@ name: Prod Feishu Config Watchdog
 
 on:
   schedule:
-    # Weekly Sat — private Actions budget; workflow_dispatch remains.
-    # Biweekly (1st/15th UTC). Was weekly Sat 05:17 UTC.
+    # Biweekly (1st/15th UTC) for private Actions budget; was weekly Sat 05:17.
+    # workflow_dispatch remains.
     - cron: "17 5 1,15 * *"
   workflow_dispatch:
 

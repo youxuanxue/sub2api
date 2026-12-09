@@ -177,7 +177,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			case APIProtocolResponses:
 				break
 			default:
-				return s.forwardResponsesViaRawChatCompletions(ctx, c, account, body)
+				return s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, body)
 			}
 		}
 	} else if !protocolExecutionBound(ctx) {
@@ -187,7 +187,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		case APIProtocolAnthropic:
 			return s.forwardResponsesViaNativeAnthropic(ctx, c, account, body, reqModel)
 		case APIProtocolChatCompletions:
-			return s.forwardResponsesViaRawChatCompletions(ctx, c, account, body)
+			return s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, body)
 		}
 	}
 

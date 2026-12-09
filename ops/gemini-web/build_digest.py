@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Gemini Web Worker build identity — single owner of the digest contract.
 
-The Worker deploys on its own cadence and its image tags are hand-typed, so a
-tag is a claim, not evidence. This module derives identity from the bytes the
-image actually ships, which lets an operator verify the deployed build
-even when the tags disagree.
+Image tags are claims, not evidence. This module derives identity from the
+bytes the image actually ships, so CI can refuse an unidentified digest and a
+running Worker can report the same build id.
 
 Imported by worker.py at runtime and run standalone by CI to tag the image, so
 both sides cannot drift. Deliberately dependency-free: CI computes the digest

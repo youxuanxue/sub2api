@@ -1184,9 +1184,13 @@
         "but is tagged",
         "push: false",
         "name: Push verified multi-arch image",
-        "docker/setup-qemu-action@v4"
+        "docker/setup-qemu-action@v4",
+        "if: github.event_name == 'workflow_dispatch'"
       ],
-      "rationale": "Worker images are built and verified in CI. Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest."
+      "must_not_contain": [
+        "github.event_name == 'push' || github.event_name == 'workflow_dispatch'"
+      ],
+      "rationale": "Worker images are built and verified in CI on workflow_dispatch only (host deploy retired; not on prod app fleet). must_contain/must_not_contain pin the publish job if so a silent return to push-auto-publish cannot burn private Actions minutes without failing the gateway TK sentinel. Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest. Path push/PR still run protocol tests without publishing."
     },
     {
       "path": "ops/stage0/gateway_capability_host.py",
@@ -14323,9 +14327,10 @@
       "must_contain": [
         "return s.forwardGrokResponses(ctx, c, account, body, originalModel, reqStream, startTime)\n\t}\n\n\t// OpenCode multi-protocol model routing must run before tkTryRoute",
         "if account.IsOpenCodeGo() {\n\t\tmapped := resolveOpenCodeGoMappedModel(account, originalBody, \"\")\n\t\tif IsOpenCodeUnsupportedModel(mapped) {\n\t\t\treturn nil, writeOpenCodeUnsupportedModelError(c, false, mapped)\n\t\t}\n\t\tif !protocolExecutionBound(ctx) {\n\t\t\tswitch openCodeGoNativeProtocol(account, mapped) {",
+        "return s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, body)",
         "result, outBody, handled, err := s.tkTryRouteOpenAIForwardProtocol(ctx, c, account, body, reqModel)"
       ],
-      "rationale": "OpenAI Forward must keep PlatformGrok early-return, then OpenCode unsupported-reject + model-protocol switch (when !protocolExecutionBound), THEN tkTryRouteOpenAIForwardProtocol. Reordering lets Grok enter protocol/normalize/raw-CC companions, or lets Plan/Anthropic/shouldForward swallow OpenCode adaptive multi-protocol routing (parity with ForwardAsAnthropic and upstream)."
+      "rationale": "OpenAI Forward must keep PlatformGrok early-return, then OpenCode unsupported-reject + model-protocol switch (when !protocolExecutionBound), THEN tkTryRouteOpenAIForwardProtocol. Reordering lets Grok enter protocol/normalize/raw-CC companions, or lets Plan/Anthropic/shouldForward swallow OpenCode adaptive multi-protocol routing (parity with ForwardAsAnthropic and upstream). OpenCode default and unbound Chat protocol branches must call forwardResponsesViaChatCompletionsFallback (not raw supplier CC) so NewAPI bridge accounts share the Gemini-safe generateContent path before tkTryRoute."
     },
     {
       "path": "backend/internal/service/openai_gateway_forward_tk_protocol_dispatch.go",
@@ -14334,9 +14339,22 @@
         "if account.IsAnthropicProtocol() {",
         "if account.IsOpenAIApiKey() {",
         "if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {",
+        "forwardResponsesViaChatCompletionsFallback",
+        "ShouldDispatchToNewAPIBridge(account, BridgeEndpointChatCompletions)",
+        "forwardResponsesViaNewAPIBridgeChatCompletionsPrepared",
         "if isNewAPIVolcEngineAgentPlanAccount(account) {\n\t\treturn true\n\t}"
       ],
-      "rationale": "P2 protocol-dispatch companion owns the load-bearing early-routing order after Grok: planned protocol target → Anthropic-protocol native → API-key normalize → shouldForward raw-CC. Reordering (especially Anthropic after raw-CC, or normalize after shouldForward) silently breaks CN Anthropic Responses and CloudWise dual-stack accounts. Volc Agent Plan must force Chat Completions even when Extra claims Responses (cn-prod kimi-k3 missing-messages / HTML JSON-parse). Focused regressions live in openai_gateway_forward_tk_protocol_dispatch_test.go and openai_gateway_kimi_k3_protocol_fix_tk_test.go."
+      "rationale": "P2 protocol-dispatch companion owns the load-bearing early-routing order after Grok: planned protocol target → Anthropic-protocol native → API-key normalize → shouldForward chat fallback. Reordering (especially Anthropic after raw-CC, or normalize after shouldForward) silently breaks CN Anthropic Responses and CloudWise dual-stack accounts. Volc Agent Plan must force Chat Completions even when Extra claims Responses (cn-prod kimi-k3 missing-messages / HTML JSON-parse). NewAPI Gemini (and other bridge chat-only channels) must route Responses→Chat through forwardResponsesViaChatCompletionsFallback → NewAPI bridge prepared path, never raw supplier /v1/chat/completions (prod 2026-12-09 contents-is-required 502). Focused regressions live in openai_gateway_forward_tk_protocol_dispatch_test.go and openai_gateway_kimi_k3_protocol_fix_tk_test.go."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_forward_tk_protocol_dispatch_test.go",
+      "must_contain": [
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiForceChatUsesBridge(",
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiPlannedChatUsesBridge(",
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiBridgeMissingKeyFailsClosed(",
+        "must not raw-HTTP the supplier /v1/chat/completions"
+      ],
+      "rationale": "Pin NewAPI Gemini Responses→Chat bridge regressions: force-chat and planned-chat must call in-process bridge (not raw HTTP), and missing api_key fails closed. Dropping these lets an upstream rewrite revive contents-is-required 502 without compile break."
     },
     {
       "path": "backend/internal/service/openai_gateway_kimi_k3_protocol_fix_tk_test.go",
