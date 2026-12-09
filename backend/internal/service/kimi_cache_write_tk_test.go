@@ -196,6 +196,61 @@ func TestKimiCacheWriteSettlement_ResponsesChatFallback(t *testing.T) {
 	require.EqualValues(t, 1024, write.Int())
 }
 
+func TestKimiCacheWriteSettlement_MessagesStreamHoldsHeaders(t *testing.T) {
+	prefix := strings.Repeat(" book", 1100)
+	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","max_tokens":32,"stream":true,"system":%q,"messages":[{"role":"user","content":"ok"}]}`, prefix)
+	chunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
+	var reply strings.Builder
+	for reply.Len() < candidateChatPendingLimit+4096 {
+		reply.WriteString(chunk)
+	}
+	reply.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n")
+	reply.WriteString(`data: {"choices":[],"usage":{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}}` + "\n\n")
+	reply.WriteString("data: [DONE]\n\n")
+	account := volcEnginePlanTestAccount()
+	account.Credentials["api_key"] = "test"
+	account.Credentials["api_protocol"] = APIProtocolChatCompletions
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply.String())}
+	up.resp.Header.Set("Content-Type", "text/event-stream")
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, account, []byte(body), "", "")
+	require.NoError(t, err)
+	require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+	require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
+	require.Contains(t, rec.Body.String(), "cache_creation_input_tokens")
+}
+
+func TestKimiCacheWriteSettlement_ResponsesStreamHoldsHeaders(t *testing.T) {
+	prefix := strings.Repeat(" book", 1100)
+	body := fmt.Sprintf(`{"model":"kimi-k3","stream":true,"store":false,"instructions":%q,"input":[{"role":"user","content":"ok"}]}`, prefix)
+	chunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
+	var reply strings.Builder
+	for reply.Len() < candidateChatPendingLimit+4096 {
+		reply.WriteString(chunk)
+	}
+	reply.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n")
+	reply.WriteString(`data: {"choices":[],"usage":{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}}` + "\n\n")
+	reply.WriteString("data: [DONE]\n\n")
+	account := volcEnginePlanTestAccount()
+	account.Credentials["api_key"] = "test"
+	account.Credentials["api_protocol"] = APIProtocolChatCompletions
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply.String())}
+	up.resp.Header.Set("Content-Type", "text/event-stream")
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
+	result, err := svc.Forward(context.Background(), c, account, []byte(body))
+	require.NoError(t, err)
+	require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+	require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
+}
+
 func TestKimiCacheWriteSettlement_MessagesSkipsNonVolcAccount(t *testing.T) {
 	body := `{"model":"kimi-k3.1-pro","max_tokens":32,"system":"helper","messages":[{"role":"user","content":"ok"}]}`
 	usage := `{"prompt_tokens":20,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}`
