@@ -41,7 +41,7 @@ func AccountShouldLocalEstimateCountTokens(account *Account) bool {
 		return false
 	}
 	if account.Platform == PlatformGrok {
-		return false
+		return account.IsGrokAPIKey() && strings.TrimSpace(account.GetOpenAIBaseURL()) == ""
 	}
 	if account.IsCNProvider() || account.IsOpenCodeGo() {
 		return true

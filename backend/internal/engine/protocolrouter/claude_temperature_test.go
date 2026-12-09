@@ -54,7 +54,7 @@ func TestClaudeTemperatureAtExecution(t *testing.T) {
 				router := New(AdapterCatalog{AdapterMessagesIdentity: adapter, AdapterChatToMessages: adapter, AdapterResponsesToMessages: adapter})
 				plan, err := router.Plan(req, acct)
 				// These converters reject the original malformed or unsupported shape.
-				if (in == ProtocolChatCompletions && tc.name == "string") || (in == ProtocolResponses && tc.thinking != "") {
+				if (in == ProtocolChatCompletions && tc.name == "string") || (in == ProtocolResponses && tc.thinking == "disabled") {
 					require.ErrorIs(t, err, ErrNoLegalRoute)
 					return
 				}

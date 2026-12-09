@@ -122,6 +122,7 @@ func TestOpenAICompatPlatforms(t *testing.T) {
 		domain.PlatformOpenCodeGo:  false,
 		domain.PlatformCommandCode: false,
 		domain.PlatformCline:       false,
+		domain.PlatformOllamaCloud: false,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("OpenAICompatPlatforms() returned %d entries, want %d: %v", len(got), len(want), got)
@@ -208,6 +209,7 @@ func TestAllSchedulingPlatforms(t *testing.T) {
 		domain.PlatformTypeSafe:    false,
 		domain.PlatformCommandCode: false,
 		domain.PlatformCline:       false,
+		domain.PlatformOllamaCloud: false,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("AllSchedulingPlatforms() returned %d entries, want %d: %v", len(got), len(want), got)

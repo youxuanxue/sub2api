@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"sync"
 	"time"
 
@@ -68,6 +69,18 @@ type DispatchOutcome struct {
 	// output_tokens_details, so this is the only source for
 	// output_tokens_details.image_tokens on the bridge path.
 	ImageUsage *ImageUsageDetails
+	// UpstreamHeaders is the pre-strip upstream response header snapshot used for
+	// usage_logs.upstream_request_id correlation. Client responses still use the
+	// allowlist filter and must not be the source of these values.
+	UpstreamHeaders http.Header
+}
+
+func attachCapturedUpstreamHeaders(c *gin.Context, out *DispatchOutcome) *DispatchOutcome {
+	if out == nil {
+		return nil
+	}
+	out.UpstreamHeaders = CapturedUpstreamResponseHeaders(c)
+	return out
 }
 
 func firstTokenMs(info *relaycommon.RelayInfo, stream bool) *int {
@@ -149,7 +162,7 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 		apiType = relayInfo.ApiType
 	}
 
-	return &DispatchOutcome{
+	return attachCapturedUpstreamHeaders(c, &DispatchOutcome{
 		Usage:           usage,
 		Model:           req.Model,
 		UpstreamModel:   upstream,
@@ -159,7 +172,7 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 		AdaptorRelayFmt: types.RelayFormatOpenAI,
 		AdaptorAPIType:  apiType,
 		ImageCount:      observer.imageCount(),
-	}, nil
+	}), nil
 }
 
 // DispatchResponses runs the New API adaptor for OpenAI Responses API.
@@ -201,7 +214,7 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 		apiType = relayInfo.ApiType
 	}
 
-	return &DispatchOutcome{
+	return attachCapturedUpstreamHeaders(c, &DispatchOutcome{
 		Usage:           usage,
 		Model:           req.Model,
 		UpstreamModel:   upstream,
@@ -209,7 +222,7 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 		Duration:        dur,
 		AdaptorRelayFmt: types.RelayFormatOpenAIResponses,
 		AdaptorAPIType:  apiType,
-	}, nil
+	}), nil
 }
 
 // DispatchEmbeddings runs the New API adaptor for /v1/embeddings.
@@ -251,7 +264,7 @@ func DispatchEmbeddings(_ context.Context, c *gin.Context, in ChannelContextInpu
 		apiType = relayInfo.ApiType
 	}
 
-	return &DispatchOutcome{
+	return attachCapturedUpstreamHeaders(c, &DispatchOutcome{
 		Usage:           usage,
 		Model:           req.Model,
 		UpstreamModel:   upstream,
@@ -259,7 +272,7 @@ func DispatchEmbeddings(_ context.Context, c *gin.Context, in ChannelContextInpu
 		Duration:        dur,
 		AdaptorRelayFmt: types.RelayFormatEmbedding,
 		AdaptorAPIType:  apiType,
-	}, nil
+	}), nil
 }
 
 // DispatchImageGenerations runs the New API adaptor for /v1/images/generations.
@@ -319,7 +332,7 @@ func DispatchImageGenerations(_ context.Context, c *gin.Context, in ChannelConte
 	if hasImageUsage {
 		out.ImageUsage = &imageUsage
 	}
-	return out, nil
+	return attachCapturedUpstreamHeaders(c, out), nil
 }
 
 // DescribeRelayFormat returns a short metric label for logs.

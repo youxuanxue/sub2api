@@ -99,7 +99,7 @@ func TestOpenAICapacityRetryAfter_CoolsAccountModelWithoutSleeping(t *testing.T)
 
 	require.Equal(t, http.StatusServiceUnavailable, err.StatusCode)
 	require.True(t, err.RequestScopedTransient, "in-request retry stays request-scoped")
-	require.True(t, err.RetryableOnSameAccount)
+	require.False(t, err.RetryableOnSameAccount)
 	require.Zero(t, err.SameAccountRetryDelay, "the request must not adopt the 309s Retry-After as its sleep")
 	require.Len(t, repo.modelCalls, 1)
 	call := repo.modelCalls[0]

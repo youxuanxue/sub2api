@@ -333,9 +333,10 @@ func IsGPT61SolModelSpelling(model string) bool {
 }
 
 // IsGPT6SolFamilyModelSpelling covers gpt-6-sol / gpt-6-luna / gpt-6.1-sol /
-// gpt-6.2-sol request compatibility (sampling strip, chat tools+reasoning gate,
-// registry price lookup). Do not use for "none" effort passthrough: gpt-6.1-sol
-// and gpt-6.2-sol reject none/minimal upstream.
+// gpt-6.2-sol request compatibility (sampling strip, chat tools effort pin,
+// registry price lookup). Do not use for blanket "none" passthrough: gpt-6.1-sol
+// rejects none/minimal; gpt-6.2-sol/astra reject none/minimal except the Chat
+// Completions tools escape hatch (see ChatCompletionsToolsRequireReasoningNone).
 func IsGPT6SolFamilyModelSpelling(model string) bool {
 	return IsGPT6SolOrLunaModelSpelling(model) || IsGPT61SolModelSpelling(model) || IsGPT62SolModelSpelling(model)
 }
@@ -371,10 +372,27 @@ func IsGPT62AstraModelSpelling(model string) bool {
 }
 
 // RequiresResponsesForToolCalls reports models whose tool calls are only
-// available through the Responses API.
+// available through the Responses API on Chat Completions identity routes.
+// gpt-6.2-sol/astra are excluded: Chat can carry function tools when
+// reasoning_effort is none (gateway shapes that pin; see
+// ChatCompletionsToolsRequireReasoningNone).
 func RequiresResponsesForToolCalls(model string) bool {
-	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model) ||
-		IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
+	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)
+}
+
+// ChatCompletionsToolsRequireReasoningNone reports models whose Chat Completions
+// upstream rejects function tools unless reasoning_effort is none. Gateway Chat
+// outbound paths pin effort to none when tools/functions are present so the
+// declared chat_completions capability stays usable without switching protocols.
+func ChatCompletionsToolsRequireReasoningNone(model string) bool {
+	return IsGPT6SolOrLunaModelSpelling(model) || IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
+}
+
+// ChatCompletionsAllowsReasoningNoneWithTools is the gpt-6.2 Chat tools escape
+// hatch: published docs reject none in general, but /v1/chat/completions allows
+// none when function tools are present.
+func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
+	return IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
 }
 
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject

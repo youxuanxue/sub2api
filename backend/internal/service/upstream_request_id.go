@@ -10,7 +10,7 @@ import (
 )
 
 // AccountExtraUpstreamRequestIDHeader 是账户 extra 中的键，值为直接上游声明请求标识的响应头名。
-// 未指定时不记录上游请求标识。
+// 未指定时按平台默认候选头顺序探测并记录第一条非空值。
 const AccountExtraUpstreamRequestIDHeader = "upstream_request_id_header"
 
 const (
@@ -18,6 +18,30 @@ const (
 	// maxUsageUpstreamRequestIDLen 与 usage_logs.upstream_request_id VARCHAR(128) 对齐。
 	maxUsageUpstreamRequestIDLen = 128
 )
+
+// defaultUpstreamRequestIDHeaderCandidates 是未配置账户时的探测顺序。
+// 平台优先官方/惯用头，再回落中继与通用头；显式账户配置会跳过该列表、只读指定头。
+func defaultUpstreamRequestIDHeaderCandidates(platform string) []string {
+	switch strings.ToLower(strings.TrimSpace(platform)) {
+	case PlatformAnthropic:
+		return []string{"request-id", "x-openai-request-id", "x-oneapi-request-id", "x-request-id"}
+	case PlatformGemini, PlatformAntigravity:
+		return []string{"x-goog-request-id", "x-openai-request-id", "x-oneapi-request-id", "x-request-id"}
+	case PlatformGrok:
+		return []string{"xai-request-id", "x-openai-request-id", "x-request-id"}
+	case PlatformOpenAI, PlatformNewAPI:
+		return []string{"x-openai-request-id", "x-oneapi-request-id", "x-request-id", "request-id"}
+	default:
+		return []string{
+			"x-openai-request-id",
+			"x-oneapi-request-id",
+			"request-id",
+			"x-request-id",
+			"x-goog-request-id",
+			"xai-request-id",
+		}
+	}
+}
 
 // UpstreamRequestIDHeaderName 返回账户指定的上游请求标识头名，未指定时为空串。
 func UpstreamRequestIDHeaderName(account *Account) string {
@@ -28,16 +52,20 @@ func UpstreamRequestIDHeaderName(account *Account) string {
 }
 
 // UpstreamRequestIDFromHeaders 从直接上游的响应头解析请求标识。
-// 只读账户指定的头；账户未指定头名时恒为空串。
+// 账户配置了头名时只读该头；未配置时按平台默认候选顺序取第一条非空值。
 func UpstreamRequestIDFromHeaders(account *Account, h http.Header) string {
-	if len(h) == 0 {
+	if len(h) == 0 || account == nil {
 		return ""
 	}
-	name := UpstreamRequestIDHeaderName(account)
-	if name == "" {
-		return ""
+	if name := UpstreamRequestIDHeaderName(account); name != "" {
+		return strings.TrimSpace(h.Get(name))
 	}
-	return strings.TrimSpace(h.Get(name))
+	for _, name := range defaultUpstreamRequestIDHeaderCandidates(account.Platform) {
+		if id := strings.TrimSpace(h.Get(name)); id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 // usageUpstreamRequestIDPtr 生成落库到 usage_logs.upstream_request_id 的值。

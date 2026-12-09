@@ -137,9 +137,9 @@ func TestGatewayPlannedAntigravityOpenAIShapeKeepsPlannedWire(t *testing.T) {
 			selection := &service.AccountSelectionResult{Account: account, ProtocolPlan: &plan}
 			var result *service.ForwardResult
 			if tc.inbound == protocolrouter.ProtocolChatCompletions {
-				result, err = h.executeChatCompletionsSelectedProtocol(c, ctx, selection, account, service.ChannelMappingResult{}, model, nil)
+				result, err = h.executeChatCompletionsSelectedProtocol(c, ctx, selection, account, nil, service.ChannelMappingResult{}, model, nil)
 			} else {
-				result, err = h.executeResponsesSelectedProtocol(c, ctx, selection, account, service.ChannelMappingResult{}, model, nil)
+				result, err = h.executeResponsesSelectedProtocol(c, ctx, selection, account, nil, service.ChannelMappingResult{}, model, nil)
 			}
 			require.NoError(t, err, recorder.Body.String())
 			require.Equal(t, http.StatusOK, recorder.Code)

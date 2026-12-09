@@ -108,9 +108,9 @@ func TestLeastUtilizedAnthropicAccount(t *testing.T) {
 	b.ID = 2
 	c := anthropicHotAccount(0.995, now)
 	c.ID = 3
-	best := leastUtilizedAnthropicAccount([]*Account{a, b, c}, now)
+	best := leastUtilizedByWindowUtil([]*Account{a, b, c}, now, gatewayAccountWindowUtilization)
 	require.NotNil(t, best)
 	require.Equal(t, int64(2), best.ID)
 
-	require.Nil(t, leastUtilizedAnthropicAccount(nil, now))
+	require.Nil(t, leastUtilizedByWindowUtil(nil, now, gatewayAccountWindowUtilization))
 }

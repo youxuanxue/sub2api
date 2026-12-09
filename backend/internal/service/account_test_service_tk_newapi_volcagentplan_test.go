@@ -71,7 +71,8 @@ func TestNewAPIAvailableModelPresetIDs_AgentPlan(t *testing.T) {
 		require.NotContains(t, got, retired, "withdrawn Plan aliases must not return through presets")
 	}
 	require.NotContains(t, display, "minimax-m2.7", "withdrawn Agent Plan models must not be recommended")
-	require.Contains(t, display, "minimax-m3")
+	require.NotContains(t, display, "minimax-m3", "withdrawn Agent Plan models must not be recommended")
+	require.Contains(t, display, "minimax-m4")
 }
 
 func TestNewAPIModelMappingPresetIDs_AgentPlanUsesPropertiesNotAccountID(t *testing.T) {

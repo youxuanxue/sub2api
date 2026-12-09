@@ -14,6 +14,9 @@ func (s *GatewayService) withWindowCostPrefetch(ctx context.Context, accounts []
 // isAccountSchedulableForWindowCost gates Anthropic OAuth/setup-token accounts
 // via upstream 5h/7d passive utilization (see anthropic_account_scheduler_tk_window_sched.go).
 func (s *GatewayService) isAccountSchedulableForWindowCost(ctx context.Context, account *Account, isSticky bool) bool {
+	if account != nil && account.Platform == PlatformOpenAI && GenericCompositePoolActive(ctx) {
+		return openAIWindowAllowsAccount(ctx, account, isSticky)
+	}
 	return s.isAccountSchedulableForAnthropicWindow(ctx, account, isSticky)
 }
 
@@ -35,8 +38,15 @@ func tkRecoverAnthropicCandidatesFromWindowDropped(candidates, windowDropped []*
 	if len(candidates) > 0 || len(windowDropped) == 0 {
 		return candidates
 	}
-	if acc := leastUtilizedAnthropicAccount(windowDropped, now); acc != nil {
+	if acc := leastUtilizedByWindowUtil(windowDropped, now, gatewayAccountWindowUtilization); acc != nil {
 		candidates = append(candidates, acc)
 	}
 	return candidates
+}
+
+func gatewayAccountWindowUtilization(account *Account, now time.Time) (float64, bool) {
+	if account != nil && account.Platform == PlatformOpenAI {
+		return openAIAccountWindowUtilization(account, now)
+	}
+	return anthropicAccountWindowUtilization(account, now)
 }

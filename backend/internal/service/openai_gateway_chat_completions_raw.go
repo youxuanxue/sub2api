@@ -88,6 +88,11 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	billingModel, upstreamModel := resolveOpenAICompatForwardModels(account, originalModel, defaultMappedModel)
 	upstreamModel = protocolExecutionResolvedModel(ctx, upstreamModel)
 	billingModel = settleOpenAIBillingFromUpstream(billingModel, upstreamModel)
+	shapedBody, shapeErr := shapeOpenAIChatToolsReasoningEffort(body, upstreamModel)
+	if shapeErr != nil {
+		return nil, shapeErr
+	}
+	body = shapedBody
 	if err := validateGPT61CompatRequest(body, upstreamModel); err != nil {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -99,13 +104,8 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 		// anchored to the client's stable conversation prefix.
 		grokCacheIdentity = resolveGrokCacheIdentity(c, body, "", upstreamModel)
 	}
-	if openai.RequiresResponsesForToolCalls(upstreamModel) && (len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0) {
+	if openai.RequiresResponsesForToolCalls(upstreamModel) && chatBodyHasFunctionTools(body) {
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", normalizeKnownOpenAICodexModel(upstreamModel))
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
-	}
-	if openai.IsGPT6SolFamilyModelSpelling(upstreamModel) && (len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0) && gjson.GetBytes(body, "reasoning_effort").String() != "none" {
-		err := fmt.Errorf("%s requires Responses for tool calls with reasoning; this account only supports Chat Completions. Use reasoning_effort=none or a Responses-capable account", upstreamModel)
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
@@ -197,7 +197,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 			return nil, fmt.Errorf("sanitize Grok unsupported fields: %w", err)
 		}
 	}
-	upstreamBody = applyRawChatCompletionsReasoningCompatRequest(account, upstreamBody)
+	upstreamBody = applyRawChatCompletionsReasoningCompatRequest(account, upstreamModel, upstreamBody)
 	upstreamBody = clampOllamaCloudUpstreamMaxTokens(account, upstreamBody)
 
 	logger.L().Debug("openai chat_completions raw: forwarding without protocol conversion",
@@ -400,12 +400,19 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if clientDisconnected {
 			return
 		}
-		if !clientOutputStarted && (!businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
+		// Hold SSE until Kimi cache-write headers can be settled from usage so
+		// Msh-Usage-Cache-Write-Tokens-* match the final write bucket before
+		// WriteHeader. Independent of client stream_options.include_usage.
+		holdKimiCacheHeaders := cacheMeter != nil && !cacheMeter.ready
+		if !clientOutputStarted && (holdKimiCacheHeaders || !businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
 			pendingLines = append(pendingLines, line)
 			pendingBytes += len(line) + 1
 			return
 		}
 		if !clientOutputStarted {
+			if cacheMeter != nil {
+				cacheMeter.ensureHeaders()
+			}
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
 				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
@@ -461,10 +468,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				refusalObs.Observe(payload)
 			}
 		}
-		line = applyRawChatCompletionsReasoningCompatSSELine(account, line)
+		line = applyRawChatCompletionsReasoningCompatSSELine(account, upstreamModel, line)
 		line = applyGrokRawChatCompletionsUsageSSELine(account, line)
 		line = applyVolcKimiRawChatCompletionsSSELine(account, originalModel, line)
-		line = applyRawChatCompletionsReasoningCompatSSELine(account, line)
 		line = stripEmptyChatToolCallIdentityFromSSELine(line)
 
 		line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
@@ -474,9 +480,14 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				line = injectUsageOnlyChunkCost(line)
 			}
 		}
-		if !clientOutputStarted && !businessOutputSeen && pendingBytes+len(line)+1 > candidateChatPendingLimit {
-			pendingLimitExceeded = true
-			break
+		if !clientOutputStarted && pendingBytes+len(line)+1 > candidateChatPendingLimit {
+			if !businessOutputSeen {
+				pendingLimitExceeded = true
+				break
+			}
+			// businessOutputSeen but still holding for Kimi Msh headers: keep
+			// buffering until usage settles. Do not unlock with write=0 — that
+			// value means "no write" on the Moonshot wire, not "unknown".
 		}
 		writeLine(line)
 		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
@@ -567,6 +578,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			return nil, newOpenAISilentRefusalFailoverError(c, account, requestID)
 		}
 		if len(pendingLines) > 0 {
+			if cacheMeter != nil {
+				cacheMeter.ensureHeaders()
+			}
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
 				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
@@ -682,6 +696,9 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 			respBody = []byte(cacheMeter.apply(string(respBody), &usage))
 		}
 	}
+	if cacheMeter != nil {
+		cacheMeter.ensureHeaders()
+	}
 	var refusalObs chatRawStreamObservations
 	refusalObs.ObserveBufferedResponse(respBody)
 	if refusalObs.IsSilentRefusal(usage) {
@@ -697,10 +714,9 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		upstreamRequestID := firstNonEmpty(requestID, resp.Header.Get("xai-request-id"))
 		return nil, newGrokMissingUsageFailoverError(c, account, upstreamRequestID)
 	}
-	respBody = applyRawChatCompletionsReasoningCompatResponse(account, respBody)
+	respBody = applyRawChatCompletionsReasoningCompatResponse(account, upstreamModel, respBody)
 	respBody = applyGrokRawChatCompletionsUsage(account, respBody)
 	respBody = applyVolcKimiRawChatCompletionsResponse(account, originalModel, respBody)
-	respBody = applyRawChatCompletionsReasoningCompatResponse(account, respBody)
 	respBody = s.replaceModelInResponseBody(respBody, upstreamModel, originalModel)
 
 	result := &OpenAIForwardResult{
@@ -725,6 +741,10 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+	}
+	if cacheMeter != nil {
+		// Re-apply after filtered upstream headers so Msh write headers survive.
+		cacheMeter.writeResponseHeaders()
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		c.Writer.Header().Set("Content-Type", ct)

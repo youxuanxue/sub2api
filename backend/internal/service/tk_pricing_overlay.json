@@ -30,6 +30,7 @@
     "gemini-web-nano-banana-pro": "gemini-3-pro-image",
     "gpt-6.1": "gpt-6.1-sol",
     "gpt-image-2.6": "gpt-image-2.6-flare",
+    "gpt-image-2.6-flare-2026-11-06": "gpt-image-2.6-flare",
     "qwen4.0-max": "qwen4-max",
     "qwen4.0-max-preview": "qwen4-max-preview"
   },
@@ -8893,6 +8894,20 @@
     "output_cost_per_token": 6e-07,
     "cache_read_input_token_cost": 1.5e-08,
     "source": "MiniMax official API list price for MiniMax-M3.1-Flash ($0.15/$0.60/cache-read $0.015 per M tokens). Captured 2026-11-17 from https://platform.minimax.io/docs/pricing/overview. Public vendor is OEM (minimax). Direct supply via newapi channel_type=1 account on https://api.minimaxi.com; upstream wire id MiniMax-M3.1-Flash. Flat pricing (no published priority/long-context ladder for this Flash SKU). API windows/capabilities filled 2026-11-18 from https://platform.minimax.io docs: context window 1000000, recommended max completion 131072, multimodal (supports_vision).",
+    "max_input_tokens": 1000000,
+    "max_output_tokens": 131072,
+    "supports_vision": true,
+    "supports_function_calling": true,
+    "supports_tool_choice": true,
+    "supports_reasoning": true
+  },
+  "minimax-m4": {
+    "litellm_provider": "minimax",
+    "mode": "chat",
+    "input_cost_per_token": 8e-07,
+    "output_cost_per_token": 3.1e-06,
+    "cache_read_input_token_cost": 5e-08,
+    "source": "MiniMax official API list price for MiniMax-M4 ($0.80/$3.10/cache-read $0.05 per M tokens, 1M context window). Verified 2026-12-08 against https://platform.minimax.io/docs/pricing/overview and cross-checked with https://openrouter.ai/minimax/minimax-m4. Public vendor is OEM (minimax), not the VolcEngine Agent Plan supply channel. Routed via VolcEngine Agent Plan (/api/plan/v3); live probe 200 across 4 batches (accounts 88, 352, 513, 614) on 2026-12-08.",
     "max_input_tokens": 1000000,
     "max_output_tokens": 131072,
     "supports_vision": true,

@@ -831,6 +831,13 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 
 		// ---- MiniMax M 系列 ----
 		{
+			name:              "minimax m4",
+			model:             "minimax-m4",
+			expectedInput:     0.80e-6,
+			expectedOutput:    floatPtr(3.10e-6),
+			expectedCacheRead: floatPtr(0.05e-6),
+		},
+		{
 			name:              "minimax m3.1 flash",
 			model:             "minimax-m3.1-flash",
 			expectedInput:     0.15e-6,

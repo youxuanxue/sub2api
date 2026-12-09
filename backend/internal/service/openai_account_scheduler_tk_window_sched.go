@@ -60,6 +60,10 @@ func resolveOpenAIWindowStickyThresholds(ctx context.Context, account *Account) 
 }
 
 func (s *OpenAIGatewayService) isAccountSchedulableForOpenAIWindow(ctx context.Context, account *Account, isSticky bool) bool {
+	return openAIWindowAllowsAccount(ctx, account, isSticky)
+}
+
+func openAIWindowAllowsAccount(ctx context.Context, account *Account, isSticky bool) bool {
 	if account == nil {
 		return true
 	}

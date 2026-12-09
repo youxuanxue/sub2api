@@ -9,17 +9,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const gatewayDelegatedOpenAIAttempt = "gateway_delegated_openai_attempt"
+
 func prepareGatewayMessagesExecution(
 	c *gin.Context,
 	gatewayService *service.GatewayService,
 	account *service.Account,
-	groupID *int64,
+	apiKey *service.APIKey,
 	parsed *service.ParsedRequest,
 	mapping service.ChannelMappingResult,
 	request protocolrouter.CanonicalRequest,
 ) (*service.ParsedRequest, []byte, error) {
 	executionParsed := *parsed
-	if err := executionParsed.ReplaceBody(request.Body()); err != nil {
+	body := request.Body()
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		capped, _, err := applyCompositePoolAnthropicReasoningEffortPolicy(apiKey, account, body)
+		if err != nil {
+			return nil, nil, err
+		}
+		body = capped
+	}
+	if err := executionParsed.ReplaceBody(body); err != nil {
 		return nil, nil, err
 	}
 	if mapping.Mapped {
@@ -28,7 +38,7 @@ func prepareGatewayMessagesExecution(
 			return nil, nil, err
 		}
 	}
-	if err := executionParsed.ReplaceBody(gatewayService.ApplyBedrockCCCompat(c, executionParsed.Body.Bytes(), executionParsed.Model, account, groupID)); err != nil {
+	if err := executionParsed.ReplaceBody(gatewayService.ApplyBedrockCCCompat(c, executionParsed.Body.Bytes(), executionParsed.Model, account, apiKey.GroupID)); err != nil {
 		return nil, nil, err
 	}
 	c.Set("parsed_request", &executionParsed)
@@ -78,7 +88,7 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 		service.ProtocolExecutors{
 			ObserveOutcome: h.gatewayService.TKRecordProtocolOutcome,
 			NonGoverned: func(executionCtx context.Context, account *service.Account, _ protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				executionParsedReq, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey.GroupID, attemptParsedReq, channelMapping, request)
+				executionParsedReq, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey, attemptParsedReq, channelMapping, request)
 				if prepareErr != nil {
 					return nil, prepareErr
 				}
@@ -89,7 +99,7 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 				return h.gatewayService.Forward(executionCtx, c, account, executionParsedReq)
 			},
 			MessagesIdentity: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				executionParsedReq, _, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey.GroupID, attemptParsedReq, channelMapping, request)
+				executionParsedReq, _, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey, attemptParsedReq, channelMapping, request)
 				if prepareErr != nil {
 					return nil, prepareErr
 				}
@@ -98,7 +108,7 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 				return h.gatewayService.Forward(executionCtx, c, account, executionParsedReq)
 			},
 			MessagesToResponses: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey.GroupID, attemptParsedReq, channelMapping, request)
+				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey, attemptParsedReq, channelMapping, request)
 				if prepareErr != nil {
 					return nil, prepareErr
 				}
@@ -107,7 +117,7 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 				return service.ForwardResultFromOpenAI(openAIResult), forwardErr
 			},
 			MessagesToChat: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey.GroupID, attemptParsedReq, channelMapping, request)
+				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey, attemptParsedReq, channelMapping, request)
 				if prepareErr != nil {
 					return nil, prepareErr
 				}
@@ -116,7 +126,7 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 				return service.ForwardResultFromOpenAI(openAIResult), forwardErr
 			},
 			MessagesToGemini: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey.GroupID, attemptParsedReq, channelMapping, request)
+				_, attemptBody, prepareErr := prepareGatewayMessagesExecution(c, h.gatewayService, account, apiKey, attemptParsedReq, channelMapping, request)
 				if prepareErr != nil {
 					return nil, prepareErr
 				}
@@ -138,4 +148,15 @@ func (h *GatewayHandler) executeMessagesSelectedProtocol(
 		result, _ = value.(*service.ForwardResult)
 	}
 	return result, executeErr
+}
+
+func (h *GatewayHandler) selectedTextForwardBody(c *gin.Context, apiKey *service.APIKey, account *service.Account, mapping service.ChannelMappingResult, body []byte) ([]byte, error) {
+	body, _, err := applyCompositePoolReasoningEffortPolicyForSelectedAccount(c, apiKey, account, body)
+	if err != nil {
+		return nil, err
+	}
+	if mapping.Mapped {
+		body = h.gatewayService.ReplaceModelInBody(body, mapping.MappedModel)
+	}
+	return body, nil
 }

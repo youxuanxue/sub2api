@@ -31,6 +31,7 @@ func TestAllSchedulingPlatforms_IncludesNewAPI(t *testing.T) {
 		PlatformTypeSafe:    false,
 		PlatformCommandCode: false,
 		PlatformCline:       false,
+		PlatformOllamaCloud: false,
 	}
 	for _, p := range got {
 		if _, ok := want[p]; !ok {

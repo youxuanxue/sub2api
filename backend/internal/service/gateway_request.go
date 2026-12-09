@@ -2265,7 +2265,7 @@ func normalizeGLMModelID(model string) string {
 // (BigModel: GLM-5.3 / GLM-5.3-Flash / FlashX are force-thinking).
 func isGLM53AlwaysThinkingModel(model string) bool {
 	m := normalizeGLMModelID(model)
-	return m == "glm-5.3" || strings.HasPrefix(m, "glm-5.3-")
+	return m == "glm-5.3" || strings.HasPrefix(m, "glm-5.3-") || m == "glm-5.4" || strings.HasPrefix(m, "glm-5.4-")
 }
 
 func normalizeGLMOpenAIReasoningEffort(raw string, alwaysThinking bool) string {

@@ -23,6 +23,25 @@ func preserveGeminiCompatOptions(original, converted []byte) ([]byte, error) {
 	if err := json.Unmarshal(converted, &target); err != nil {
 		return nil, err
 	}
+	_, wantsSearch := source["web_search_options"].(map[string]any)
+	sourceTools, _ := source["tools"].([]any)
+	for _, entry := range sourceTools {
+		tool, _ := entry.(map[string]any)
+		kind, _ := tool["type"].(string)
+		wantsSearch = wantsSearch || chatBuiltinGeminiKey(kind) == "googleSearch"
+	}
+	if wantsSearch {
+		targetTools, _ := target["tools"].([]any)
+		hasSearch := false
+		for _, entry := range targetTools {
+			tool, _ := entry.(map[string]any)
+			kind, _ := tool["type"].(string)
+			hasSearch = hasSearch || chatBuiltinGeminiKey(kind) == "googleSearch"
+		}
+		if !hasSearch {
+			target["tools"] = append(targetTools, map[string]any{"type": "web_search"})
+		}
+	}
 	options, err := geminiCompatGenerationOptions(source)
 	if err != nil {
 		return nil, err

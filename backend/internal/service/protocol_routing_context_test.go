@@ -534,6 +534,47 @@ func TestOfficialAnthropicEmptyMappingRejectsForeignModelsViaPlan(t *testing.T) 
 	}
 }
 
+func TestCompositePoolPassthroughModelAdmissionViaPlan(t *testing.T) {
+	const model = "my-custom-alias"
+	request, err := protocolrouter.NewCanonicalRequest(protocolrouter.CanonicalRequestInput{
+		InboundProtocol: protocolrouter.ProtocolResponses,
+		RequestedModel:  model,
+		ResponsesPath:   protocolrouter.ResponsesPathRoot,
+		Profile:         protocolrouter.RequestProfile{ContentKinds: protocolrouter.ContentText},
+		Body:            []byte(`{"model":"my-custom-alias","input":"hello"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name                           string
+		pool, attempt, filter, allowed bool
+	}{
+		{"pool selection", true, false, false, true},
+		{"selected account execution", true, true, false, true},
+		{"model filtering enabled", true, true, true, false},
+		{"single platform", false, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := protocolRoutingOpenAIAccount(73, "responses")
+			account.Extra["openai_passthrough"] = true
+			account.Extra["openai_passthrough_model_filter"] = tc.filter
+			account.Credentials["model_mapping"] = map[string]any{"old-model": "old-target"}
+			ctx := WithProtocolRouting(context.Background(), NewProtocolRouter(), request)
+			if tc.pool {
+				ctx = WithCompositeCandidatePlatforms(ctx, []string{PlatformOpenAI})
+			}
+			if tc.attempt {
+				ctx = WithCompositePoolAttemptPlatform(ctx, PlatformOpenAI)
+			}
+			eligible, reason := protocolRequestEligibilityReason(ctx, account, model)
+			if eligible != tc.allowed {
+				t.Fatalf("eligible = %v (%s), want %v", eligible, reason, tc.allowed)
+			}
+		})
+	}
+}
+
 func TestOfficialOpenAIPassthroughLeftoverMappingGatesViaPlan(t *testing.T) {
 	request, err := protocolrouter.NewCanonicalRequest(protocolrouter.CanonicalRequestInput{
 		InboundProtocol: protocolrouter.ProtocolResponses,

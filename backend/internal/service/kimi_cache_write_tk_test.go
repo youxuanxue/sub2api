@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,12 +28,12 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 			read, write           int
 			short                 bool
 		}{
-			{"default", "", "", 0, 1024, false},
+			{"default", "", "", 0, 1024, true},
 			{"five", `,"prompt_cache_options":{"ttl":"5m"}`, "", 0, 1024, true},
 			{"warm", `,"prompt_cache_options":{"ttl":"1h"}`, "", 1024, 0, false},
-			{"partial", "", "", 256, 768, false},
-			{"measured-zero", "", "0", 0, 0, false},
-			{"measured-write", "", "321", 256, 321, false},
+			{"partial", "", "", 256, 768, true},
+			{"measured-zero", "", "0", 0, 0, true},
+			{"measured-write", "", "321", 256, 321, true},
 		} {
 			for _, stream := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stream=%v", model, tc.name, stream), func(t *testing.T) {
@@ -85,13 +86,20 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 					require.Equal(t, 1183-tc.read-tc.write, tokens.InputTokens)
 					require.Equal(t, tc.read, tokens.CacheReadTokens)
 					require.Equal(t, tc.write, tokens.CacheCreationTokens)
+					want5m, want1h := 0, 0
 					writePrice := unit * 2
 					if tc.short {
 						writePrice = unit
+						want5m = tc.write
 						require.Equal(t, tc.write, tokens.CacheCreation5mTokens)
+						require.Zero(t, tokens.CacheCreation1hTokens)
 					} else {
+						want1h = tc.write
 						require.Equal(t, tc.write, tokens.CacheCreation1hTokens)
+						require.Zero(t, tokens.CacheCreation5mTokens)
 					}
+					require.Equal(t, strconv.Itoa(want5m), rec.Header().Get(kimiCacheWriteHeader5m))
+					require.Equal(t, strconv.Itoa(want1h), rec.Header().Get(kimiCacheWriteHeader1h))
 					cost := (&BillingService{}).computeCacheCreationCost(pricing, tokens, pricing.CacheCreationPricePerToken, 1)
 					require.InDelta(t, float64(tc.write)*writePrice, cost, 1e-12)
 				})
@@ -105,6 +113,36 @@ func TestKimiCacheWriteInvalidOptions(t *testing.T) {
 		body := []byte(`{"model":"kimi-k3.1-pro","prompt_cache_options":` + opts + `}`)
 		require.Error(t, validateVolcKimiRequestLimits(body))
 	}
+}
+
+func TestKimiCacheWriteHeadersSurviveLargeStreamPending(t *testing.T) {
+	// SSE content before usage exceeds candidateChatPendingLimit so the Kimi
+	// header hold must keep buffering — not settle write=0 early.
+	prefix := strings.Repeat(" book", 1100)
+	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","stream":true,"messages":[{"role":"system","content":%q},{"role":"user","content":"ok"}]}`, prefix)
+	chunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
+	var reply strings.Builder
+	for reply.Len() < candidateChatPendingLimit+4096 {
+		reply.WriteString(chunk)
+	}
+	reply.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n")
+	reply.WriteString(`data: {"choices":[],"usage":{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}}` + "\n\n")
+	reply.WriteString("data: [DONE]\n\n")
+	account := volcEnginePlanTestAccount()
+	account.Credentials["api_key"] = "test"
+	account.Credentials["api_protocol"] = APIProtocolChatCompletions
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply.String())}
+	up.resp.Header.Set("Content-Type", "text/event-stream")
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+	result, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, []byte(body), "", "")
+	require.NoError(t, err)
+	require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+	require.Zero(t, result.Usage.CacheCreation1hTokens)
+	require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
 }
 
 func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {

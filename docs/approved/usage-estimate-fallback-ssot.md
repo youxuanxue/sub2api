@@ -85,6 +85,7 @@ site. The contract test fails on any unclassified site.
 | `handler/gateway_handler_tk_usage.go` `tkSubmitClaudeGatewayForwardUsage` | `ApplyUsageEstimateFallback` | Claude-gateway `/v1/chat/completions` and `/v1/responses` (Anthropic, Kiro, Bedrock, Antigravity, Gemini compat) |
 | `handler/gateway_handler_tk_messages_gemini.go` | `ApplyUsageEstimateFallback` | Gemini-platform `/v1/messages` |
 | `handler/gemini_v1beta_handler.go` | `ApplyUsageEstimateFallback` | `/v1beta/models/*:generateContent` / `:streamGenerateContent` (Gemini, Antigravity, Vertex; Gemini Web native skip) |
+| `handler/composite_pool_attempt_policy.go` `submitDelegatedOpenAIUsage` | `ApplyOpenAIUsageEstimateFallback` | Composite pool requests delegated to the OpenAI gateway |
 | `handler/openai_gateway_handler_tk_forward_usage.go` `tkSubmitHTTPForwardUsage` | `ApplyOpenAIUsageEstimateFallback` | OpenAI-compatible `/v1/chat/completions`, `/v1/responses`, `/backend-api/codex/responses`, `/v1/messages`: OpenAI/Codex, newapi bridge and raw, Volc Agent Plan, Grok (stream), OpenRouter |
 
 Declared non-text sites (not estimated): Responses WebSocket turns

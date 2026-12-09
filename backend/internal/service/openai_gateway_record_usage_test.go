@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -1048,6 +1049,91 @@ func TestOpenAIGatewayServiceRecordUsage_WSModePrefersUpstreamRequestIDOverClien
 	require.Equal(t, "resp_openai_ws_turn_456", billingRepo.lastCmd.RequestID)
 	require.NotNil(t, usageRepo.lastLog)
 	require.Equal(t, "resp_openai_ws_turn_456", usageRepo.lastLog.RequestID)
+}
+
+func TestOpenAIGatewayServiceRecordUsage_ConfiguredUpstreamRequestIDHeader(t *testing.T) {
+	t.Parallel()
+
+	headers := http.Header{}
+	headers.Set("x-openai-request-id", "req_tokensea_abc")
+	headers.Set("x-request-id", "should-not-win")
+
+	configured := &Account{
+		ID: 30051,
+		Extra: map[string]any{
+			AccountExtraUpstreamRequestIDHeader: "x-openai-request-id",
+		},
+	}
+	unconfigured := &Account{ID: 30052, Platform: PlatformNewAPI}
+
+	t.Run("records_configured_header", func(t *testing.T) {
+		usageRepo := &openAIRecordUsageLogRepoStub{}
+		billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+		svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+
+		err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+			Result: &OpenAIForwardResult{
+				RequestID:       "local:openai-configured-header",
+				UpstreamHeaders: headers.Clone(),
+				Usage:           OpenAIUsage{InputTokens: 3, OutputTokens: 2},
+				Model:           "gpt-6-astra",
+				Duration:        time.Second,
+			},
+			APIKey:  &APIKey{ID: 10051},
+			User:    &User{ID: 20051},
+			Account: configured,
+		})
+		require.NoError(t, err)
+		require.NotNil(t, usageRepo.lastLog)
+		require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
+		require.Equal(t, "req_tokensea_abc", *usageRepo.lastLog.UpstreamRequestID)
+	})
+
+	t.Run("defaults_when_header_unconfigured", func(t *testing.T) {
+		usageRepo := &openAIRecordUsageLogRepoStub{}
+		billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+		svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+
+		err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+			Result: &OpenAIForwardResult{
+				RequestID:       "local:openai-unconfigured-header",
+				UpstreamHeaders: headers.Clone(),
+				Usage:           OpenAIUsage{InputTokens: 3, OutputTokens: 2},
+				Model:           "gpt-6-astra",
+				Duration:        time.Second,
+			},
+			APIKey:  &APIKey{ID: 10052},
+			User:    &User{ID: 20052},
+			Account: unconfigured,
+		})
+		require.NoError(t, err)
+		require.NotNil(t, usageRepo.lastLog)
+		require.NotNil(t, usageRepo.lastLog.UpstreamRequestID)
+		require.Equal(t, "req_tokensea_abc", *usageRepo.lastLog.UpstreamRequestID)
+	})
+
+	t.Run("ws_mode_keeps_null", func(t *testing.T) {
+		usageRepo := &openAIRecordUsageLogRepoStub{}
+		billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
+		svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+
+		err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+			Result: &OpenAIForwardResult{
+				RequestID:       "resp_ws_turn",
+				OpenAIWSMode:    true,
+				UpstreamHeaders: headers.Clone(),
+				Usage:           OpenAIUsage{InputTokens: 3, OutputTokens: 2},
+				Model:           "gpt-6-astra",
+				Duration:        time.Second,
+			},
+			APIKey:  &APIKey{ID: 10053},
+			User:    &User{ID: 20053},
+			Account: configured,
+		})
+		require.NoError(t, err)
+		require.NotNil(t, usageRepo.lastLog)
+		require.Nil(t, usageRepo.lastLog.UpstreamRequestID)
+	})
 }
 
 func TestOpenAIGatewayServiceRecordUsage_GeneratesRequestIDWhenAllSourcesMissing(t *testing.T) {

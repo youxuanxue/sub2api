@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -49,6 +50,9 @@ func (h *GatewayHandler) tkWriteUnsupportedModelIfApplicable(c *gin.Context, err
 // (model=gpt, bare opus, deepseek-*, …) never enter load-batch scheduling or
 // surface as empty-pool routing 429.
 func (h *GatewayHandler) tkWriteUnsupportedAnthropicModelAtIngress(c *gin.Context, reqModel string, streamStarted bool, reqLog *zap.Logger) bool {
+	if key, ok := middleware.GetAPIKeyFromContext(c); ok && service.ClaudeCodeFallbackPending(c.Request.Context(), key.Group) {
+		return false
+	}
 	if !service.TkIsAnthropicCrossVendorModelName(reqModel) {
 		return false
 	}

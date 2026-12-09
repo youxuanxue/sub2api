@@ -98,7 +98,8 @@ type GeminiMessagesCompatService struct {
 	// (resolveChannelPricing ← resolver.Resolve). The gate probes it so a model
 	// priced ONLY via channel_model_pricing (no litellm/overlay/fallback base) is
 	// NOT falsely 404'd — keeping gate ⟺ billing on the channel source too (B1).
-	tkPricingResolver *ModelPricingResolver
+	tkPricingResolver   *ModelPricingResolver
+	localResponsesState geminiResponsesLocalStateStore
 }
 
 func (s *GeminiMessagesCompatService) readUpstreamErrorBody(resp *http.Response) []byte {
@@ -2429,6 +2430,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(
 	if c != nil && c.Request != nil {
 		callerCtx = c.Request.Context()
 	}
+	var grounding geminiGroundingAccumulator
 
 	reader := newBoundedSSELineReader(resp.Body, s.cfg)
 	for {
@@ -2490,6 +2492,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(
 		if fr := extractGeminiFinishReason(geminiResp); fr != "" {
 			finishReason = fr
 		}
+		grounding.Observe(geminiResp)
 
 		parts := imageStream.textParts(extractGeminiParts(geminiResp))
 		for _, part := range parts {
@@ -2735,6 +2738,20 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(
 	}
 
 	ensureClientStarted()
+	groundingInfo := grounding.Build()
+	if groundingInfo != nil && openBlockType == "text" && openBlockIndex >= 0 {
+		for _, citation := range geminiGroundingToAnthropicCitations(groundingInfo) {
+			writeSSE(c.Writer, "content_block_delta", map[string]any{
+				"type":  "content_block_delta",
+				"index": openBlockIndex,
+				"delta": map[string]any{
+					"type":     "citations_delta",
+					"citation": citation,
+				},
+			})
+		}
+	}
+
 	if openBlockIndex >= 0 {
 		writeSSE(c.Writer, "content_block_stop", map[string]any{
 			"type":  "content_block_stop",
@@ -2747,6 +2764,21 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(
 			"index": openToolIndex,
 		})
 	}
+	if groundingInfo != nil {
+		for _, block := range geminiGroundingToAnthropicBlocks(groundingInfo) {
+			idx := nextBlockIndex
+			nextBlockIndex++
+			writeSSE(c.Writer, "content_block_start", map[string]any{
+				"type":          "content_block_start",
+				"index":         idx,
+				"content_block": block,
+			})
+			writeSSE(c.Writer, "content_block_stop", map[string]any{
+				"type":  "content_block_stop",
+				"index": idx,
+			})
+		}
+	}
 
 	stopReason := mapGeminiFinishReasonToClaudeStopReason(finishReason)
 	if sawToolUse {
@@ -2756,8 +2788,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(
 	usageObj := map[string]any{
 		"output_tokens": usage.OutputTokens,
 	}
-	if usage.InputTokens > 0 {
+	if usage.InputTokens > 0 || usage.CacheReadInputTokens > 0 {
 		usageObj["input_tokens"] = usage.InputTokens
+	}
+	if usage.CacheReadInputTokens > 0 {
+		usageObj["cache_read_input_tokens"] = usage.CacheReadInputTokens
 	}
 	writeSSE(c.Writer, "message_delta", map[string]any{
 		"type": "message_delta",
@@ -2864,6 +2899,7 @@ func collectGeminiSSEObservedWithThinking(body io.Reader, isOAuth bool, observe 
 	var collectedImageParts []any
 	imageStream := newGeminiImageStream()
 	var internalThinkingBlocks []string
+	var grounding geminiGroundingAccumulator
 	usage := &ClaudeUsage{}
 	stats := geminiSSECollectStats{fallback: &geminiSSEFallbackBody{}}
 
@@ -2880,7 +2916,7 @@ func collectGeminiSSEObservedWithThinking(body io.Reader, isOAuth bool, observe 
 				switch payload {
 				case "", "[DONE]":
 					if payload == "[DONE]" {
-						return mergeCollectedGeminiParts(pickGeminiCollectResult(last, lastWithParts), collectedTextParts, collectedImageParts), usage, internalThinkingBlocks, stats, nil
+						return attachGeminiGroundingMetadata(mergeCollectedGeminiParts(pickGeminiCollectResult(last, lastWithParts), collectedTextParts, collectedImageParts), grounding.Raw()), usage, internalThinkingBlocks, stats, nil
 					}
 				default:
 					var parsed map[string]any
@@ -2913,6 +2949,7 @@ func collectGeminiSSEObservedWithThinking(body io.Reader, isOAuth bool, observe 
 						if extractGeminiFinishReason(parsed) != "" || policyTerminal {
 							sawTerminal = true
 						}
+						grounding.Observe(parsed)
 						if u := extractGeminiUsage(rawBytes); u != nil {
 							usage = u
 						}
@@ -2951,7 +2988,7 @@ func collectGeminiSSEObservedWithThinking(body io.Reader, isOAuth bool, observe 
 		return nil, usage, internalThinkingBlocks, stats, fmt.Errorf("incomplete Gemini stream: missing terminal event")
 	}
 
-	return mergeCollectedGeminiParts(pickGeminiCollectResult(last, lastWithParts), collectedTextParts, collectedImageParts), usage, internalThinkingBlocks, stats, nil
+	return attachGeminiGroundingMetadata(mergeCollectedGeminiParts(pickGeminiCollectResult(last, lastWithParts), collectedTextParts, collectedImageParts), grounding.Raw()), usage, internalThinkingBlocks, stats, nil
 }
 
 // Retain image parts from every event, including when the final event carries
@@ -3583,9 +3620,41 @@ func convertGeminiToClaudeMessage(geminiResp map[string]any, originalModel strin
 		}
 	}
 
+	if groundingInfo := extractGeminiGroundingMetadata(geminiResp); groundingInfo != nil {
+		if citations := geminiGroundingToAnthropicCitations(groundingInfo); len(citations) > 0 {
+			for _, block := range contentBlocks {
+				bm, ok := block.(map[string]any)
+				if !ok || bm["type"] != "text" {
+					continue
+				}
+				if text, _ := bm["text"].(string); strings.HasPrefix(text, "![image](data:") {
+					continue
+				}
+				bm["citations"] = citations
+				break
+			}
+		}
+		if searchBlocks := geminiGroundingToAnthropicBlocks(groundingInfo); len(searchBlocks) > 0 {
+			prefixed := make([]any, 0, len(searchBlocks)+len(contentBlocks))
+			for _, sb := range searchBlocks {
+				prefixed = append(prefixed, sb)
+			}
+			prefixed = append(prefixed, contentBlocks...)
+			contentBlocks = prefixed
+		}
+	}
+
 	stopReason := mapGeminiFinishReasonToClaudeStopReason(extractGeminiFinishReason(geminiResp))
 	if sawToolUse {
 		stopReason = "tool_use"
+	}
+
+	usageMap := map[string]any{
+		"input_tokens":  usage.InputTokens,
+		"output_tokens": usage.OutputTokens,
+	}
+	if usage.CacheReadInputTokens > 0 {
+		usageMap["cache_read_input_tokens"] = usage.CacheReadInputTokens
 	}
 
 	resp := map[string]any{
@@ -3596,10 +3665,7 @@ func convertGeminiToClaudeMessage(geminiResp map[string]any, originalModel strin
 		"content":       contentBlocks,
 		"stop_reason":   stopReason,
 		"stop_sequence": nil,
-		"usage": map[string]any{
-			"input_tokens":  usage.InputTokens,
-			"output_tokens": usage.OutputTokens,
-		},
+		"usage":         usageMap,
 	}
 
 	return resp, usage
@@ -4222,8 +4288,29 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 					}
 					text := extractClaudeContentText(bm["content"])
 					media := extractClaudeToolResultMediaParts(bm["content"])
-					if text == "" && len(media) > 0 && !multimodalToolResults {
-						text = "[image attached below]"
+					var inlineResponseParts []any
+					var trailingMediaParts []any
+					hasNonImageTrailing := false
+					for _, mediaPart := range media {
+						// Google /v1beta functionResponse.parts[] only permits image/*;
+						// non-image documents (e.g. application/pdf) must be sent as sibling
+						// inlineData parts in the user turn so both official /v1beta and
+						// compatible upstreams accept them without 400 Unsupported MIME type.
+						if multimodalToolResults && isGeminiFunctionResponseInlineMediaPart(mediaPart) {
+							inlineResponseParts = append(inlineResponseParts, mediaPart)
+						} else {
+							trailingMediaParts = append(trailingMediaParts, mediaPart)
+							if !isGeminiFunctionResponseInlineMediaPart(mediaPart) {
+								hasNonImageTrailing = true
+							}
+						}
+					}
+					if text == "" && len(trailingMediaParts) > 0 {
+						if hasNonImageTrailing {
+							text = "[document attached below]"
+						} else {
+							text = "[image attached below]"
+						}
 					}
 					result := map[string]any{"content": text}
 					if isError, _ := bm["is_error"].(bool); isError {
@@ -4233,11 +4320,10 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 						"name":     name,
 						"response": result,
 					}
-					if multimodalToolResults && len(media) > 0 {
-						response["parts"] = media
-					} else {
-						toolImageParts = append(toolImageParts, media...)
+					if len(inlineResponseParts) > 0 {
+						response["parts"] = inlineResponseParts
 					}
+					toolImageParts = append(toolImageParts, trailingMediaParts...)
 					resultPositions = append(resultPositions, len(parts))
 					resultIDs = append(resultIDs, toolUseID)
 					parts = append(parts, map[string]any{"functionResponse": response})
@@ -4322,9 +4408,21 @@ func extractClaudeContentText(v any) string {
 			if !ok {
 				continue
 			}
-			if pm["type"] == "text" {
+			switch pm["type"] {
+			case "text":
 				if text, ok := pm["text"].(string); ok {
 					_, _ = sb.WriteString(text)
+				}
+			case "document":
+				if source, ok := pm["source"].(map[string]any); ok {
+					if sourceType, _ := source["type"].(string); sourceType == "text" {
+						if data, ok := source["data"].(string); ok && data != "" {
+							if sb.Len() > 0 {
+								_, _ = sb.WriteString("\n")
+							}
+							_, _ = sb.WriteString(data)
+						}
+					}
 				}
 			}
 		}
@@ -4430,6 +4528,22 @@ func claudeDocumentToGeminiPart(block map[string]any) map[string]any {
 	default:
 		return nil
 	}
+}
+
+// isGeminiFunctionResponseInlineMediaPart 报告 media part 是否适合放入 functionResponse.parts[]。
+// Google 官方 /v1beta 的 functionResponse.parts[] 仅支持 image/*；application/pdf 等非图片文档
+// 放进去会被官方报 400 Unsupported MIME type，必须作为 user turn 同级 inlineData part 传递。
+func isGeminiFunctionResponseInlineMediaPart(part any) bool {
+	pm, ok := part.(map[string]any)
+	if !ok {
+		return false
+	}
+	inlineData, ok := pm["inlineData"].(map[string]any)
+	if !ok {
+		return false
+	}
+	mimeType, _ := inlineData["mimeType"].(string)
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "image/")
 }
 
 // extractClaudeToolResultMediaParts 取出 tool_result 里的图片与 base64 文档，按出现顺序。

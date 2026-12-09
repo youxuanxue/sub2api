@@ -414,13 +414,13 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 	switch {
 	case clientStream:
 		result, handleErr = s.streamChatCompletionsAsResponses(
-			c, resp, originalModel, customTools, functionTools, toolSearch, namespaceTools, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime, account)
+			c, resp, account, originalModel, customTools, functionTools, toolSearch, namespaceTools, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime)
 	case upstreamStream && (out.Stream || strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream")):
 		result, handleErr = s.bufferStreamChatCompletionsAsResponses(
-			c, resp, originalModel, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime, account)
+			c, resp, account, originalModel, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime)
 	default:
 		result, handleErr = s.bufferChatCompletionsAsResponses(
-			c, resp, originalModel, customTools, functionTools, toolSearch, namespaceTools, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime)
+			c, resp, account, originalModel, customTools, functionTools, toolSearch, namespaceTools, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime)
 	}
 	if handleErr == nil && result != nil {
 		if out.Usage != nil {

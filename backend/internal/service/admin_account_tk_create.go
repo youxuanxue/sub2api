@@ -80,6 +80,9 @@ func (s *adminServiceImpl) createAccount(ctx context.Context, input *CreateAccou
 	if err := resolveNewAPIMoonshotBaseURLOnSave(ctx, account); err != nil {
 		return nil, err
 	}
+	if err := validateOllamaCloudAccountModelPricingGate(s.billingService, account); err != nil {
+		return nil, err
+	}
 	if err := resolveGrokTokenOnSave(ctx, account); err != nil {
 		return nil, err
 	}

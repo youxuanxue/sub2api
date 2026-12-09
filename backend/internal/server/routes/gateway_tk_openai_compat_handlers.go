@@ -19,30 +19,119 @@ func isOpenAICompatPlatform(platform string) bool {
 	return service.IsOpenAICompatPlatform(platform)
 }
 
-func tkOpenAICompatMessagesPOST(h *handler.Handlers) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if isOpenAICompatPlatform(getGroupPlatform(c)) {
-			h.OpenAIGateway.Messages(c)
+// isOpenAICompatibleGatewayFamilyPlatform 报告单个平台是否经 OpenAI 网关转发
+// （openai、grok 与多协议 API Key 供应商，见平台清单）。
+func isOpenAICompatibleGatewayFamilyPlatform(platform string) bool {
+	return isOpenAICompatPlatform(platform)
+}
+
+// compositePoolCandidatePlatforms 返回 composite 账号池请求的候选平台集合；
+// 非池请求（未写池候选）返回 false。与 service pool 语义一致：已有明确
+// resolved endpoint pin（如 Gemini fallback、显式 single 决策）时按 single
+// 处理——候选数据保留在 ctx 但不作为活跃池。
+func compositePoolCandidatePlatforms(c *gin.Context) ([]string, bool) {
+	if c == nil || c.Request == nil {
+		return nil, false
+	}
+	if _, resolved := service.ResolvedTargetPlatformFromContext(c.Request.Context()); resolved {
+		return nil, false
+	}
+	candidates := service.CompositeCandidatePlatformsFromContext(c.Request.Context())
+	if len(candidates) == 0 {
+		return nil, false
+	}
+	return candidates, true
+}
+
+// writeCompositeRouteAdmissionError 按实际入站 endpoint 选择错误信封：
+// messages 系列（Anthropic 协议入口）沿用 {"type":"error","error":{...}}，
+// 其余 OpenAI 端点沿用 {"error":{...}}，随后 Abort。
+func writeCompositeRouteAdmissionError(c *gin.Context, status int, message string) {
+	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+	envelope := gin.H{"error": gin.H{"type": "invalid_request_error", "message": message}}
+	if c.Request != nil && c.Request.URL != nil && strings.Contains(c.Request.URL.Path, "/messages") {
+		envelope = gin.H{"type": "error", "error": gin.H{"type": "invalid_request_error", "message": message}}
+	}
+	c.JSON(status, envelope)
+	c.Abort()
+}
+
+// isCompositeOpenAIFamilyPool 报告账号池候选是否全部属于 OpenAI 兼容族。
+// 池的 handler 家族只由族归属决定，与池大小无关。
+func isCompositeOpenAIFamilyPool(candidates []string) bool {
+	if len(candidates) == 0 {
+		return false
+	}
+	for _, platform := range candidates {
+		if !isOpenAICompatibleGatewayFamilyPlatform(platform) {
+			return false
+		}
+	}
+	return true
+}
+
+// isOpenAIResponsesCompatibleGatewayPlatform 报告请求是否应进入 OpenAI 兼容族
+// handler。账号池请求没有单一目标平台：池候选全部属于兼容族才进入，混入其他
+// 族的池返回 false 落通用网关（generic handler 按选中账号的协议能力分发，
+// 不再显式拒绝），不允许按池大小或猜测选族。
+func isOpenAIResponsesCompatibleGatewayPlatform(c *gin.Context) bool {
+	if candidates, ok := compositePoolCandidatePlatforms(c); ok {
+		return isCompositeOpenAIFamilyPool(candidates)
+	}
+	return isOpenAICompatibleGatewayFamilyPlatform(getGroupPlatform(c))
+}
+
+// dispatchOpenAICompatibleGateway 把文本端点（messages/responses/chat
+// completions）路由进 OpenAI 兼容族：账号池候选全部属于兼容族 → OpenAI 网关；
+// 其余（跨族池 / 全原生协议族池）落通用网关——generic handler 在池激活时按
+// 选中账号的协议能力分发转发，不信任「一定有 anthropic 能力」；单目标沿用
+// 既有族判断落通用网关。
+func dispatchOpenAICompatibleGateway(c *gin.Context, openAIHandler, genericHandler gin.HandlerFunc) {
+	if candidates, ok := compositePoolCandidatePlatforms(c); ok {
+		if isCompositeOpenAIFamilyPool(candidates) {
+			openAIHandler(c)
 			return
 		}
-		h.Gateway.Messages(c)
+		genericHandler(c)
+		return
 	}
+	if isOpenAICompatibleGatewayFamilyPlatform(getGroupPlatform(c)) {
+		openAIHandler(c)
+		return
+	}
+	genericHandler(c)
+}
+
+// dispatchOpenAICompatibleCountTokens 沿用 count_tokens 的既有语义：openai 与
+// 国产兼容供应商走 OpenAI CountTokens，grok 走本地估算；账号池候选全部属于
+// 兼容族时进入 OpenAI CountTokens（沿用其原有端点能力/不支持语义），其余池落
+// 通用 CountTokens（generic 链路对不可计数账号按排除重选处理）。
+func dispatchOpenAICompatibleCountTokens(c *gin.Context, compatibleHandler, grokHandler, genericHandler gin.HandlerFunc) {
+	if candidates, ok := compositePoolCandidatePlatforms(c); ok {
+		if isCompositeOpenAIFamilyPool(candidates) {
+			compatibleHandler(c)
+			return
+		}
+		genericHandler(c)
+		return
+	}
+	switch platform := getGroupPlatform(c); {
+	case platform == service.PlatformGrok:
+		grokHandler(c)
+	case isOpenAICompatibleGatewayFamilyPlatform(platform):
+		compatibleHandler(c)
+	default:
+		genericHandler(c)
+	}
+}
+
+func tkOpenAICompatMessagesPOST(h *handler.Handlers) gin.HandlerFunc {
+	return func(c *gin.Context) { dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Messages, h.Gateway.Messages) }
 }
 
 func tkOpenAICompatCountTokensPOST(h *handler.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		switch getGroupPlatform(c) {
-		case service.PlatformOpenAI, service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek:
-			h.OpenAIGateway.CountTokens(c)
-		case service.PlatformGrok:
-			h.OpenAIGateway.GrokCountTokens(c)
-		default:
-			if isOpenAICompatPlatform(getGroupPlatform(c)) {
-				h.OpenAIGateway.CountTokens(c)
-				return
-			}
-			h.Gateway.CountTokens(c)
-		}
+		dispatchOpenAICompatibleCountTokens(c, h.OpenAIGateway.CountTokens, h.OpenAIGateway.GrokCountTokens, h.Gateway.CountTokens)
 	}
 }
 
@@ -85,8 +174,15 @@ func tkGuardResponsesSubpath(h *handler.Handlers) func(gin.HandlerFunc) gin.Hand
 				})
 				return
 			}
-			if service.IsOpenAIResponsesInputTokensRequestPath(c) && isOpenAICompatPlatform(getGroupPlatform(c)) {
-				h.OpenAIGateway.ResponsesInputTokens(c)
+			if service.IsOpenAIResponsesInputTokensRequestPath(c) {
+				if isOpenAIResponsesCompatibleGatewayPlatform(c) {
+					h.OpenAIGateway.ResponsesInputTokens(c)
+					return
+				}
+				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": gin.H{
+					"type": "not_found_error", "message": "Responses input_tokens is not supported for this platform",
+				}})
 				return
 			}
 			next(c)
@@ -96,11 +192,7 @@ func tkGuardResponsesSubpath(h *handler.Handlers) func(gin.HandlerFunc) gin.Hand
 
 func tkOpenAICompatResponsesPOST(h *handler.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if isOpenAICompatPlatform(getGroupPlatform(c)) {
-			h.OpenAIGateway.Responses(c)
-			return
-		}
-		h.Gateway.Responses(c)
+		dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Responses, h.Gateway.Responses)
 	}
 }
 
@@ -112,12 +204,11 @@ func tkOpenAICompatResponsesWebSocketGET(h *handler.Handlers) gin.HandlerFunc {
 
 func tkOpenAICompatChatCompletionsPOST(h *handler.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		platform := getGroupPlatform(c)
-		if isOpenAICompatPlatform(platform) || platform == service.PlatformGrok || platform == service.PlatformComposite {
+		if getGroupPlatform(c) == service.PlatformComposite && !service.GenericCompositePoolActive(c.Request.Context()) {
 			h.OpenAIGateway.ChatCompletions(c)
 			return
 		}
-		h.Gateway.ChatCompletions(c)
+		dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.ChatCompletions, h.Gateway.ChatCompletions)
 	}
 }
 

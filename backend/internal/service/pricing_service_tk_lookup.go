@@ -106,6 +106,9 @@ func (s *PricingService) matchIdentifiedModelPricing(candidates []string, aliase
 		return nil
 	}
 	baseName := s.extractBaseName(candidates[0])
+	if baseName == "" {
+		return nil
+	}
 	if pricing := s.pricingData[baseName]; pricing != nil {
 		return pricing
 	}

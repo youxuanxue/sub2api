@@ -547,8 +547,10 @@ func ForwardResultFromOpenAI(result *OpenAIForwardResult) *ForwardResult {
 		imageSizeBreakdown[size] = count
 	}
 	return &ForwardResult{
-		RequestID:            result.RequestID,
-		availabilityObserved: result.availabilityObserved,
+		DelegatedOpenAIResult:       result,
+		UpstreamResponseServiceTier: result.UpstreamResponseServiceTier,
+		RequestID:                   result.RequestID,
+		availabilityObserved:        result.availabilityObserved,
 		Usage: ClaudeUsage{
 			InputTokens:              max(0, result.Usage.InputTokens-result.Usage.CacheReadInputTokens-result.Usage.CacheCreationInputTokens),
 			OutputTokens:             result.Usage.OutputTokens,
@@ -577,6 +579,7 @@ func ForwardResultFromOpenAI(result *OpenAIForwardResult) *ForwardResult {
 		ImageSizeBreakdown:            imageSizeBreakdown,
 		SearchCount:                   result.SearchCount,
 		AudioUsage:                    result.AudioUsage,
+		UpstreamHeaders:               cloneHTTPHeader(result.UpstreamHeaders),
 		protocolRouteFacts:            result.protocolRouteFacts,
 	}
 }
@@ -615,6 +618,7 @@ func OpenAIForwardResultFromForward(result *ForwardResult) *OpenAIForwardResult 
 		ImageSizeBreakdown:            imageSizeBreakdown,
 		SearchCount:                   result.SearchCount,
 		AudioUsage:                    result.AudioUsage,
+		UpstreamHeaders:               cloneHTTPHeader(result.UpstreamHeaders),
 		protocolRouteFacts:            result.protocolRouteFacts,
 	}
 }

@@ -1,16 +1,16 @@
 ---
 title: Kimi Chat 缓存写入计量
 status: approved
-approved_by: "产品负责人，2026-12-07 会话确认"
+approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默认 TTL=5m 与 Msh 写入响应头"
 ---
 
 # Kimi Chat 缓存写入计量
 
 ## 接口与结算
 
-范围为 cn-prod 已校准供应线路上的 kimi-k3.1-pro 和 kimi-k3，入口为 Chat Completions。上游逐字段实测优先，显式数字 0 也算实测。响应沿用 usage.prompt_tokens_details.cached_tokens 和 cache_write_tokens；流式在请求开启 usage 时交付。来源仅进 ops log。日志以请求 ID 关联模型、线路、读写 token、估算版本及输入总量。
+范围为 cn-prod 已校准供应线路上的 kimi-k3.1-pro 和 kimi-k3，入口为 Chat Completions。上游逐字段实测优先，显式数字 0 也算实测。响应沿用 usage.prompt_tokens_details.cached_tokens 和 cache_write_tokens；流式在网关侧结算后交付（上游强制 include_usage，不依赖客户端 stream_options.include_usage）。来源仅进 ops log。日志以请求 ID 关联模型、线路、读写 token、估算版本及输入总量。
 
-输入总量包含读写。对估算结算，普通输入 = 输入总量 − 缓存读 − 缓存写，同一 token 只进入一个计价桶。沿用客户原有倍率。Moonshot 官方人民币每百万 token 写价分别为 kimi-k3.1-pro 5m ¥13、1h ¥26，kimi-k3 5m ¥20、1h ¥40。TokenKey 未指定 TTL 默认按 1h。价目来源 https://platform.kimi.com/docs/pricing/chat 。失败、缺失输入量及超出校准范围的样本应保留原始计量。单独估算写量的逻辑必须与共享的全零 usage 兜底保持单次结算。
+输入总量包含读写。对估算结算，普通输入 = 输入总量 − 缓存读 − 缓存写，同一 token 只进入一个计价桶。沿用客户原有倍率。Moonshot 官方人民币每百万 token 写价分别为 kimi-k3.1-pro 5m ¥13、1h ¥26，kimi-k3 5m ¥20、1h ¥40。省略 TTL、空字符串和 null 时默认按 **5m**（与 Moonshot 官方一致）。价目来源 https://platform.kimi.com/docs/pricing/chat 。失败、缺失输入量及超出校准范围的样本应保留原始计量。单独估算写量的逻辑必须与共享的全零 usage 兜底保持单次结算。
 
 ## 校准与验收
 
@@ -24,6 +24,11 @@ approved_by: "产品负责人，2026-12-07 会话确认"
 
 在已校准的 Kimi Chat 线路，普通 JSON 和 SSE 最终 usage 使用同一组计量字段。客户读取 `prompt_tokens_details.cache_write_tokens` 和 `cached_tokens` 核对本次写入量和命中量。用户用量 CSV 提供请求 ID、缓存读写量、5m/1h 写量和实扣。供应侧提供独立模板计数时透传 `prompt_tokens_details.template_cached_tokens`，未提供时省略。缺少写量计量依据时也保留字段缺失。
 
-流式调用建议开启 `stream_options.include_usage`，在最终 usage 读取计量，两档 Msh 写入响应头不作为验收依据。已完成结算的请求可以通过用量明细核对。命中率在有读量的样本中按缓存读量总和除以 prompt token 总和计算。验收用同一条线路和新的固定前缀，比较首次写入和重复命中的量，并逐笔核对各档写量；部分命中时可同时有新增写入。
+流式与非流式均返回两档写入响应头（请求 TTL 分桶，非供应侧物理锁定档）：
 
-`implicit` 为支持的使用方式。现有接口接受 `explicit` 的兼容写法，不提供只读保证。省略 TTL、空字符串和 null 对应 1h 写入计费档；5m、1h 使用对应价格，30m 和其他非法档位返回 400。计费默认值不提供供应侧物理保留时间保证。每百万 token 的 K3.1 Pro 基价为普通输入 ¥13、5m 写 ¥13、1h 写 ¥26、读 ¥1.30、输出 ¥68，账户实扣以用户用量明细为准。
+- `Msh-Usage-Cache-Write-Tokens-5m`
+- `Msh-Usage-Cache-Write-Tokens-1h`
+
+本次请求 TTL 为 `5m`（含默认）时写量进入 5m 头、1h 头为 0；TTL 为 `1h` 时相反；无写入时两头均为 0。两头在 WriteHeader 前落定，不依赖客户端 `stream_options.include_usage`。流式路径在 usage 结算前暂缓向客户端提交响应头（可超过常规 SSE pending 上限继续缓冲），禁止在未知写量时用 `0` 抢先落头——`0` 表示无写入而非 unknown。已完成结算的请求可以通过用量明细核对。命中率在有读量的样本中按缓存读量总和除以 prompt token 总和计算。验收用同一条线路和新的固定前缀，比较首次写入和重复命中的量，并逐笔核对各档写量；部分命中时可同时有新增写入。
+
+`implicit` 为支持的使用方式。现有接口接受 `explicit` 的兼容写法，不提供只读保证。省略 TTL、空字符串和 null 对应 5m 写入计费档；5m、1h 使用对应价格，30m 和其他非法档位返回 400。计费默认值不提供供应侧物理保留时间保证。每百万 token 的 K3.1 Pro 基价为普通输入 ¥13、5m 写 ¥13、1h 写 ¥26、读 ¥1.30、输出 ¥68，账户实扣以用户用量明细为准。

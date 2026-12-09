@@ -3,13 +3,13 @@ import type { AccountPlatform } from '@/types'
 /** Ordered account/group platforms, including the independent fifth platform `newapi`. */
 export const GATEWAY_PLATFORMS = [
   'anthropic', 'openai', 'gemini', 'antigravity', 'newapi', 'kiro', 'grok',
-  'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline', 'composite'
+  'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline', 'ollama_cloud', 'composite'
 ] as const satisfies readonly AccountPlatform[]
 
 /** Platforms represented by a composite group in the channel editor. */
 export const COMPOSITE_PLATFORM_MEMBERS = [
   'anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu',
-  'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline',
+  'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline', 'ollama_cloud',
 ] as const satisfies readonly Exclude<AccountPlatform, 'composite'>[]
 
 /**
@@ -20,7 +20,7 @@ export const COMPOSITE_PLATFORM_MEMBERS = [
 export const ALLOWED_QUOTA_PLATFORMS = [
   'anthropic', 'openai', 'gemini', 'antigravity', 'newapi', 'kiro', 'grok',
   'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe',
-  'command_code', 'cline'
+  'command_code', 'cline', 'ollama_cloud'
 ] as const satisfies readonly AccountPlatform[]
 export type QuotaPlatform = (typeof ALLOWED_QUOTA_PLATFORMS)[number]
 
@@ -37,7 +37,7 @@ export type QuotaPlatform = (typeof ALLOWED_QUOTA_PLATFORMS)[number]
  */
 export const OPENAI_COMPAT_PLATFORMS: readonly AccountPlatform[] = [
   'openai', 'newapi', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go',
-  'command_code', 'cline'
+  'command_code', 'cline', 'ollama_cloud'
 ] as const
 
 /** Predicate sibling of {@link OPENAI_COMPAT_PLATFORMS} — use whenever a UI branch is gated on "speaks OpenAI HTTP shape". */
@@ -63,7 +63,7 @@ export function isOpenAICompatPlatform(platform: string | null | undefined): boo
  */
 export const GROUP_DISPATCH_CONFIG_PLATFORMS: readonly AccountPlatform[] = [
   'openai', 'newapi', 'gemini', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go',
-  'command_code', 'cline'
+  'command_code', 'cline', 'ollama_cloud'
 ] as const
 
 export function hasMessagesDispatchConfig(platform: string | null | undefined): boolean {
@@ -90,6 +90,7 @@ export const CREATE_ACCOUNT_PLATFORM_SEGMENT_ACTIVE: Record<AccountPlatform, str
   typesafe: 'bg-white text-sky-700 shadow-sm dark:bg-dark-600 dark:text-sky-300',
   command_code: 'bg-white text-violet-700 shadow-sm dark:bg-dark-600 dark:text-violet-300',
   cline: 'bg-white text-fuchsia-700 shadow-sm dark:bg-dark-600 dark:text-fuchsia-300',
+  ollama_cloud: 'bg-white text-stone-700 shadow-sm dark:bg-dark-600 dark:text-stone-300',
   composite: 'bg-white text-cyan-700 shadow-sm dark:bg-dark-600 dark:text-cyan-300',
 }
 
@@ -132,6 +133,9 @@ export const UPSTREAM_BILLING_PROBE_PLATFORMS = [
   'minimax',
   'opencode_go',
   'typesafe',
+  'command_code',
+  'cline',
+  'ollama_cloud',
 ] as const satisfies readonly AccountPlatform[]
 
 /** True when an API-key account on this platform may show/submit probe toggles. */
@@ -196,6 +200,7 @@ const SOFT_BADGE: Record<string, string> = {
   typesafe: 'bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300',
   command_code: 'bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300',
   cline: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-900/30 dark:text-fuchsia-300',
+  ollama_cloud: 'bg-stone-100 text-stone-800 dark:bg-stone-900/30 dark:text-stone-300',
 }
 
 /** Background + text colors for compact platform pills (e.g. channel model tags). */

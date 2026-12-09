@@ -22,6 +22,7 @@
 
 ## QA 采集与归档
 
+- **用量默认记录上游 request id**（2026-12-08）：`usage_logs.upstream_request_id` 默认按平台候选响应头探测落库（如 OpenAI/NewAPI：`x-openai-request-id`→`x-oneapi-request-id`→`x-request-id`→`request-id`；Anthropic：`request-id` 优先）。账户 `extra.upstream_request_id_header` 仅作覆盖（只读指定头）；留空不再表示「不记录」。owner `upstream_request_id.go` + 中央计费 `RecordUsage`。
 - **按用户关闭采集**（2026-11-18）：`users.qa_capture_enabled` 默认 true；false 时网关不持久化该用户请求/响应正文与 QA blob。Admin API 与用户编辑 UI 可改，站点级 `qa_capture.enabled` 可保持开启。
 - **现网角色口径**（2026-12-02，覆盖 11-18 的 compute@tk.com 结论）：`role=admin` → false，其余未软删用户 → true；经 Admin API 写入以失效 auth cache。
 - **false 同时抑制 ops_error_logs**（2026-11-21）：只针对能归因到用户的条目；平台级故障与未认证流量照常记录，否则运维会对真实事故失明。owner `handler/ops_error_logger_tk_qa_capture_optout.go`。
@@ -60,6 +61,7 @@
 - **tokensea/default 承接 gpt-6\***（2026-12-02）：identity `gpt-6.1-sol`、`gpt-6-sol`（及已有 `gpt-6-luna` / `gpt-6.1-terra`）；别名 `gpt-6→gpt-6-astra`、`gpt-6.1→gpt-6.1-sol`、`gpt-6-terra→gpt-6.1-terra`、`gpt-5.6→gpt-5.6-sol`；`purchase_ratio=0.05`。
 - **account 139 分组**（2026-12-07，取代 2026-12-02 的双组）：`tokensea/default · 档位 1` 只挂 `GPT`(2)。供应源 Sync 只给 Anthropic `channel_type=14` 自动挂 `claude`，OpenAI 通道必须显式挂组。
 - **account 139 Responses 能力**（2026-12-07）：上游 `agent.tokensea.ai` 直连 `/v1/responses`+tools 已 200/`function_call`；prod 共享 capability 从仅 `chat_completions` 补为 `chat_completions`+`responses`（139/140/219）。cn-prod 同形账号 258（source `tokensea/default`，GPT 组）同样补标并网关实测 200；anthropic 通道保持 `messages`，gemini 通道保持 `chat_completions`。newapi OpenAI 通道 protocol probe 优先用 `gpt-6.2-sol` 作 Responses 证人，避免 gpt-5.6-* 占满 6 模候选导致漏标。
+- **Chat 声明用整形兑现 tools**（2026-12-08）：对 `gpt-6-sol`/`gpt-6-luna`/`gpt-6.2-sol`/`gpt-6.2-astra`，Chat 出站若带 function tools，把 `reasoning_effort`（及冲突的 nested effort）钉成 `none`，仍走 chat identity，不改 Plan 强制 Responses。`gpt-6.1-sol`/`terra` 仍要求 Responses。无 tools 时 `gpt-6.2` 继续拒绝 none/minimal。
 - **image-oai-0.7 不可恢复仍补 GPT 组**（2026-12-02）：17 个 `gpt-api-or*` 上游实测均为 `credit_balance_exhausted`，不 clear-error、不改 schedulable，保留该供应源并追加 `GPT`。
 - **NVIDIA Build 只留 kimi-k3.1-pro**（2026-11-19）：上游 kimi-k3 / glm-5.3 已 410 EOL，glm-5.3-flash 超时，kimi-k3.1-pro 直连 200。SSOT `nvidiaBuildModelTargets` + `tk_served_models.json` + bundle。
 - **Gemini 裸名映射**：只给实测可访问的账号加，档位 wire 不上公开目录。Neon 与 Hydrogen 裸名 → medium（2026-11-20 / 11-13）；Argon / Carbon 裸名默认 high（2026-11-21 更新；显式档位按请求）。

@@ -107,6 +107,10 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 		return nil, err
 	}
 	bridgeModel = gjson.GetBytes(body, "model").String()
+	body, err = shapeOpenAIChatToolsReasoningEffort(body, bridgeModel)
+	if err != nil {
+		return nil, err
+	}
 	// Normalize thinking/Opus 5.5 temperature here; do not validateClaude55Request
 	// first — that would reject Sonnet/Haiku non-1 temperature before the pin.
 	body = applyNewAPIAnthropicThinkingTemperature(account, bridgeModel, body)
@@ -163,6 +167,7 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 		ImageCount:           out.ImageCount,
 		EnableThinking:       tkThinkingModeActiveFromBody(body),
 	}
+	result.UpstreamHeaders = out.UpstreamHeaders
 	result.PrecomputedCost, err = costWriter.finish(func() *CostBreakdown {
 		if out.Usage == nil {
 			return nil
@@ -276,14 +281,16 @@ func (s *OpenAIGatewayService) ForwardAsResponsesDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
-	return &OpenAIForwardResult{
+	result := &OpenAIForwardResult{
 		Model:          out.Model,
 		UpstreamModel:  upstreamModel,
 		Stream:         out.Stream,
 		Duration:       out.Duration,
 		Usage:          openAIUsageFromNewAPIDTO(out.Usage),
 		EnableThinking: tkThinkingModeActiveFromBody(body),
-	}, nil
+	}
+	result.UpstreamHeaders = out.UpstreamHeaders
+	return result, nil
 }
 
 // ForwardAsEmbeddingsDispatched is the Tier1 bridge boundary for /v1/embeddings in OpenAI gateway.
@@ -332,13 +339,15 @@ func (s *OpenAIGatewayService) ForwardAsEmbeddingsDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
-	return &OpenAIForwardResult{
+	result := &OpenAIForwardResult{
 		Model:         out.Model,
 		UpstreamModel: upstreamModel,
 		Stream:        false,
 		Duration:      out.Duration,
 		Usage:         openAIUsageFromNewAPIDTO(out.Usage),
-	}, nil
+	}
+	result.UpstreamHeaders = out.UpstreamHeaders
+	return result, nil
 }
 
 // ForwardAsImageGenerationsDispatched is the Tier1 bridge boundary for /v1/images/generations in OpenAI gateway.
@@ -383,7 +392,7 @@ func (s *OpenAIGatewayService) ForwardAsImageGenerationsDispatched(
 	}
 	forwardUsage := openAIUsageFromNewAPIDTO(out.Usage)
 	mergeBridgeImageUsage(&forwardUsage, out.ImageUsage)
-	return &OpenAIForwardResult{
+	result := &OpenAIForwardResult{
 		Model:         out.Model,
 		UpstreamModel: upstreamModel,
 		Stream:        false,
@@ -392,7 +401,9 @@ func (s *OpenAIGatewayService) ForwardAsImageGenerationsDispatched(
 		// Drives per-image billing (output_cost_per_image); without it imagen via the
 		// bridge silently bills by tokens. See bridge.DispatchOutcome.ImageCount.
 		ImageCount: out.ImageCount,
-	}, nil
+	}
+	result.UpstreamHeaders = out.UpstreamHeaders
+	return result, nil
 }
 
 // mergeBridgeImageUsage folds the image token breakdown observed on the

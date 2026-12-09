@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "89dbc9abe0cd5fe6cd1a18ef162646efa893b19d88b408b0ea1d5619f4ca4694",
+  "floor_sha256": "db17b56a7102731c0459c4bb051fdcf91d80ba384239dd07dc24f4f4fe10d65c",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -318,7 +318,7 @@
           "kimi-k2.8-preview": "kimi-k2.8-preview",
           "kimi-k3": "kimi-k3",
           "kimi-k3.1-pro": "kimi-k3.1-pro",
-          "minimax-m3": "minimax-m3"
+          "minimax-m4": "minimax-m4"
         }
       },
       {
@@ -475,7 +475,8 @@
         "glm-5.2",
         "kimi-k2.6",
         "kimi-k2.7-code",
-        "minimax-m2.7"
+        "minimax-m2.7",
+        "minimax-m3"
       ],
       "account_override:newapi:46:https://qianfan.baidubce.com/v2/tokenplan/personal": [
         "deepseek-v4-flash",

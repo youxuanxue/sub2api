@@ -44,6 +44,7 @@ func (h *GatewayHandler) executeChatCompletionsSelectedProtocol(
 	requestCtx context.Context,
 	selection *service.AccountSelectionResult,
 	account *service.Account,
+	schedAPIKey *service.APIKey,
 	channelMapping service.ChannelMappingResult,
 	reqModel string,
 	parsedReq *service.ParsedRequest,
@@ -60,57 +61,64 @@ func (h *GatewayHandler) executeChatCompletionsSelectedProtocol(
 		service.ProtocolExecutors{
 			ObserveOutcome: h.gatewayService.TKRecordProtocolOutcome,
 			NonGoverned: func(executionCtx context.Context, account *service.Account, _ protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				forwardBody := request.Body()
-				if channelMapping.Mapped {
-					forwardBody = h.gatewayService.ReplaceModelInBody(forwardBody, channelMapping.MappedModel)
+				forwardBody, err := h.selectedTextForwardBody(c, schedAPIKey, account, channelMapping, request.Body())
+				if err != nil {
+					return nil, err
 				}
 				return h.tkForwardChatCompletionsByOpenAIShape(
 					executionCtx, c, account, reqModel, forwardBody, parsedReq,
 					func() (*service.ForwardResult, error) {
+						if compositePoolAttemptPolicyApplies(c, schedAPIKey) && compositePoolAccountDelegatesChatCompletionsToOpenAI(account) {
+							c.Set(gatewayDelegatedOpenAIAttempt, true)
+							result, err := h.openAIGatewayService.ForwardAsChatCompletions(executionCtx, c, account, forwardBody, "", channelMapping.MappedModel)
+							return service.ForwardResultFromOpenAI(result), err
+						}
 						return h.gatewayService.ForwardAsChatCompletions(executionCtx, c, account, forwardBody, parsedReq)
 					},
 				)
 			},
 			ChatIdentity: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				forwardBody := request.Body()
-				if channelMapping.Mapped {
-					forwardBody = h.gatewayService.ReplaceModelInBody(forwardBody, channelMapping.MappedModel)
+				forwardBody, err := h.selectedTextForwardBody(c, schedAPIKey, account, channelMapping, request.Body())
+				if err != nil {
+					return nil, err
 				}
 				setActualUpstreamEndpoint(c, protocolPlanEndpoint(plan.Endpoint()))
 				return h.tkForwardChatCompletionsByOpenAIShape(
 					executionCtx, c, account, reqModel, forwardBody, parsedReq,
 					func() (*service.ForwardResult, error) {
+						c.Set(gatewayDelegatedOpenAIAttempt, true)
 						openAIResult, forwardErr := h.openAIGatewayService.ForwardAsChatCompletionsDispatched(executionCtx, c, account, forwardBody, "", channelMapping.MappedModel)
 						return service.ForwardResultFromOpenAI(openAIResult), forwardErr
 					},
 				)
 			},
 			ChatToResponses: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				forwardBody := request.Body()
-				if channelMapping.Mapped {
-					forwardBody = h.gatewayService.ReplaceModelInBody(forwardBody, channelMapping.MappedModel)
+				forwardBody, err := h.selectedTextForwardBody(c, schedAPIKey, account, channelMapping, request.Body())
+				if err != nil {
+					return nil, err
 				}
 				setActualUpstreamEndpoint(c, protocolPlanEndpoint(plan.Endpoint()))
 				return h.tkForwardChatCompletionsByOpenAIShape(
 					executionCtx, c, account, reqModel, forwardBody, parsedReq,
 					func() (*service.ForwardResult, error) {
+						c.Set(gatewayDelegatedOpenAIAttempt, true)
 						openAIResult, forwardErr := h.openAIGatewayService.ForwardAsChatCompletions(executionCtx, c, account, forwardBody, "", channelMapping.MappedModel)
 						return service.ForwardResultFromOpenAI(openAIResult), forwardErr
 					},
 				)
 			},
 			ChatToMessages: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				forwardBody := request.Body()
-				if channelMapping.Mapped {
-					forwardBody = h.gatewayService.ReplaceModelInBody(forwardBody, channelMapping.MappedModel)
+				forwardBody, err := h.selectedTextForwardBody(c, schedAPIKey, account, channelMapping, request.Body())
+				if err != nil {
+					return nil, err
 				}
 				setActualUpstreamEndpoint(c, protocolPlanEndpoint(plan.Endpoint()))
 				return h.gatewayService.ForwardAsChatCompletions(executionCtx, c, account, forwardBody, parsedReq)
 			},
 			ChatToGemini: func(executionCtx context.Context, account *service.Account, plan protocolrouter.Plan, request protocolrouter.CanonicalRequest) (any, error) {
-				forwardBody := request.Body()
-				if channelMapping.Mapped {
-					forwardBody = h.gatewayService.ReplaceModelInBody(forwardBody, channelMapping.MappedModel)
+				forwardBody, err := h.selectedTextForwardBody(c, schedAPIKey, account, channelMapping, request.Body())
+				if err != nil {
+					return nil, err
 				}
 				setActualUpstreamEndpoint(c, protocolPlanEndpoint(plan.Endpoint()))
 				return service.ExecuteGeminiProtocolProfile(

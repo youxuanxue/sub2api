@@ -189,6 +189,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropicDispatched(
 			bridgeUsage.CacheCreationInputTokens = result.Usage.CacheCreationInputTokens
 		}
 		result.Usage = bridgeUsage
+		result.UpstreamHeaders = out.UpstreamHeaders
 	}
 
 	return result, handleErr
