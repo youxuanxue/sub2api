@@ -3,17 +3,24 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	newapiconstant "github.com/QuantumNous/new-api/constant"
+	newapidto "github.com/QuantumNous/new-api/dto"
+	newapitypes "github.com/QuantumNous/new-api/types"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai_compat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
+	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 type protocolDispatchHTTPUpstream struct {
@@ -195,4 +202,154 @@ func TestTkTryRouteOpenAIForwardProtocol_UnsupportedPlannedTargetErrors(t *testi
 	require.Nil(t, result)
 	require.Error(t, routeErr)
 	require.Contains(t, routeErr.Error(), "unsupported selected protocol target")
+}
+
+func newAPIGeminiChatOnlyAccount() *Account {
+	account := &Account{
+		ID:          644,
+		Name:        "tokensea/gemini",
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeGemini,
+		Credentials: map[string]any{
+			"api_key":  "sk-newapi-gemini",
+			"base_url": "https://agent.tokensea.ai",
+			"model_mapping": map[string]any{
+				"gemini-4-neon": "gemini-4-neon",
+			},
+		},
+		Extra: map[string]any{
+			SupportedProtocolsExtraKey:          []any{string(protocolrouter.ProtocolChatCompletions)},
+			openai_compat.ExtraKeyResponsesMode: string(openai_compat.ResponsesSupportModeForceChatCompletions),
+		},
+		Status:      StatusActive,
+		Schedulable: true,
+	}
+	attachTestProtocolCapability(account, protocolrouter.ProtocolChatCompletions)
+	return account
+}
+
+func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiForceChatUsesBridge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	oldChat := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldChat })
+
+	var capturedChannelType int
+	var capturedChatBody []byte
+	bridgeCalled := false
+	dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, in bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		bridgeCalled = true
+		capturedChannelType = in.ChannelType
+		capturedChatBody = append([]byte(nil), body...)
+		c.Writer.Header().Set("Content-Type", "application/json")
+		c.Writer.WriteHeader(http.StatusOK)
+		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_gemini_bridge","object":"chat.completion","model":"gemini-4-neon","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`))
+		return &bridge.DispatchOutcome{
+			Usage:         &newapidto.Usage{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5},
+			Model:         "gemini-4-neon",
+			UpstreamModel: "gemini-4-neon",
+			Stream:        false,
+		}, nil
+	}
+
+	upstream := &protocolDispatchHTTPUpstream{}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	account := newAPIGeminiChatOnlyAccount()
+	require.True(t, svc.ShouldDispatchToNewAPIBridge(account, BridgeEndpointChatCompletions))
+	require.True(t, shouldForwardOpenAIResponsesViaRawChatCompletions(account))
+
+	body := []byte(`{"model":"gemini-4-neon","input":"hello","stream":false}`)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	result, _, handled, err := svc.tkTryRouteOpenAIForwardProtocol(context.Background(), c, account, body, "gemini-4-neon")
+	require.NoError(t, err)
+	require.True(t, handled)
+	require.NotNil(t, result)
+	require.True(t, bridgeCalled, "NewAPI Gemini force-chat must use in-process bridge")
+	require.Empty(t, upstream.requests, "must not raw-HTTP the supplier /v1/chat/completions")
+	require.Equal(t, newapiconstant.ChannelTypeGemini, capturedChannelType)
+	require.False(t, gjson.GetBytes(capturedChatBody, "input").Exists())
+	require.Equal(t, "hello", gjson.GetBytes(capturedChatBody, "messages.0.content").String())
+	require.Equal(t, "response", gjson.Get(rec.Body.String(), "object").String())
+	require.Equal(t, "ok", gjson.Get(rec.Body.String(), "output.0.content.0.text").String())
+}
+
+func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiPlannedChatUsesBridge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	oldChat := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldChat })
+
+	bridgeCalled := false
+	dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, _ bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		bridgeCalled = true
+		require.Equal(t, "hello", gjson.GetBytes(body, "messages.0.content").String())
+		c.Writer.Header().Set("Content-Type", "application/json")
+		c.Writer.WriteHeader(http.StatusOK)
+		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_gemini_planned","object":"chat.completion","model":"gemini-4-neon","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+		return &bridge.DispatchOutcome{
+			Usage:         &newapidto.Usage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2},
+			Model:         "gemini-4-neon",
+			UpstreamModel: "gemini-4-neon",
+			Stream:        false,
+		}, nil
+	}
+
+	upstream := &protocolDispatchHTTPUpstream{}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	account := newAPIGeminiChatOnlyAccount()
+	body := []byte(`{"model":"gemini-4-neon","input":"hello","stream":false}`)
+	req, err := protocolrouter.ParseCanonicalRequest(protocolrouter.ProtocolResponses, protocolrouter.ResponsesPathRoot, "gemini-4-neon", false, body)
+	require.NoError(t, err)
+	snapshot, err := protocolAccountSnapshotForRequest(account, req)
+	require.NoError(t, err)
+	plan, err := NewProtocolRouter().Plan(req, snapshot)
+	require.NoError(t, err)
+	require.Equal(t, protocolrouter.ProtocolChatCompletions, plan.TargetProtocol())
+	require.Equal(t, protocolrouter.AdapterResponsesToChat, plan.AdapterID())
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	ctx := withProtocolExecutionPlan(context.Background(), plan)
+	result, _, handled, routeErr := svc.tkTryRouteOpenAIForwardProtocol(ctx, c, account, body, "gemini-4-neon")
+	require.NoError(t, routeErr)
+	require.True(t, handled)
+	require.NotNil(t, result)
+	require.True(t, bridgeCalled, "Responses→Chat plan on NewAPI Gemini must use bridge")
+	require.Empty(t, upstream.requests, "planned chat fallback must not raw-HTTP supplier")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "ok", gjson.Get(rec.Body.String(), "output.0.content.0.text").String())
+}
+
+func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiBridgeMissingKeyFailsClosed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	oldChat := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldChat })
+	dispatchNewAPIChatCompletions = func(context.Context, *gin.Context, bridge.ChannelContextInput, []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		t.Fatal("bridge dispatch must not run without api_key")
+		return nil, newapitypes.NewError(errors.New("unreachable"), newapitypes.ErrorCodeConvertRequestFailed)
+	}
+
+	account := newAPIGeminiChatOnlyAccount()
+	delete(account.Credentials, "api_key")
+	body := []byte(`{"model":"gemini-4-neon","input":"hello"}`)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+
+	svc := &OpenAIGatewayService{}
+	result, _, handled, err := svc.tkTryRouteOpenAIForwardProtocol(context.Background(), c, account, body, "gemini-4-neon")
+	require.True(t, handled)
+	require.Nil(t, result)
+	require.Error(t, err)
+	var relay *NewAPIRelayError
+	require.ErrorAs(t, err, &relay)
 }
