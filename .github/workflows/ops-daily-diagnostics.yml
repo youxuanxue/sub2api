@@ -7,10 +7,13 @@ name: Ops Daily Diagnostics
 # credentials. This workflow never deploys, rolls back, edits secrets, writes
 # code, pushes branches, or creates PRs. Daily classification is deterministic;
 # eligible repair work is the only AI-funded path and runs in ops-repair-draft.yml.
+#
+# Private Actions budget: no GitHub schedule. Daily cadence lives on an ops
+# control host via ops/observability/install-ops-daily-diagnostics-timer.sh
+# (dispatches this workflow; still billable unless self-hosted). Manual
+# workflow_dispatch remains available.
 
 on:
-  schedule:
-    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       operation:
@@ -23,7 +26,7 @@ on:
           - daily_error_report
           - log_dump
       target_selector:
-        description: "Diagnostics targets: all, prod (US West), or cn-prod (Beijing). Schedule always uses all. log_dump still accepts prod or all."
+        description: "Diagnostics targets: all, prod (US West), or cn-prod (Beijing). log_dump still accepts prod or all."
         required: false
         default: all
       since_hours:
@@ -70,7 +73,7 @@ permissions:
 
 jobs:
   discover-targets:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.operation != 'log_dump')
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'log_dump'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -79,7 +82,7 @@ jobs:
       excluded: ${{ steps.matrix.outputs.excluded }}
       has_targets: ${{ steps.matrix.outputs.has_targets }}
     env:
-      TARGET_SELECTOR: ${{ github.event_name == 'schedule' && 'all' || inputs.target_selector || 'all' }}
+      TARGET_SELECTOR: ${{ inputs.target_selector || 'all' }}
       PROD_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       PROD_STACK: ${{ vars.PROD_STACK_NAME || 'tokenkey-prod-stage0' }}
     steps:
@@ -259,7 +262,6 @@ jobs:
         if: steps.precheck.outputs.skip == 'false'
         env:
           AWS_REGION: ${{ matrix.region }}
-          # schedule: Monday UTC only; workflow_dispatch: explicit input (default false).
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -884,7 +886,7 @@ jobs:
     if: >-
       needs.aggregate-report.result == 'success' &&
       needs.aggregate-report.outputs.repair_count != '0' &&
-      (github.event_name == 'schedule' || inputs.diagnostics_dispatch_repair_draft == 'true')
+      inputs.diagnostics_dispatch_repair_draft == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

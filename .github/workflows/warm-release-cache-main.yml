@@ -4,24 +4,14 @@ name: Warm Release Cache
 # stays correct on a miss. This workflow is acceleration, not a required gate.
 #
 # Cadence: do NOT re-warm on every `backend/**/*.go` push — that was the largest
-# discretionary Actions spender (~10min × frequent main merges). Weekly +
-# dependency/toolchain path changes keep the rolling caches fresh enough for
-# private Actions budgets (~12 billable min/run).
+# discretionary Actions spender. Private Actions budget: no schedule; warm only
+# when go.mod/go.sum change on main (or manual workflow_dispatch).
 on:
-  schedule:
-    # 04:27 UTC Mondays. Best-effort; workflow_dispatch remains available.
-    - cron: '27 4 * * 1'
   push:
     branches: [main]
     paths:
       - 'backend/go.mod'
       - 'backend/go.sum'
-      - 'backend/.golangci.yml'
-      - '.new-api-ref'
-      - '.goreleaser.yaml'
-      - '.github/workflows/warm-release-cache-main.yml'
-      - '.github/actions/go-rolling-cache/action.yml'
-      - 'scripts/ci/go_cache_prune.py'
   workflow_dispatch:
 
 permissions:

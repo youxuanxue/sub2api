@@ -6,8 +6,16 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      operation:
+        description: 'release = build/publish; notify_feishu = ops Feishu rollout backfill (no build)'
+        required: true
+        type: choice
+        options:
+          - release
+          - notify_feishu
+        default: release
       tag:
-        description: 'Tag to release (e.g., v1.0.0)'
+        description: 'Tag to release or notify (e.g., v1.0.0 / 1.0.0)'
         required: true
         type: string
       simple_release:
@@ -24,6 +32,35 @@ on:
         required: false
         type: boolean
         default: false
+      # notify_feishu backfill (formerly notify-feishu-release.yml)
+      previous_tag:
+        description: 'notify_feishu: runtime baseline tag that was serving before the rollout'
+        required: false
+        type: string
+        default: ''
+      environment:
+        description: 'notify_feishu: target environment label on the card'
+        required: false
+        type: choice
+        options:
+          - prod
+          - cn-prod
+        default: prod
+      api_url:
+        description: 'notify_feishu: gateway URL shown on the card'
+        required: false
+        type: string
+        default: ''
+      run_url:
+        description: 'notify_feishu: optional link to the rolling deploy run'
+        required: false
+        type: string
+        default: ''
+      deployed_at:
+        description: 'notify_feishu: optional RFC3339 cutover time (receipt finished_at)'
+        required: false
+        type: string
+        default: ''
 
 # 环境变量：合并 workflow_dispatch 输入和 repository variable
 # tag push 触发时读取 vars.SIMPLE_RELEASE / vars.FULL_RELEASE，workflow_dispatch 时使用输入参数
@@ -39,9 +76,10 @@ env:
 # `[skip ci]` VERSION writeback that sync-version-file pushes directly to main.
 # A single global group + cancel-in-progress:false queues releases instead of
 # racing; releases are infrequent and are meant to be serial. See CLAUDE.md
-# §9.1 (arch manifest) / §9.2 (VERSION writeback).
+# §9.1 (arch manifest) / §9.2 (VERSION writeback). Feishu backfill uses a
+# separate group so it does not queue behind a multi-arch build.
 concurrency:
-  group: release
+  group: ${{ github.event.inputs.operation == 'notify_feishu' && 'release-feishu-notify' || 'release' }}
   cancel-in-progress: false
 
 permissions:
@@ -52,6 +90,7 @@ permissions:
 jobs:
   # Update VERSION file with tag version
   update-version:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation != 'notify_feishu'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -76,6 +115,7 @@ jobs:
           retention-days: 1
 
   build-frontend:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation != 'notify_feishu'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -116,6 +156,7 @@ jobs:
           retention-days: 1
 
   release:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation != 'notify_feishu'
     needs: [update-version, build-frontend]
     runs-on: ubuntu-latest
     steps:
@@ -459,7 +500,7 @@ jobs:
 
   sync-version-file:
     needs: [release]
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.operation != 'notify_feishu') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout default branch
@@ -489,3 +530,47 @@ jobs:
           git add backend/cmd/server/VERSION
           git commit -m "chore: sync VERSION to ${VERSION} [skip ci]"
           git push origin HEAD:${{ github.event.repository.default_branch }}
+
+  # Ops Feishu rollout backfill (formerly notify-feishu-release.yml).
+  # Daily path stays in prod/cn-prod-rolling-deploy.yml; use this when a
+  # successful rolling deploy predated that wiring (or webhook was empty).
+  notify-feishu:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'notify_feishu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Notify Feishu
+        continue-on-error: true  # preflight-allow: swallow
+        env:
+          TK_FEISHU_WEBHOOK_URL: ${{ secrets.TK_FEISHU_WEBHOOK_URL }}
+          TK_FEISHU_SIGNING_SECRET: ${{ secrets.TK_FEISHU_SIGNING_SECRET }}
+          INPUT_TAG: ${{ inputs.tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          API_URL: ${{ inputs.api_url }}
+          RUN_URL: ${{ inputs.run_url }}
+          DEPLOYED_AT: ${{ inputs.deployed_at }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          TAG="${INPUT_TAG#v}"
+          PREV="${PREVIOUS_TAG#v}"
+          if [ -z "$PREV" ] || [ -z "$API_URL" ]; then
+            echo "::error::notify_feishu requires previous_tag and api_url"
+            exit 1
+          fi
+          bash ops/stage0/validate-deploy-tag.sh "$TAG"
+          bash ops/stage0/validate-deploy-tag.sh "$PREV"
+          NOTES="$(bash ops/stage0/collect-feishu-release-notes.sh "$PREV" "$TAG")"
+          args=(
+            "$TAG" "$API_URL"
+            --previous-tag "$PREV"
+            --environment "$ENVIRONMENT"
+            --notes "$NOTES"
+          )
+          [ -n "$RUN_URL" ] && args+=(--run-url "$RUN_URL")
+          [ -n "$DEPLOYED_AT" ] && args+=(--deployed-at "$DEPLOYED_AT")
+          bash ops/stage0/notify-feishu-release.sh "${args[@]}"

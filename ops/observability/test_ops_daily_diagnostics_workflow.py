@@ -662,6 +662,22 @@ class OpsDailyDiagnosticsWorkflowTest(unittest.TestCase):
         self.assertNotIn("id-token: write", queue)
         self.assertNotIn("aws ", queue)
 
+    def test_no_github_schedule_host_cron_owns_daily_cadence(self) -> None:
+        text = workflow_text()
+        self.assertNotRegex(text, r"(?m)^\s*schedule:\s*$")
+        self.assertNotIn("github.event_name == 'schedule'", text)
+        self.assertIn("workflow_dispatch:", text)
+        install = REPO_ROOT / "ops/observability/install-ops-daily-diagnostics-timer.sh"
+        runner = REPO_ROOT / "ops/observability/run-ops-daily-diagnostics-cron.sh"
+        self.assertTrue(install.is_file())
+        self.assertTrue(runner.is_file())
+        install_text = install.read_text(encoding="utf-8")
+        runner_text = runner.read_text(encoding="utf-8")
+        self.assertIn("yes-ops-daily-diagnostics", install_text)
+        self.assertIn("OnCalendar=*-*-* 02:00:00 UTC", install_text)
+        self.assertIn("ops-daily-diagnostics.yml", runner_text)
+        self.assertIn("gh ", runner_text)
+
     def test_daily_triage_is_deterministic_and_agent_budget_is_repair_only(self) -> None:
         text = workflow_text()
         self.assertNotIn("run-headless-agent", text)
