@@ -52,6 +52,7 @@ RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/stor
 COPY sub2api/frontend/ ./
 COPY sub2api/scripts/checks/frontend-dist-freshness.py /build/sub2api/scripts/checks/frontend-dist-freshness.py
 COPY sub2api/docs/legal/ /build/sub2api/docs/legal/
+ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm run build
 
 # -----------------------------------------------------------------------------
