@@ -68,8 +68,7 @@ func defaultFetchAntigravityRemoteImage(ctx context.Context, rawURL string) (ant
 		return zero, err
 	}
 	req.Header.Set("Accept", "image/*,*/*;q=0.8")
-	// #nosec G704 -- safeDialContext connects to a validated public IP on each dial, including redirects.
-	resp, err := antigravityRemoteImageHTTPClient.Do(req)
+	resp, err := antigravityRemoteImageHTTPClient.Do(req) //nolint:gosec // G704: safeDialContext connects to a validated public IP on each dial, including redirects.
 	if err != nil {
 		return zero, err
 	}
