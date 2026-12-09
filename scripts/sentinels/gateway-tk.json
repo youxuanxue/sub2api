@@ -1184,9 +1184,13 @@
         "but is tagged",
         "push: false",
         "name: Push verified multi-arch image",
-        "docker/setup-qemu-action@v4"
+        "docker/setup-qemu-action@v4",
+        "if: github.event_name == 'workflow_dispatch'"
       ],
-      "rationale": "Worker images are built and verified in CI on workflow_dispatch only (host deploy retired; not on prod app fleet). Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest. Path push/PR still run protocol tests without publishing."
+      "must_not_contain": [
+        "github.event_name == 'push' || github.event_name == 'workflow_dispatch'"
+      ],
+      "rationale": "Worker images are built and verified in CI on workflow_dispatch only (host deploy retired; not on prod app fleet). must_contain/must_not_contain pin the publish job if so a silent return to push-auto-publish cannot burn private Actions minutes without failing the gateway TK sentinel. Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest. Path push/PR still run protocol tests without publishing."
     },
     {
       "path": "ops/stage0/gateway_capability_host.py",
