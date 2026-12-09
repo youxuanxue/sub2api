@@ -1,13 +1,15 @@
 name: Weekly Smoke
 
-# Kept off the CI workflow so push/PR runs do not register these jobs.
+# Biweekly schedule (1st/15th UTC). Kept off the CI workflow so push/PR
+# runs do not register these jobs.
 # Skipped job records were materialized minutes after the required checks
 # finished and stretched the CI run duration (2026-10-22).
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 9 * * TUE'
+    # Biweekly (1st/15th UTC). Was weekly Tue 09:17 UTC.
+    - cron: '17 9 1,15 * *'
 
 permissions:
   contents: read

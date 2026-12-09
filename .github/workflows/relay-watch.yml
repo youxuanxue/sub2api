@@ -3,7 +3,8 @@ name: Relay Implementation Watch
 on:
   schedule:
     # Weekly Mon — private Actions budget; workflow_dispatch / path PR remain.
-    - cron: '43 21 * * 1'
+    # Biweekly (1st/15th UTC). Was weekly Mon 21:43 UTC.
+    - cron: '43 21 1,15 * *'
   workflow_dispatch:
     inputs:
       sync_issues:
