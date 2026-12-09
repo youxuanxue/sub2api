@@ -14339,9 +14339,22 @@
         "if account.IsAnthropicProtocol() {",
         "if account.IsOpenAIApiKey() {",
         "if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {",
+        "forwardResponsesViaChatCompletionsFallback",
+        "ShouldDispatchToNewAPIBridge(account, BridgeEndpointChatCompletions)",
+        "forwardResponsesViaNewAPIBridgeChatCompletionsPrepared",
         "if isNewAPIVolcEngineAgentPlanAccount(account) {\n\t\treturn true\n\t}"
       ],
-      "rationale": "P2 protocol-dispatch companion owns the load-bearing early-routing order after Grok: planned protocol target → Anthropic-protocol native → API-key normalize → shouldForward raw-CC. Reordering (especially Anthropic after raw-CC, or normalize after shouldForward) silently breaks CN Anthropic Responses and CloudWise dual-stack accounts. Volc Agent Plan must force Chat Completions even when Extra claims Responses (cn-prod kimi-k3 missing-messages / HTML JSON-parse). Focused regressions live in openai_gateway_forward_tk_protocol_dispatch_test.go and openai_gateway_kimi_k3_protocol_fix_tk_test.go."
+      "rationale": "P2 protocol-dispatch companion owns the load-bearing early-routing order after Grok: planned protocol target → Anthropic-protocol native → API-key normalize → shouldForward chat fallback. Reordering (especially Anthropic after raw-CC, or normalize after shouldForward) silently breaks CN Anthropic Responses and CloudWise dual-stack accounts. Volc Agent Plan must force Chat Completions even when Extra claims Responses (cn-prod kimi-k3 missing-messages / HTML JSON-parse). NewAPI Gemini (and other bridge chat-only channels) must route Responses→Chat through forwardResponsesViaChatCompletionsFallback → NewAPI bridge prepared path, never raw supplier /v1/chat/completions (prod 2026-12-09 contents-is-required 502). Focused regressions live in openai_gateway_forward_tk_protocol_dispatch_test.go and openai_gateway_kimi_k3_protocol_fix_tk_test.go."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_forward_tk_protocol_dispatch_test.go",
+      "must_contain": [
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiForceChatUsesBridge(",
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiPlannedChatUsesBridge(",
+        "func TestTkTryRouteOpenAIForwardProtocol_NewAPIGeminiBridgeMissingKeyFailsClosed(",
+        "must not raw-HTTP the supplier /v1/chat/completions"
+      ],
+      "rationale": "Pin NewAPI Gemini Responses→Chat bridge regressions: force-chat and planned-chat must call in-process bridge (not raw HTTP), and missing api_key fails closed. Dropping these lets an upstream rewrite revive contents-is-required 502 without compile break."
     },
     {
       "path": "backend/internal/service/openai_gateway_kimi_k3_protocol_fix_tk_test.go",
