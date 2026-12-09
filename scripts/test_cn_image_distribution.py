@@ -91,6 +91,15 @@ class ReleaseWorkflowCredentialBoundaryTest(unittest.TestCase):
         self.assertIn("environment: tencent-ops", warm_ghcr)
         self.assertNotIn("configure-aws-credentials", warm_ghcr)
 
+    def test_probe_publish_cn_from_prod_isolates_docker_config(self) -> None:
+        script = (ROOT / "deploy" / "domestic" / "probe_publish_cn_from_prod.sh").read_text()
+        self.assertIn('export DOCKER_CONFIG="$ROOT/docker"', script)
+        self.assertLess(
+            script.index('export DOCKER_CONFIG="$ROOT/docker"'),
+            script.index("crane auth login"),
+            "DOCKER_CONFIG must be isolated before crane auth login to avoid overwriting /root/.docker/config.json",
+        )
+
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite([
