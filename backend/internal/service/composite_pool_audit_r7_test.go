@@ -87,9 +87,25 @@ func TestOllamaCloudPreflightAndBilling_WildcardMultiplierCardAndBillingGroup(t 
 		resolver:       resolver,
 	}
 	ollamaAcc := &Account{ID: 9202, Platform: PlatformOllamaCloud, Type: AccountTypeAPIKey}
-	filtered := oaSvc.filterCNProviderBillingModelCandidates(ctx, ollamaAcc, apiKey, []string{"claude-sonnet-4-5", "gpt-oss:120b"})
+	filtered := oaSvc.filterCNProviderBillingModelCandidates(ctx, ollamaAcc, apiKey, "gpt-oss:120b", []string{"claude-sonnet-4-5", "gpt-oss:120b"})
 	require.Equal(t, []string{"gpt-oss:120b"}, filtered,
 		"wildcard multiplier-only '*' card must NOT keep claude-* as billing model for hosted-model accounts")
+
+	// Both settlement paths must charge the model that passed outbound preflight.
+	const wire = "claude-sonnet-4-5"
+	result := &ForwardResult{Model: wire, UpstreamModel: wire}
+	generic := &GatewayService{billingService: bs, resolver: resolver}
+	require.Equal(t, wire, generic.resolveClaudeBillingModel(ctx, result, apiKey, ollamaAcc, ChannelUsageFields{}))
+	repo := &openAIRecordUsageLogRepoStub{inserted: true}
+	oaSvc.usageLogRepo = repo
+	oaSvc.userRepo = &openAIRecordUsageUserRepoStub{}
+	require.NoError(t, oaSvc.RecordUsage(ctx, &OpenAIRecordUsageInput{
+		Result: &OpenAIForwardResult{RequestID: "ollama-wire-claude", Model: wire, UpstreamModel: wire,
+			Usage: OpenAIUsage{InputTokens: 1000000}},
+		APIKey: apiKey, User: apiKey.User, Account: ollamaAcc, QuotaPlatform: PlatformOllamaCloud,
+	}))
+	require.NotNil(t, repo.lastLog)
+	require.InDelta(t, 3, repo.lastLog.ActualCost, 1e-9)
 
 	// Explicit single-model card matches tagged model names in compositeAliasHasExplicitChannelPrice.
 	explicitPrice := 1e-6

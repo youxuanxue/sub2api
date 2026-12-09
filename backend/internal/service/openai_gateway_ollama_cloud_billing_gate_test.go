@@ -26,18 +26,18 @@ func TestFilterCNProviderBillingModelCandidates_OllamaCloud(t *testing.T) {
 	ollamaAccount := &Account{ID: 4, Platform: PlatformOllamaCloud}
 
 	// claude-* 被移除，ollama 真实模型名保留 → 候选不会滤空。
-	filtered := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey,
+	filtered := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey, "",
 		[]string{"claude-sonnet-4-5", "gpt-oss:120b-cloud", "qwen3.5:397b"})
 	require.Equal(t, []string{"gpt-oss:120b-cloud", "qwen3.5:397b"}, filtered,
 		"ollama 真实模型名必须保留，只有 claude-* 被过滤")
 
 	// 全 claude 候选才会被清空（上层走 B2-④ 显式拒绝，而非误计 Anthropic 价）。
-	allClaude := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey,
+	allClaude := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey, "",
 		[]string{"claude-sonnet-4-5", "claude-opus-4-1"})
 	require.Empty(t, allClaude)
 
 	// 未定价的非 claude 名也不过滤（过滤只针对 claude-*，不查价）。
-	unpriced := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey,
+	unpriced := svc.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKey, "",
 		[]string{"totally-unpriced-model"})
 	require.Equal(t, []string{"totally-unpriced-model"}, unpriced)
 
@@ -49,7 +49,7 @@ func TestFilterCNProviderBillingModelCandidates_OllamaCloud(t *testing.T) {
 	})
 	svcWithChannel.resolver = NewModelPricingResolver(svcWithChannel.channelService, svcWithChannel.billingService)
 	apiKeyWithGroup := &APIKey{Group: &Group{ID: groupID, Platform: PlatformOllamaCloud}}
-	kept := svcWithChannel.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKeyWithGroup,
+	kept := svcWithChannel.filterCNProviderBillingModelCandidates(context.Background(), ollamaAccount, apiKeyWithGroup, "",
 		[]string{"claude-sonnet-4-5", "gpt-oss:120b-cloud"})
 	require.Equal(t, []string{"claude-sonnet-4-5", "gpt-oss:120b-cloud"}, kept,
 		"显式渠道定价的 claude-* 候选必须保留（既有豁免语义）")

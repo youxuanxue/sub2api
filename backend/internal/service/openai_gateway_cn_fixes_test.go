@@ -44,25 +44,25 @@ func TestFilterCNProviderBillingModelCandidates(t *testing.T) {
 	apiKey := &APIKey{Group: &Group{ID: 1, Platform: PlatformKimi}}
 
 	cnAccount := &Account{ID: 1, Platform: PlatformKimi}
-	filtered := svc.filterCNProviderBillingModelCandidates(context.Background(), cnAccount, apiKey,
+	filtered := svc.filterCNProviderBillingModelCandidates(context.Background(), cnAccount, apiKey, "",
 		[]string{"kimi-k2-0905-preview", "claude-sonnet-4-5", "moonshot-v1-8k"})
 	require.Equal(t, []string{"kimi-k2-0905-preview", "moonshot-v1-8k"}, filtered,
 		"无显式定价时 claude-* 候选必须被过滤")
 
-	allClaude := svc.filterCNProviderBillingModelCandidates(context.Background(), cnAccount, apiKey,
+	allClaude := svc.filterCNProviderBillingModelCandidates(context.Background(), cnAccount, apiKey, "",
 		[]string{"claude-sonnet-4-5", "claude-sonnet-4-5"})
 	require.Empty(t, allClaude, "全 claude 候选应被清空（上层走零成本+告警落账）")
 
 	// 非 CN 账号完全不受影响。
 	openaiAccount := &Account{ID: 2, Platform: PlatformOpenAI}
-	passthrough := svc.filterCNProviderBillingModelCandidates(context.Background(), openaiAccount, apiKey,
+	passthrough := svc.filterCNProviderBillingModelCandidates(context.Background(), openaiAccount, apiKey, "",
 		[]string{"claude-sonnet-4-5", "gpt-5.4"})
 	require.Equal(t, []string{"claude-sonnet-4-5", "gpt-5.4"}, passthrough)
 
-	require.Nil(t, svc.filterCNProviderBillingModelCandidates(context.Background(), nil, apiKey, nil))
+	require.Nil(t, svc.filterCNProviderBillingModelCandidates(context.Background(), nil, apiKey, "", nil))
 
 	openCodeAccount := &Account{ID: 3, Platform: PlatformOpenCodeGo}
-	openCodeFiltered := svc.filterCNProviderBillingModelCandidates(context.Background(), openCodeAccount, apiKey,
+	openCodeFiltered := svc.filterCNProviderBillingModelCandidates(context.Background(), openCodeAccount, apiKey, "",
 		[]string{"claude-sonnet-4-5", "muse-spark-1.3-contributor-free"})
 	require.Equal(t, []string{"muse-spark-1.3-contributor-free"}, openCodeFiltered,
 		"OpenCode 无显式定价时不得按 Claude 原价计费 claude-*")

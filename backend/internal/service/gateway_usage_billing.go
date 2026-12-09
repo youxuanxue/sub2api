@@ -1112,6 +1112,7 @@ func (s *GatewayService) resolveClaudeBillingModel(
 		// 托管上游真正服务，未显式配置分组/渠道单价（含带单价的 "*" 卡，排除纯倍率卡）时
 		// 不得落入全局 Claude 价卡；候选全部落空则走零成本告警。
 		billingModel = firstUsageBillingModel(dropUnpricedClaudeBillingCandidates(
+			account, result.UpstreamModel,
 			usageBillingModelCandidates(billingModel, concreteBillingModel),
 			func(model string) bool {
 				return hasExplicitChannelOrGroupRate(s.resolveChannelPricing(ctx, model, apiKey))

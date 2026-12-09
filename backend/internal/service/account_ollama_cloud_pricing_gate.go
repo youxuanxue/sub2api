@@ -11,10 +11,7 @@ import (
 // OllamaCloudAllowedModelsExtraKey 是 ollama_cloud 账号在 model_mapping 为空时
 // 声明可出站模型清单的 extra 键。值为字符串数组（如 ["gpt-oss:120b","qwen3.5:397b"]）。
 //
-// 背景：account.IsModelSupported 对空 model_mapping 一律放行所有模型名，因此
-// 只扫 mapping 目标值的校验对空 mapping 账号零覆盖；ollama_cloud 的计费又是
-// 白名单语义（未列价的模型名显式拒绝计费），所以保存期必须拿到一个有限的
-// 可出站模型名集合来断言「全部可被 GetModelPricing 解析」，否则只能全量拒绝。
+// 保存时逐项调用 TokenKey 定价，模型映射为空时由该清单提供待校验的目标。
 const OllamaCloudAllowedModelsExtraKey = "allowed_models"
 
 // Save-time validation uses the same global price lookup as TokenKey settlement.
