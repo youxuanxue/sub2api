@@ -193,7 +193,7 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsAnthropic(
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
-	ccResp, usage, err := s.readCCUpstreamJSONResponse(c, resp, account, upstreamModel, writeAnthropicError)
+	ccResp, usage, cacheMeter, err := s.readCCUpstreamJSONResponse(c, resp, account, upstreamModel, writeAnthropicError)
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +201,9 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsAnthropic(
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+	}
+	if cacheMeter != nil {
+		cacheMeter.writeResponseHeaders()
 	}
 	c.Writer.Header().Set("Content-Type", "application/json")
 	c.JSON(http.StatusOK, anthropicResp)
@@ -236,7 +239,8 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 	requestID := resp.Header.Get("x-request-id")
 
 	anthropicState := apicompat.NewChatCompletionsToAnthropicStreamState(compositeClientModel(c.Request.Context(), originalModel))
-	outputStage := newMessagesChatAnthropicOutputStage(s, c, resp.Header)
+	cacheMeter := newKimiCacheWriteMeter(c, account, upstreamModel)
+	outputStage := newMessagesChatAnthropicOutputStage(s, c, resp.Header, cacheMeter)
 
 	// 与 responses 兄弟不同：客户端断开后仍继续做事件转换（喂 anthropicState），
 	// 仅跳过写出，保证 finalize 阶段的 usage 汇总不受断开影响。
@@ -246,8 +250,11 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 		outputStage.Emit(anthropicEvents)
 	}
 
-	scan := s.scanCCStream(c, resp, account, upstreamModel, "openai messages chat fallback", requestID, startTime, emitChunk)
+	scan := s.scanCCStream(c, resp, account, upstreamModel, "openai messages chat fallback", requestID, startTime, emitChunk, cacheMeter)
 	usage := scan.Usage
+	if cacheMeter != nil {
+		cacheMeter.ensureHeaders()
+	}
 
 	if scan.Err != nil {
 		var inBand *chatStreamInBandError

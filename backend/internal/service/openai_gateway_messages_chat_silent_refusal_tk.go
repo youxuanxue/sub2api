@@ -15,15 +15,17 @@ import (
 type messagesChatAnthropicOutputStage struct {
 	c                      *gin.Context
 	writeStreamHeaders     func()
+	cacheMeter             *kimiCacheWriteMeter
 	clientDisconnected     bool
 	semanticOutputReleased bool
 	pendingSSE             []string
 }
 
-func newMessagesChatAnthropicOutputStage(s *OpenAIGatewayService, c *gin.Context, upstreamHeaders http.Header) *messagesChatAnthropicOutputStage {
+func newMessagesChatAnthropicOutputStage(s *OpenAIGatewayService, c *gin.Context, upstreamHeaders http.Header, cacheMeter *kimiCacheWriteMeter) *messagesChatAnthropicOutputStage {
 	return &messagesChatAnthropicOutputStage{
 		c:                  c,
 		writeStreamHeaders: s.newStreamHeaderWriter(c, upstreamHeaders),
+		cacheMeter:         cacheMeter,
 		pendingSSE:         make([]string, 0, 4),
 	}
 }
@@ -75,16 +77,27 @@ func (s *messagesChatAnthropicOutputStage) emit(events []apicompat.AnthropicStre
 
 	if !s.semanticOutputReleased {
 		s.pendingSSE = append(s.pendingSSE, serialized...)
-		if !release {
+		// Hold until semantic release AND Kimi cache-write headers are settled
+		// (same Chat settlement contract as raw /v1/chat/completions).
+		if !release || (s.cacheMeter != nil && !s.cacheMeter.ready) {
 			return
 		}
 		s.semanticOutputReleased = true
 		serialized = s.pendingSSE
 		s.pendingSSE = nil
+	} else if s.cacheMeter != nil && !s.cacheMeter.ready {
+		s.pendingSSE = append(s.pendingSSE, serialized...)
+		return
+	} else if len(s.pendingSSE) > 0 {
+		serialized = append(append([]string{}, s.pendingSSE...), serialized...)
+		s.pendingSSE = nil
 	}
 
 	if len(serialized) == 0 {
 		return
+	}
+	if s.cacheMeter != nil {
+		s.cacheMeter.ensureHeaders()
 	}
 	s.writeStreamHeaders()
 	for _, value := range serialized {

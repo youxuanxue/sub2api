@@ -1,14 +1,14 @@
 ---
 title: Kimi Chat 缓存写入计量
 status: approved
-approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默认 TTL=5m 与 Msh 写入响应头"
+approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默认 TTL=5m 与 Msh 写入响应头；2026-12-09 确认结算挂在 Chat 结算路径（含协议转换）"
 ---
 
 # Kimi Chat 缓存写入计量
 
 ## 接口与结算
 
-范围为 cn-prod 已校准供应线路上的 kimi-k3.1-pro 和 kimi-k3，入口为 Chat Completions。上游逐字段实测优先，显式数字 0 也算实测。响应沿用 usage.prompt_tokens_details.cached_tokens 和 cache_write_tokens；流式在网关侧结算后交付（上游强制 include_usage，不依赖客户端 stream_options.include_usage）。来源仅进 ops log。日志以请求 ID 关联模型、线路、读写 token、估算版本及输入总量。
+范围为 cn-prod 已校准供应线路上的 kimi-k3.1-pro 和 kimi-k3。结算挂在 **Chat Completions 结算路径**（含 `/v1/chat/completions` 原生，以及 `/v1/messages`、`/v1/responses` 经协议转换落到同一 Chat 结算的路径）；不以客户入口协议名为边界。上游逐字段实测优先，显式数字 0 也算实测。Chat 形响应沿用 `usage.prompt_tokens_details.cached_tokens` 和 `cache_write_tokens`；经转换的 Messages / Responses 响应把同一写量映射到对应协议的缓存创建字段。流式在网关侧结算后交付（上游强制 include_usage，不依赖客户端 stream_options.include_usage）。来源仅进 ops log。日志以请求 ID 关联模型、线路、读写 token、估算版本及输入总量。
 
 输入总量包含读写。对估算结算，普通输入 = 输入总量 − 缓存读 − 缓存写，同一 token 只进入一个计价桶。沿用客户原有倍率。Moonshot 官方人民币每百万 token 写价分别为 kimi-k3.1-pro 5m ¥13、1h ¥26，kimi-k3 5m ¥20、1h ¥40。省略 TTL、空字符串和 null 时默认按 **5m**（与 Moonshot 官方一致）。价目来源 https://platform.kimi.com/docs/pricing/chat 。失败、缺失输入量及超出校准范围的样本应保留原始计量。单独估算写量的逻辑必须与共享的全零 usage 兜底保持单次结算。
 
@@ -22,7 +22,7 @@ approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默�
 
 ## 客户对账与验收
 
-在已校准的 Kimi Chat 线路，普通 JSON 和 SSE 最终 usage 使用同一组计量字段。客户读取 `prompt_tokens_details.cache_write_tokens` 和 `cached_tokens` 核对本次写入量和命中量。用户用量 CSV 提供请求 ID、缓存读写量、5m/1h 写量和实扣。供应侧提供独立模板计数时透传 `prompt_tokens_details.template_cached_tokens`，未提供时省略。缺少写量计量依据时也保留字段缺失。
+在已校准的 Kimi Chat 结算路径上，普通 JSON 和 SSE 最终 usage 使用同一组计量字段。Chat 客户读取 `prompt_tokens_details.cache_write_tokens` 和 `cached_tokens`；Messages / Responses 客户读取各自协议映射后的缓存读写字段，与计费侧 `CacheCreation*` 桶一致。用户用量 CSV 提供请求 ID、缓存读写量、5m/1h 写量和实扣。供应侧提供独立模板计数时透传 `prompt_tokens_details.template_cached_tokens`，未提供时省略。缺少写量计量依据时也保留字段缺失。
 
 流式与非流式均返回两档写入响应头（请求 TTL 分桶，非供应侧物理锁定档）：
 

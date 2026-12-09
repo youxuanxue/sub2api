@@ -145,6 +145,76 @@ func TestKimiCacheWriteHeadersSurviveLargeStreamPending(t *testing.T) {
 	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
 }
 
+func TestKimiCacheWriteSettlement_MessagesChatFallback(t *testing.T) {
+	prefix := strings.Repeat(" book", 1100)
+	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","max_tokens":32,"system":%q,"messages":[{"role":"user","content":"ok"}]}`, prefix)
+	usage := `{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
+	reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
+	account := volcEnginePlanTestAccount()
+	account.Credentials["api_key"] = "test"
+	account.Credentials["api_protocol"] = APIProtocolChatCompletions
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, account, []byte(body), "", "")
+	require.NoError(t, err)
+	require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+	require.Zero(t, result.Usage.CacheCreation1hTokens)
+	require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
+	require.EqualValues(t, 1024, gjson.Get(rec.Body.String(), "usage.cache_creation_input_tokens").Int())
+}
+
+func TestKimiCacheWriteSettlement_ResponsesChatFallback(t *testing.T) {
+	prefix := strings.Repeat(" book", 1100)
+	body := fmt.Sprintf(`{"model":"kimi-k3","stream":false,"store":false,"instructions":%q,"input":[{"role":"user","content":"ok"}]}`, prefix)
+	usage := `{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
+	reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
+	account := volcEnginePlanTestAccount()
+	account.Credentials["api_key"] = "test"
+	account.Credentials["api_protocol"] = APIProtocolChatCompletions
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
+	result, err := svc.Forward(context.Background(), c, account, []byte(body))
+	require.NoError(t, err)
+	require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+	require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
+	write := gjson.Get(rec.Body.String(), "usage.input_tokens_details.cache_write_tokens")
+	if !write.Exists() {
+		write = gjson.Get(rec.Body.String(), "usage.prompt_tokens_details.cache_write_tokens")
+	}
+	if !write.Exists() {
+		write = gjson.Get(rec.Body.String(), "usage.cache_creation_input_tokens")
+	}
+	require.True(t, write.Exists())
+	require.EqualValues(t, 1024, write.Int())
+}
+
+func TestKimiCacheWriteSettlement_MessagesSkipsNonVolcAccount(t *testing.T) {
+	body := `{"model":"kimi-k3.1-pro","max_tokens":32,"system":"helper","messages":[{"role":"user","content":"ok"}]}`
+	usage := `{"prompt_tokens":20,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}`
+	reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
+	account := forceChatMessagesFallbackAccount()
+	account.Credentials["api_key"] = "test"
+	up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, account, []byte(body), "", "")
+	require.NoError(t, err)
+	require.Zero(t, result.Usage.CacheCreationInputTokens)
+	require.Zero(t, result.Usage.CacheCreation5mTokens)
+	require.Empty(t, rec.Header().Get(kimiCacheWriteHeader5m))
+	require.Empty(t, rec.Header().Get(kimiCacheWriteHeader1h))
+}
+
 func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {
 	for _, tools := range []string{"", `,"tools":[]`} {
 		body := []byte(`{"model":"kimi-k3.1-pro","messages":[{"role":"system","content":"helper"},{"role":"user","content":"calculate"},{"role":"system","content":null}],"tool_choice":"required"` + tools + `}`)
