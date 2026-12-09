@@ -128,12 +128,14 @@ func (s *GatewayService) ForwardAsChatCompletionsDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
+	forwardUsage := claudeUsageFromNewAPIDTO(out.Usage)
+	mergeBridgeImageUsageClaude(&forwardUsage, out.ImageUsage)
 	return &ForwardResult{
 		Model:           out.Model,
 		UpstreamModel:   upstreamModel,
 		Stream:          out.Stream,
 		Duration:        out.Duration,
-		Usage:           claudeUsageFromNewAPIDTO(out.Usage),
+		Usage:           forwardUsage,
 		ImageCount:      out.ImageCount,
 		UpstreamHeaders: out.UpstreamHeaders,
 	}, nil
@@ -187,12 +189,26 @@ func (s *GatewayService) ForwardAsResponsesDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
+	forwardUsage := claudeUsageFromNewAPIDTO(out.Usage)
+	mergeBridgeImageUsageClaude(&forwardUsage, out.ImageUsage)
 	return &ForwardResult{
 		Model:           out.Model,
 		UpstreamModel:   upstreamModel,
 		Stream:          out.Stream,
 		Duration:        out.Duration,
-		Usage:           claudeUsageFromNewAPIDTO(out.Usage),
+		Usage:           forwardUsage,
 		UpstreamHeaders: out.UpstreamHeaders,
 	}, nil
+}
+
+func mergeBridgeImageUsageClaude(usage *ClaudeUsage, observed *bridge.ImageUsageDetails) {
+	if usage == nil || observed == nil {
+		return
+	}
+	if observed.ImageOutputTokens > 0 {
+		usage.ImageOutputTokens = observed.ImageOutputTokens
+	}
+	if observed.TextOutputTokens > 0 && usage.OutputTokens == 0 {
+		usage.OutputTokens = observed.TextOutputTokens
+	}
 }

@@ -423,8 +423,10 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 			c, resp, account, originalModel, customTools, functionTools, toolSearch, namespaceTools, billingModel, bridgeUpstream, reasoningEffort, serviceTier, startTime)
 	}
 	if handleErr == nil && result != nil {
-		if out.Usage != nil {
-			result.Usage = openAIUsageFromNewAPIDTO(out.Usage)
+		if out.Usage != nil || out.ImageUsage != nil {
+			forwardUsage := openAIUsageFromNewAPIDTO(out.Usage)
+			mergeBridgeImageUsage(&forwardUsage, out.ImageUsage)
+			result.Usage = forwardUsage
 		}
 		result.EnableThinking = tkThinkingModeActiveFromBody(body)
 	}

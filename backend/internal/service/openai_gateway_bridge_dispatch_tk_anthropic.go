@@ -182,6 +182,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropicDispatched(
 
 	if handleErr == nil && result != nil {
 		bridgeUsage := openAIUsageFromNewAPIDTO(out.Usage)
+		mergeBridgeImageUsage(&bridgeUsage, out.ImageUsage)
 		if bridgeUsage.CacheReadInputTokens == 0 {
 			bridgeUsage.CacheReadInputTokens = result.Usage.CacheReadInputTokens
 		}

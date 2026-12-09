@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bytes"
+	"net/http"
 	"sync"
 
 	"github.com/gin-gonic/gin"
@@ -9,38 +10,53 @@ import (
 )
 
 // maxImageUsageCaptureBytes bounds what imageUsageObserver keeps in memory.
-// Images API responses carry base64 payloads that can reach many MB; usage
-// lives in the same JSON object, so the observer retains only a bounded
-// window instead of the full body.
+// Images and Chat Completions responses carry base64 payloads that can reach
+// many MB; usage lives in the same JSON object, so the observer retains only a
+// bounded window instead of the full body.
 const maxImageUsageCaptureBytes = 64 << 10
 
-// ImageUsageDetails is the subset of the OpenAI Images usage shape that New
-// API's dto.Usage drops: dto.Usage has no output_tokens_details, so
-// output_tokens_details.image_tokens never reaches TokenKey billing. Without
-// it, token-priced image owners (gpt-image-2 / 2.5 / 2.6) fail closed and the
-// request is served unbilled.
+// ImageUsageDetails is the subset of the OpenAI Images/Chat usage shape that
+// New API's dto.Usage drops: dto.Usage has no output_tokens_details or
+// completion_tokens_details.image_tokens, so image output tokens never reach
+// TokenKey billing. Without it, token-priced image owners (gpt-image-2/2.5/2.6)
+// fail closed and Gemini image models via Chat Completions get underbilled as
+// plain text output tokens.
 type ImageUsageDetails struct {
 	ImageInputTokens  int
 	ImageOutputTokens int
 	TextOutputTokens  int
 }
 
-// imageUsageObserver tees the adaptor's client-facing writes for
-// /v1/images/generations and recovers the image token breakdown from the
-// upstream usage object. It never alters the bytes sent to the client.
+// imageUsageObserver tees the adaptor's client-facing writes for bridge
+// dispatches (/v1/images/generations, /v1/chat/completions, /v1/responses) and
+// recovers the image token breakdown from the upstream usage object. It never
+// alters the bytes sent to the client.
 //
 // Non-streaming JSON: usage is normally the last top-level key, so the
-// observer keeps the head and a rolling tail of the body. Streaming
-// (image_generation.completed events): each event carries its own usage; the
-// observer parses complete SSE data lines and keeps the latest usage seen.
+// observer keeps the head and a rolling tail of the body. Streaming SSE:
+// complete data lines are parsed directly; oversized data lines (e.g. a single
+// chunk containing both a base64 image and terminal usage) retain a bounded
+// rolling tail so their usage object is still recovered.
 type imageUsageObserver struct {
 	gin.ResponseWriter
-	mu      sync.Mutex
-	head    []byte
-	tail    []byte
-	total   int
-	lineBuf bytes.Buffer
-	sse     *ImageUsageDetails
+	mu           sync.Mutex
+	status       int
+	head         []byte
+	tail         []byte
+	total        int
+	lineBuf      bytes.Buffer
+	lineOverflow bool
+	lineTail     []byte
+	sse          *ImageUsageDetails
+}
+
+func (w *imageUsageObserver) WriteHeader(code int) {
+	w.mu.Lock()
+	if w.status == 0 {
+		w.status = code
+	}
+	w.mu.Unlock()
+	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *imageUsageObserver) Write(p []byte) (int, error) {
@@ -51,6 +67,7 @@ func (w *imageUsageObserver) Write(p []byte) (int, error) {
 }
 
 func (w *imageUsageObserver) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+func (w *imageUsageObserver) Unwrap() http.ResponseWriter       { return w.ResponseWriter }
 
 func (w *imageUsageObserver) observe(p []byte) {
 	if len(p) == 0 {
@@ -63,32 +80,66 @@ func (w *imageUsageObserver) observe(p []byte) {
 		}
 		w.head = append(w.head, p[:room]...)
 	}
-	w.tail = append(w.tail, p...)
-	if len(w.tail) > maxImageUsageCaptureBytes {
-		w.tail = append(w.tail[:0], w.tail[len(w.tail)-maxImageUsageCaptureBytes:]...)
-	}
+	w.tail = appendBoundedTail(w.tail, p)
 	w.observeSSE(p)
 }
 
+func appendBoundedTail(dst, p []byte) []byte {
+	if len(p) >= maxImageUsageCaptureBytes {
+		dst = append(dst[:0], p[len(p)-maxImageUsageCaptureBytes:]...)
+		return dst
+	}
+	dst = append(dst, p...)
+	if len(dst) > maxImageUsageCaptureBytes {
+		dst = append(dst[:0], dst[len(dst)-maxImageUsageCaptureBytes:]...)
+	}
+	return dst
+}
+
 // observeSSE scans complete "data:" lines. Lines longer than the capture bound
-// (base64 image payloads) are discarded rather than buffered.
+// (base64 image payloads) switch to a bounded rolling tail so usage at the end
+// of an oversized chunk is still recovered without buffering the full payload.
 func (w *imageUsageObserver) observeSSE(p []byte) {
 	for len(p) > 0 {
 		idx := bytes.IndexByte(p, '\n')
 		if idx < 0 {
-			if w.lineBuf.Len()+len(p) <= maxImageUsageCaptureBytes {
-				_, _ = w.lineBuf.Write(p)
-			} else {
-				w.lineBuf.Reset()
-			}
+			w.appendSSELineFragment(p)
 			return
 		}
-		if w.lineBuf.Len()+idx <= maxImageUsageCaptureBytes {
-			_, _ = w.lineBuf.Write(p[:idx])
-			w.processSSELine(w.lineBuf.Bytes())
-		}
-		w.lineBuf.Reset()
+		w.appendSSELineFragment(p[:idx])
+		w.finishSSELine()
 		p = p[idx+1:]
+	}
+}
+
+func (w *imageUsageObserver) appendSSELineFragment(chunk []byte) {
+	if len(chunk) == 0 {
+		return
+	}
+	if !w.lineOverflow && w.lineBuf.Len()+len(chunk) <= maxImageUsageCaptureBytes {
+		_, _ = w.lineBuf.Write(chunk)
+		return
+	}
+	if !w.lineOverflow {
+		w.lineOverflow = true
+		w.lineTail = appendBoundedTail(w.lineTail[:0], w.lineBuf.Bytes())
+		w.lineBuf.Reset()
+	}
+	w.lineTail = appendBoundedTail(w.lineTail, chunk)
+}
+
+func (w *imageUsageObserver) finishSSELine() {
+	if w.lineOverflow {
+		if d, ok := imageUsageDetailsFromJSONFragment(w.lineTail); ok {
+			w.sse = &d
+		}
+		w.lineOverflow = false
+		w.lineTail = w.lineTail[:0]
+		return
+	}
+	if w.lineBuf.Len() > 0 {
+		w.processSSELine(w.lineBuf.Bytes())
+		w.lineBuf.Reset()
 	}
 }
 
@@ -111,9 +162,15 @@ func (w *imageUsageObserver) processSSELine(line []byte) {
 func (w *imageUsageObserver) Details() (ImageUsageDetails, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.lineBuf.Len() > 0 {
-		w.processSSELine(w.lineBuf.Bytes())
-		w.lineBuf.Reset()
+	status := w.status
+	if status == 0 && w.ResponseWriter != nil {
+		status = w.Status()
+	}
+	if status >= http.StatusBadRequest {
+		return ImageUsageDetails{}, false
+	}
+	if w.lineOverflow || w.lineBuf.Len() > 0 {
+		w.finishSSELine()
 	}
 	if w.sse != nil {
 		return *w.sse, true
