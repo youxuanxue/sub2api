@@ -824,7 +824,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				collector,
 				func(message []byte) error {
 					// Publish continuation state before the client can reconnect.
-					if account.Platform == PlatformGrok && gjson.GetBytes(message, "type").String() == "response.completed" {
+					eventType := gjson.GetBytes(message, "type").String()
+					if eventType == "response.completed" || eventType == "response.done" {
 						completedMessage = append([]byte(nil), message...)
 						return nil
 					}

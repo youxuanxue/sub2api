@@ -268,6 +268,12 @@ func TestOpenAIWSHTTPBridgeUncachedIndependentTurnKeepsFailoverRetryPayload(t *t
 // Replay and account-failover sequences share item bodies, so a single frame
 // between limit/2 and limit must still be cacheable for a follow-up turn.
 func TestOpenAIWSHTTPBridgeSharedItemsCountedOnceForLargeFrame(t *testing.T) {
+	// Leave a bounded window in the real connection budget so that one copy
+	// fits and two overflow, even when the service shards run concurrently.
+	const free = 1 << 20
+	history := &ResponsesWSBridgeHistory{}
+	require.True(t, history.TryReserve(ResponsesWSBridgeHistoryLimit-free))
+	t.Cleanup(func() { history.Release(ResponsesWSBridgeHistoryLimit - free) })
 	processBytes := sharedResponsesWSBridgeHistory.bytes.Load()
 	upstream := &httpUpstreamRecorder{responses: []*http.Response{
 		bridgeHistoryTestResponse(http.StatusOK, bridgeHistoryTestCompleted("resp_first")),
@@ -280,7 +286,7 @@ func TestOpenAIWSHTTPBridgeSharedItemsCountedOnceForLargeFrame(t *testing.T) {
 	}
 
 	// Between limit/2 and limit, so counting the shared items twice would overflow.
-	bigSize := ResponsesWSBridgeHistoryLimit * 5 / 8
+	bigSize := free * 5 / 8
 	big := strings.Repeat("z", bigSize)
 
 	done := make(chan error, 1)
@@ -299,7 +305,7 @@ func TestOpenAIWSHTTPBridgeSharedItemsCountedOnceForLargeFrame(t *testing.T) {
 		}
 		ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 		ginCtx.Request = r
-		done <- svc.ProxyResponsesWebSocketFromClient(r.Context(), ginCtx, conn, account, "access-token", firstMessage, nil)
+		done <- svc.ProxyResponsesWebSocketFromClient(r.Context(), ginCtx, conn, account, "access-token", firstMessage, &OpenAIWSIngressHooks{BridgeHistory: history})
 	}))
 	defer wsServer.Close()
 
@@ -319,7 +325,7 @@ func TestOpenAIWSHTTPBridgeSharedItemsCountedOnceForLargeFrame(t *testing.T) {
 		[]byte(fmt.Sprintf(`{"type":"response.create","model":"grok","input":[{"type":"message","role":"user","content":%q}]}`, big))))
 	read("resp_first")
 	require.Greater(t, sharedResponsesWSBridgeHistory.bytes.Load()-processBytes, int64(bigSize))
-	require.Less(t, sharedResponsesWSBridgeHistory.bytes.Load()-processBytes, int64(ResponsesWSBridgeHistoryLimit))
+	require.Less(t, sharedResponsesWSBridgeHistory.bytes.Load()-processBytes, int64(free))
 
 	require.NoError(t, client.Write(ctx, coderws.MessageText,
 		[]byte(`{"type":"response.create","model":"grok","previous_response_id":"resp_first","input":"next"}`)))
