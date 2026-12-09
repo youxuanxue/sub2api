@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -68,7 +69,7 @@ func defaultFetchAntigravityRemoteImage(ctx context.Context, rawURL string) (ant
 		return zero, err
 	}
 	req.Header.Set("Accept", "image/*,*/*;q=0.8")
-	resp, err := antigravityRemoteImageHTTPClient.Do(req) //nolint:gosec // G704: safeDialContext connects to a validated public IP on each dial, including redirects.
+	resp, err := antigravityRemoteImageHTTPClient.Do(req)
 	if err != nil {
 		return zero, err
 	}
@@ -93,15 +94,15 @@ func defaultFetchAntigravityRemoteImage(ctx context.Context, rawURL string) (ant
 }
 
 func antigravityRemoteImageURLAllowed(ctx context.Context, rawURL string) error {
-	u, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil || u.URL == nil {
+	u, err := url.Parse(rawURL)
+	if err != nil {
 		return fmt.Errorf("invalid image URL")
 	}
-	scheme := strings.ToLower(u.URL.Scheme)
+	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("image URL scheme must be http or https")
 	}
-	host := u.URL.Hostname()
+	host := u.Hostname()
 	if host == "" {
 		return fmt.Errorf("image URL host is empty")
 	}
