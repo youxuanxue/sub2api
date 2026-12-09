@@ -2,9 +2,9 @@ name: Upstream Issue Watchdog
 
 on:
   schedule:
-    - cron: '20 21 * * *'
-  issue_comment:
-    types: [created, edited, deleted]
+    # Weekly Sun — private Actions budget. issue_comment trigger removed (it was
+    # the dominant burner on tracking threads). push/dispatch remain.
+    - cron: '20 21 * * 0'
   push:
     branches: [main]
     paths:
@@ -45,7 +45,6 @@ concurrency:
 
 jobs:
   scan:
-    if: github.event_name != 'issue_comment' || contains(join(github.event.issue.labels.*.name, ','), 'tracking')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:

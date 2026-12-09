@@ -1,24 +1,25 @@
 name: Ops Payment Billing Watch
 
-# Read-only prod payment/recharge watch:
-#   - every ~30m: attack-pattern Feishu alerts (cancel storms / rapid creates /
-#     COMPLETED with empty payment_trade_no)
-#   - Monday 01:00 UTC (~09:00 Asia/Shanghai): weekly Feishu report covering
-#     last 7d / prev calendar month / current calendar month / all-time
+# Weekly Feishu payment/recharge report only (GitHub Actions).
+# Attack-pattern alerts run on the prod primary app host via
+# ops/observability/install-payment-billing-alert.sh
+# (tokenkey-payment-billing-alert.timer), not on this schedule.
+#
+# Monday 01:00 UTC (~09:00 Asia/Shanghai): weekly Feishu report covering
+# last 7d / prev calendar month / current calendar month / all-time.
 #
 # Cadence is best-effort GitHub Actions scheduling.
 # Transport: Tencent TAT via run-probe (2026-11-18 closeout).
 
 on:
   schedule:
-    - cron: "17,47 * * * *"
     - cron: "0 1 * * 1"
   workflow_dispatch:
     inputs:
       mode:
-        description: "alert | weekly | all"
+        description: "alert | weekly | all (alert is break-glass; prefer host timer)"
         required: false
-        default: "all"
+        default: "weekly"
         type: choice
         options: ["alert", "weekly", "all"]
       dry_run:
@@ -70,12 +71,9 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MODE="${{ inputs.mode }}"
             FORCE_WEEKLY="${FORCE_WEEKLY}"
-          elif [ "${{ github.event.schedule }}" = "0 1 * * 1" ]; then
+          else
             MODE="weekly"
             FORCE_WEEKLY="true"
-          else
-            MODE="alert"
-            FORCE_WEEKLY="false"
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "force_weekly=$FORCE_WEEKLY" >> "$GITHUB_OUTPUT"
@@ -96,6 +94,7 @@ jobs:
           fi
 
       - name: Restore alert dedupe state
+        if: ${{ steps.mode.outputs.mode == 'alert' || steps.mode.outputs.mode == 'all' }}
         uses: actions/cache/restore@v6
         with:
           path: .payment-billing-watch-state
@@ -162,7 +161,7 @@ jobs:
           retention-days: 3
 
       - name: Save alert dedupe state
-        if: ${{ !cancelled() && steps.deliver.outcome == 'success' && env.DRY_RUN != 'true' && steps.mode.outputs.mode != 'weekly' }}
+        if: ${{ !cancelled() && steps.deliver.outcome == 'success' && env.DRY_RUN != 'true' && (steps.mode.outputs.mode == 'alert' || steps.mode.outputs.mode == 'all') }}
         uses: actions/cache/save@v6
         with:
           path: .payment-billing-watch-state

@@ -67,6 +67,9 @@ class BackendCIRoutingTest(unittest.TestCase):
         self.assertEqual(job["needs"], "changes")
         for surface in ("backend", "frontend", "all"):
             self.assertIn(f"needs.changes.outputs.{surface} == 'true'", job["if"])
+        # Private Actions budget: skip on pull_request; gate on main push / dispatch.
+        self.assertNotIn("pull_request", job["if"])
+        self.assertIn("github.event_name == 'push'", job["if"])
         run = next(step for step in job["steps"] if "TestCandidatePricingBrowser" in step.get("run", ""))
         self.assertEqual(run["env"]["TK_CANDIDATE_BROWSER"], "1")
         self.assertEqual(run["working-directory"], "backend")
@@ -76,6 +79,14 @@ class BackendCIRoutingTest(unittest.TestCase):
         installs = "\n".join(step.get("run", "") for step in job["steps"])
         self.assertIn("playwright install chromium", installs)
         self.assertNotIn("--with-deps", installs)
+
+    def test_security_jobs_skip_pull_request(self) -> None:
+        for job_name in ("backend-security", "frontend-security"):
+            with self.subTest(job=job_name):
+                condition = self.jobs[job_name]["if"]
+                self.assertNotIn("pull_request", condition)
+                self.assertIn("github.event_name == 'push'", condition)
+                self.assertIn("schedule", condition)
 
     def test_playwright_install_does_not_apt_install_font_packages(self) -> None:
         for job_name in ("candidate-browser", "frontend"):
