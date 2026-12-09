@@ -8,7 +8,8 @@ name: Model Release Watch
 on:
   schedule:
     # GitHub cron is UTC — Tuesday 02:17 ≈ 10:17 Asia/Shanghai
-    - cron: "17 2 * * 2"
+    # Biweekly (1st/15th UTC). Was weekly Tue 02:17 UTC.
+    - cron: "17 2 1,15 * *"
   workflow_dispatch:
     inputs:
       open_issues:

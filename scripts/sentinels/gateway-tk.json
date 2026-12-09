@@ -914,7 +914,7 @@
       "path": ".github/workflows/upstream-issue-watchdog.yml",
       "must_contain": [
         "source: [upstream, anthropic]",
-        "cron: '20 21 * * 0'",
+        "cron: '20 21 1,15 * *'",
         "python3 scripts/upstream/watchdog-run.py scan",
         "actions/cache/restore@",
         "actions/cache/save@"
@@ -925,7 +925,7 @@
         "cache_pr",
         "gh issue comment"
       ],
-      "rationale": "One source matrix delegates scanning and semantic Issue updates on weekly/push/dispatch only; issue_comment removed for private Actions budget; no cache-refresh PR or duplicate report comments."
+      "rationale": "One source matrix delegates scanning and semantic Issue updates on biweekly/push/dispatch only; issue_comment removed for private Actions budget; no cache-refresh PR or duplicate report comments."
     },
     {
       "path": "scripts/upstream/watchdog-run.py",
