@@ -203,7 +203,7 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
-	ccResp, usage, err := s.readCCUpstreamJSONResponse(c, resp, account, upstreamModel, writeOpenAIResponsesFallbackError)
+	ccResp, usage, cacheMeter, err := s.readCCUpstreamJSONResponse(c, resp, account, upstreamModel, writeOpenAIResponsesFallbackError)
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +212,9 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+	}
+	if cacheMeter != nil {
+		cacheMeter.writeResponseHeaders()
 	}
 	// Wei-Shaw/sub2api#1311: WriteFilteredHeaders may have propagated the
 	// upstream SSE Content-Type; override before c.JSON so OpenAI SDK clients
@@ -298,6 +301,10 @@ func (s *OpenAIGatewayService) bufferStreamChatCompletionsAsResponses(
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	}
+	if scan.CacheMeter != nil {
+		scan.CacheMeter.ensureHeaders()
+		scan.CacheMeter.writeResponseHeaders()
+	}
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	c.JSON(http.StatusOK, responsesResp)
 
@@ -335,6 +342,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 ) (*OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
 	writeStreamHeaders := s.newStreamHeaderWriter(c, resp.Header)
+	cacheMeter := newKimiCacheWriteMeter(c, account, upstreamModel)
 
 	state := apicompat.NewChatCompletionsToResponsesStreamState(originalModel)
 	state.CustomTools = customTools
@@ -348,8 +356,22 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 	var stagingErr error
 
 	writeEvents := func(events []apicompat.ResponsesStreamEvent) {
-		if clientDisconnected || len(events) == 0 {
+		if clientDisconnected {
 			return
+		}
+		if cacheMeter != nil && !cacheMeter.ready {
+			pendingEvents = append(pendingEvents, events...)
+			return
+		}
+		if len(pendingEvents) > 0 {
+			events = append(append([]apicompat.ResponsesStreamEvent{}, pendingEvents...), events...)
+			pendingEvents = nil
+		}
+		if len(events) == 0 {
+			return
+		}
+		if cacheMeter != nil {
+			cacheMeter.ensureHeaders()
 		}
 		writeStreamHeaders()
 		for _, event := range events {
@@ -392,14 +414,18 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 				return
 			}
 			outputStarted = true
-			writeEvents(pendingEvents)
+			held := pendingEvents
 			pendingEvents = nil
+			writeEvents(held)
 			return
 		}
 		writeEvents(events)
-	})
+	}, cacheMeter)
 	if stagingErr != nil {
 		scan.Err = stagingErr
+	}
+	if cacheMeter != nil {
+		cacheMeter.ensureHeaders()
 	}
 
 	if scan.Err != nil {

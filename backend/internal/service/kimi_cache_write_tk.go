@@ -29,7 +29,7 @@ type kimiCacheWriteMeter struct {
 }
 
 func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kimiCacheWriteMeter {
-	if (model != "kimi-k3" && model != "kimi-k3.1-pro") || !isNewAPIVolcEngineAgentPlanAccount(account) {
+	if c == nil || account == nil || (model != "kimi-k3" && model != "kimi-k3.1-pro") || !isNewAPIVolcEngineAgentPlanAccount(account) {
 		return nil
 	}
 	raw, _ := c.Get(usageEstimateUpstreamBodyKey)
@@ -51,6 +51,16 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 		model:     model,
 		requestID: c.Writer.Header().Get("X-Request-ID"),
 	}
+}
+
+// settleKimiCacheWriteOnChatPayload applies Kimi cache-write metering on the
+// shared Chat Completions settlement path (native CC and Messages/Responses→CC).
+// It mutates usage in place and may rewrite the Chat usage JSON.
+func settleKimiCacheWriteOnChatPayload(meter *kimiCacheWriteMeter, payload string, u *OpenAIUsage) string {
+	if meter == nil || u == nil {
+		return payload
+	}
+	return meter.apply(payload, u)
 }
 
 func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {

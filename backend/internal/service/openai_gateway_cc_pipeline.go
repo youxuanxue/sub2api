@@ -241,6 +241,10 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	body = ensureDeepSeekChatReasoningPlaceholders(account, body)
 	// AI Studio rejects replayed tool calls without a Gemini thought signature.
 	body = ensureGeminiChatThoughtSignatures(account, body)
+	// Final Chat wire body for shared settlement (Kimi cache-write prefix/TTL,
+	// usage-estimate fallback). Callers that already stashed a body keep their
+	// value unless this later send wins the same key.
+	StashUsageEstimateUpstreamBody(c, body)
 	// Ollama Cloud 请求期定价预检（raw CC 出站）：未定价模型在任何上游 I/O 之前
 	// 显式 400，且 400 已由 helper 写出。非 failover 错误 ⇒ 不换号、不写账号处置。
 	if err := s.enforceOllamaCloudRequestPricingPreflight(ctx, c, account, body); err != nil {
@@ -313,6 +317,9 @@ type ccStreamScanState struct {
 	// Usage 为 include_usage chunk 中最近一次出现的用量（上游可能重复发送，
 	// 总是保留最新值）；终态事件中的用量由调用方在 finalize 阶段自行覆盖。
 	Usage OpenAIUsage
+	// CacheMeter is the shared Kimi Chat cache-write settler when this stream
+	// is on a calibrated Volc Agent Plan kimi-k3 / kimi-k3.1-pro account.
+	CacheMeter *kimiCacheWriteMeter
 	// FirstTokenMs 为首个实际输出 chunk（排除 usage-only chunk）的到达时延。
 	FirstTokenMs *int
 	// SawDone 表示上游发出了 [DONE] 哨兵。
@@ -338,8 +345,14 @@ func (s *OpenAIGatewayService) scanCCStream(
 	requestID string,
 	startTime time.Time,
 	emit func(*apicompat.ChatCompletionsChunk),
+	cacheMeter ...*kimiCacheWriteMeter,
 ) ccStreamScanState {
 	var st ccStreamScanState
+	if len(cacheMeter) > 0 && cacheMeter[0] != nil {
+		st.CacheMeter = cacheMeter[0]
+	} else {
+		st.CacheMeter = newKimiCacheWriteMeter(c, account, upstreamModel)
+	}
 
 	scanner := s.newUpstreamSSEScanner(resp.Body)
 	for scanner.Scan() {
@@ -367,6 +380,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 		}
 
 		if u := extractCCStreamUsage(payload); u != nil {
+			payload = settleKimiCacheWriteOnChatPayload(st.CacheMeter, payload, u)
 			st.Usage = *u
 		}
 		if streamErr := detectChatStreamError(payload); streamErr != nil {
@@ -426,13 +440,13 @@ func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 	account *Account,
 	upstreamModel string,
 	writeError compatErrorWriter,
-) (*apicompat.ChatCompletionsResponse, OpenAIUsage, error) {
+) (*apicompat.ChatCompletionsResponse, OpenAIUsage, *kimiCacheWriteMeter, error) {
 	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {
 		if !errors.Is(err, ErrUpstreamResponseBodyTooLarge) {
 			writeError(c, http.StatusBadGateway, "api_error", "Failed to read upstream response")
 		}
-		return nil, OpenAIUsage{}, fmt.Errorf("read upstream body: %w", err)
+		return nil, OpenAIUsage{}, nil, fmt.Errorf("read upstream body: %w", err)
 	}
 
 	// Ollama Cloud DeepSeek 出站：在解析成结构体之前把 message/delta 里的
@@ -440,10 +454,20 @@ func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 	// DeepSeek 完全一致的形态。
 	respBody = applyRawChatCompletionsReasoningCompatResponse(account, upstreamModel, respBody)
 
+	cacheMeter := newKimiCacheWriteMeter(c, account, upstreamModel)
+	usage := OpenAIUsage{}
+	if parsed, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
+		usage = parsed
+		respBody = []byte(settleKimiCacheWriteOnChatPayload(cacheMeter, string(respBody), &usage))
+	}
+	if cacheMeter != nil {
+		cacheMeter.ensureHeaders()
+	}
+
 	var ccResp apicompat.ChatCompletionsResponse
 	if err := json.Unmarshal(respBody, &ccResp); err != nil {
 		writeError(c, http.StatusBadGateway, "api_error", "Failed to parse upstream response")
-		return nil, OpenAIUsage{}, fmt.Errorf("parse chat completions response: %w", err)
+		return nil, OpenAIUsage{}, cacheMeter, fmt.Errorf("parse chat completions response: %w", err)
 	}
 	// 观察上游 CC JSON 回显的 model / service_tier（计费以回显为准）。
 	// CC JSON 无 type 字段，按 untyped payload 观察（上游约束）。
@@ -451,11 +475,7 @@ func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 		observer.ObserveOpenAI(respBody, "")
 	}
 
-	usage := OpenAIUsage{}
-	if parsed, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
-		usage = parsed
-	}
-	return &ccResp, usage, nil
+	return &ccResp, usage, cacheMeter, nil
 }
 
 // writeOpenAIResponsesFallbackError 以 /v1/responses 回退路径的既有错误格式回写
