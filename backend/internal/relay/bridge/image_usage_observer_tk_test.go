@@ -115,3 +115,54 @@ func TestImageUsageObserver_ErrorBodyIsNotUsage(t *testing.T) {
 	_, ok := obs.Details()
 	require.False(t, ok)
 }
+
+func TestImageUsageObserver_ErrorStatusIgnored(t *testing.T) {
+	_, obs := newImageUsageTestWriter(t)
+	obs.WriteHeader(500)
+	_, err := obs.Write([]byte(`{"usage":{"completion_tokens_details":{"image_tokens":1120}}}`))
+	require.NoError(t, err)
+
+	_, ok := obs.Details()
+	require.False(t, ok)
+}
+
+func TestImageUsageObserver_ChatCompletionsLargeBase64(t *testing.T) {
+	payload := bytes.Repeat([]byte("A"), 720<<10)
+	var body bytes.Buffer
+	_, _ = body.WriteString(`{"id":"chatcmpl-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"![image](data:image/jpeg;base64,`)
+	_, _ = body.Write(payload)
+	_, _ = body.WriteString(`)"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":1366,"total_tokens":1375,"prompt_tokens_details":{"text_tokens":9,"image_tokens":0},"completion_tokens_details":{"text_tokens":0,"image_tokens":1120,"reasoning_tokens":246}}}`)
+
+	rec, obs := newImageUsageTestWriter(t)
+	_, err := obs.Write(body.Bytes())
+	require.NoError(t, err)
+	require.Equal(t, body.Len(), rec.Body.Len())
+	require.LessOrEqual(t, len(obs.head), maxImageUsageCaptureBytes)
+	require.LessOrEqual(t, len(obs.tail), maxImageUsageCaptureBytes)
+
+	details, ok := obs.Details()
+	require.True(t, ok)
+	require.Equal(t, 1120, details.ImageOutputTokens)
+	require.Zero(t, details.ImageInputTokens)
+}
+
+func TestImageUsageObserver_OversizedSSELineRecoversImageTokens(t *testing.T) {
+	payload := bytes.Repeat([]byte("B"), 200<<10)
+	var events bytes.Buffer
+	_, _ = events.WriteString(`data: {"id":"chatcmpl-1","choices":[{"delta":{"content":"![image](data:image/jpeg;base64,`)
+	_, _ = events.Write(payload)
+	_, _ = events.WriteString(`)"}}],"usage":{"prompt_tokens":9,"completion_tokens":1120,"completion_tokens_details":{"image_tokens":1120}}}` + "\n\n")
+	// Even if a trailing frame carries usage:null, the image tokens from the oversized frame must be retained.
+	_, _ = events.WriteString(`data: {"id":"chatcmpl-1","choices":[],"usage":null}` + "\n\n")
+	_, _ = events.WriteString("data: [DONE]\n\n")
+
+	rec, obs := newImageUsageTestWriter(t)
+	_, err := obs.Write(events.Bytes())
+	require.NoError(t, err)
+	require.Equal(t, events.Len(), rec.Body.Len())
+	require.LessOrEqual(t, len(obs.lineTail), maxImageUsageCaptureBytes)
+
+	details, ok := obs.Details()
+	require.True(t, ok)
+	require.Equal(t, 1120, details.ImageOutputTokens)
+}

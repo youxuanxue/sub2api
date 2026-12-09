@@ -156,6 +156,8 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
+	forwardUsage := openAIUsageFromNewAPIDTO(out.Usage)
+	mergeBridgeImageUsage(&forwardUsage, out.ImageUsage)
 	result = &OpenAIForwardResult{
 		Model:                out.Model,
 		UpstreamModel:        upstreamModel,
@@ -163,13 +165,13 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 		Duration:             out.Duration,
 		FirstTokenMs:         out.FirstTokenMs,
 		bridgeTTFTShadowOnly: true,
-		Usage:                openAIUsageFromNewAPIDTO(out.Usage),
+		Usage:                forwardUsage,
 		ImageCount:           out.ImageCount,
 		EnableThinking:       tkThinkingModeActiveFromBody(body),
 	}
 	result.UpstreamHeaders = out.UpstreamHeaders
 	result.PrecomputedCost, err = costWriter.finish(func() *CostBreakdown {
-		if out.Usage == nil {
+		if out.Usage == nil && out.ImageUsage == nil {
 			return nil
 		}
 		return s.previewOpenAIClientUsageCost(ctx, c, account, result)
@@ -281,12 +283,14 @@ func (s *OpenAIGatewayService) ForwardAsResponsesDispatched(
 	if upstreamModel == "" {
 		upstreamModel = out.Model
 	}
+	forwardUsage := openAIUsageFromNewAPIDTO(out.Usage)
+	mergeBridgeImageUsage(&forwardUsage, out.ImageUsage)
 	result := &OpenAIForwardResult{
 		Model:          out.Model,
 		UpstreamModel:  upstreamModel,
 		Stream:         out.Stream,
 		Duration:       out.Duration,
-		Usage:          openAIUsageFromNewAPIDTO(out.Usage),
+		Usage:          forwardUsage,
 		EnableThinking: tkThinkingModeActiveFromBody(body),
 	}
 	result.UpstreamHeaders = out.UpstreamHeaders

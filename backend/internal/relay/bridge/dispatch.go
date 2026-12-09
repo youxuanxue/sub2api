@@ -65,9 +65,9 @@ type DispatchOutcome struct {
 	// tokens; without it imagen via the bridge silently falls back to token billing.
 	ImageCount int
 	// ImageUsage is the image token breakdown recovered from the client-facing
-	// response (image generations only). New API's dto.Usage has no
-	// output_tokens_details, so this is the only source for
-	// output_tokens_details.image_tokens on the bridge path.
+	// response (images, chat completions, and responses bridge dispatches).
+	// New API's dto.Usage drops output_tokens_details / completion_tokens_details.image_tokens,
+	// so this is the source for image output/input tokens on the bridge path.
 	ImageUsage *ImageUsageDetails
 	// UpstreamHeaders is the pre-strip upstream response header snapshot used for
 	// usage_logs.upstream_request_id correlation. Client responses still use the
@@ -142,7 +142,8 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 
 	start := time.Now()
 	originalWriter := c.Writer
-	observer := &chatImageObserver{ResponseWriter: originalWriter}
+	usageObserver := &imageUsageObserver{ResponseWriter: originalWriter}
+	observer := &chatImageObserver{ResponseWriter: usageObserver}
 	c.Writer = observer
 	defer func() { c.Writer = originalWriter }()
 	relayInfo.DisablePing = in.BoundedChatAttempt
@@ -162,7 +163,7 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 		apiType = relayInfo.ApiType
 	}
 
-	return attachCapturedUpstreamHeaders(c, &DispatchOutcome{
+	out := &DispatchOutcome{
 		Usage:           usage,
 		Model:           req.Model,
 		UpstreamModel:   upstream,
@@ -172,7 +173,11 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 		AdaptorRelayFmt: types.RelayFormatOpenAI,
 		AdaptorAPIType:  apiType,
 		ImageCount:      observer.imageCount(),
-	}), nil
+	}
+	if imageUsage, ok := usageObserver.Details(); ok {
+		out.ImageUsage = &imageUsage
+	}
+	return attachCapturedUpstreamHeaders(c, out), nil
 }
 
 // DispatchResponses runs the New API adaptor for OpenAI Responses API.
@@ -199,6 +204,10 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 	}
 
 	start := time.Now()
+	originalWriter := c.Writer
+	usageObserver := &imageUsageObserver{ResponseWriter: originalWriter}
+	c.Writer = usageObserver
+	defer func() { c.Writer = originalWriter }()
 	usage, apiErr := RunOpenAIResponsesRelay(c, relayInfo)
 	dur := time.Since(start)
 	if apiErr != nil {
@@ -214,7 +223,7 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 		apiType = relayInfo.ApiType
 	}
 
-	return attachCapturedUpstreamHeaders(c, &DispatchOutcome{
+	out := &DispatchOutcome{
 		Usage:           usage,
 		Model:           req.Model,
 		UpstreamModel:   upstream,
@@ -222,7 +231,11 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 		Duration:        dur,
 		AdaptorRelayFmt: types.RelayFormatOpenAIResponses,
 		AdaptorAPIType:  apiType,
-	}), nil
+	}
+	if imageUsage, ok := usageObserver.Details(); ok {
+		out.ImageUsage = &imageUsage
+	}
+	return attachCapturedUpstreamHeaders(c, out), nil
 }
 
 // DispatchEmbeddings runs the New API adaptor for /v1/embeddings.
