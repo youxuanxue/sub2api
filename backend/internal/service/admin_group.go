@@ -319,6 +319,8 @@ func defaultModelsListCandidateIDs(platform string) []string {
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformTypeSafe:
 		return []string{typesafe.JevLatestModel}
+	case PlatformOllamaCloud:
+		return DefaultOllamaCloudModelIDs()
 	case PlatformComposite:
 		return compositeDefaultModelsListCandidateIDs()
 	default:
@@ -331,7 +333,7 @@ func compositeDefaultModelsListCandidateIDs() []string {
 	ids := make([]string, 0)
 	// Only platforms with an explicit defaultModelsListCandidateIDs owner.
 	// CN / newapi platforms intentionally omitted — they have no canonical list.
-	for _, p := range []string{PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok, PlatformOpenCodeGo} {
+	for _, p := range []string{PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok, PlatformOpenCodeGo, PlatformOllamaCloud} {
 		for _, id := range defaultModelsListCandidateIDs(p) {
 			if _, ok := seen[id]; ok {
 				continue

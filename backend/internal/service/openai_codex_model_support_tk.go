@@ -9,18 +9,12 @@ func isOpenAICodexClaudeModel(model string) bool {
 	return strings.HasPrefix(strings.ToLower(lastOpenAIModelSegment(model)), "claude-")
 }
 
-// openAICodexSupportsResolvedModel owns supply-scoped capability negatives. The
-// 2026-10-15 live Codex and OpenAI edge responses reject GPT-5.5 with "not
-// supported when using Codex with a ChatGPT account"; API suppliers still
-// serve it. See docs/approved/candidate-eligibility-ssot.md.
-//
-// Reuse the wire alias owner so dated/effort spellings and compatibility aliases
-// cannot revive the retired model. This is not a global catalog removal.
+// Apply retirement to the mapped model before wire alias expansion.
 func openAICodexSupportsResolvedModel(account *Account, resolvedModel string) bool {
 	if account == nil || (!account.IsOpenAIOAuthLike() && !account.IsShadow()) {
 		return true
 	}
-	return !isOpenAICodexClaudeModel(resolvedModel) && normalizeKnownOpenAICodexModel(resolvedModel) != "gpt-5.5"
+	return !isOpenAICodexClaudeModel(resolvedModel) && !isRetiredOpenAISubscriptionModel(account, lastOpenAIModelSegment(resolvedModel))
 }
 
 // Match the forwarding owner's mapping/passthrough behavior, rather than

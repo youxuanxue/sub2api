@@ -180,11 +180,11 @@ func TestOpenAIResponsesWebSocket_HTTPBridgeContinuationRequiresResolvedHistory(
 	require.Equal(t, "resp_f1_seed", gjson.GetBytes(msg, "response.id").String(), string(msg))
 	defer func() { _ = c1.CloseNow() }()
 
-	// Account affinity survives reconnect, but the HTTP bridge needs the parent history.
+	// A new connection with storage disabled cannot continue an opaque parent.
 	reconnected := dial()
 	defer func() { _ = reconnected.CloseNow() }()
 	const continuation = `{"type":"response.create","model":"gpt-6.1-sol","previous_response_id":"resp_f1_seed","input":[{"type":"message","role":"user","content":"turn1"}]}`
-	write(reconnected, continuation)
+	write(reconnected, strings.Replace(continuation, `"previous_response_id"`, `"store":false,"previous_response_id"`, 1))
 	_, err = readUntilTerminal(reconnected)
 	require.Equal(t, coderws.StatusPolicyViolation, coderws.CloseStatus(err))
 	require.ErrorContains(t, err, "resend full input")

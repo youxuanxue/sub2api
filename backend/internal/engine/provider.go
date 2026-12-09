@@ -20,7 +20,7 @@ func OpenAICompatPlatforms() []string {
 	return []string{
 		domain.PlatformOpenAI, domain.PlatformNewAPI, domain.PlatformGrok,
 		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
-		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud,
 	}
 }
 
@@ -65,7 +65,7 @@ func AllSchedulingPlatforms() []string {
 		domain.PlatformOpenCodeGo,
 		domain.PlatformTypeSafe,
 		domain.PlatformCommandCode,
-		domain.PlatformCline,
+		domain.PlatformCline, domain.PlatformOllamaCloud,
 	}
 }
 
@@ -80,7 +80,7 @@ func apiKeyOnlySchedulingPlatforms() []string {
 	return []string{
 		domain.PlatformNewAPI, domain.PlatformKimi, domain.PlatformZhipu,
 		domain.PlatformDeepseek, domain.PlatformMiniMax, domain.PlatformOpenCodeGo,
-		domain.PlatformTypeSafe, domain.PlatformCommandCode, domain.PlatformCline,
+		domain.PlatformTypeSafe, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud,
 	}
 }
 

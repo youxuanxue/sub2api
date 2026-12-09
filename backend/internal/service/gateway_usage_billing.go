@@ -845,6 +845,23 @@ func logResponseModelBillingApplied(component string, account *Account, requestI
 }
 
 // recordUsageCore 是 RecordUsage 的核心实现。
+// usagePricingContext 把组合分组的定价作用域限定到本次请求实际服务的平台。后扣运行在
+// worker 池的 background ctx 上，取不到请求期的目标平台；handler 已在请求 ctx 内把它算定
+// 为 QuotaPlatform（账号池请求为选中账号的平台）。各平台渠道定价严格独立，不能按组合
+// 分组的回退顺序取到其他平台的价格。
+func usagePricingContext(ctx context.Context, apiKey *APIKey, quotaPlatform string) context.Context {
+	if ctx == nil || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != PlatformComposite {
+		return ctx
+	}
+	if _, ok := ResolvedTargetPlatformFromContext(ctx); ok {
+		return ctx
+	}
+	if platform := strings.TrimSpace(quotaPlatform); isConcreteRequestPlatform(platform) {
+		return WithResolvedTargetPlatform(ctx, platform)
+	}
+	return ctx
+}
+
 func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsageCoreInput, opts *recordUsageOpts) error {
 	result := input.Result
 	if facts, ok := result.ProtocolRouteFacts(); ok {
@@ -857,6 +874,15 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	user := input.User
 	account := input.Account
 	subscription := input.Subscription
+	// 配额平台在入口即回退到选中账号平台，保证渠道定价作用域与末尾配额扣减同源。
+	quotaPlatform := input.QuotaPlatform
+	if quotaPlatform == "" {
+		quotaPlatform = PlatformFromAPIKey(apiKey)
+		if quotaPlatform == PlatformComposite && account != nil {
+			quotaPlatform = account.Platform
+		}
+	}
+	ctx = usagePricingContext(ctx, apiKey, quotaPlatform)
 	ApplyForwardImageBillingResolution(result)
 	logServiceTierBillingDowngrade("service.gateway", account, result.RequestID, ApplyForwardServiceTierBillingResolution(result))
 
@@ -961,16 +987,6 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	// TK: passive availability observability — record successful forward outcome.
 	s.tkRecordAvailabilitySuccessOutcome(ctx, account, result)
 
-	// 配额平台由 handler 在请求 ctx 内经 QuotaPlatform() 算定并通过 input 传入；
-	// 后扣运行在 worker 池的 background ctx 上，无法再从 ctx 取 ForcePlatform。
-	// 缺省（未设置）时回退到分组平台，保持对其它调用方的兼容。
-	quotaPlatform := input.QuotaPlatform
-	if quotaPlatform == "" {
-		quotaPlatform = PlatformFromAPIKey(apiKey)
-		if quotaPlatform == PlatformComposite && account != nil {
-			quotaPlatform = account.Platform
-		}
-	}
 	requestID := usageLog.RequestID
 	// This path carries no pre-flight hold (TkHoldRequestID is unset), so the
 	// holdConsumed report is not applicable here.
@@ -1053,9 +1069,24 @@ func (s *GatewayService) resolveClaudeBillingModel(
 	if result == nil {
 		return ""
 	}
+	isCompositeGroup := apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform == PlatformComposite
 	concreteBillingModel := forwardResultBillingModel(result.Model, result.UpstreamModel)
+	hostedModels := accountServesHostedModels(account)
+	if hostedModels {
+		// 托管模型上游（composite 跨族池经 generic 链转发的 CN / Ollama Cloud 账号）
+		// 按实际转发的模型计费，与 OpenAI 链 result.BillingModel 同口径。
+		concreteBillingModel = forwardResultBillingModel(result.UpstreamModel, result.Model)
+	} else if isCompositeGroup && strings.TrimSpace(result.UpstreamModel) != "" &&
+		!strings.EqualFold(strings.TrimSpace(result.Model), strings.TrimSpace(result.UpstreamModel)) &&
+		(s.billingService == nil || !s.billingService.HasIdentifiedPositiveTokenPricing(result.Model)) {
+		// composite 账号池/账号映射不改写请求体 model：result.Model 仍是未识别公开别名
+		//（如 haiku-pro）或 $0 占位条目（如 gemini-flash-experimental）时，实际转发模型
+		// 在 UpstreamModel；真实已识别标准模型（如 claude-sonnet-4-5）保持按请求模型计费。
+		concreteBillingModel = strings.TrimSpace(result.UpstreamModel)
+	}
 	billingModel := concreteBillingModel
-	if channel.BillingModelSource == BillingModelSourceChannelMapped && channel.ChannelMappedModel != "" {
+	if channel.BillingModelSource == BillingModelSourceChannelMapped && channel.ChannelMappedModel != "" &&
+		(!hostedModels || channel.ChannelMappedModel != channel.OriginalModel) {
 		billingModel = channel.ChannelMappedModel
 	}
 	if channel.BillingModelSource == BillingModelSourceRequested && channel.OriginalModel != "" {
@@ -1075,7 +1106,20 @@ func (s *GatewayService) resolveClaudeBillingModel(
 	billingModel = settleBillingOnAccountServedModel(account, requestedModel, billingModel)
 	// 通用兜底（与 OpenAI 路径的 usageBillingModelCandidates 语义对齐）：
 	// 选定模型查不到任何价格时回退到实际转发的具体模型。已定价流量不受影响。
-	return s.billableModelWithFallback(ctx, apiKey, billingModel, result.UpstreamModel, result.Model)
+	billingModel = s.billableModelWithFallback(ctx, apiKey, billingModel, result.UpstreamModel, result.Model)
+	if hostedModels {
+		// 与 OpenAI 链 filterCNProviderBillingModelCandidates 一致：claude-* 名不会被
+		// 托管上游真正服务，未显式配置分组/渠道单价（含带单价的 "*" 卡，排除纯倍率卡）时
+		// 不得落入全局 Claude 价卡；候选全部落空则走零成本告警。
+		billingModel = firstUsageBillingModel(dropUnpricedClaudeBillingCandidates(
+			account, result.UpstreamModel,
+			usageBillingModelCandidates(billingModel, concreteBillingModel),
+			func(model string) bool {
+				return hasExplicitChannelOrGroupRate(s.resolveChannelPricing(ctx, model, apiKey))
+			},
+		))
+	}
+	return billingModel
 }
 
 // settleClaudeCustomerFacingCost is the single owner for Claude customer-facing
@@ -1144,6 +1188,14 @@ func (s *GatewayService) settleClaudeCustomerFacingCost(
 		cost.claudeSettlement = &prepared
 	}
 	return &claudeCustomerFacingCostSettlement{Cost: cost, claudeCustomerFacingCostPrepared: prepared}, nil
+}
+
+// applyUpstreamPriceFactor 把上游端点价格倍数作用于按 token 计费的费用，按次等其他计费模式不受影响。
+func applyUpstreamPriceFactor(cost *CostBreakdown, result *ForwardResult) {
+	if cost == nil || (cost.BillingMode != "" && cost.BillingMode != string(BillingModeToken)) {
+		return
+	}
+	applyCostBreakdownMultiplier(cost, result.upstreamPriceFactor())
 }
 
 // calculateRecordUsageCost 根据请求类型计算费用。
@@ -1219,6 +1271,77 @@ func (s *GatewayService) calculateRecordUsageCost(
 	return tokenCost, nil
 }
 
+// channelModelPricingHasExplicitRate 判断渠道/分组定价卡片是否显式配置了单价（而非仅配置倍率）。
+func channelModelPricingHasExplicitRate(chPricing *ChannelModelPricing) bool {
+	if chPricing == nil {
+		return false
+	}
+	if channelModelPricingHasTopLevelTokenRate(chPricing) || chPricing.PerRequestPrice != nil {
+		return true
+	}
+	for i := range chPricing.Intervals {
+		if intervalHasConcreteTokenRate(&chPricing.Intervals[i]) || chPricing.Intervals[i].PerRequestPrice != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// hasExplicitChannelOrGroupRate 判断解析到的定价是否来自显式填写了单价（含按次价与区间单价、
+// 排除纯倍率卡）的分组或渠道定价卡。用于托管模型上游对 claude-* 的门禁：只要分组/渠道显式给了
+// 单价（包括带单价的 "*" 统一计价卡），计费就走该卡而不会落入全局 Claude 目录价。
+func hasExplicitChannelOrGroupRate(resolved *ResolvedPricing) bool {
+	if resolved == nil || (resolved.Source != PricingSourceGroup && resolved.Source != PricingSourceChannel) {
+		return false
+	}
+	return channelModelPricingHasExplicitRate(resolved.channelPricing)
+}
+
+// compositeAliasHasExplicitChannelPrice 判断公开别名是否具备针对该模型显式配置的渠道/分组定价
+// （排除裸 "*" 全局通配卡片与无单价的纯倍率卡片，避免 "*" 卡片把别名误留作计费模型）。
+// 与 lookupChannelPricingNormalized 对齐：同时支持字面名、Codex 归一化名与剥 ":tag" 名。
+func compositeAliasHasExplicitChannelPrice(resolved *ResolvedPricing, model string) bool {
+	if !hasExplicitChannelOrGroupRate(resolved) {
+		return false
+	}
+	chPricing := resolved.channelPricing
+	targets := make([]string, 0, 3)
+	appendTarget := func(name string) {
+		normalized := normalizeChannelPricingModelName(name)
+		if normalized == "" {
+			return
+		}
+		for _, existing := range targets {
+			if existing == normalized {
+				return
+			}
+		}
+		targets = append(targets, normalized)
+	}
+	appendTarget(model)
+	if codexNorm := normalizeKnownOpenAICodexModel(model); codexNorm != "" {
+		appendTarget(codexNorm)
+	}
+	if stripped, ok := normalizePricingModelNameForLookup(model); ok {
+		appendTarget(stripped)
+	}
+	for _, pattern := range chPricing.Models {
+		p := normalizeChannelPricingModelName(pattern)
+		if p == "" || p == "*" {
+			continue
+		}
+		for _, target := range targets {
+			if p == target {
+				return true
+			}
+			if strings.HasSuffix(p, "*") && strings.HasPrefix(target, strings.TrimSuffix(p, "*")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // compositeBillableModel 决定 composite 分组请求的计费模型：来源覆盖把计费模型
 // 换成公开别名等非具体模型时，只有管理员为该名字显式配置了渠道定价才按其计费
 // （OpenRouter 式自定价），否则回退到实际转发的具体模型，避免别名落入价格表的
@@ -1227,7 +1350,7 @@ func (s *GatewayService) compositeBillableModel(ctx context.Context, apiKey *API
 	if concreteBillingModel == "" || billingModel == concreteBillingModel {
 		return billingModel
 	}
-	if s.resolveChannelPricing(ctx, billingModel, apiKey) != nil {
+	if compositeAliasHasExplicitChannelPrice(s.resolveChannelPricing(ctx, billingModel, apiKey), billingModel) {
 		return billingModel
 	}
 	logger.LegacyPrintf("service.gateway", "[Billing] composite billing model %q has no explicit channel pricing, billing by concrete model %q", billingModel, concreteBillingModel)
@@ -1578,7 +1701,7 @@ func (s *GatewayService) mirrorAccountStatsTokenCost(
 	}
 	mirror := s.calculateTokenCost(ctx, result, apiKey, billingModel, 1.0, pricingAt, opts)
 	if s.resolveChannelPricing(ctx, billingModel, apiKey) == nil {
-		applyCostBreakdownMultiplier(mirror, result.upstreamPriceFactor())
+		applyUpstreamPriceFactor(mirror, result)
 	}
 	return accountStatsTokenCostFromBreakdown(mirror)
 }

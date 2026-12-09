@@ -16,6 +16,11 @@ func (s *GatewayService) checkChannelPricingRestriction(ctx context.Context, gro
 	if groupID == nil || s.channelService == nil || requestedModel == "" {
 		return false
 	}
+	if GenericCompositePoolActive(ctx) {
+		return checkCompositePoolChannelPricingRestriction(ctx, func(candidateCtx context.Context) bool {
+			return s.checkChannelPricingRestriction(candidateCtx, groupID, requestedModel)
+		})
+	}
 	requestedModel = CanonicalizeOpenAICompatRoutingModel(requestedModel)
 	mapping := s.channelService.ResolveChannelMapping(ctx, *groupID, requestedModel)
 	billingModel := billingModelForRestriction(mapping.BillingModelSource, requestedModel, mapping.MappedModel)

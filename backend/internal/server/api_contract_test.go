@@ -917,6 +917,11 @@ func TestAPIContracts(t *testing.T) {
 								"weekly": null,
 								"monthly": null
 							},
+							"ollama_cloud": {
+								"daily": null,
+								"weekly": null,
+								"monthly": null
+							},
 							"deepseek": {
 								"daily": null,
 								"weekly": null,
@@ -1364,6 +1369,11 @@ func TestAPIContracts(t *testing.T) {
 								"weekly": null,
 								"monthly": null
 							},
+							"ollama_cloud": {
+								"daily": null,
+								"weekly": null,
+								"monthly": null
+							},
 							"deepseek": {
 								"daily": null,
 								"weekly": null,
@@ -1713,7 +1723,12 @@ func newContractDeps(t *testing.T) *contractDeps {
 	apiKeyCache := stubApiKeyCache{}
 	groupRepo := &stubGroupRepo{}
 	userSubRepo := &stubUserSubscriptionRepo{}
-	accountRepo := stubAccountRepo{}
+	accountRepo := stubAccountRepo{
+		accounts: map[int64]*service.Account{
+			101: {ID: 101, Name: "bulk-anthropic-1", Platform: service.PlatformAnthropic, Status: service.StatusActive, Schedulable: true},
+			102: {ID: 102, Name: "bulk-anthropic-2", Platform: service.PlatformAnthropic, Status: service.StatusActive, Schedulable: true},
+		},
+	}
 	proxyRepo := stubProxyRepo{}
 	redeemRepo := &stubRedeemCodeRepo{}
 
@@ -1739,7 +1754,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 	settingRepo := newStubSettingRepo()
 	settingService := service.NewSettingService(settingRepo, cfg)
 
-	adminService := service.NewAdminService(nil, userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	adminService := service.NewAdminService(nil, userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	authHandler := handler.NewAuthHandler(cfg, nil, userService, settingService, nil, redeemService, nil, nil)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, nil, nil, nil)
@@ -2128,6 +2143,7 @@ func (stubGroupRepo) CreateFromSource(ctx context.Context, group *service.Group,
 
 type stubAccountRepo struct {
 	bulkUpdateIDs []int64
+	accounts      map[int64]*service.Account
 }
 
 func (s *stubAccountRepo) Create(ctx context.Context, account *service.Account) error {
@@ -2147,11 +2163,13 @@ func (s *stubAccountRepo) GetByID(ctx context.Context, id int64) (*service.Accou
 }
 
 func (s *stubAccountRepo) GetByIDs(ctx context.Context, ids []int64) ([]*service.Account, error) {
-	accounts := make([]*service.Account, 0, len(ids))
+	out := make([]*service.Account, 0, len(ids))
 	for _, id := range ids {
-		accounts = append(accounts, &service.Account{ID: id})
+		if account, ok := s.accounts[id]; ok {
+			out = append(out, account)
+		}
 	}
-	return accounts, nil
+	return out, nil
 }
 
 func (s *stubAccountRepo) ExistsByID(ctx context.Context, id int64) (bool, error) {

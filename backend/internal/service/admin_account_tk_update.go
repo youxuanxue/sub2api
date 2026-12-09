@@ -22,6 +22,9 @@ func (s *adminServiceImpl) tkApplyUpdateAccountTKFields(ctx context.Context, acc
 	} else if err := ValidateSupplierReservedAccountExtra(input.Extra); err != nil {
 		return err
 	}
+	prevPlatform := account.Platform
+	prevOutboundSet := ollamaCloudOutboundModelNames(account)
+	prevSchedulable := ollamaCloudSchedulableBySave(account)
 	var normalizedExtra map[string]any
 	if input.Extra != nil {
 		normalizedExtra, err = normalizeOpenAILongContextBillingUpdateExtra(account, input)
@@ -343,6 +346,11 @@ func (s *adminServiceImpl) tkApplyUpdateAccountTKFields(ctx context.Context, acc
 	}
 	SeedOfficialSupportedProtocols(account)
 
+	if ollamaCloudPricingGateRevalidationNeeded(prevPlatform, prevOutboundSet, prevSchedulable, account) {
+		if err := validateOllamaCloudAccountModelPricingGate(s.billingService, account); err != nil {
+			return err
+		}
+	}
 	billingSettingsAppliedAtomically := false
 	updater := s.accountBillingRepo
 	if updater == nil {

@@ -43,6 +43,8 @@ func resolveOpenAICompatForwardModels(account *Account, requestedModel, messages
 // ResolveThinkingProtocol（thinking_protocol.go）。
 var openAIOAuthForeignModelPrefixes = []string{
 	"claude-",
+	"gpt-oss:",
+	"gpt-oss-",
 	"deepseek-",
 	"glm-",
 	"kimi-",

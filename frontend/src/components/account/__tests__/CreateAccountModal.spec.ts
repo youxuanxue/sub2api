@@ -1,3 +1,4 @@
+import { BUILTIN_PLATFORM_CATALOG, setPlatformCatalog, resetPlatformCatalog } from '@/constants/platformCatalog'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineComponent, ref } from 'vue'
@@ -516,6 +517,40 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     )
   })
 
+  it('shows the Codex request compression toggle only for OpenAI OAuth accounts', async () => {
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'OpenAI')
+
+    expect(wrapper.find('[data-testid="create-codex-request-compression-toggle"]').exists()).toBe(
+      true
+    )
+
+    await selectButtonByText(wrapper, 'API Key')
+    expect(wrapper.find('[data-testid="create-codex-request-compression-toggle"]').exists()).toBe(
+      false
+    )
+  })
+
+  it('sends Codex request compression only after the toggle is enabled', async () => {
+    const untouched = await openCodexImportStep()
+    await untouched.get('[data-testid="import-codex-session"]').trigger('click')
+    await flushPromises()
+    expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra).not.toHaveProperty(
+      'codex_request_compression'
+    )
+
+    importCodexSessionMock.mockClear()
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'OpenAI')
+    await wrapper.get('[data-testid="create-codex-request-compression-toggle"]').trigger('click')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('Codex import')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await wrapper.get('[data-testid="import-codex-session"]').trigger('click')
+    await flushPromises()
+
+    expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra?.codex_request_compression).toBe(true)
+  })
+
   it('enables upstream billing probes by default for new OpenAI API key accounts', async () => {
     await submitApiKeyAccount('openai')
 
@@ -640,6 +675,185 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       },
       protocol_rules: defaultOpenCodeProtocolRules('go')
     })
+  })
+
+  describe('providers using the generic form', () => {
+    const serverOnlyProviders = {
+      platforms: [
+        ...BUILTIN_PLATFORM_CATALOG.platforms,
+        {
+          id: 'acme_router',
+          display_name: 'Acme Router',
+          gateway: 'openai',
+          cn_provider: false,
+          multi_protocol: {
+            default_mode: 'standard',
+            routing: 'by_model',
+            modes: [
+              {
+                mode: 'standard',
+                base_urls: {
+                  chat_completions: 'https://api.acme-router.example/provider/v1',
+                  anthropic: 'https://api.acme-router.example/provider',
+                },
+                protocol_rules: [{ pattern: 'claude-*', protocol: 'anthropic' }],
+              },
+              {
+                mode: 'team',
+                base_urls: {
+                  chat_completions: 'https://team.acme-router.example/provider/v1',
+                  anthropic: 'https://team.acme-router.example/provider',
+                },
+                protocol_rules: [{ pattern: 'sonnet-*', protocol: 'anthropic' }],
+              },
+            ],
+          },
+        },
+        {
+          id: 'acme_chat',
+          display_name: 'Acme Chat',
+          gateway: 'openai',
+          cn_provider: false,
+          multi_protocol: {
+            default_mode: 'pass',
+            routing: 'by_inbound',
+            modes: [{ mode: 'pass', base_urls: { chat_completions: 'https://api.acme-chat.example/v1' } }],
+          },
+        },
+      ],
+      composite_precedence: [...BUILTIN_PLATFORM_CATALOG.composite_precedence, 'acme_router', 'acme_chat'],
+    }
+
+    beforeEach(() => {
+      setPlatformCatalog(serverOnlyProviders)
+    })
+
+    afterEach(() => {
+      resetPlatformCatalog()
+    })
+
+    it('creates a by-model provider account from its profile defaults', async () => {
+      const wrapper = mountModal()
+      await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
+      await wrapper.get('form#create-account-form input[type="text"]').setValue('cc')
+      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cc')
+
+      await wrapper.get('form#create-account-form').trigger('submit.prevent')
+      await flushPromises()
+
+      expect(createAccountMock).toHaveBeenCalledTimes(1)
+      const payload = createAccountMock.mock.calls[0]?.[0]
+      expect(payload?.platform).toBe('acme_router')
+      expect(payload?.type).toBe('apikey')
+      expect(payload?.credentials).toMatchObject({
+        api_key: 'sk-cc',
+        account_mode: 'standard',
+        api_protocol: 'adaptive',
+        base_url: 'https://api.acme-router.example/provider/v1',
+        api_base_urls: {
+          chat_completions: 'https://api.acme-router.example/provider/v1',
+          anthropic: 'https://api.acme-router.example/provider',
+        },
+        protocol_rules: [{ pattern: 'claude-*', protocol: 'anthropic' }],
+      })
+      // 该供应商没有原生 Responses 端点，不下发 responses 基址。
+      expect(payload?.credentials?.api_base_urls).not.toHaveProperty('responses')
+      // 没有内置模型列表时不预填白名单，新账号不限制模型。
+      expect(payload?.credentials).not.toHaveProperty('model_mapping')
+    })
+
+    it('switches endpoints and default rules with the provider mode', async () => {
+      const wrapper = mountModal()
+      await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
+      await wrapper.get('[data-testid="generic-account-mode"]').findAll('button')[1].trigger('click')
+      await wrapper.get('form#create-account-form input[type="text"]').setValue('cc-team')
+      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cc')
+
+      await wrapper.get('form#create-account-form').trigger('submit.prevent')
+      await flushPromises()
+
+      expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+        account_mode: 'team',
+        base_url: 'https://team.acme-router.example/provider/v1',
+        api_base_urls: {
+          chat_completions: 'https://team.acme-router.example/provider/v1',
+          anthropic: 'https://team.acme-router.example/provider',
+        },
+        protocol_rules: [{ pattern: 'sonnet-*', protocol: 'anthropic' }],
+      })
+    })
+
+    it('creates a by-inbound provider account without protocol rules', async () => {
+      const wrapper = mountModal()
+      await wrapper.get('[data-testid="platform-button-acme_chat"]').trigger('click')
+      // 单一接入模式时不显示模式选择。
+      expect(wrapper.find('[data-testid="generic-account-mode"]').exists()).toBe(false)
+      await wrapper.get('form#create-account-form input[type="text"]').setValue('acme-chat')
+      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-acme-chat')
+
+      await wrapper.get('form#create-account-form').trigger('submit.prevent')
+      await flushPromises()
+
+      const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
+      expect(credentials).toMatchObject({
+        account_mode: 'pass',
+        api_protocol: 'adaptive',
+        base_url: 'https://api.acme-chat.example/v1',
+        api_base_urls: { chat_completions: 'https://api.acme-chat.example/v1' },
+      })
+      expect(credentials).not.toHaveProperty('protocol_rules')
+    })
+
+    it('falls back to the Kimi default mode after a server-only provider', async () => {
+      const wrapper = mountModal()
+      await wrapper.get('[data-testid="platform-button-acme_router"]').trigger('click')
+      await selectButtonByText(wrapper, 'Kimi')
+      await wrapper.get('form#create-account-form input[type="text"]').setValue('kimi')
+      await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-kimi')
+
+      await wrapper.get('form#create-account-form').trigger('submit.prevent')
+      await flushPromises()
+
+      expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+        account_mode: 'payg',
+        base_url: 'https://api.moonshot.cn/v1',
+      })
+      expect(createAccountMock.mock.calls[0]?.[0]?.credentials).not.toHaveProperty('protocol_rules')
+    })
+  })
+
+  it('groups the aggregators on their own row below the CN providers', () => {
+    const wrapper = mountModal()
+    const labels = (testid: string) =>
+      wrapper.get(`[data-testid="${testid}"]`).findAll('button').map(button => button.text().trim())
+    expect(labels('platform-row-cn')).toEqual(['Kimi', 'Zhipu GLM', 'DeepSeek', 'MiniMax'])
+    expect(labels('platform-row-aggregators')).toEqual(['OpenCode', 'TypeSafe / Jev', 'Command Code', 'Cline', 'Ollama'])
+    // Ollama Cloud 有专属表单（双额度模式），不得再由平台清单生成一个通用按钮。
+    expect(wrapper.find('[data-testid="platform-button-ollama_cloud"]').exists()).toBe(false)
+  })
+
+  it('creates a Cline account without an account type and with only the Chat Completions endpoint', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="platform-button-cline"]').trigger('click')
+    // 积分与 ClinePass 共用同一个 Key，按模型计费，不需要选择账号类型。
+    expect(wrapper.find('[data-testid="generic-account-mode"]').exists()).toBe(false)
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('cline')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-cline')
+
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    const payload = createAccountMock.mock.calls[0]?.[0]
+    expect(payload?.platform).toBe('cline')
+    expect(payload?.credentials).toMatchObject({
+      account_mode: 'payg',
+      api_protocol: 'adaptive',
+      base_url: 'https://api.cline.bot/api/v1',
+      api_base_urls: { chat_completions: 'https://api.cline.bot/api/v1' },
+    })
+    expect(payload?.credentials).not.toHaveProperty('protocol_rules')
+    expect(payload?.credentials?.api_base_urls).not.toHaveProperty('responses')
+    expect(payload?.credentials?.api_base_urls).not.toHaveProperty('anthropic')
   })
 
   it('submits adaptive Kimi protocol endpoints', async () => {
@@ -982,5 +1196,142 @@ describe('CreateAccountModal Grok account contracts', () => {
   it('applies upstream config on all Grok OAuth create paths', () => {
     expect(createAccountModalSource.match(/validateGrokOAuthUpstreamConfig\(\)/g)?.length).toBe(5)
     expect(createAccountModalSource.match(/applyGrokOAuthUpstreamConfig\(/g)?.length).toBe(5)
+  })
+})
+
+describe('CreateAccountModal Ollama Cloud protocol and quota mode', () => {
+  beforeEach(() => {
+    createAccountMock.mockReset().mockResolvedValue({ id: 42, platform: 'ollama_cloud', type: 'apikey' })
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  async function selectOllamaCloudPlatform(wrapper: ReturnType<typeof mountModal>) {
+    await selectButtonByText(wrapper, 'Ollama')
+  }
+
+  it('shows the protocol selector with adaptive defaults when Ollama Cloud is selected', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+
+    // 协议选择器出现且默认 adaptive（adaptive 区渲染三个原生端点输入框）
+    expect(wrapper.findAll('button').some((b) => b.text().includes('admin.accounts.cnProviders.apiProtocol.adaptive'))).toBe(true)
+    expect(wrapper.find('[data-testid="cn-adaptive-base-url-chat_completions"]').exists()).toBe(true)
+    expect((wrapper.get('[data-testid="cn-adaptive-base-url-chat_completions"]').element as HTMLInputElement).value).toBe('https://ollama.com/v1')
+    // anthropic 端点预设不带 /v1（/v1/v1 静默 404 坑）
+    const anthropicUrl = (wrapper.get('[data-testid="cn-adaptive-base-url-anthropic"]').element as HTMLInputElement).value
+    expect(anthropicUrl).toBe('https://ollama.com')
+    expect(anthropicUrl.includes('/v1')).toBe(false)
+    expect((wrapper.get('[data-testid="cn-adaptive-base-url-responses"]').element as HTMLInputElement).value).toBe('https://ollama.com/v1')
+  })
+
+  it('submits adaptive ollama_cloud credentials with api_protocol and api_base_urls', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('ollama cloud')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-ollama')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
+    expect(credentials).toMatchObject({
+      account_mode: 'ollama_legacy',
+      api_protocol: 'adaptive',
+      base_url: 'https://ollama.com/v1',
+      api_base_urls: {
+        chat_completions: 'https://ollama.com/v1',
+        anthropic: 'https://ollama.com',
+        responses: 'https://ollama.com/v1'
+      }
+    })
+    expect('monthly_credit_usd' in credentials).toBe(false)
+    // 默认预填平台已定价模型白名单，对齐后端 validateOllamaCloudAccountModelPricingGate 门禁
+    expect(credentials?.model_mapping).toBeDefined()
+    expect(Object.keys(credentials?.model_mapping as Record<string, string>).length).toBeGreaterThan(0)
+  })
+
+  it('prefills the locked anthropic protocol endpoint without the /v1 suffix', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await selectButtonByText(wrapper, 'admin.accounts.cnProviders.apiProtocol.anthropic')
+
+    const baseUrlInput = wrapper
+      .findAll('form#create-account-form input[type="text"]')
+      .map((input) => input.element as HTMLInputElement)
+      .find((input) => input.value.startsWith('https://ollama.com'))
+    expect(baseUrlInput).toBeDefined()
+    expect(baseUrlInput?.value).toBe('https://ollama.com')
+    expect(baseUrlInput?.value.includes('/v1')).toBe(false)
+  })
+
+  it('submits ollama_credits mode with the monthly credit amount', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await selectButtonByText(wrapper, 'admin.accounts.ollamaCloud.accountMode.credits')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('ollama credits')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-ollama')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
+    expect(credentials).toMatchObject({
+      account_mode: 'ollama_credits',
+      api_protocol: 'adaptive',
+      monthly_credit_usd: 60
+    })
+  })
+
+  it('rejects ollama_credits mode without a positive monthly credit', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await selectButtonByText(wrapper, 'admin.accounts.ollamaCloud.accountMode.credits')
+    await wrapper.get('[data-testid="ollama-monthly-credit-usd"]').setValue('0')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('ollama credits')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-ollama')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).not.toHaveBeenCalled()
+  })
+
+  it('applies the 300 USD quick preset to the monthly credit input', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await selectButtonByText(wrapper, 'admin.accounts.ollamaCloud.accountMode.credits')
+    await wrapper.get('[data-testid="ollama-credit-preset-300"]').trigger('click')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('ollama credits 300')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-ollama')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
+    expect(credentials).toMatchObject({
+      account_mode: 'ollama_credits',
+      monthly_credit_usd: 300
+    })
+  })
+
+  it('submits a locked protocol with the legacy mode and no credit field', async () => {
+    const wrapper = mountModal()
+    await selectOllamaCloudPlatform(wrapper)
+    await selectButtonByText(wrapper, 'admin.accounts.cnProviders.apiProtocol.chatCompletions')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('ollama cc')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('sk-ollama')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    const credentials = createAccountMock.mock.calls[0]?.[0]?.credentials
+    expect(credentials).toMatchObject({
+      account_mode: 'ollama_legacy',
+      api_protocol: 'chat_completions',
+      base_url: 'https://ollama.com/v1'
+    })
+    expect('monthly_credit_usd' in credentials).toBe(false)
+    expect('api_base_urls' in credentials).toBe(false)
   })
 })

@@ -65,7 +65,7 @@ var codexModelMap = map[string]string{
 	"gpt-5.2-high":        "gpt-5.5",
 	"gpt-5.2-xhigh":       "gpt-5.5",
 	"gpt-5.2-codex":       "gpt-5.5",
-	"gpt-5":               "gpt-5.5",
+	"gpt-5":               "gpt-5",
 	"gpt-5-chat":          "gpt-5.5",
 	"gpt-5-chat-latest":   "gpt-5.5",
 	"gpt-5-codex":         "gpt-5.3-codex-spark",

@@ -65,7 +65,7 @@ func (s *defaultOpenAIAccountScheduler) openAICandidatesBeforeWindow(ctx context
 			filterStats.exclude("not_schedulable")
 			continue
 		}
-		if !account.IsOpenAICompatPoolMember(poolPlatform) || !account.IsOpenAICompatible() {
+		if !openAISchedulingPlatformMatchesAccount(ctx, account, poolPlatform) || !account.IsOpenAICompatible() {
 			filterStats.exclude("platform_mismatch")
 			continue
 		}

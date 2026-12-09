@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -42,10 +43,13 @@ func TestTLSFingerprintHTTP2RoundTripAcceptsNonStdTLSConn(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(transport.CloseIdleConnections)
 
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
 	transport.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		raw, err := (&tls.Dialer{Config: &tls.Config{
-			InsecureSkipVerify: true, // test fixture only
-			NextProtos:         []string{"h2", "http/1.1"},
+			RootCAs:    roots,
+			MinVersion: tls.VersionTLS12,
+			NextProtos: []string{"h2", "http/1.1"},
 		}}).DialContext(ctx, network, addr)
 		if err != nil {
 			return nil, err

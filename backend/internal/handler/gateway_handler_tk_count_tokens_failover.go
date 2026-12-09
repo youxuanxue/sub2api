@@ -53,6 +53,14 @@ func (h *GatewayHandler) forwardCountTokensWithFailover(
 			h.errorResponse(c, tkStatus, tkType, tkMsg)
 			return
 		}
+		if service.ClaudeCodeFallbackPending(c.Request.Context(), apiKey.Group) && compositePoolAccountDelegatesToOpenAI(account) {
+			h.errorResponse(c, http.StatusNotFound, "not_found_error", "Selected account does not support /v1/messages/count_tokens")
+			return
+		}
+		if service.GenericCompositePoolActive(c.Request.Context()) && compositePoolAccountDelegatesToOpenAI(account) {
+			fs.FailedAccountIDs[account.ID] = struct{}{}
+			continue
+		}
 		setOpsSelectedAccountFrom(c, account)
 
 		err = h.gatewayService.ForwardCountTokens(c.Request.Context(), c, account, parsedReq)

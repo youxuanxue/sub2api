@@ -3842,7 +3842,8 @@
         "applyGeminiWebTextUsageEstimate(c, account, result, geminiReq, responseErr)",
         "stashGeminiWebEstimateResponseBody(c, collectedBytes)",
         "stashGeminiWebEstimateResponseBody(c, respBody)",
-        "stashGeminiWebEstimateOutputText(c, seenText)",
+        "opts.protocol = geminiOpenAIProtocolResponses",
+        "return s.handleOpenAIStreamingResponseFromGemini(",
         "geminiWebMissingAccountReferenceClientFault(account, resp.StatusCode, respBody)"
       ],
       "rationale": "Responses exit must keep gemini-web estimate apply + stash; otherwise Responses text over Worker bills $0 with green helper-only tests. Missing account-binding client-fault early-return must stay aligned with Chat/Messages."
@@ -6115,7 +6116,7 @@
         "return c != nil && c.Writer != nil && c.Writer.Size() > 0 && OpenAICompactKeepaliveAdjustedWrittenSize(c) < 0",
         "const openAICapacityShedClientRetryAfterSeconds = 30",
         "parent+\".headers.retry-after\"",
-        "case openAICapacityShedRetryableClientCode:"
+        "if code != openAICapacityShedRetryableClientCode {"
       ],
       "rationale": "openai_passthrough error handling (handleErrorResponsePassthrough) MUST propagate HandleUpstreamError's shouldDisable signal: when the rate-limit service decides the account must stop scheduling (temp-unsched rule match, 402 deactivated_workspace, OAuth 401, organization-disabled 400, ...) the current request must return UpstreamFailoverError so the handler retries on another account. Before upstream #1318, the signal was discarded with `_ =` and only the side effect on the account fired — the in-flight request was completed against the now-disabled account, surfacing to the client as the raw upstream error. After upstream cooldown-scheduling merge, the call site routes through handleOpenAIAccountUpstreamError (companion openai_account_runtime_block_fastpath.go) which still forwards shouldDisable from rateLimitService.HandleUpstreamError. Pinning the companion call (not `_ =`) catches passthrough regressions without bloating the hotspot file. Behavior is exercised end-to-end by TestOpenAIGatewayService_OpenAIPassthrough_TempUnschedRuleTriggersFailover (which is pinned by its own sentinel below). Output-recovery hooks must survive upstream merges; focused recovery tests cover their semantics. Mid-stream capacity shed must rewrite fatal overload codes to server_error AND embed error.headers.retry-after (default 30s) so Codex's sampling loop receives server retry advice — HTTP Retry-After on an already-open SSE/WS response is ignored; server_error+overloaded text must still get the header."
     },
@@ -7711,7 +7712,7 @@
       "must_contain": [
         "requireGeminiImageModelOutput(originalModel, geminiResp)",
         "errors.Is(err, errGeminiImageModelEmpty)",
-        "requireGeminiImageModelStreamOutput(originalModel, c)"
+        "return s.handleOpenAIStreamingResponseFromGemini("
       ],
       "rationale": "Responses protocol must fail closed on empty image-model output (non-stream failover + stream end gate) the same way Chat/Messages do; otherwise Studio Responses clients still get successful empty packages."
     },
@@ -8214,7 +8215,7 @@
     {
       "path": "backend/internal/handler/openai_chat_completions.go",
       "must_contain": [
-        "dispatchMappedModel := resolveOpenAIMessagesDispatchMappedModel(apiKey, reqModel)",
+        "dispatchMappedModel := resolveOpenAIMessagesDispatchMappedModelForContext(c, apiKey, reqModel)",
         "promptCacheKey, dispatchMappedModel)"
       ],
       "rationale": "/v1/chat/completions must pass the messages-dispatch claude fallback (exact overrides > group family overrides > code-default family constants via Group.ResolveMessagesDispatchModel) into ForwardAsChatCompletionsDispatched instead of a hardcoded empty string. The fallback only fires for claude-family model names when account-level model_mapping misses (service resolveOpenAIForwardModel), so dropping this hook compiles clean but silently regresses claude-named requests on openai groups back to verbatim upstream forwarding (ChatGPT/Codex 400). The dispatchMappedModel variable is also checked by the deprecated-model preflight gate, so the sentinel anchors both the helper resolution and the forwarding argument."
@@ -8543,7 +8544,7 @@
       "must_contain": [
         "tkGroupUnsupportedModelShortCircuit",
         "tkGroupUnsupportedModelRecordErr",
-        "CanonicalizeOpenAICompatRoutingModel(requestedModel)"
+        "requestedModel = openAISchedulerModel(ctx, requestedModel)"
       ],
       "rationale": "OpenAI-compat scheduler Select and selectAccountWithScheduler must consult/populate the shared group unsupported negative cache at the same entry points as channel pricing restriction, and canonicalize requested model spellings before cache/restriction lookups."
     },
@@ -9716,11 +9717,10 @@
         "func tkCCOnlyFallbackGroupValid(fallback *service.Group) bool",
         "func (h *GatewayHandler) tkResolveCCOnlyFallback(",
         "if fallback.ClaudeCodeOnly {",
-        "if fallback.Platform != service.PlatformAnthropic {",
-        "cloneAPIKeyWithGroup(apiKey, fallbackGroup)",
-        "h.billingCacheService.CheckBillingEligibility("
+        "fallback.Platform != service.PlatformAnthropic && fallback.Platform != service.PlatformComposite",
+        "return fallback.IsActive()"
       ],
-      "rationale": "TK companion implementing CC-only-group fallback routing on the OpenAI-compat paths (/v1/chat/completions, /v1/responses). A group with claude_code_only=true hard-403s non-CC traffic; operators set fallback_group_id expecting that traffic to fall back instead. This helper resolves+validates the fallback group and re-binds the apiKey so the request is served by the fallback group's accounts instead of being rejected. The validation guards are load-bearing: ClaudeCodeOnly reject is the no-loop guard (a CC-only fallback would re-fire the same 403), Platform==anthropic keeps the fallback servable on these anthropic-only OpenAI-compat paths, and billing eligibility must pass before routing. Dropping any guard either re-opens the 403 loop or silently routes to an unservable/unbilled group."
+      "rationale": "OpenAI-compatible endpoints validate the active scheduling group before resolving ClaudeCodeOnly fallback. The original API key owns billing. TestClaudeCodeOnlyFallback_PreservesPrimaryGroupChannelAttribution exercises the two group IDs independently."
     },
     {
       "path": "backend/internal/handler/gateway_handler_chat_completions.go",
@@ -11337,10 +11337,9 @@
       "path": "backend/internal/service/anthropic_account_scheduler_tk_window_sched.go",
       "must_contain": [
         "func (s *GatewayService) isAccountSchedulableForAnthropicWindow(",
-        "func leastUtilizedAnthropicAccount(",
         "resolveAnthropic5hUtilization"
       ],
-      "rationale": "Anthropic OAuth/setup-token window-util guard using passive 5h/7d upstream utilization (not usage_logs dollars). Twin of the Codex guard with never-empty-pool fallback via leastUtilizedAnthropicAccount."
+      "rationale": "Anthropic OAuth/setup-token window-util guard using passive 5h/7d upstream utilization (not usage_logs dollars)."
     },
     {
       "path": "backend/internal/service/gateway_gemini_native_openai_compat_tk.go",
@@ -11355,7 +11354,7 @@
       "path": "backend/internal/service/gemini_responses_compat_service.go",
       "must_contain": [
         "func (s *GeminiMessagesCompatService) ForwardAsResponses(",
-        "ResponsesEventToSSE"
+        "opts.protocol = geminiOpenAIProtocolResponses"
       ],
       "rationale": "Gemini/Antigravity OpenAI Responses clients must convert through the existing Anthropic compat bridge and emit Responses SSE. Without this companion, antigravity text /v1/responses stays on the Anthropic wire with wrong gemini-* upstream ids."
     },
@@ -11586,7 +11585,7 @@
     {
       "path": "backend/internal/service/openai_gateway_scheduling.go",
       "must_contain": [
-        "!account.IsOpenAICompatPoolMember(platform)"
+        "return account.IsOpenAICompatPoolMember(NormalizeOpenAICompatiblePlatform(platform))"
       ],
       "rationale": "WS forwarder SelectAccountByPreviousResponseID sticky-session path must use IsOpenAICompatPoolMember (not bare IsOpenAI) to correctly include newapi accounts in the compat scheduling pool. This is the same compat-pool predicate guarded by preflight Check B in the HTTP paths (openai_account_scheduler.go, openai_gateway_service.go); losing it in the WS path silently rejects newapi accounts for WS sticky sessions even when the group platform is newapi."
     },
@@ -14853,7 +14852,7 @@
         "func (s *GatewayService) isAccountSchedulableForWindowCost(",
         "func (s *GatewayService) tkAllowOrCollectWindowCost(",
         "func tkRecoverAnthropicCandidatesFromWindowDropped(",
-        "leastUtilizedAnthropicAccount(windowDropped, now)"
+        "leastUtilizedByWindowUtil(windowDropped, now, gatewayAccountWindowUtilization)"
       ],
       "rationale": "P3 companion: Anthropic window-cost gate + never-empty-pool recovery. Collects non-sticky window rejects and re-admits the least-utilized dropped account when Layer-2 would otherwise empty the pool. Dropping this file silently loses the recovery path even if call sites remain."
     },
@@ -17634,7 +17633,7 @@
     {
       "path": "backend/internal/service/openai_codex_model_support_tk.go",
       "must_contain": [
-        "normalizeKnownOpenAICodexModel(resolvedModel) != \"gpt-5.5\"",
+        "!isRetiredOpenAISubscriptionModel(account, lastOpenAIModelSegment(resolvedModel))",
         "resolveOpenAIAccountUpstreamModelForRequest(account, requestedModel, false)",
         "!isOpenAICodexClaudeModel(resolvedModel)",
         "func isOpenAICodexClaudeModel("
@@ -19590,7 +19589,9 @@
     {
       "path": "backend/internal/service/gemini_messages_compat_service.go",
       "must_contain": [
-        "if multimodalToolResults && len(media) > 0 {\n\t\t\t\t\t\tresponse[\"parts\"] = media\n\t\t\t\t\t} else {\n\t\t\t\t\t\ttoolImageParts = append(toolImageParts, media...)"
+        "if multimodalToolResults && isGeminiFunctionResponseInlineMediaPart(mediaPart) {",
+        "response[\"parts\"] = inlineResponseParts",
+        "toolImageParts = append(toolImageParts, trailingMediaParts...)"
       ],
       "must_not_contain": [
         "response[\"parts\"] = media\n\t\t\t\t\t\ttoolImageParts = append"
@@ -19915,7 +19916,8 @@
     {
       "path": "backend/internal/service/pricing_service.go",
       "must_contain": [
-        "for _, imageModel := range []string{\"gpt-image-2.5-flare\", \"gpt-image-2.5-sunburst\", \"gpt-image-2.6-flare\", \"gpt-image-2.6-sunburst\"} {",
+        "if isGPTImage26Model(model) {",
+        "for _, imageModel := range []string{\"gpt-image-2.5-flare\", \"gpt-image-2.5-sunburst\"} {",
         "return openAIGPTImage25FallbackPricing"
       ],
       "rationale": "GPT Image 2.5 / 2.6 missing-price fallback: when the remote price mirror lags, these models must bill at the official 2.5/2.6 rates ($5/$1.25 text, $8/$2/$30 image per 1M), never at the older gpt-image-2 rates that the generic image fallback below would pick."
@@ -21612,6 +21614,16 @@
         "return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)"
       ],
       "rationale": "RequiresResponsesForToolCalls stays on gpt-6.1-sol/terra only; gpt-6.2-sol/astra Chat tools are served via reasoning_effort=none pin predicates instead of forced Responses."
+    },
+    {
+      "path": "backend/internal/service/gemini_chat_completions_compat_service.go",
+      "must_contain": [
+        "stashGeminiWebEstimateOutputText(c, seenText.seen.String())",
+        "requireGeminiImageModelStreamOutput(originalModel, c)",
+        "if opts.protocol == geminiOpenAIProtocolResponses {",
+        "fmt.Fprintf(c.Writer, \"event: %s\\ndata: %s\\n\\n\", eventType, restored)"
+      ],
+      "rationale": "The shared Gemini stream records text for usage estimates, checks image output and emits Responses events."
     }
   ]
 }

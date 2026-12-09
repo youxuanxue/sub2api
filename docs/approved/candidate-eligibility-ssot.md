@@ -637,7 +637,7 @@ are the operational evidence for this change.
 known-negative for OpenAI OAuth and SetupToken. Resolve ordinary account mappings and passthrough with the
 forwarding owner, then reuse the Codex wire alias owner to reject GPT-5.5 and
 aliases resolving to it. A configured remap to a supported model remains valid;
-this change does not install such a remap. Plan also checks its final resolved
+the public `gpt-5` alias follows the account’s `model_mapping` as of 2026-12-09. Without a mapping it retains its own wire ID. Plan also checks its final resolved
 model so compact mappings cannot reintroduce GPT-5.5. Empty, stale identity,
 wildcard mappings and passthrough cannot override the capability negative.
 

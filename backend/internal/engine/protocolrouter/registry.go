@@ -296,8 +296,36 @@ func preservesResponsesToMessages(req CanonicalRequest) bool {
 func preservesResponsesConversionOptions(req CanonicalRequest) bool {
 	return req.responsesPath == ResponsesPathRoot &&
 		req.profile.Continuation == ContinuationNone &&
-		req.profile.Reasoning == ReasoningNone &&
+		preservesResponsesReasoningForMessages(req) &&
 		req.profile.PromptCache == PromptCacheNone
+}
+
+// The Messages converter preserves a standalone Responses reasoning.effort.
+func preservesResponsesReasoningForMessages(req CanonicalRequest) bool {
+	if req.profile.Reasoning == ReasoningNone {
+		return true
+	}
+	if req.profile.Reasoning != ReasoningEffort {
+		return false
+	}
+	var fields struct {
+		Reasoning map[string]json.RawMessage `json:"reasoning"`
+		Thinking  json.RawMessage            `json:"thinking"`
+		Effort    json.RawMessage            `json:"reasoning_effort"`
+	}
+	if json.Unmarshal(req.body, &fields) != nil || len(fields.Reasoning) != 1 || fields.Thinking != nil || fields.Effort != nil {
+		return false
+	}
+	var effort string
+	if json.Unmarshal(fields.Reasoning["effort"], &effort) != nil {
+		return false
+	}
+	switch effort {
+	case "low", "medium", "high", "xhigh", "max":
+		return true
+	default:
+		return false
+	}
 }
 
 // OpenAIToGeminiConversionPreserves reports whether Chat/Responses→Gemini keeps

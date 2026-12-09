@@ -9,6 +9,7 @@ import (
 func TestDefaultAntigravityModelMapping_ConvergedPublicSurface(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
+		"claude-sonnet-4-5":      "claude-sonnet-4-5",
 		"gemini-3.8-flash":       "gemini-3.8-flash-high",
 		"gemini-4-argon":         "gemini-4-argon-high",
 		"gemini-4-carbon":        "gemini-4-carbon-high",

@@ -20,6 +20,7 @@ import (
 func TestUsageEstimateSSOT_NoBillingPathBypassesOwner(t *testing.T) {
 	// file -> owner hook it must call (text choke points).
 	textChokePoints := map[string]string{
+		"../handler/composite_pool_attempt_policy.go":           ".openAIGatewayService.ApplyOpenAIUsageEstimateFallback(",
 		"../handler/gateway_handler.go":                         ".gatewayService.ApplyUsageEstimateFallback(",
 		"../handler/gateway_handler_tk_usage.go":                ".gatewayService.ApplyUsageEstimateFallback(",
 		"../handler/gateway_handler_tk_messages_gemini.go":      ".gatewayService.ApplyUsageEstimateFallback(",

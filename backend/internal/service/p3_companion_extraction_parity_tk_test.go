@@ -26,7 +26,7 @@ func TestP3Companion_WindowRecoveryNeverEmpty(t *testing.T) {
 	got = tkRecoverAnthropicCandidatesFromWindowDropped(nil, nil, now)
 	require.Empty(t, got)
 
-	// Empty candidates + dropped → recover via leastUtilizedAnthropicAccount.
+	// Empty candidates + dropped → recover by lowest window utilization.
 	got = tkRecoverAnthropicCandidatesFromWindowDropped(nil, []*Account{a}, now)
 	require.Len(t, got, 1)
 	require.Equal(t, int64(1), got[0].ID)

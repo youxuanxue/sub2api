@@ -425,6 +425,8 @@ binding this user can read still pins the original account and keeps the field
 on the native plan. Later WebSocket turns stay fail-closed instead of being
 stripped, because a delta frame without its pointer would silently restart the
 upstream conversation.
+For Responses served by Gemini, the gateway retains conversation items for 24 hours by default. A request with `store=false` skips the write for that turn. Replay requires a matching authenticated user (or the matching API key for a key-only record). Records without an owner cannot be replayed.
+
 Non-root Responses paths stay rejected. A supply mismatch is candidate-local
 `ErrNoLegalRoute`, not an internal selection error. Known-negative input
 modalities stay on the multimodal supply gate and are decided before this drop.

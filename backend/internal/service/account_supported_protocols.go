@@ -228,7 +228,7 @@ func routingSupportedProtocolsForInbound(account *Account, inbound protocolroute
 }
 
 func ProtocolAccountSnapshot(account *Account, requestedModel string) (protocolrouter.AccountSnapshot, error) {
-	return protocolAccountSnapshot(account, requestedModel, false, false, nil, nil, "")
+	return protocolAccountSnapshot(context.Background(), account, requestedModel, false, false, nil, nil, "")
 }
 
 func protocolAccountSnapshotForRequest(account *Account, request protocolrouter.CanonicalRequest) (protocolrouter.AccountSnapshot, error) {
@@ -242,10 +242,10 @@ func protocolAccountSnapshotForRouting(
 ) (protocolrouter.AccountSnapshot, error) {
 	version, _ := ctx.Value(ctxkey.AnthropicVersion).(string)
 	requireCompact := request.InboundProtocol() == protocolrouter.ProtocolResponses && request.ResponsesPath() == protocolrouter.ResponsesPathCompact
-	return protocolAccountSnapshot(account, request.RequestedModel(), requireCompact, request.Profile().Stream, thinkingEnabledFromCtx(ctx), &request, version)
+	return protocolAccountSnapshot(ctx, account, request.RequestedModel(), requireCompact, request.Profile().Stream, thinkingEnabledFromCtx(ctx), &request, version)
 }
 
-func protocolAccountSnapshot(account *Account, requestedModel string, requireCompact bool, stream bool, thinkingEnabled *bool, request *protocolrouter.CanonicalRequest, version string) (protocolrouter.AccountSnapshot, error) {
+func protocolAccountSnapshot(ctx context.Context, account *Account, requestedModel string, requireCompact bool, stream bool, thinkingEnabled *bool, request *protocolrouter.CanonicalRequest, version string) (protocolrouter.AccountSnapshot, error) {
 	if account == nil {
 		return protocolrouter.AccountSnapshot{}, errors.New("account is required")
 	}
@@ -275,7 +275,7 @@ func protocolAccountSnapshot(account *Account, requestedModel string, requireCom
 	resolvedModel := protocolResolvedUpstreamModel(account, requestedModel, requireCompact)
 	customBaseURL, customBaseURLs, officialProfile := protocolAccountEndpoints(account)
 	geminiProfile := protocolGeminiEndpointProfile(account)
-	modelAdmitted := accountAdmitsRequestedModel(account, requestedModel, thinkingEnabled) &&
+	modelAdmitted := accountAdmitsSchedulingModel(ctx, account, requestedModel, thinkingEnabled) &&
 		openAICodexSupportsResolvedModel(account, resolvedModel)
 	modelAllowed := make(map[protocolrouter.Protocol]bool, len(protocols))
 	for _, protocol := range protocols {
