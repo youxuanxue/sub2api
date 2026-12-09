@@ -400,12 +400,19 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if clientDisconnected {
 			return
 		}
-		if !clientOutputStarted && (!businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
+		// Hold SSE until Kimi cache-write headers can be settled from usage so
+		// Msh-Usage-Cache-Write-Tokens-* match the final write bucket before
+		// WriteHeader. Independent of client stream_options.include_usage.
+		holdKimiCacheHeaders := cacheMeter != nil && !cacheMeter.ready
+		if !clientOutputStarted && (holdKimiCacheHeaders || !businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
 			pendingLines = append(pendingLines, line)
 			pendingBytes += len(line) + 1
 			return
 		}
 		if !clientOutputStarted {
+			if cacheMeter != nil {
+				cacheMeter.ensureHeaders()
+			}
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
 				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
@@ -474,9 +481,16 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				line = injectUsageOnlyChunkCost(line)
 			}
 		}
-		if !clientOutputStarted && !businessOutputSeen && pendingBytes+len(line)+1 > candidateChatPendingLimit {
-			pendingLimitExceeded = true
-			break
+		if !clientOutputStarted && pendingBytes+len(line)+1 > candidateChatPendingLimit {
+			if cacheMeter != nil && !cacheMeter.ready {
+				// Unlock header hold with zeros so long streams are not pinned
+				// in memory waiting for a late usage chunk.
+				cacheMeter.ensureHeaders()
+			}
+			if !businessOutputSeen {
+				pendingLimitExceeded = true
+				break
+			}
 		}
 		writeLine(line)
 		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
@@ -567,6 +581,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			return nil, newOpenAISilentRefusalFailoverError(c, account, requestID)
 		}
 		if len(pendingLines) > 0 {
+			if cacheMeter != nil {
+				cacheMeter.ensureHeaders()
+			}
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
 				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
@@ -682,6 +699,9 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 			respBody = []byte(cacheMeter.apply(string(respBody), &usage))
 		}
 	}
+	if cacheMeter != nil {
+		cacheMeter.ensureHeaders()
+	}
 	var refusalObs chatRawStreamObservations
 	refusalObs.ObserveBufferedResponse(respBody)
 	if refusalObs.IsSilentRefusal(usage) {
@@ -725,6 +745,10 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+	}
+	if cacheMeter != nil {
+		// Re-apply after filtered upstream headers so Msh write headers survive.
+		cacheMeter.writeResponseHeaders()
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		c.Writer.Header().Set("Content-Type", ct)

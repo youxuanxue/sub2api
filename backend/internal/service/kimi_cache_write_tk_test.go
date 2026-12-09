@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,12 +28,12 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 			read, write           int
 			short                 bool
 		}{
-			{"default", "", "", 0, 1024, false},
+			{"default", "", "", 0, 1024, true},
 			{"five", `,"prompt_cache_options":{"ttl":"5m"}`, "", 0, 1024, true},
 			{"warm", `,"prompt_cache_options":{"ttl":"1h"}`, "", 1024, 0, false},
-			{"partial", "", "", 256, 768, false},
-			{"measured-zero", "", "0", 0, 0, false},
-			{"measured-write", "", "321", 256, 321, false},
+			{"partial", "", "", 256, 768, true},
+			{"measured-zero", "", "0", 0, 0, true},
+			{"measured-write", "", "321", 256, 321, true},
 		} {
 			for _, stream := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stream=%v", model, tc.name, stream), func(t *testing.T) {
@@ -85,13 +86,20 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 					require.Equal(t, 1183-tc.read-tc.write, tokens.InputTokens)
 					require.Equal(t, tc.read, tokens.CacheReadTokens)
 					require.Equal(t, tc.write, tokens.CacheCreationTokens)
+					want5m, want1h := 0, 0
 					writePrice := unit * 2
 					if tc.short {
 						writePrice = unit
+						want5m = tc.write
 						require.Equal(t, tc.write, tokens.CacheCreation5mTokens)
+						require.Zero(t, tokens.CacheCreation1hTokens)
 					} else {
+						want1h = tc.write
 						require.Equal(t, tc.write, tokens.CacheCreation1hTokens)
+						require.Zero(t, tokens.CacheCreation5mTokens)
 					}
+					require.Equal(t, strconv.Itoa(want5m), rec.Header().Get(kimiCacheWriteHeader5m))
+					require.Equal(t, strconv.Itoa(want1h), rec.Header().Get(kimiCacheWriteHeader1h))
 					cost := (&BillingService{}).computeCacheCreationCost(pricing, tokens, pricing.CacheCreationPricePerToken, 1)
 					require.InDelta(t, float64(tc.write)*writePrice, cost, 1e-12)
 				})
