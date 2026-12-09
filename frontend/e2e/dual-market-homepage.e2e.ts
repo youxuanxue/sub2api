@@ -216,12 +216,14 @@ test.describe('dual-market homepage', () => {
 
     await expect(page.locator('h1')).toHaveText("China's leading AI models. One API.")
     await expect(page.locator('[data-testid="china-model-list"] h3')).toHaveText([
-      'Seedance',
-      'Seedream',
-      'Qwen',
+      'Qwen & Wan',
+      'HappyHorse',
       'DeepSeek',
-      'GLM',
+      'MiniMax',
       'Kimi',
+      'GLM',
+      'Seedream',
+      'Seedance',
     ])
     await expect(page.locator('[data-testid="china-export-primary-cta"]')).toHaveAttribute(
       'href',
