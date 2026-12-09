@@ -2,8 +2,8 @@ name: Pricing Registry Sensor
 
 on:
   schedule:
-    # Weekly (Thu) — private Actions budget; workflow_dispatch remains.
-    # Biweekly (1st/15th UTC). Was weekly Thu 04:37 UTC.
+    # Biweekly (1st/15th UTC) for private Actions budget; was weekly Thu 04:37.
+    # workflow_dispatch remains.
     - cron: "37 4 1,15 * *"
   workflow_dispatch:
 

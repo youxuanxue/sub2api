@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """auto-merge-protected-paths — publish-on-push paths must be merge-protected.
 
-A workflow that publishes when a push to main touches certain paths (an
-image to ghcr.io, pricing to prod) makes those paths unsafe to merge without
-a person. dev-rules' `auto-merge-low-risk` refuses a PR that touches a path
-listed in `.preflight/high-risk-anchor.conf` under `[high_risk_paths]` or
+A workflow that publishes when a push to main touches certain paths (for
+example pricing to prod) makes those paths unsafe to merge without a person.
+dev-rules' `auto-merge-low-risk` refuses a PR that touches a path listed in
+`.preflight/high-risk-anchor.conf` under `[high_risk_paths]` or
 `[auto_merge_protected_paths]`. This gate keeps that list in step with the
 workflows: every `on.push.paths` entry of a workflow in PUBLISHING_WORKFLOWS
 must be matched by one of those patterns.
@@ -35,8 +35,9 @@ import re
 import sys
 
 # Workflows that publish on a push to main, by file name.
+# gemini-web-worker.yml builds/publishes only on workflow_dispatch now
+# (host deploy retired; Worker not on prod app fleet).
 PUBLISHING_WORKFLOWS = (
-    "gemini-web-worker.yml",
     "pricing-registry-publish.yml",
 )
 CONFIG = ".preflight/high-risk-anchor.conf"

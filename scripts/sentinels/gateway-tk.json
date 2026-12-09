@@ -1186,7 +1186,7 @@
         "name: Push verified multi-arch image",
         "docker/setup-qemu-action@v4"
       ],
-      "rationale": "Worker images are built and verified in CI. Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest."
+      "rationale": "Worker images are built and verified in CI on workflow_dispatch only (host deploy retired; not on prod app fleet). Each architecture is built with push:false, loaded, and digest-verified locally before the multi-arch manifest is pushed. The publish step refuses an unidentified digest. Path push/PR still run protocol tests without publishing."
     },
     {
       "path": "ops/stage0/gateway_capability_host.py",

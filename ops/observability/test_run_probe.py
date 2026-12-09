@@ -124,6 +124,11 @@ class RunProbeValidationTest(unittest.TestCase):
         repo = pathlib.Path(__file__).resolve().parents[2]
         for script, contract in contracts.items():
             with self.subTest(script=script):
+                matches = list((repo / "ops").rglob(script))
+                self.assertTrue(
+                    matches,
+                    f"contract key {script!r} has no matching script under ops/",
+                )
                 self.assertTrue(contract["verdicts"])
                 for companion in contract["companions"]:
                     self.assertTrue((repo / companion).is_file(), companion)
