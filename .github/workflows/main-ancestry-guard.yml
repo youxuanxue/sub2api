@@ -34,7 +34,8 @@ name: Main Ancestry Guard
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # Private Actions budget: align with backend-ci — no synchronize.
+    types: [opened, reopened, ready_for_review]
     branches: [main]
   push:
     branches: [main]

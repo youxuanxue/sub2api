@@ -35,8 +35,9 @@ name: Marker Acknowledgement (PR surface)
 on:
   pull_request:
     # `edited` is essential: editing the PR body to add a marker must re-run
-    # this gate without a new push.
-    types: [opened, synchronize, reopened, edited]
+    # this gate without a new push. No synchronize — private Actions budget
+    # (align with backend-ci); toggle ready_for_review or edit body to re-run.
+    types: [opened, reopened, ready_for_review, edited]
     branches: [main]
 
 permissions:
