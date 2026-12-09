@@ -1,13 +1,14 @@
 name: Model Release Watch
 
-# Daily discovery of upstream public model IDs vs TokenKey multi-channel SSOT.
+# Weekly discovery of upstream public model IDs vs TokenKey multi-channel SSOT.
 # Narrowed: current-generation scope + novelty vs cached state.
 # Issue sync is OPT-IN (default off). Never writes prices/allowlists/mappings.
+# Daily cadence retired for private Actions minutes; workflow_dispatch remains.
 
 on:
   schedule:
-    # GitHub cron is UTC — 02:17 UTC ≈ 10:17 Asia/Shanghai
-    - cron: "17 2 * * *"
+    # GitHub cron is UTC — Tuesday 02:17 ≈ 10:17 Asia/Shanghai
+    - cron: "17 2 * * 2"
   workflow_dispatch:
     inputs:
       open_issues:

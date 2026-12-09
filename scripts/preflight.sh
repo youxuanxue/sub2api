@@ -3392,7 +3392,7 @@ echo "=== sub2api: headless-agent composite sharing ==="
 # diagnostics stays deterministic; AI budget belongs to eligible repair work.
 _hac_action=".github/actions/run-headless-agent/action.yml"
 _hac_runner="scripts/agent/run-headless-claude.sh"
-_hac_files=".github/workflows/pr-repair-agent.yml .github/workflows/upstream-issue-watchdog.yml .github/workflows/ops-repair-draft.yml"
+_hac_files=".github/workflows/upstream-issue-watchdog.yml .github/workflows/ops-repair-draft.yml"
 _hac_daily=".github/workflows/ops-daily-diagnostics.yml"
 _hac_ok=1
 if [ ! -f "$_hac_action" ]; then

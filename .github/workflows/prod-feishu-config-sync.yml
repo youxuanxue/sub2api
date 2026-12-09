@@ -2,7 +2,8 @@ name: Prod Feishu Config Watchdog
 
 on:
   schedule:
-    - cron: "17 5 * * *"
+    # Weekly Sat — private Actions budget; workflow_dispatch remains.
+    - cron: "17 5 * * 6"
   workflow_dispatch:
 
 permissions:

@@ -914,18 +914,18 @@
       "path": ".github/workflows/upstream-issue-watchdog.yml",
       "must_contain": [
         "source: [upstream, anthropic]",
-        "issue_comment:",
-        "types: [created, edited, deleted]",
+        "cron: '20 21 * * 0'",
         "python3 scripts/upstream/watchdog-run.py scan",
         "actions/cache/restore@",
         "actions/cache/save@"
       ],
       "must_not_contain": [
+        "issue_comment:",
         "git push --force",
         "cache_pr",
         "gh issue comment"
       ],
-      "rationale": "One source matrix delegates scanning and semantic Issue updates; no cache-refresh PR or duplicate report comments."
+      "rationale": "One source matrix delegates scanning and semantic Issue updates on weekly/push/dispatch only; issue_comment removed for private Actions budget; no cache-refresh PR or duplicate report comments."
     },
     {
       "path": "scripts/upstream/watchdog-run.py",

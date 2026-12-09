@@ -244,7 +244,7 @@ bash scripts/stage0/dispatch-prod-deploy.sh \
    主机脚本不随网关镜像自动更新；安装/刷新独立 watcher 后才生效，仓库合并不代表已部署。
 4. **资源**：日本 Lightsail / Tokyo 已删；新加坡其它项目资源不纳入 TokenKey 批量清理。
    AWS 冷归档桶 `tokenkey-prod-archive-682751977094` lifecycle 30 天自删已启用；旧 physical-backup / `cfn-deploy` 镜像桶已不存在。
-5. **告警**：备份/QA retention/coordinator timer 已装；`tokenkey-https-watch.timer` 已接飞书。日常发版走 `prod-rolling-deploy.yml`。
+5. **告警**：备份/QA retention/coordinator timer 已装；`tokenkey-https-watch.timer` 已接飞书。支付攻击模式告警在 prod 主应用机 `tokenkey-payment-billing-alert.timer`（`ops/observability/install-payment-billing-alert.sh`）；周报仍走 GitHub `ops-payment-billing-watch.yml`。日常发版走 `prod-rolling-deploy.yml`。
 6. **不做**：整机/卷常备快照、AWS 临时机隔离恢复演练（见 [`declined.md`](../../docs/decisions/declined.md)）。
 
 ## AWS 残留与环境变量
