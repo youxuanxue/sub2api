@@ -4,12 +4,13 @@ name: Warm Release Cache
 # stays correct on a miss. This workflow is acceleration, not a required gate.
 #
 # Cadence: do NOT re-warm on every `backend/**/*.go` push — that was the largest
-# discretionary Actions spender (~10min × frequent main merges). Nightly +
-# dependency/toolchain path changes keep the rolling caches fresh enough.
+# discretionary Actions spender (~10min × frequent main merges). Weekly +
+# dependency/toolchain path changes keep the rolling caches fresh enough for
+# private Actions budgets (~12 billable min/run).
 on:
   schedule:
-    # 04:27 UTC daily (off :00/:30). Best-effort; workflow_dispatch remains available.
-    - cron: '27 4 * * *'
+    # 04:27 UTC Mondays. Best-effort; workflow_dispatch remains available.
+    - cron: '27 4 * * 1'
   push:
     branches: [main]
     paths:

@@ -19,6 +19,7 @@ class ClientFidelityWorkflowContractTest(unittest.TestCase):
 
     def test_one_scheduled_manual_umbrella_remains(self) -> None:
         self.assertIn("schedule:", self.text)
+        self.assertIn('cron: "3 23 * * 3"', self.text)
         self.assertIn("workflow_dispatch:", self.text)
         self.assertIn("release-scan:", self.text)
         self.assertIn("prod-aggregate:", self.text)
@@ -54,7 +55,7 @@ class ClientFidelityWorkflowContractTest(unittest.TestCase):
         self.assertIn("open_prompt_surface_watch_issues.py", self.text)
 
     def test_registry_gate_reuses_rolling_go_cache_and_skips_duplicate_fixture(self) -> None:
-        # Cost gate: daily registry-gate must restore the shared test family and
+        # Cost gate: scheduled registry-gate must restore the shared test family and
         # run fixture gateway once (explicit) rather than twice via unittest.
         self.assertIn("./.github/actions/go-rolling-cache", self.text)
         self.assertIn('family: test', self.text)

@@ -29,7 +29,8 @@ name: Upstream Conflict Surface
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    # Private Actions budget: align with backend-ci — no synchronize.
+    types: [opened, reopened, ready_for_review, edited]
     branches: [main]
   workflow_dispatch:
     inputs:

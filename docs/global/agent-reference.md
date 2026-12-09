@@ -38,7 +38,7 @@ topology, Studio SSOT, model-delivery nav, or PR gate navigation.
 
 ## Client identity / fingerprint evidence SSOT
 
-客户端身份只走一条 daily/manual 路径：`.github/workflows/client-fidelity-watch.yml`。它串联 release metadata、registry/fixture gate、生产观察与一个汇总报告；artifacts 和 tracking issues 保留，但不创建 cache branch 或自动 draft PR。
+客户端身份只走一条 weekly/manual 路径：`.github/workflows/client-fidelity-watch.yml`。它串联 release metadata、registry/fixture gate、生产观察与一个汇总报告；artifacts 和 tracking issues 保留，但不创建 cache branch 或自动 draft PR。
 
 静态身份清单唯一 owner 是 `scripts/fingerprint/client_identity_registry.json`：只登记 release source、compile/runtime owner、证据模式、capture tool、production observer 与 companion identity，不保存当前版本、漂移状态或采集结果。真实证据仍由各 capture/observer owner 产生；release 新版本只表示 `stale`，生产配置 parity（例如 Kiro DB row）必须标 `production_configured`，不能冒充 `wire_observed`。
 

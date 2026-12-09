@@ -6,6 +6,11 @@ on:
     paths-ignore:
       - 'backend/cmd/server/VERSION'
   pull_request:
+    # Private Actions budget: do NOT run on every synchronize (push to the
+    # branch). CI fires when the PR is opened/reopened or marked ready for
+    # review. Re-run after later pushes via Actions "Re-run jobs",
+    # workflow_dispatch, or toggle draft → ready.
+    types: [opened, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       suite:
@@ -432,7 +437,10 @@ jobs:
 
   candidate-browser:
     needs: changes
-    if: (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
+    # Private Actions budget: Playwright e2e stays mandatory on main push /
+    # manual suite, but is skipped on pull_request syncs (~5–6 billable min
+    # each). PRs still run unit/integration/lint/frontend checks.
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -530,7 +538,9 @@ jobs:
 
   backend-security:
     needs: changes
-    if: (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true')
+    # Skip on pull_request to conserve private Actions minutes; main push +
+    # Monday schedule + manual security suite still cover the gate.
+    if: (github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -586,7 +596,7 @@ jobs:
 
   frontend-security:
     needs: changes
-    if: (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.frontend == 'true')
+    if: (github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'security'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

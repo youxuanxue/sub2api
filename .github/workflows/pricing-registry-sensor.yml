@@ -2,7 +2,8 @@ name: Pricing Registry Sensor
 
 on:
   schedule:
-    - cron: "37 4 * * *"
+    # Weekly (Thu) — private Actions budget; workflow_dispatch remains.
+    - cron: "37 4 * * 4"
   workflow_dispatch:
 
 permissions:
