@@ -14328,9 +14328,10 @@
       "must_contain": [
         "return s.forwardGrokResponses(ctx, c, account, body, originalModel, reqStream, startTime)\n\t}\n\n\t// OpenCode multi-protocol model routing must run before tkTryRoute",
         "if account.IsOpenCodeGo() {\n\t\tmapped := resolveOpenCodeGoMappedModel(account, originalBody, \"\")\n\t\tif IsOpenCodeUnsupportedModel(mapped) {\n\t\t\treturn nil, writeOpenCodeUnsupportedModelError(c, false, mapped)\n\t\t}\n\t\tif !protocolExecutionBound(ctx) {\n\t\t\tswitch openCodeGoNativeProtocol(account, mapped) {",
+        "return s.forwardResponsesViaChatCompletionsFallback(ctx, c, account, body)",
         "result, outBody, handled, err := s.tkTryRouteOpenAIForwardProtocol(ctx, c, account, body, reqModel)"
       ],
-      "rationale": "OpenAI Forward must keep PlatformGrok early-return, then OpenCode unsupported-reject + model-protocol switch (when !protocolExecutionBound), THEN tkTryRouteOpenAIForwardProtocol. Reordering lets Grok enter protocol/normalize/raw-CC companions, or lets Plan/Anthropic/shouldForward swallow OpenCode adaptive multi-protocol routing (parity with ForwardAsAnthropic and upstream)."
+      "rationale": "OpenAI Forward must keep PlatformGrok early-return, then OpenCode unsupported-reject + model-protocol switch (when !protocolExecutionBound), THEN tkTryRouteOpenAIForwardProtocol. Reordering lets Grok enter protocol/normalize/raw-CC companions, or lets Plan/Anthropic/shouldForward swallow OpenCode adaptive multi-protocol routing (parity with ForwardAsAnthropic and upstream). OpenCode default and unbound Chat protocol branches must call forwardResponsesViaChatCompletionsFallback (not raw supplier CC) so NewAPI bridge accounts share the Gemini-safe generateContent path before tkTryRoute."
     },
     {
       "path": "backend/internal/service/openai_gateway_forward_tk_protocol_dispatch.go",
