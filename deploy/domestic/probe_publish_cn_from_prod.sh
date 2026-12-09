@@ -42,6 +42,12 @@ command -v crane >/dev/null 2>&1 || { echo "crane unavailable after bootstrap" >
 python3 -c 'import boto3' || { echo "boto3 missing on prod host" >&2; exit 1; }
 
 if [ -n "${GHCR_TOKEN:-}" ]; then
+  # Isolate crane credentials inside the ephemeral work dir so short-lived
+  # Actions GITHUB_TOKEN never overwrites /root/.docker/config.json on the
+  # prod host (which would break subsequent GHCR pulls once the job ends).
+  export DOCKER_CONFIG="$ROOT/docker"
+  mkdir -p "$DOCKER_CONFIG"
+  chmod 700 "$DOCKER_CONFIG"
   user="${GHCR_USER:-${GITHUB_REPOSITORY_OWNER:-tokenkey}}"
   printf '%s' "$GHCR_TOKEN" | crane auth login ghcr.io -u "$user" --password-stdin >/dev/null
 fi
