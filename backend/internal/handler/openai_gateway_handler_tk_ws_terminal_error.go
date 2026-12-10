@@ -104,6 +104,10 @@ func tkOpenAIWSFailoverTerminalError(failoverErr *service.UpstreamFailoverError,
 		// write path, sanitizeOpenAICapacityShedErrorCodeForClient).
 		frame.Code = "server_error"
 		frame.RetryAfterValue = retryAfter
+		if failoverErr.IsOpenAICapacityShed() {
+			// Upstream overload windows are 300s+; Codex would sleep through them.
+			frame.RetryAfterValue = strconv.Itoa(service.OpenAICapacityShedClientRetryAfter(failoverErr))
+		}
 		if frame.RetryAfterValue == "" {
 			frame.RetryAfterValue = strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds)
 		}

@@ -4413,11 +4413,18 @@ func credentialFailoverClientResponse(failoverErr *service.UpstreamFailoverError
 }
 
 // applyRateLimitRetryAfter forwards an upstream rate-limit cooldown hint to the
-// downstream error response. Only explicit upstream 429s qualify: capacity-shed
-// and generic 5xx responses advertise long windows that clients would honor by
-// sleeping through a transient blip (#8560, #8938).
+// downstream error response. Only explicit upstream 429s forward the upstream
+// value: capacity-shed and generic 5xx responses advertise long windows that
+// clients would honor by sleeping through a transient blip (#8560, #8938).
+// Capacity shed instead gets the bounded gateway advice (default 30s).
 func applyRateLimitRetryAfter(c *gin.Context, failoverErr *service.UpstreamFailoverError, cfg *config.Config) {
-	if c == nil || failoverErr == nil || failoverErr.IsOpenAICapacityShed() {
+	if c == nil || failoverErr == nil {
+		return
+	}
+	if failoverErr.IsOpenAICapacityShed() {
+		// Never forward the upstream window (often 300s+); advertise the same
+		// short advice the streamed capacity-shed rewrite uses.
+		c.Header("Retry-After", strconv.Itoa(service.OpenAICapacityShedClientRetryAfter(failoverErr)))
 		return
 	}
 	status := failoverErr.StatusCode

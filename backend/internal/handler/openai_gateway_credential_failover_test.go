@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,7 @@ func TestOpenAICapacityFailoverExhaustionPreservesMessageAsServerError(t *testin
 		require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 		require.Equal(t, "api_error", gjson.Get(recorder.Body.String(), "error.type").String())
 		require.Equal(t, message, gjson.Get(recorder.Body.String(), "error.message").String())
+		require.Equal(t, strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds), recorder.Header().Get("Retry-After"))
 	})
 }
 
@@ -473,21 +475,50 @@ func TestFailoverExhaustionUsesBodyRetryAfterMs(t *testing.T) {
 		"body-provided millisecond hints are converted to whole seconds")
 }
 
-func TestFailoverExhaustionCapacityShedOmitsRetryAfter(t *testing.T) {
+func TestFailoverExhaustionCapacityShedUsesBoundedRetryAfter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	body := []byte(`{"error":{"type":"server_error","code":"server_is_overloaded",` +
+		`"message":"Our servers are currently overloaded. Please try again later."}}`)
+	defaultSeconds := strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds)
+
+	for _, tc := range []struct {
+		name     string
+		upstream time.Duration
+		want     string
+	}{
+		{name: "long upstream window is replaced by the shared default", upstream: 480 * time.Second, want: defaultSeconds},
+		{name: "missing upstream hint uses the shared default", upstream: 0, want: defaultSeconds},
+		{name: "short upstream hint is honored", upstream: 7 * time.Second, want: "7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+
+			(&OpenAIGatewayHandler{}).handleFailoverExhausted(c, &service.UpstreamFailoverError{
+				StatusCode:             http.StatusTooManyRequests,
+				RequestScopedTransient: true,
+				UpstreamRetryAfter:     tc.upstream,
+				ResponseHeaders:        http.Header{"Retry-After": []string{"480"}},
+				ResponseBody:           body,
+			}, false)
+
+			require.NotEmpty(t, recorder.Body.String())
+			require.Equal(t, tc.want, recorder.Header().Get("Retry-After"),
+				"capacity-shed advice is bounded; the upstream 480s window must never reach the client")
+		})
+	}
+}
+
+func TestFailoverExhaustionNonCapacity503KeepsNoRetryAfter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
-	h := &OpenAIGatewayHandler{}
 
-	h.handleFailoverExhausted(c, &service.UpstreamFailoverError{
-		StatusCode:             http.StatusTooManyRequests,
-		RequestScopedTransient: true,
-		ResponseHeaders:        http.Header{"Retry-After": []string{"480"}},
-		ResponseBody: []byte(`{"error":{"type":"server_error","code":"server_is_overloaded",` +
-			`"message":"Our servers are currently overloaded. Please try again later."}}`),
+	(&OpenAIGatewayHandler{}).handleFailoverExhausted(c, &service.UpstreamFailoverError{
+		StatusCode:   http.StatusServiceUnavailable,
+		ResponseBody: []byte(`{"error":{"message":"upstream exploded"}}`),
 	}, false)
 
 	require.NotEmpty(t, recorder.Body.String())
-	require.Empty(t, recorder.Header().Get("Retry-After"),
-		"capacity-shed windows must not be forwarded; clients would sleep through a transient blip")
+	require.Empty(t, recorder.Header().Get("Retry-After"), "only capacity shed gets the bounded advice")
 }

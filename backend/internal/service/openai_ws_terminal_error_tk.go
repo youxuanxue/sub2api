@@ -12,6 +12,22 @@ import (
 // so the Responses WebSocket terminal error frame uses the same backoff.
 const OpenAICapacityShedClientRetryAfterSeconds = openAICapacityShedClientRetryAfterSeconds
 
+// OpenAICapacityShedClientRetryAfter is the Retry-After (seconds) advertised to
+// clients once failover is exhausted on an upstream capacity shed. Upstream
+// advice is typically 300s+ and clients sleep through it while the model or a
+// sibling account may already have recovered, so only a short upstream hint is
+// honored; anything longer (or absent) falls back to the shared default. Same
+// rule as the in-stream rewrite (isShortOpenAIRetryAfter).
+func OpenAICapacityShedClientRetryAfter(failoverErr *UpstreamFailoverError) int {
+	if failoverErr != nil && failoverErr.UpstreamRetryAfter > 0 {
+		seconds := int((failoverErr.UpstreamRetryAfter + time.Second - 1) / time.Second)
+		if seconds > 0 && seconds <= OpenAICapacityShedClientRetryAfterSeconds {
+			return seconds
+		}
+	}
+	return OpenAICapacityShedClientRetryAfterSeconds
+}
+
 // OpenAIUsageLimitReachedReset reports whether an upstream error body is an
 // account usage limit (error.type/code == usage_limit_reached) and, when the
 // body carries one, its reset instant. Plain rate limits (rate_limit_exceeded)
