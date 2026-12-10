@@ -34,8 +34,12 @@ class ReleaseCacheWorkflowTest(unittest.TestCase):
     def test_warm_workflow_runs_only_for_main_backend_build_inputs(self) -> None:
         workflow = load_workflow(WARM_WORKFLOW)
         on = workflow_on(workflow)
-        # Private Actions budget: no schedule; warm only on go.mod/sum push.
-        self.assertNotIn("schedule", on)
+        # Private Actions budget: bounded 2x/week freshness schedule (Mon/Thu),
+        # plus push on go.mod/go.sum and manual workflow_dispatch (never every .go push).
+        self.assertEqual(
+            [item["cron"] for item in on["schedule"]],
+            ["27 4 * * 1,4"],
+        )
         push = on["push"]
         self.assertEqual(push["branches"], ["main"])
         self.assertNotIn("backend/**/*.go", push["paths"])
@@ -162,7 +166,14 @@ class ReleaseCacheWorkflowTest(unittest.TestCase):
             "-trimpath -gcflags=all=-dwarf=false",
         )
         self.assertEqual(lint_warm["with"]["version"], lint_step["with"]["version"])
-        self.assertEqual(lint_warm["with"]["args"], lint_step["with"]["args"])
+        self.assertEqual(
+            lint_step["with"]["args"],
+            f"{lint_warm['with']['args']} ${{{{ steps.lint_scope.outputs.targets }}}}",
+        )
+        self.assertEqual(
+            lint_warm["with"].get("only-new-issues"),
+            lint_step["with"].get("only-new-issues"),
+        )
         self.assertEqual(
             lint_warm["with"]["working-directory"],
             lint_step["with"]["working-directory"],

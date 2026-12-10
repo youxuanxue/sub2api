@@ -44,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.classify.outputs.backend }}
+      backend_integration: ${{ steps.classify.outputs.backend_integration }}
       frontend: ${{ steps.classify.outputs.frontend }}
       deploy: ${{ steps.classify.outputs.deploy }}
       ops: ${{ steps.classify.outputs.ops }}
@@ -334,7 +335,7 @@ jobs:
 
   test-integration:
     needs: changes
-    if: (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend == 'true')
+    if: (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'ci'))) && (needs.changes.outputs.all == 'true' || needs.changes.outputs.backend_integration == 'true')
     runs-on: ubuntu-latest
     env:
       # Integration failures retain file:line stacks without DWARF while the
@@ -511,34 +512,91 @@ jobs:
       GOFLAGS: -trimpath -gcflags=all=-dwarf=false
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 64
+      - name: Check whether PR has lintable Go changes
+        id: lint_precheck
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" --depth=64
+          decision="$(python3 scripts/checks/lint-changed-go.py --packages --base "origin/${BASE_REF}" --strict)"
+          echo "lint-changed-go precheck: ${decision}"
+          if [ "$decision" = "SKIP" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: ./.github/actions/cache-and-checkout-new-api
+        if: steps.lint_precheck.outputs.skip != 'true'
       # cache:false + ./.github/actions/go-rolling-cache — see test-unit above.
       # The composite also rolls ~/.cache/golangci-lint from main. The action's
       # built-in interval cache is immutable after its first save, so it cannot
       # persist changed-package analysis again until the interval key changes.
       - uses: actions/setup-go@v6
+        if: steps.lint_precheck.outputs.skip != 'true'
         with:
           go-version-file: backend/go.mod
           check-latest: false
           cache: false
       - uses: ./.github/actions/go-rolling-cache
+        if: steps.lint_precheck.outputs.skip != 'true'
         with:
           family: analysis
           fallback_prefix: lint-nodwarf-v1
       - name: Verify Go version
+        if: steps.lint_precheck.outputs.skip != 'true'
         run: |
           expected=$(awk '/^go /{print $2; exit}' backend/go.mod)
           go version | grep -Fq "go${expected}"
-      # Full lint on PR and push. `only-new-issues` masked base/main lint debt:
-      # PRs stayed green while push-to-main full lint failed after merge.
+      - name: Resolve lint target packages
+        id: lint_scope
+        if: steps.lint_precheck.outputs.skip != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "targets=./..." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          decision="$(python3 scripts/checks/lint-changed-go.py --packages --with-rdeps --base "origin/${BASE_REF}")"
+          echo "lint-changed-go decision: ${decision}"
+          if [ "$decision" = "SKIP" ]; then
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+            echo "targets=" >> "$GITHUB_OUTPUT"
+          elif [ "$decision" = "FULL" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "targets=./..." >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=scoped" >> "$GITHUB_OUTPUT"
+            echo "targets=${decision}" >> "$GITHUB_OUTPUT"
+          fi
+      # PRs lint changed packages + transitive reverse dependents (falling back to
+      # ./... on toolchain/config/deleted-package diffs, or skipping when 0 .go
+      # files changed); push to main and workflow_dispatch always run full ./...
+      # with only-new-issues: false so base/main lint debt cannot accumulate.
       - name: golangci-lint
+        if: steps.lint_precheck.outputs.skip != 'true' && steps.lint_scope.outputs.mode != 'skip'
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.14.0
-          args: --concurrency=4 --timeout=30m
+          args: --concurrency=4 --timeout=30m ${{ steps.lint_scope.outputs.targets }}
           working-directory: backend
           only-new-issues: false
           skip-cache: "true"
+      - name: golangci-lint skip (no backend Go files changed)
+        if: steps.lint_precheck.outputs.skip == 'true' || steps.lint_scope.outputs.mode == 'skip'
+        run: |
+          echo "golangci-lint: ok (no backend Go files changed)"
 
   backend-security:
     needs: changes

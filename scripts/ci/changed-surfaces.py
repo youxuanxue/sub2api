@@ -12,6 +12,7 @@ from typing import Iterable
 
 KEYS = (
     "backend",
+    "backend_integration",
     "frontend",
     "deploy",
     "ops",
@@ -19,6 +20,8 @@ KEYS = (
     "preflight_go",
     "all",
 )
+
+PRICING_OVERLAY_JSON = "backend/internal/service/tk_pricing_overlay.json"
 
 CONTRACT_FILES = {
     "backend/internal/domain/constants.go",
@@ -62,6 +65,23 @@ def _starts(path: str, prefixes: Iterable[str]) -> bool:
     return any(path.startswith(prefix) for prefix in prefixes)
 
 
+def _is_pricing_overlay_only_backend_path(path: str) -> bool:
+    """True for pricing overlay JSON data and direct service-level pricing unit tests.
+
+    Integration test packages never compile internal/service *_test.go files and
+    do not read tk_pricing_overlay.json, so pure pricing-overlay PRs keep full
+    unit/preflight coverage without paying ~10 min for test-integration.
+    """
+    if path == PRICING_OVERLAY_JSON:
+        return True
+    p = Path(path)
+    return (
+        p.parent.as_posix() == "backend/internal/service"
+        and p.name.endswith("_test.go")
+        and "pricing" in p.name
+    )
+
+
 def classify(paths: Iterable[str]) -> dict[str, bool]:
     result = {key: False for key in KEYS}
     for raw_path in paths:
@@ -83,6 +103,8 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
 
         if path == ".new-api-ref" or _starts(path, ("backend/",)):
             result["backend"] = True
+            if not _is_pricing_overlay_only_backend_path(path):
+                result["backend_integration"] = True
             matched = True
 
         # The local QA deletion runner is exercised by backend test-integration.
@@ -95,6 +117,7 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
             "ops/qa/test_repair_capture_layout_integration.py",
         }:
             result["backend"] = True
+            result["backend_integration"] = True
             matched = True
 
         if _starts(path, ("frontend/",)):
