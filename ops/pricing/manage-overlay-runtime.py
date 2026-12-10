@@ -47,8 +47,23 @@ TAT_SAFE_SHELL_B64 = 48 << 10
 
 # "$TK_PG" / "$TK_REDIS" are exported on the host by the canonical resolver
 # preamble (ssm_execution.data_container_preamble) shipped with every remote script.
+# Inside $TK_REDIS, auth depends on topology:
+#   - data-machine server containers (ops/stage0/dataplane-redis-entrypoint.sh):
+#     password lives in read-only /run/requirepass (not in container env).
+#   - stage0 compose containers: REDISCLI_AUTH=${REDIS_PASSWORD:-}; unset when
+#     empty so unauthenticated Redis does not reject empty AUTH.
+#   - data-plane client containers (tokenkey-redis-client): /usr/local/sbin/redis-cli
+#     reads /run/tokenkey/redis-password itself.
 PSQL = "sudo docker exec -i $TK_PG psql -U tokenkey -d tokenkey -X -A -t -v ON_ERROR_STOP=1"
-REDISCLI = "sudo docker exec $TK_REDIS env -u REDISCLI_AUTH redis-cli"
+REDISCLI_CONTAINER_SH = (
+    'req="${TK_REDIS_REQUIREPASS_FILE:-/run/requirepass}"; '
+    'if [ -s "$req" ]; then '
+    'REDISCLI_AUTH="$(cat "$req")"; export REDISCLI_AUTH; '
+    'elif [ -z "${REDISCLI_AUTH:-}" ]; then '
+    "unset REDISCLI_AUTH; "
+    'fi; exec redis-cli --no-auth-warning "$@"'
+)
+REDISCLI = f"sudo docker exec \"$TK_REDIS\" sh -c '{REDISCLI_CONTAINER_SH}' sh"
 
 _ssm_spec = __import__("importlib.util").util.spec_from_file_location(
     "tk_ssm_execution", REPO_ROOT / "ops" / "stage0" / "ssm_execution.py"
@@ -446,9 +461,62 @@ def _runtime_cas_tail(mutation: str, raw_b64_len: int) -> str:
         f"{PSQL} -c \"SELECT key || '|' || length(value)::text || '|' || md5(value) "
         f"FROM settings WHERE key='{SETTING_KEY}';\"\n"
         "echo CAS_APPLIED\n"
-        f"{REDISCLI} PUBLISH settings_updated refresh </dev/null || "
-        "echo 'WARN: redis PUBLISH failed; replicas will reload on their poll interval'\n"
+        # redis-cli exits 0 on Redis protocol errors (such as NOAUTH) unless
+        # output is validated; require a pure integer subscriber count from --raw.
+        f"if PUB_OUT=\"$({REDISCLI} --raw PUBLISH settings_updated refresh </dev/null 2>&1)\"; then\n"
+        "  PUB_OUT=\"$(printf %s \"$PUB_OUT\" | tr '\\r\\n' '  ' | sed 's/^ *//;s/ *$//')\"\n"
+        "  case \"$PUB_OUT\" in\n"
+        "    ''|*[!0-9]*) echo \"REDIS_PUBLISH_FAILED|$PUB_OUT\" ;;\n"
+        "    *) echo \"REDIS_PUBLISH_OK|$PUB_OUT\" ;;\n"
+        "  esac\n"
+        "else\n"
+        "  PUB_OUT=\"$(printf %s \"$PUB_OUT\" | tr '\\r\\n' '  ' | sed 's/^ *//;s/ *$//')\"\n"
+        "  echo \"REDIS_PUBLISH_FAILED|$PUB_OUT\"\n"
+        "fi\n"
     )
+
+
+def _verify_redis_publish_output(lines: list[str]) -> int:
+    failed = [
+        line.split("|", 1)[1]
+        for line in lines
+        if line.startswith("REDIS_PUBLISH_FAILED|")
+    ]
+    if failed:
+        detail = "; ".join(msg or "empty reply" for msg in failed)
+        fail(
+            "runtime CAS applied to Postgres, but Redis PUBLISH settings_updated "
+            f"failed (replicas will lag until poll): {detail}"
+        )
+    noauth = [line for line in lines if "NOAUTH" in line]
+    if noauth:
+        fail(
+            "runtime CAS applied to Postgres, but Redis PUBLISH returned NOAUTH "
+            f"(replicas will lag until poll): {noauth[0]!r}"
+        )
+    ok_counts: list[int] = []
+    for line in lines:
+        if line.startswith("REDIS_PUBLISH_OK|"):
+            raw_count = line.split("|", 1)[1]
+            if not raw_count.isdigit():
+                fail(
+                    "runtime CAS applied to Postgres, but Redis PUBLISH returned "
+                    f"invalid subscriber count: {raw_count!r}"
+                )
+            ok_counts.append(int(raw_count))
+    if len(ok_counts) != 1:
+        fail(
+            "runtime CAS applied to Postgres, but Redis PUBLISH confirmation "
+            f"marker was missing or ambiguous: {ok_counts!r}"
+        )
+    subscribers = ok_counts[0]
+    if subscribers == 0:
+        print(
+            "WARN: redis PUBLISH settings_updated reached 0 subscribers; "
+            "replicas will reload on their poll interval",
+            file=sys.stderr,
+        )
+    return subscribers
 
 
 def _stage_runtime_gzip(instance_id: str, gz_bytes: bytes) -> str:
@@ -552,6 +620,7 @@ def _write_runtime_document(
     expected_line = f"{SETTING_KEY}|{expected_len}|{expected_md5}"
     if expected_line not in lines:
         fail(f"runtime CAS read-back mismatch; expected {expected_line!r}")
+    _verify_redis_publish_output(lines)
     return True
 
 
