@@ -39,7 +39,7 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 			c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxkey.AnthropicVersion, version))
 		}
 	}
-	if resolver == nil || apiKey == nil || (!apiKey.IsUniversal() && !resolver.CandidateSchedulingEnabled()) {
+	if resolver == nil || apiKey == nil || (!apiKey.IsUniversal() && !resolver.CandidateSchedulingEnabled() && !resolver.HasAutoRouter()) {
 		return false
 	}
 	ctx := service.WithCandidateIdentity(c.Request.Context(), apiKey.UserID, apiKey.ID)
@@ -76,6 +76,11 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 		// 元数据端点（/v1/models、/v1beta/models GET 等）：不解析后端组，让全能 key
 		// 以无分组继续（RequireGroupAssignment 已放行 universal key；handler 回落默认）。
 		return false
+	}
+	if !apiKey.IsUniversal() && !resolver.CandidateSchedulingEnabled() {
+		if !service.IsTKAutoRouteModel(peekUniversalModel(c, shape)) {
+			return false
+		}
 	}
 
 	forcedPlatform := ""
@@ -167,9 +172,22 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 				model = decodedModel
 			}
 		}
+		if service.IsTKAutoRouteModel(model) {
+			rewrittenBody, resolvedModel, aborted := maybeApplyTKAutoRoute(c, apiKey, resolver, shape, requestPath, model, body)
+			if aborted {
+				return true
+			}
+			body = rewrittenBody
+			model = resolvedModel
+		}
 		ctx := resolver.WithRequest(c.Request.Context(), shape, requestPath, model, body)
 		c.Request = c.Request.WithContext(ctx)
 		decodedBody = body
+	} else if service.IsTKAutoRouteModel(model) {
+		_, _, aborted := maybeApplyTKAutoRoute(c, apiKey, resolver, shape, requestPath, model, nil)
+		if aborted {
+			return true
+		}
 	}
 	reqLog := universalRoutingLogger(c, apiKey, shape, model, forcedPlatform)
 
