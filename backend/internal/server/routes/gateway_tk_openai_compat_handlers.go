@@ -297,6 +297,10 @@ func tkOpenAIImageGenerationsDispatch(platform string) string {
 func tkOpenAICompatImageGenerationsHandler(h *handler.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request = c.Request.WithContext(service.WithGeminiImagesExecution(c.Request.Context()))
+		if service.CandidateUsesNativeGeminiImages(c.Request.Context()) {
+			h.Gateway.GeminiImageGenerations(c)
+			return
+		}
 		switch tkOpenAIImageGenerationsDispatch(getGroupPlatform(c)) {
 		case "gemini_images":
 			h.Gateway.GeminiImageGenerations(c)

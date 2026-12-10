@@ -192,6 +192,9 @@ func routingSupportedProtocolsForInbound(account *Account, inbound protocolroute
 				return []protocolrouter.Protocol{protocol}
 			}
 		}
+		if account.IsNewAPIGeminiAPIKey() {
+			return protocols
+		}
 		return nil
 	}
 
@@ -429,14 +432,16 @@ func protocolExactEndpoints(
 	geminiProfile protocolrouter.GeminiEndpointProfile,
 	stream bool,
 ) (map[protocolrouter.Protocol]string, error) {
+	endpoints := make(map[protocolrouter.Protocol]string, 2)
 	if geminiProfile.Valid() {
 		endpoint, err := protocolGeminiExactEndpoint(account, resolvedModel, geminiProfile, stream)
 		if err != nil {
 			return nil, err
 		}
-		return map[protocolrouter.Protocol]string{
-			protocolrouter.ProtocolGeminiGenerateContent: endpoint,
-		}, nil
+		endpoints[protocolrouter.ProtocolGeminiGenerateContent] = endpoint
+		if account == nil || !account.IsNewAPIGeminiAPIKey() {
+			return endpoints, nil
+		}
 	}
 	if account == nil || account.Platform != PlatformNewAPI || account.ChannelType <= 0 {
 		return nil, nil
@@ -445,7 +450,6 @@ func protocolExactEndpoints(
 	// (channel 46) rejects Responses; forcing that URL used to poison
 	// chat-only snapshots. A claimed protocol that cannot resolve is omitted
 	// so a remaining legal Chat route still plans.
-	endpoints := make(map[protocolrouter.Protocol]string, 2)
 	var firstErr error
 	for _, protocol := range routingSupportedProtocols(account) {
 		switch protocol {
@@ -499,7 +503,7 @@ func protocolGeminiEndpointProfile(account *Account) protocolrouter.GeminiEndpoi
 	if account == nil {
 		return protocolrouter.GeminiEndpointNone
 	}
-	if account.Platform == PlatformGemini && account.Type == AccountTypeAPIKey {
+	if (account.Platform == PlatformGemini && account.Type == AccountTypeAPIKey) || account.IsNewAPIGeminiAPIKey() {
 		return protocolrouter.GeminiEndpointNativeAPIKey
 	}
 	if account.Platform == PlatformAntigravity && account.Type == AccountTypeOAuth {

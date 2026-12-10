@@ -239,7 +239,7 @@ func universalOpenAICompatAccountSupportsShape(account *Account, shape Universal
 	case ShapeOpenAIAudioTranscription:
 		return SupportsNativeAudioTranscription(account)
 	case ShapeGemini:
-		return account.IsNewAPIVertexServiceAccount()
+		return account.IsNewAPIVertexServiceAccount() || account.IsNewAPIGeminiAPIKey()
 	case ShapeOpenAIEmbeddings:
 		return accountSupportsOpenAIRequestCapabilities(account, OpenAIEndpointCapabilityEmbeddings, "", false)
 	case ShapeOpenAIImages, ShapeOpenAIImagesEdit:

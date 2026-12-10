@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -40,4 +41,8 @@ func TestTkOpenAIImageEditsDispatch_NewAPIOpenAIRelayUsesImages(t *testing.T) {
 func TestTkOpenAIImageEditsDispatch_OtherNewAPIStaysGated(t *testing.T) {
 	require.Equal(t, "not_found", tkOpenAIImageEditsDispatch(service.PlatformNewAPI, false))
 	require.Equal(t, "not_found", tkOpenAIImageEditsDispatch(service.PlatformAnthropic, true))
+}
+
+func TestTkOpenAIImageGenerations_CandidateUsesNativeGeminiImagesDefaultsFalse(t *testing.T) {
+	require.False(t, service.CandidateUsesNativeGeminiImages(context.Background()))
 }

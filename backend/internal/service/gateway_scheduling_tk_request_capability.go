@@ -20,7 +20,7 @@ func accountSupportsNativeGeminiVertexRequirement(ctx context.Context, account *
 	if account == nil {
 		return false
 	}
-	return !nativeGeminiVertexAccountRequired(ctx) || account.IsNewAPIVertexServiceAccount()
+	return !nativeGeminiVertexAccountRequired(ctx) || account.IsNewAPIVertexServiceAccount() || account.IsNewAPIGeminiAPIKey()
 }
 
 func filterAccountsForNativeGeminiVertexRequirement(ctx context.Context, accounts []Account) []Account {

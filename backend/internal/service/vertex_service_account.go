@@ -76,6 +76,17 @@ func (a *Account) IsNewAPIVertexServiceAccount() bool {
 		a.IsVertexServiceAccount()
 }
 
+// IsNewAPIGeminiAPIKey identifies supplier-managed/newapi API-key accounts
+// backed by a native Gemini channel (channel_type=24). Keeping platform,
+// account type, and channel checks together prevents non-Gemini newapi
+// channels from gaining native Gemini endpoint or image-adapter behavior.
+func (a *Account) IsNewAPIGeminiAPIKey() bool {
+	return a != nil &&
+		a.Platform == PlatformNewAPI &&
+		a.Type == AccountTypeAPIKey &&
+		a.ChannelType == newapiconstant.ChannelTypeGemini
+}
+
 func (a *Account) VertexProjectID() string {
 	if a == nil {
 		return ""
