@@ -62,7 +62,7 @@ approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默�
 - 候选准入与 Plan 不变；非法 TTL 的 400 在转发阶段给出，与既有 `validateVolcKimiRequestLimits` 同一时机。
 - 实现须同步 `scripts/sentinels/gateway-tk.json` 中 `kimi_cache_write_tk.go` 的 `must_contain`（现含 `ttl = "5m"`）并为新增 apicompat 函数补哨兵。
 
-**验证**：扩展 `kimi_cache_write_tk_test.go` 现有夹具，断言上游请求体、usage 分桶、响应头：
+**验证**：`kimi_cache_ttl_carry_tk_test.go` 复用 `kimi_cache_write_tk_test.go` 的夹具，断言上游请求体、usage 分桶、响应头：
 
 | 场景 | 期望 |
 |---|---|
