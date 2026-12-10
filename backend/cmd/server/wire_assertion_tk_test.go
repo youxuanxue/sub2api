@@ -160,3 +160,19 @@ func TestProvideTKPricingMissingNotifier_NilForwardersAreNoOp(t *testing.T) {
 		}
 	})
 }
+
+func TestProvideTKTrafficProfileRouting_WiresGatewayService(t *testing.T) {
+	gw := &service.GatewayService{}
+	require.False(t, gw.HasTrafficProfileConfigStore(), "baseline: bare GatewayService has no traffic profile config store")
+
+	ready := service.ProvideTKTrafficProfileRouting(gw, nil, nil, nil)
+	_ = ready
+	require.True(t, gw.HasTrafficProfileConfigStore(), "after Provide: traffic profile config store must be wired")
+	require.Equal(t, service.TrafficProfileModeShadow, gw.TrafficProfileConfig(t.Context()).Mode)
+}
+
+func TestProvideTKTrafficProfileRouting_NilGatewayIsNoOp(t *testing.T) {
+	require.NotPanics(t, func() {
+		_ = service.ProvideTKTrafficProfileRouting(nil, nil, nil, nil)
+	})
+}

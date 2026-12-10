@@ -66,6 +66,7 @@ func (s *GatewayService) gatewayCandidates(ctx context.Context, accounts []Accou
 		candidates = append(candidates, acc)
 	}
 	candidates = tkRecoverAnthropicCandidatesFromWindowDropped(candidates, windowDropped, time.Now())
+	candidates = tkFilterCandidatesByTrafficProfile(ctx, candidates)
 
 	return candidates
 }

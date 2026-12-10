@@ -363,6 +363,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			}
 			routingCandidates = append(routingCandidates, account)
 		}
+		routingCandidates = tkFilterCandidatesByTrafficProfile(ctx, routingCandidates)
 
 		if s.debugModelRoutingEnabled() {
 			logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] routed candidates: group_id=%v model=%s routed=%d candidates=%d filtered(excluded=%d missing=%d unsched=%d platform=%d model_scope=%d model_mapping=%d channel_restricted=%d window_cost=%d)",
@@ -390,7 +391,12 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 						var stickyCacheMissReason string
 
 						eligibilityReason := s.gatewayAccountEligibilityReason(ctx, stickyAccount, platform, useMixed, requestedModel, true)
+						clearStickyTrafficProfile := tkShouldClearStickyForTrafficProfile(ctx, stickyAccount)
+						if clearStickyTrafficProfile && s.cache != nil {
+							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+						}
 						gatePass := eligibilityReason == "" &&
+							!clearStickyTrafficProfile &&
 							!s.tkShouldClearStickyForSaturation(ctx, stickyAccount, sessionHash, requestedModel) &&
 							s.isAccountSchedulableForWindowCost(ctx, stickyAccount, true)
 
@@ -558,7 +564,8 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			if ok {
 				// 检查账户是否需要清理粘性会话绑定
 				clearSticky := shouldClearStickySession(account, requestedModel) ||
-					s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel)
+					s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel) ||
+					tkShouldClearStickyForTrafficProfile(ctx, account)
 				if clearSticky {
 					slog.Debug("sticky.layer1_5_no_routing_clear",
 						"account_id", accountID,
@@ -738,7 +745,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		}
 
 		s.computeAnthropicSaturationPenalties(ctx, available, requestedModel)
-		computeAnthropicKiroPenalties(available, requestedModel)
+		computeAnthropicKiroPenalties(ctx, available, requestedModel)
 
 		// 分层过滤选择：优先级 →（可选）最早重置 → 负载率 → LRU
 		for len(available) > 0 {
@@ -1797,7 +1804,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 					account, err := s.getSchedulableAccount(ctx, accountID)
 					// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
 					if err == nil {
-						clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel)
+						clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel) || tkShouldClearStickyForTrafficProfile(ctx, account)
 						if clearSticky {
 							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 						}
@@ -1888,7 +1895,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 				account, err := s.getSchedulableAccount(ctx, accountID)
 				// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
 				if err == nil {
-					clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel)
+					clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel) || tkShouldClearStickyForTrafficProfile(ctx, account)
 					if clearSticky {
 						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 					}
@@ -1997,7 +2004,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 					account, err := s.getSchedulableAccount(ctx, accountID)
 					// 检查账号分组归属和有效性：原生平台直接匹配，antigravity 需要启用混合调度
 					if err == nil {
-						clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel)
+						clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel) || tkShouldClearStickyForTrafficProfile(ctx, account)
 						if clearSticky {
 							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 						}
@@ -2086,7 +2093,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 				account, err := s.getSchedulableAccount(ctx, accountID)
 				// 检查账号分组归属和有效性：原生平台直接匹配，antigravity 需要启用混合调度
 				if err == nil {
-					clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel)
+					clearSticky := shouldClearStickySession(account, requestedModel) || s.tkShouldClearStickyForSaturation(ctx, account, sessionHash, requestedModel) || tkShouldClearStickyForTrafficProfile(ctx, account)
 					if clearSticky {
 						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 					}

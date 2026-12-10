@@ -224,6 +224,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	poolDenials := newCompositePoolPlatformDenials()
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
 	selectionCtx := c.Request.Context()
+	trafficProfileLogged := false
 
 	for {
 		// Per-attempt routing clock: a loop-level start would include prior
@@ -284,6 +285,10 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		account := selection.Account
+		if !trafficProfileLogged {
+			trafficProfileLogged = true
+			tkLogTrafficProfileDecision(c, apiKey, subject.UserID, "/v1/chat/completions", reqModel, account)
+		}
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.openAISecurityAuditError) {
 			return
 		}

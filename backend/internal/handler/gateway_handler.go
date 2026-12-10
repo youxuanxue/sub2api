@@ -384,6 +384,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	}
 	// 判断是否真的绑定了粘性会话：有 sessionKey 且已经绑定到某个账号
 	hasBoundSession := sessionKey != "" && sessionBoundAccountID > 0
+	tkAttachTrafficProfile(c, h.gatewayService, apiKey, subject.UserID, "/v1/messages", reqModel, parsedReq, body, isClaudeCodeClient, hasBoundSession)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, platform, apiKey.GroupID, sessionKey)
 
 	if platform == service.PlatformAnthropic {
@@ -444,6 +445,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// fs.FailedAccountIDs 会被退避重试重置，不能用作这个集合。
 	var attemptedAccountIDs []int64
 	upstreamServedSession := false
+	trafficProfileLogged := false
 	defer func() {
 		if upstreamServedSession {
 			return
@@ -526,6 +528,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			account := selection.Account
+			if !trafficProfileLogged {
+				trafficProfileLogged = true
+				tkLogTrafficProfileDecision(c, schedAPIKey, subject.UserID, "/v1/messages", reqModel, account)
+			}
 			if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicSecurityAuditError) {
 				return
 			}

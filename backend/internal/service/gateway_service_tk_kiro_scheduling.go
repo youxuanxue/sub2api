@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"strings"
 )
 
@@ -44,16 +45,28 @@ func tkKiroSelectionPenalty(account *Account, requestedModel string) int {
 	return tkKiroNativeModelPenalty
 }
 
-// computeAnthropicKiroPenalties folds native-first preference into the
-// existing saturationPenalty slot when the stub penalty is strictly larger.
-func computeAnthropicKiroPenalties(candidates []accountWithLoad, requestedModel string) {
+// computeAnthropicKiroPenalties folds native-first preference and
+// traffic-profile coding_interactive Kiro preference into the existing
+// saturationPenalty slot.
+func computeAnthropicKiroPenalties(ctx context.Context, candidates []accountWithLoad, requestedModel string) {
 	if len(candidates) == 0 || strings.TrimSpace(requestedModel) == "" {
 		return
+	}
+	preferKiro := false
+	if decision, ok := TrafficProfileDecisionFromContext(ctx); ok && decision != nil &&
+		decision.Mode == TrafficProfileModeEnforce &&
+		decision.PreferKiro &&
+		decision.RoutingPreference != RoutingPreferenceTokenseaFirst &&
+		kiroSupportsModel(requestedModel) {
+		preferKiro = true
 	}
 	for i := range candidates {
 		penalty := tkKiroSelectionPenalty(candidates[i].account, requestedModel)
 		if penalty > candidates[i].saturationPenalty {
 			candidates[i].saturationPenalty = penalty
+		}
+		if preferKiro && candidates[i].account != nil && !candidates[i].account.IsKiro() {
+			candidates[i].saturationPenalty += tkTrafficProfilePreferKiroPenalty
 		}
 	}
 }

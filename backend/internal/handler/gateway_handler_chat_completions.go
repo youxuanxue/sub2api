@@ -203,6 +203,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupUsesGeminiCompat && selectionSessionHash != "" {
 		selectionSessionHash = "gemini:" + selectionSessionHash
 	}
+	h.tkAttachDirectChatCompletionsTrafficProfile(c, apiKey, subject.UserID, reqModel, parsedReq, body, selectionSessionHash)
 	// composite 账号池请求状态（B2：generic CC 循环池化）。池激活判定与 generic
 	// 调度器共用同一谓词（ctx 携带候选池且无 resolved 平台）；非池请求 poolDenials
 	// 恒为空、attempt 策略与委派分支不生效，整条路径零变化。
@@ -222,6 +223,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	schedAPIKey := apiKey
 	schedChannelMapping := channelMapping
 	schedReqModel := reqModel
+	trafficProfileLogged := false
 
 	for {
 		routingStart := time.Now()
@@ -278,6 +280,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		if !trafficProfileLogged {
+			trafficProfileLogged = true
+			tkLogTrafficProfileDecision(c, schedAPIKey, subject.UserID, "/v1/chat/completions", reqModel, account)
+		}
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.openAISecurityAuditError) {
 			return
 		}
