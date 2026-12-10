@@ -417,7 +417,11 @@ effort mapping when a Chat hop is legal.
 removed from the effective request and the plan is marked
 `responses_chat_drop_unsupported_fields` (compatibility rank 1). Native
 `responses` keeps those fields at rank 0, so selection prefers an account that
-can serve them unchanged. An HTTP or first-frame WebSocket
+can serve them unchanged. `prompt_cache_options` is not in that list: the Plan
+neither drops nor ranks on it, and the Responses→Chat converter does not carry
+it. Only Kimi cache-TTL requests are carried onto the Chat body by the service
+layer, owned by `kimi-cache-write-metering.md`; every other upstream still
+loses it at the converter. An HTTP or first-frame WebSocket
 `previous_response_id` with no binding for the authenticated user, a failed
 binding lookup, or a message id in that field is removed before that ranking
 and is not forwarded, so it cannot resume another user's upstream history; a

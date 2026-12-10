@@ -78,6 +78,9 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		chatReq.Temperature = nil
 		chatReq.TopP = nil
 	}
+	if err := applyKimiMessagesCacheTTL(c, account, upstreamModel, &anthropicReq, chatReq); err != nil {
+		return nil, err
+	}
 	chatReq.ReasoningEffort = openAICompatAnthropicReasoningEffort(&anthropicReq, upstreamModel, chatReq.ReasoningEffort)
 	chatReq.Stream = clientStream
 	if clientStream {

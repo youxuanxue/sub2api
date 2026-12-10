@@ -21559,11 +21559,32 @@
       "must_contain": [
         "func newKimiCacheWriteMeter(",
         "kimiCacheWriteHeader5m = \"Msh-Usage-Cache-Write-Tokens-5m\"",
-        "ttl = \"5m\"",
+        "ttl = kimiCacheTTL5m",
         "u.CacheCreation1hTokens = write",
-        "func settleKimiCacheWriteOnChatPayload("
+        "func settleKimiCacheWriteOnChatPayload(",
+        "func kimiCacheTTLValid(",
+        "func applyKimiMessagesCacheTTL(",
+        "func carryKimiResponsesCacheOptions("
       ],
-      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, and settlement on the shared Chat Completions path (native CC and Messages/Responses→Chat). See docs/approved/kimi-cache-write-metering.md."
+      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, settlement on the shared Chat Completions path (native CC and Messages/Responses→Chat), and the single TTL-validity owner plus Messages/Responses TTL carry. See docs/approved/kimi-cache-write-metering.md."
+    },
+    {
+      "path": "backend/internal/service/kimi_cache_ttl_carry_tk_test.go",
+      "must_contain": [
+        "func TestKimiMessagesCacheTTLCarriedToUpstream(",
+        "func TestKimiMessagesInvalidCacheTTLRejected(",
+        "func TestKimiResponsesCacheOptionsCarriedToUpstream(",
+        "func TestKimiResponsesInvalidCacheOptionsRejected(",
+        "func TestKimiCacheTTLCarryLeavesOutOfScopeRequestsUntouched("
+      ],
+      "rationale": "Preserve Messages/Responses→Chat cache TTL carry so Kimi 1h requests are not silently metered as 5m."
+    },
+    {
+      "path": "backend/internal/pkg/apicompat/anthropic_cache_control_ttl.go",
+      "must_contain": [
+        "func AnthropicCacheControlTTLs("
+      ],
+      "rationale": "Single owner for extracting client-requested Anthropic cache_control TTLs (top level, tools, system, message and nested blocks)."
     },
     {
       "path": "backend/internal/service/kimi_cache_write_tk_test.go",

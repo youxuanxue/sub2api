@@ -100,6 +100,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		chatReq.Temperature = nil
 		chatReq.TopP = nil
 	}
+	carryKimiResponsesCacheOptions(account, upstreamModel, &responsesReq, chatReq)
 	if clientStream {
 		chatReq.StreamOptions = &apicompat.ChatStreamOptions{IncludeUsage: true}
 	}
