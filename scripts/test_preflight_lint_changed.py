@@ -69,6 +69,18 @@ class LintSelectionTest(unittest.TestCase):
     def test_golangci_config_forces_the_whole_module(self) -> None:
         self.assertEqual(lint.classify(["backend/.golangci.yml"]), "FULL")
 
+    def test_new_api_ref_forces_the_whole_module(self) -> None:
+        self.assertEqual(lint.classify([".new-api-ref"]), "FULL")
+
+    def test_pricing_overlay_json_only_skips_lint(self) -> None:
+        self.assertEqual(
+            lint.classify(
+                ["backend/internal/service/tk_pricing_overlay.json"],
+                with_rdeps=True,
+            ),
+            "SKIP",
+        )
+
     def test_non_go_change_skips_lint(self) -> None:
         self.assertEqual(lint.classify(["frontend/src/App.vue", "backend/README.md"]), "SKIP")
 
@@ -84,6 +96,78 @@ class LintSelectionTest(unittest.TestCase):
                 root=root,
             )
         self.assertEqual(decision, "./internal/service")
+
+    def test_with_rdeps_expands_transitive_imports_and_test_imports(self) -> None:
+        mod = "example.com/mod"
+        go_list_output = "\n".join([
+            f"{mod}/internal/leaf [fmt] [] []",
+            f"{mod}/internal/mid [{mod}/internal/leaf] [] []",
+            f"{mod}/internal/top [{mod}/internal/mid] [] []",
+            f"{mod}/internal/testconsumer [] [{mod}/internal/mid] []",
+            f"{mod}/internal/xtestconsumer [] [] [{mod}/internal/leaf]",
+            f"{mod}/internal/unrelated [fmt] [] []",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "backend" / "internal" / "leaf").mkdir(parents=True)
+            decision = lint.classify(
+                ["backend/internal/leaf/leaf.go"],
+                root=root,
+                with_rdeps=True,
+                go_list_output=go_list_output,
+                module_path=mod,
+            )
+        self.assertEqual(
+            decision,
+            "./internal/leaf ./internal/mid ./internal/testconsumer ./internal/top ./internal/xtestconsumer",
+        )
+
+    def test_with_rdeps_falls_back_to_full_on_deleted_package(self) -> None:
+        mod = "example.com/mod"
+        go_list_output = f"{mod}/internal/service [fmt] [] []\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "backend" / "internal" / "service").mkdir(parents=True)
+            decision = lint.classify(
+                ["backend/internal/service/live.go", "backend/internal/deleted/gone.go"],
+                root=root,
+                with_rdeps=True,
+                go_list_output=go_list_output,
+                module_path=mod,
+            )
+        self.assertEqual(decision, "FULL")
+
+    def test_strict_deleted_falls_back_to_full_on_deleted_package(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "backend").mkdir(parents=True)
+            decision = lint.classify(
+                ["backend/internal/deleted/gone.go"],
+                root=root,
+                strict_deleted=True,
+            )
+        self.assertEqual(decision, "FULL")
+
+    def test_with_rdeps_falls_back_to_full_when_changed_pkg_absent_from_go_list(self) -> None:
+        mod = "example.com/mod"
+        go_list_output = f"{mod}/internal/service [fmt] [] []\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "backend" / "internal" / "integration").mkdir(parents=True)
+            decision = lint.classify(
+                ["backend/internal/integration/e2e_test.go"],
+                root=root,
+                with_rdeps=True,
+                go_list_output=go_list_output,
+                module_path=mod,
+            )
+        self.assertEqual(decision, "FULL")
+
+    def test_collect_paths_strict_returns_none_when_base_ref_is_invalid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            self.assertIsNone(lint.collect_paths_strict(root, "origin/nonexistent-ref"))
 
     def test_pending_and_untracked_go_files_are_collected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

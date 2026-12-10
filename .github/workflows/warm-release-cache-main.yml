@@ -4,14 +4,17 @@ name: Warm Release Cache
 # stays correct on a miss. This workflow is acceleration, not a required gate.
 #
 # Cadence: do NOT re-warm on every `backend/**/*.go` push — that was the largest
-# discretionary Actions spender. Private Actions budget: no schedule; warm only
-# when go.mod/go.sum change on main (or manual workflow_dispatch).
+# discretionary Actions spender. Private Actions budget: warm on go.mod/go.sum
+# pushes to main, on a bounded 2x/week freshness schedule (Mon/Thu 04:27 UTC),
+# and on manual workflow_dispatch so Go build caches stay fresh without rot.
 on:
   push:
     branches: [main]
     paths:
       - 'backend/go.mod'
       - 'backend/go.sum'
+  schedule:
+    - cron: '27 4 * * 1,4'
   workflow_dispatch:
 
 permissions:

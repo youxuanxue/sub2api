@@ -30,6 +30,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             with self.subTest(path=path):
                 result = changed_surfaces.classify([path])
                 self.assertTrue(result["backend"])
+                self.assertTrue(result["backend_integration"])
                 self.assertTrue(result["ops"])
                 self.assertTrue(result["preflight_go"])
                 self.assertFalse(result["all"])
@@ -40,6 +41,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["backend/internal/service/account_service.go"]),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -49,11 +51,44 @@ class ChangedSurfacesTest(unittest.TestCase):
             },
         )
 
+    def test_pricing_overlay_data_only_skips_backend_integration(self) -> None:
+        self.assertEqual(
+            changed_surfaces.classify(
+                [
+                    "backend/internal/service/tk_pricing_overlay.json",
+                    "backend/internal/service/pricing_service_tk_overlay_test.go",
+                    "docs/pricing.md",
+                ]
+            ),
+            {
+                "backend": True,
+                "backend_integration": False,
+                "frontend": False,
+                "deploy": False,
+                "ops": False,
+                "contracts": False,
+                "preflight_go": True,
+                "all": False,
+            },
+        )
+
+    def test_pricing_overlay_with_non_test_go_code_runs_backend_integration(self) -> None:
+        result = changed_surfaces.classify(
+            [
+                "backend/internal/service/tk_pricing_overlay.json",
+                "backend/internal/service/pricing_service.go",
+            ]
+        )
+        self.assertTrue(result["backend"])
+        self.assertTrue(result["backend_integration"])
+        self.assertFalse(result["all"])
+
     def test_frontend_change_runs_frontend_jobs_only(self) -> None:
         self.assertEqual(
             changed_surfaces.classify(["frontend/src/views/admin/Accounts.vue"]),
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": True,
                 "deploy": False,
                 "ops": False,
@@ -68,6 +103,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["deploy/tests/docker-runtime-resources-test.sh"]),
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": True,
                 "ops": False,
@@ -82,6 +118,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["backend/internal/server/routes/user.go"]),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -96,6 +133,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["backend/internal/observability/qa/bundle/service.go"]),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": False,
                 "deploy": False,
                 "ops": True,
@@ -110,6 +148,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["docs/runbook.md"]),
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -124,6 +163,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify([".cache/fingerprint/client-release-watch.json"]),
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -143,6 +183,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             ),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -157,6 +198,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["backend/go.mod", "frontend/pnpm-lock.yaml"]),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": True,
                 "deploy": False,
                 "ops": False,
@@ -172,6 +214,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             result,
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -187,6 +230,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             result,
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -202,6 +246,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             result,
             {
                 "backend": False,
+                "backend_integration": False,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -216,6 +261,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             changed_surfaces.classify(["backend/migrations/001.sql"]),
             {
                 "backend": True,
+                "backend_integration": True,
                 "frontend": False,
                 "deploy": False,
                 "ops": False,
@@ -251,6 +297,7 @@ class ChangedSurfacesTest(unittest.TestCase):
             set(result),
             {
                 "backend",
+                "backend_integration",
                 "frontend",
                 "deploy",
                 "ops",

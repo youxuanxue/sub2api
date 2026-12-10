@@ -31,6 +31,7 @@ class BackendCIRoutingTest(unittest.TestCase):
             set(outputs),
             {
                 "backend",
+                "backend_integration",
                 "frontend",
                 "deploy",
                 "ops",
@@ -44,7 +45,7 @@ class BackendCIRoutingTest(unittest.TestCase):
         expected = {
             "shell": "deploy",
             "test-unit": "backend",
-            "test-integration": "backend",
+            "test-integration": "backend_integration",
             "golangci-lint": "backend",
             "backend-security": "backend",
             "frontend": "frontend",
@@ -630,6 +631,26 @@ class BackendCIRoutingTest(unittest.TestCase):
             if step.get("uses") == "golangci/golangci-lint-action@v9"
         )
         self.assertEqual(lint_action["with"]["skip-cache"], "true")
+        self.assertIs(lint_action["with"]["only-new-issues"], False)
+
+    def test_lint_scopes_pull_requests_with_rdeps_and_keeps_push_full(self) -> None:
+        steps = self.jobs["golangci-lint"]["steps"]
+        precheck = next(step for step in steps if step.get("id") == "lint_precheck")
+        scope = next(step for step in steps if step.get("id") == "lint_scope")
+        lint_action = next(
+            step
+            for step in steps
+            if step.get("uses") == "golangci/golangci-lint-action@v9"
+        )
+        self.assertIn('"$EVENT_NAME" != "pull_request"', precheck["run"])
+        self.assertIn("lint-changed-go.py --packages --base", precheck["run"])
+        self.assertIn("--strict", precheck["run"])
+        self.assertIn('"$EVENT_NAME" != "pull_request"', scope["run"])
+        self.assertIn("targets=./...", scope["run"])
+        self.assertIn("lint-changed-go.py --packages --with-rdeps", scope["run"])
+        self.assertIn("steps.lint_scope.outputs.targets", lint_action["with"]["args"])
+        self.assertIn("steps.lint_scope.outputs.mode != 'skip'", lint_action["if"])
+        self.assertIn("steps.lint_precheck.outputs.skip != 'true'", lint_action["if"])
 
     def test_unit_target_uses_go_cache_by_default(self) -> None:
         result = subprocess.run(
