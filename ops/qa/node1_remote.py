@@ -49,6 +49,19 @@ SSH_OPTIONS = (
     "-o", "ServerAliveInterval=30",
     "-o", "ServerAliveCountMax=3",
 )
+# Read-only probe timeouts: the remote GNU timeout (+ kill grace) is strictly
+# shorter than the local subprocess timeout so node1 always reaps its own probe
+# instead of leaking PPID=1 orphan processes under disk or network stalls.
+PROBE_CLIENT_TIMEOUT_SECONDS = 120
+PROBE_REMOTE_TIMEOUT_SECONDS = 90
+PROBE_REMOTE_KILL_AFTER_SECONDS = 10
+
+# Must match ops/backup/node1_storage_policy.QA_CAP_BYTES (6 TiB). When total
+# filesystem used bytes are below QA_CAP_BYTES minus headroom, df -B1 alone is
+# an O(1) conservative upper bound on QA usage and avoids any directory walk.
+QA_CAP_BYTES = 6 * 1024**4
+QA_CAP_FAST_HEADROOM_BYTES = 128 * 1024**3
+QA_CAP_FAST_THRESHOLD_BYTES = QA_CAP_BYTES - QA_CAP_FAST_HEADROOM_BYTES
 
 
 class RemoteError(RuntimeError):
@@ -116,6 +129,15 @@ printf '{{"ok":true,"already_present":false,"manifest_sha256":"%s","file_count":
 """
 
 
+def _remote_probe_command(key: Path, jump: str, target: str, shell: str) -> list[str]:
+    """Wrap a read-only remote shell in GNU timeout shorter than client timeout."""
+    return [
+        *ssh_command(key, jump, target),
+        "timeout", "-k", f"{PROBE_REMOTE_KILL_AFTER_SECONDS}s",
+        f"{PROBE_REMOTE_TIMEOUT_SECONDS}s", shell, "-s",
+    ]
+
+
 def _read_probe(command: list[str], script: str, operation: str) -> subprocess.CompletedProcess:
     """Retry bounded, read-only SSH probes after a jump-host disconnect.
 
@@ -127,13 +149,22 @@ def _read_probe(command: list[str], script: str, operation: str) -> subprocess.C
     for attempt in range(1, attempts + 1):
         try:
             result = subprocess.run(command, input=script, text=True,
-                                    capture_output=True, check=False, timeout=120)
+                                    capture_output=True, check=False,
+                                    timeout=PROBE_CLIENT_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            error = "timed out after 120 seconds"
+            error = f"timed out after {PROBE_CLIENT_TIMEOUT_SECONDS} seconds"
         else:
             if result.returncode == 0:
                 return result
             error = (result.stderr or result.stdout).strip()[-600:]
+            if not error:
+                if result.returncode == 124:
+                    error = (
+                        f"remote probe timed out after "
+                        f"{PROBE_REMOTE_TIMEOUT_SECONDS} seconds (exit 124)"
+                    )
+                else:
+                    error = f"exit status {result.returncode}"
         print(json.dumps({"event": "qa_archive_probe_failed", "operation": operation,
                           "attempt": attempt, "attempts": attempts, "error": error}),
               file=sys.stderr, flush=True)
@@ -143,24 +174,87 @@ def _read_probe(command: list[str], script: str, operation: str) -> subprocess.C
         f"node1 {operation} probe failed after {attempts} attempts: {error}")
 
 
+def _capacity_script(
+    remote_root: str,
+    *,
+    fast_cap_threshold_bytes: int = QA_CAP_FAST_THRESHOLD_BYTES,
+) -> str:
+    """Build the O(1)/O(hours) node1 capacity probe script.
+
+    Never walks individual payload blobs under ``qa-raw`` (which grow to
+    millions of small files on spinning HDD and caused 120s timeouts + orphan
+    ``find`` pileups). Instead:
+
+    1. Fast path O(1): ``df -B1 --output=size,used,avail`` reports total
+       filesystem ``used`` bytes. Because ``qa-raw`` resides on that volume,
+       ``fs_used`` is a conservative upper bound on ``qa_used_bytes``; while
+       ``fs_used < fast_cap_threshold_bytes``, no directory traversal occurs.
+    2. Fallback path O(hours): once total filesystem usage approaches the 6 TiB
+       QA cap (e.g., due to DB backups sharing the volume), sum ``total_bytes``
+       strictly from fixed-depth hour ``manifest.json`` files (v1 and v2
+       layouts), reading only the file tail where sorted JSON writes
+       ``total_bytes`` and never descending into ``qa_blobs`` or ``qa_dlq``.
+    """
+    if fast_cap_threshold_bytes < 0:
+        raise ValueError("fast_cap_threshold_bytes cannot be negative")
+    quoted_root = shlex.quote(remote_root)
+    return f"""
+set -euo pipefail
+root={quoted_root}
+cap_fast_threshold={fast_cap_threshold_bytes}
+mkdir -p "$root/receipts" "$root/qa-raw"
+df_line=$(df -B1 --output=size,used,avail "$root/qa-raw" | tail -1)
+read -r total fs_used free <<<"$df_line"
+if [ "$fs_used" -lt "$cap_fast_threshold" ]; then
+  used="$fs_used"
+else
+  used=$(python3 - "$root/qa-raw" <<'PY'
+import glob, json, os, re, sys
+
+qa_root = sys.argv[1]
+patterns = (
+    os.path.join(qa_root, "*", "[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]", "manifest.json"),
+    os.path.join(qa_root, "*", "sources", "*", "[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]", "manifest.json"),
+)
+tail_re = re.compile(rb'"total_bytes"\\s*:\\s*(\\d+)')
+total = 0
+for pattern in patterns:
+    for path in glob.iglob(pattern):
+        if os.path.islink(path):
+            continue
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - 512))
+                tail = fh.read()
+                bracket = tail.rfind(b"]")
+                match = tail_re.search(tail[bracket:]) if bracket != -1 else None
+                if match:
+                    val = int(match.group(1))
+                else:
+                    fh.seek(0)
+                    val = int(json.load(fh).get("total_bytes", 0))
+                if val > 0:
+                    total += val
+        except (OSError, ValueError, TypeError):
+            continue
+print(total)
+PY
+)
+fi
+printf '{{"total_bytes":%s,"free_bytes":%s,"qa_used_bytes":%s}}\\n' "$total" "$free" "$used"
+"""
+
+
 def remote_capacity(key: Path, jump: str, target: str, remote_root: str) -> dict:
-    """Free space and QA receipt usage ON NODE1, not on the sending host.
+    """Free space and QA usage ON NODE1, not on the sending host.
 
     The local capacity policy measures the local filesystem, which in remote
     mode is the production disk and says nothing about the archive volume.
     """
-    script = f"""
-set -eu
-root={shlex.quote(remote_root)}
-mkdir -p "$root/receipts" "$root/qa-raw"
-read -r total free <<EOF2
-$(df -B1 --output=size,avail "$root" | tail -1)
-EOF2
-used=$(find "$root/qa-raw" -type f -printf '%s\\n' 2>/dev/null | awk '{{t+=$1}} END {{print t+0}}')
-printf '{{"total_bytes":%s,"free_bytes":%s,"qa_used_bytes":%s}}\\n' "$total" "$free" "$used"
-"""
-    result = _read_probe([*ssh_command(key, jump, target), "bash", "-s"],
-                         script, "capacity")
+    result = _read_probe(_remote_probe_command(key, jump, target, "bash"),
+                         _capacity_script(remote_root), "capacity")
     try:
         return json.loads(result.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
@@ -187,7 +281,7 @@ def remote_manifest_digest(key: Path, jump: str, target: str, remote_dir: str) -
         f'  echo ABSENT\n'
         f'fi\n'
     )
-    command = ssh_command(key, jump, target) + ["sh", "-s"]
+    command = _remote_probe_command(key, jump, target, "sh")
     result = _read_probe(command, script, "manifest")
     answer = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
     if answer == "ABSENT":
