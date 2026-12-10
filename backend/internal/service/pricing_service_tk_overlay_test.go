@@ -846,7 +846,6 @@ func TestTKPricingOverlay_GeminiTrafficAliasesSharePriceOwner(t *testing.T) {
 }
 
 func TestTKPricingOverlay_GeminiNanoBanana3PricingAndAlias(t *testing.T) {
-	resetPricingRegistrySnapshot(t)
 	pricingSvc := NewPricingService(&config.Config{}, nil)
 	billing := NewBillingService(&config.Config{}, pricingSvc)
 
