@@ -943,6 +943,8 @@ type GatewayService struct {
 	tkPricingAvailability        *PricingAvailabilityService
 	tkAnthropicSigPreemptCache   AnthropicSignaturePreemptCache
 	tkAnthropicSaturationCounter AnthropicSaturationCounterCache
+	tkTrafficProfileCache        TrafficProfileCache
+	tkTrafficProfileConfig       *tkTrafficProfileConfigStore
 	tkPricingMissingNotifier     PricingMissingNotifier
 	tkPricingCatalog             *PricingCatalogService
 	kiroGateway                  *KiroGatewayService

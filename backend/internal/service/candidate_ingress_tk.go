@@ -54,6 +54,7 @@ func (r *UniversalRoutingResolver) PrepareCandidateIngress(c *gin.Context, key *
 	ctx = SetClaudeDesktopGatewayClient(ctx, IsClaudeDesktopGatewayUserAgent(c.GetHeader("User-Agent")))
 	c.Request = c.Request.WithContext(ctx)
 	session := ""
+	var parsedForProfile *ParsedRequest
 	if shape == ShapeAnthropicMessages || shape == ShapeAnthropicCountTokens || shape == ShapeGemini {
 		platform := PlatformAnthropic
 		if shape == ShapeGemini {
@@ -63,9 +64,41 @@ func (r *UniversalRoutingResolver) PrepareCandidateIngress(c *gin.Context, key *
 			parsed.ExplicitStickyKey = StickyKeyFromClientHeaders(c.Request.Header)
 			parsed.SessionContext = &SessionContext{ClientIP: ip.GetClientIP(c), UserAgent: c.GetHeader("User-Agent"), APIKeyID: key.ID}
 			session = r.candidateGateway.GenerateSessionHash(parsed)
+			parsedForProfile = parsed
 		}
 	} else {
 		session = r.candidateOpenAI.GenerateSessionHash(c, body)
+	}
+	if r.candidateGateway != nil && r.candidateGateway.TrafficProfileShouldClassify(ctx, model) {
+		if parsedForProfile == nil && len(body) > 0 {
+			parsedForProfile, _ = ParseGatewayRequest(NewRequestBodyRef(body), "chat_completions")
+		}
+		hasBoundSession := false
+		if session != "" && r.candidateGateway.cache != nil {
+			if boundID, err := r.candidateGateway.cache.GetSessionAccountID(ctx, 0, session); err == nil && boundID > 0 {
+				hasBoundSession = true
+			}
+		}
+		profileInput := TrafficProfileInput{
+			APIKeyID:          key.ID,
+			UserID:            key.UserID,
+			GroupID:           key.GroupID,
+			Endpoint:          path,
+			Model:             model,
+			UserAgent:         c.GetHeader("User-Agent"),
+			RoutingPreference: key.RoutingPreference,
+			IsClaudeCode:      IsClaudeCodeClient(ctx),
+			HasBoundSession:   hasBoundSession,
+			Body:              body,
+		}
+		if parsedForProfile != nil {
+			profileInput.HasTools = parsedForProfile.HasTools
+			profileInput.MsgCount = parsedForProfile.MessageCount
+			profileInput.SystemRaw = parsedForProfile.SystemRaw()
+			profileInput.MessagesRaw = parsedForProfile.MessagesRaw()
+		}
+		ctx, _ = r.candidateGateway.ClassifyAndAttachTrafficProfile(ctx, profileInput)
+		c.Request = c.Request.WithContext(ctx)
 	}
 	ctx, state, err := r.prepareCandidateRequest(ctx, key, shape, path, model, body, session, forcedPlatform, false, c.GetHeader("Content-Type"), candidateNewAPIPromptCacheSession(c, key, shape, model, body))
 	if err != nil {

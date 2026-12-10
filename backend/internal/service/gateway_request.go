@@ -106,7 +106,9 @@ var gatewayRequestBodySeed = maphash.MakeSeed()
 type gatewayRequestBodyState struct {
 	model, metadataUserID, outputEffort, speed string
 	stream, hasSystem, thinkingEnabled         bool
+	hasTools                                   bool
 	maxTokens                                  int
+	messageCount                               int
 	protocol                                   string
 	systemRange, messagesRange, inputRange     jsonRange
 	fingerprint                                uint64
@@ -115,7 +117,8 @@ type gatewayRequestBodyState struct {
 func (p *ParsedRequest) saveBodyState() {
 	p.Body.parsed = &gatewayRequestBodyState{
 		model: p.Model, metadataUserID: p.MetadataUserID, outputEffort: p.OutputEffort, speed: p.Speed,
-		stream: p.Stream, hasSystem: p.HasSystem, thinkingEnabled: p.ThinkingEnabled, maxTokens: p.MaxTokens,
+		stream: p.Stream, hasSystem: p.HasSystem, thinkingEnabled: p.ThinkingEnabled, hasTools: p.HasTools,
+		maxTokens: p.MaxTokens, messageCount: p.MessageCount,
 		protocol: p.protocol, systemRange: p.systemRange, messagesRange: p.messagesRange, inputRange: p.inputRange,
 		fingerprint: maphash.Bytes(gatewayRequestBodySeed, p.Body.Bytes()),
 	}
@@ -123,7 +126,8 @@ func (p *ParsedRequest) saveBodyState() {
 
 func (p *ParsedRequest) restoreBodyState(state *gatewayRequestBodyState) {
 	p.Model, p.MetadataUserID, p.OutputEffort, p.Speed = state.model, state.metadataUserID, state.outputEffort, state.speed
-	p.Stream, p.HasSystem, p.ThinkingEnabled, p.MaxTokens = state.stream, state.hasSystem, state.thinkingEnabled, state.maxTokens
+	p.Stream, p.HasSystem, p.ThinkingEnabled, p.HasTools = state.stream, state.hasSystem, state.thinkingEnabled, state.hasTools
+	p.MaxTokens, p.MessageCount = state.maxTokens, state.messageCount
 	p.protocol = state.protocol
 	p.systemRange, p.messagesRange, p.inputRange = state.systemRange, state.messagesRange, state.inputRange
 }
@@ -175,6 +179,8 @@ func clearGatewayRequestDerivedState(parsed *ParsedRequest) {
 	parsed.OutputEffort = ""
 	parsed.Speed = ""
 	parsed.MaxTokens = 0
+	parsed.HasTools = false
+	parsed.MessageCount = 0
 	parsed.systemRange = missingJSONRange()
 	parsed.messagesRange = missingJSONRange()
 	parsed.inputRange = missingJSONRange()
@@ -207,6 +213,7 @@ type gatewayRequestRootFields struct {
 	speed          gjson.Result
 	system         gjson.Result
 	messages       gjson.Result
+	tools          gjson.Result
 	input          gjson.Result
 	contents       gjson.Result
 	geminiSysParts gjson.Result
@@ -257,6 +264,10 @@ func scanGatewayRequestRoot(body []byte) gatewayRequestRootFields {
 		case "messages":
 			if !f.messages.Exists() {
 				f.messages = value
+			}
+		case "tools":
+			if !f.tools.Exists() {
+				f.tools = value
 			}
 		case "input":
 			if !f.input.Exists() {
@@ -368,6 +379,21 @@ func parseGatewayRequestBody(parsed *ParsedRequest, protocol string, validate bo
 		}
 	}
 
+	if fields.tools.Exists() && fields.tools.IsArray() {
+		fields.tools.ForEach(func(_, _ gjson.Result) bool {
+			parsed.HasTools = true
+			return false
+		})
+	}
+	if fields.messages.Exists() && fields.messages.IsArray() {
+		count := 0
+		fields.messages.ForEach(func(_, _ gjson.Result) bool {
+			count++
+			return count < 4
+		})
+		parsed.MessageCount = count
+	}
+
 	setGatewayRequestRangesFromFields(parsed, protocol, fields)
 	parsed.saveBodyState()
 	return nil
@@ -419,6 +445,8 @@ type ParsedRequest struct {
 	OutputEffort    string          // output_config.effort（Claude API 的推理强度控制）
 	Speed           string          // Anthropic speed（当前可计费值为 "fast"）
 	MaxTokens       int             // max_tokens 值（用于探测请求拦截）
+	HasTools        bool            // 顶层 tools 是否为非空 JSON 数组（O(1) 扫描）
+	MessageCount    int             // messages 数组元素数（封顶 >= 4，O(1) 扫描）
 	SessionContext  *SessionContext // 可选：请求上下文区分因子（nil 时行为不变）
 
 	// TK-only：粘性会话亲和与 ops 关联，上游无此特性。

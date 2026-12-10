@@ -39,6 +39,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideUpstream400StreakSentinel,
 	ProvideTKPricingMissingNotifier,
 	ProvideTKKiroCacheBilling,
+	ProvideTKTrafficProfileRouting,
 )
 
 // tkWireSettingServiceExtras applies TokenKey-only SettingService post-construction
@@ -428,4 +429,36 @@ func ProvideTKKiroCacheBilling(
 		kiroGw.SetKiroCacheBillingSetting(setting)
 	}
 	return TKKiroCacheBillingReady{}
+}
+
+// TKTrafficProfileRoutingReady is a wire sentinel proving that
+// GatewayService has had its Kiro vs External traffic-profile cache and
+// runtime setting store wired (initial load + SettingPubSub reload).
+type TKTrafficProfileRoutingReady struct{}
+
+// ProvideTKTrafficProfileRouting wires the Redis burst/bypass cache and
+// runtime JSON setting store (SettingKeyTKTrafficProfileRouting) onto
+// GatewayService post-construction. All deps are nil-safe (fail-open).
+func ProvideTKTrafficProfileRouting(
+	gw *GatewayService,
+	cache TrafficProfileCache,
+	settingService *SettingService,
+	pubsub SettingPubSub,
+) TKTrafficProfileRoutingReady {
+	if gw != nil {
+		gw.SetTrafficProfileCache(cache)
+		var getter func(ctx context.Context) (string, bool)
+		if settingService != nil {
+			getter = func(ctx context.Context) (string, bool) {
+				return settingService.GetRawSettingValue(ctx, SettingKeyTKTrafficProfileRouting)
+			}
+		}
+		store := newTKTrafficProfileConfigStore(getter)
+		if err := store.Reload(context.Background()); err != nil {
+			logger.LegacyPrintf("service.traffic_profile", "[TrafficProfile] initial config load failed: %v", err)
+		}
+		store.Subscribe(context.Background(), pubsub)
+		gw.SetTrafficProfileConfigStore(store)
+	}
+	return TKTrafficProfileRoutingReady{}
 }

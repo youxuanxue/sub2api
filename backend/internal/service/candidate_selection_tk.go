@@ -192,7 +192,14 @@ func (r *CandidateRequest) candidates(ctx context.Context, options candidateSele
 					continue
 				}
 				path.group = group
-				path.sticky = account.ID == accountStickyID || account.ID == r.continuationAccountID
+				sticky := account.ID == accountStickyID || account.ID == r.continuationAccountID
+				if sticky && account.ID != r.continuationAccountID && tkShouldClearStickyForTrafficProfile(ctx, account) {
+					sticky = false
+					if gw.cache != nil && r.session != "" && account.ID == stickyID {
+						_ = gw.cache.DeleteSessionAccountID(ctx, 0, r.session)
+					}
+				}
+				path.sticky = sticky
 				candidates = append(candidates, path)
 				reused++
 				supported = true
@@ -224,6 +231,12 @@ func (r *CandidateRequest) candidates(ctx context.Context, options candidateSele
 			continue
 		}
 		sticky := account.ID == accountStickyID || account.ID == r.continuationAccountID
+		if sticky && account.ID != r.continuationAccountID && tkShouldClearStickyForTrafficProfile(ctx, account) {
+			sticky = false
+			if gw.cache != nil && r.session != "" && account.ID == stickyID {
+				_ = gw.cache.DeleteSessionAccountID(ctx, 0, r.session)
+			}
+		}
 		var subscriptions, balances []Group
 		paths := make(map[int64]*candidateExecutionPath)
 		accountSupported := false
@@ -440,6 +453,7 @@ func (r *CandidateRequest) selectAccount(ctx context.Context, options candidateS
 func (r *CandidateRequest) selectAccountOnce(ctx context.Context, options candidateSelectOptions) (*AccountSelectionResult, error) {
 	defer BeginImageIngressPhase(ctx, ImageIngressSelection)()
 	paths, supported, evaluationErr := r.candidates(ctx, options)
+	paths = tkFilterCandidatePathsByTrafficProfile(ctx, paths)
 	capacityPlatform := r.capacityPlatformHint
 	if fp := strings.TrimSpace(r.forcePlatform); fp != "" {
 		capacityPlatform = fp
@@ -608,6 +622,9 @@ func candidatePathLess(key *APIKey, shape UniversalShape, counts, failureCounts 
 	}
 	if candidatePreferenceRank(key, a.account, a.model) != candidatePreferenceRank(key, b.account, b.model) {
 		return candidatePreferenceRank(key, a.account, a.model) < candidatePreferenceRank(key, b.account, b.model)
+	}
+	if ra, rb := candidateTrafficProfileRank(key, a, counts, failureCounts), candidateTrafficProfileRank(key, b, counts, failureCounts); ra != rb {
+		return ra < rb
 	}
 	pa, pb := candidateSelectionEffectivePriority(a.account, counts, failureCounts), candidateSelectionEffectivePriority(b.account, counts, failureCounts)
 	if pa != pb {
