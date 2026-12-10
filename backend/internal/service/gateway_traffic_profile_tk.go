@@ -449,6 +449,9 @@ func ClassifyTrafficProfile(
 	}
 
 	// Positive coding signals.
+	isCodingUA := tkIsCodingAgentUserAgent(input.UserAgent)
+	isExplicitCoding := input.IsClaudeCode || input.HasTools || isCodingUA
+	isMultiTurnSticky := input.MsgCount >= 4 && input.HasBoundSession
 	hasPositiveCoding := false
 	if input.IsClaudeCode {
 		hasPositiveCoding = true
@@ -458,30 +461,36 @@ func ClassifyTrafficProfile(
 		hasPositiveCoding = true
 		signals = append(signals, "has_tools")
 	}
-	if tkIsCodingAgentUserAgent(input.UserAgent) {
+	if isCodingUA {
 		hasPositiveCoding = true
 		signals = append(signals, "coding_ua")
 	}
-	if input.MsgCount >= 4 && input.HasBoundSession {
+	if isMultiTurnSticky {
 		hasPositiveCoding = true
 		signals = append(signals, "multi_turn_sticky")
 	}
 
 	// Negative batch/eval signals.
+	// Explicit coding agents (Claude Code / IDE UA / tool-calling) and already-bound
+	// multi-turn sticky sessions are protected from accidental bypass or mid-session
+	// cache invalidation (only explicit admin override:force_external bypasses them).
 	hasNegativeBatch := false
 	burstIncremented := false
 
-	// 1. Active Redis bypass_kiro TTL.
+	// 1. Active Redis bypass_kiro TTL (recorded for observability; does not override
+	// explicit coding agents or active multi-turn sticky sessions).
 	if cache != nil && input.APIKeyID > 0 {
 		if bypassed, err := cache.IsKiroBypassed(ctx, input.APIKeyID); err == nil && bypassed {
 			decision.BypassTTLActive = true
-			hasNegativeBatch = true
 			signals = append(signals, "bypass_ttl_active")
+			if !isExplicitCoding && !isMultiTurnSticky {
+				hasNegativeBatch = true
+			}
 		}
 	}
 
-	// 2. Per-key burst for non-sticky single-turn tool-less requests.
-	if !input.HasTools && !input.IsClaudeCode && !input.HasBoundSession && input.MsgCount <= 2 {
+	// 2. Per-key burst for non-sticky single-turn tool-less non-coding requests.
+	if !isExplicitCoding && !input.HasBoundSession && input.MsgCount <= 2 {
 		if cache != nil && input.APIKeyID > 0 {
 			if count, err := cache.IncrBurst(ctx, input.APIKeyID, cfg.BurstWindowSec); err == nil {
 				burstIncremented = true
@@ -497,9 +506,10 @@ func ClassifyTrafficProfile(
 		}
 	}
 
-	// 3. Lightweight bounded text scan — ONLY run when !hasTools && !isClaudeCode
-	// so coding agents incur zero regex overhead.
-	if !input.HasTools && !input.IsClaudeCode {
+	// 3. Lightweight bounded text scan — ONLY run when !isExplicitCoding && !isMultiTurnSticky
+	// so coding agents incur zero regex overhead and active multi-turn sessions never lose
+	// prompt cache mid-conversation.
+	if !isExplicitCoding && !isMultiTurnSticky {
 		text := extractBoundedTrafficProfileText(input.SystemRaw, input.MessagesRaw, input.Body)
 		if text != "" {
 			mcqHit := tkMatchesMCQPattern(text)

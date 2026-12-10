@@ -667,3 +667,59 @@ func TestTKTrafficProfile_RuntimeConfigTTLandPubSubReload(t *testing.T) {
 	require.Equal(t, TrafficProfileModeEnforce, cfg.Mode)
 	require.Equal(t, 5, cfg.BurstThreshold)
 }
+
+func TestTKTrafficProfile_Hardening_EdgeCases(t *testing.T) {
+	cfg := DefaultTrafficProfileRoutingConfig()
+	cfg.Mode = TrafficProfileModeEnforce
+	cfg.BurstThreshold = 3
+
+	t.Run("shared key bypass TTL does not kick explicit coding agent off Kiro", func(t *testing.T) {
+		cache := newFakeTrafficProfileCache()
+		require.NoError(t, cache.SetKiroBypass(context.Background(), 42, 1200))
+
+		d := ClassifyTrafficProfile(context.Background(), TrafficProfileInput{
+			APIKeyID:     42,
+			Model:        "claude-sonnet-4-6",
+			IsClaudeCode: true,
+			HasTools:     true,
+			MsgCount:     2,
+		}, cfg, cache)
+		require.Equal(t, TrafficProfileCodingInteractive, d.Profile)
+		require.False(t, d.EnforceBypassKiro)
+		require.True(t, d.PreferKiro)
+		require.True(t, d.BypassTTLActive, "TTL still surfaced for observability")
+	})
+
+	t.Run("multi-turn sticky session does not flip mid-conversation on exam text", func(t *testing.T) {
+		cache := newFakeTrafficProfileCache()
+		body := []byte(`{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"【题目】请选出正确答案\nA. 1\nB. 2\nC. 3\nD. 4"}]}`)
+		d := ClassifyTrafficProfile(context.Background(), TrafficProfileInput{
+			APIKeyID:        43,
+			Model:           "claude-sonnet-4-6",
+			HasBoundSession: true,
+			MsgCount:        6,
+			Body:            body,
+		}, cfg, cache)
+		require.Equal(t, TrafficProfileCodingInteractive, d.Profile)
+		require.False(t, d.EnforceBypassKiro)
+		require.False(t, d.BypassTTLActive)
+	})
+
+	t.Run("coding UA single-turn helper calls do not trip burst counter", func(t *testing.T) {
+		cache := newFakeTrafficProfileCache()
+		for i := 0; i < 6; i++ {
+			d := ClassifyTrafficProfile(context.Background(), TrafficProfileInput{
+				APIKeyID:  44,
+				Model:     "claude-sonnet-4-6",
+				UserAgent: "Cursor/1.2.3",
+				MsgCount:  1,
+			}, cfg, cache)
+			require.Equal(t, TrafficProfileCodingInteractive, d.Profile)
+			require.False(t, d.EnforceBypassKiro)
+			require.Zero(t, d.BurstCount)
+		}
+		bypassed, err := cache.IsKiroBypassed(context.Background(), 44)
+		require.NoError(t, err)
+		require.False(t, bypassed)
+	})
+}
