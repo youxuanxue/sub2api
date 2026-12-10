@@ -33,7 +33,11 @@ func TestTkBodyLooksLikeGatewayCapacityBusy429(t *testing.T) {
 		body := []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"` + TkClientFacingBusy429Message + `"}}`)
 		require.False(t, TkBodyLooksLikeGatewayCapacityBusy429("", body))
 	})
-	t.Run("current busy + rate_limit_error + no_available_accounts code IS capacity", func(t *testing.T) {
+	t.Run("current universal openai capacity (api_error + rate_limit_exceeded) IS capacity", func(t *testing.T) {
+		body := []byte(`{"error":{"type":"api_error","code":"rate_limit_exceeded","message":"` + TkClientFacingBusy429Message + `"}}`)
+		require.True(t, TkBodyLooksLikeGatewayCapacityBusy429("", body))
+	})
+	t.Run("legacy busy + rate_limit_error + no_available_accounts code IS capacity", func(t *testing.T) {
 		body := []byte(`{"error":{"type":"rate_limit_error","code":"no_available_accounts","message":"` + TkClientFacingBusy429Message + `"}}`)
 		require.True(t, TkBodyLooksLikeGatewayCapacityBusy429("", body))
 	})

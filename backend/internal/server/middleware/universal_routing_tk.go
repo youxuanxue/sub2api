@@ -325,10 +325,11 @@ func writeUniversalRoutingUnsupportedInputModalityError(c *gin.Context, shape se
 
 func writeUniversalRoutingCapacityError(c *gin.Context, shape service.UniversalShape, err error) {
 	const status = http.StatusTooManyRequests
-	// Public copy is SSOT; keep code=no_available_accounts for clients/ops that
-	// key off the stable machine code. The capacity diag (account_total,
-	// supported, ready, reject reasons) is internal only, so the next ops row
-	// can tell an unsupported request from a real empty pool.
+	// Public copy and error.code stay provider-neutral (never expose internal
+	// pool/account terms like "no_available_accounts" on the wire). The
+	// OpenAI-compat branch uses type=api_error so nested TokenKey gateways still
+	// distinguish empty-pool capacity from upstream rate_limit_error via
+	// TkBodyLooksLikeGatewayCapacityBusy429, while internal ops keep full diag.
 	detail := "No available accounts for this request. Please retry."
 	if diag := service.CandidateCapacityDiagFromError(err); diag != nil {
 		detail = fmt.Sprintf("%s account_total=%d supported=%d ready=%d", detail, diag.AccountTotal, diag.Supported, diag.Ready)
@@ -337,6 +338,7 @@ func writeUniversalRoutingCapacityError(c *gin.Context, shape service.UniversalS
 		}
 	}
 	service.TkAnnotateBusy429Ops(c, "rate_limit_error", detail)
+	c.Header("Retry-After", service.NoAvailableAccountsRetryAfterSeconds)
 	message := service.TkClientFacingBusy429Message
 	switch shape {
 	case service.ShapeGemini:
@@ -344,7 +346,7 @@ func writeUniversalRoutingCapacityError(c *gin.Context, shape service.UniversalS
 	case service.ShapeAnthropicMessages, service.ShapeAnthropicCountTokens:
 		AnthropicErrorWriter(c, status, message)
 	default:
-		c.JSON(status, gin.H{"error": gin.H{"message": message, "type": "rate_limit_error", "code": "no_available_accounts"}})
+		c.JSON(status, gin.H{"error": gin.H{"message": message, "type": "api_error", "code": "rate_limit_exceeded"}})
 	}
 }
 
