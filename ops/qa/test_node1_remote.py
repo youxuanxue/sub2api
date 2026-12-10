@@ -1240,3 +1240,258 @@ class CapacityProbeRetryTest(unittest.TestCase):
             self.assertEqual(self.remote.remote_manifest_digest(Path('/k'), 'j', 't', '/d'),
                              'a' * 64)
         self.assertEqual(run.call_count, 2)
+
+    def test_remote_timeout_exit_124_reports_clear_connectivity_error(self):
+        timed_out = mock.Mock(returncode=124, stdout='', stderr='')
+        with mock.patch.object(self.remote.subprocess, 'run', return_value=timed_out) as run, \
+             mock.patch.object(self.remote.time, 'sleep'):
+            with self.assertRaisesRegex(self.remote.Node1ConnectivityError, 'exit 124'):
+                self.probe()
+        self.assertEqual(run.call_count, 3)
+
+
+class CapacityProbeO1Test(unittest.TestCase):
+    """Capacity probe must stay O(1)/O(hours) and self-timeout on node1.
+
+    Walking 7.5M qa_blobs/*.json.zst files with ``find`` on node1's spinning HDD
+    exceeded the 120s client timeout and leaked PPID=1 orphan ``find`` processes
+    that compounded into an I/O storm.
+    """
+
+    def setUp(self):
+        self.remote = _load('node1_remote')
+
+    def _run_capacity_script_with_fake_df(
+        self,
+        root: Path,
+        *,
+        total: int,
+        fs_used: int,
+        free: int,
+        fast_cap_threshold_bytes: int | None = None,
+        forbid_python3: bool = False,
+    ) -> dict:
+        import os
+        import stat
+        import sys
+
+        bin_dir = root / '_fake_bin'
+        bin_dir.mkdir(exist_ok=True)
+        df_shim = bin_dir / 'df'
+        df_shim.write_text(
+            "#!/bin/sh\n"
+            "echo '     1B-blocks         Used        Avail'\n"
+            f"echo '{total} {fs_used} {free}'\n",
+            encoding='utf-8',
+        )
+        df_shim.chmod(df_shim.stat().st_mode | stat.S_IXUSR)
+
+        if forbid_python3:
+            py_shim = bin_dir / 'python3'
+            py_shim.write_text(
+                "#!/bin/sh\n"
+                "echo 'python3 must not run on O(1) fast path' >&2\n"
+                "exit 99\n",
+                encoding='utf-8',
+            )
+            py_shim.chmod(py_shim.stat().st_mode | stat.S_IXUSR)
+            path_env = f"{bin_dir}:{os.environ.get('PATH', '')}"
+        else:
+            py_dir = str(Path(sys.executable).resolve().parent)
+            path_env = f"{bin_dir}:{py_dir}:{os.environ.get('PATH', '')}"
+
+        kwargs = {}
+        if fast_cap_threshold_bytes is not None:
+            kwargs['fast_cap_threshold_bytes'] = fast_cap_threshold_bytes
+        script = self.remote._capacity_script(str(root / 'archive'), **kwargs)
+        proc = subprocess.run(
+            ['bash', '-s'],
+            input=script,
+            text=True,
+            capture_output=True,
+            check=False,
+            env={**os.environ, 'PATH': path_env},
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr} stdout={proc.stdout}")
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def test_capacity_probe_never_walks_qa_raw_with_find(self):
+        script = self.remote._capacity_script('/storage/tokenkey-archive')
+        self.assertNotIn('find ', script)
+        self.assertNotIn('-type f', script)
+        self.assertIn('df -B1 --output=size,used,avail', script)
+
+        captured = {}
+
+        def fake_run(cmd, **kwargs):
+            captured['cmd'] = cmd
+            captured['input'] = kwargs.get('input', '')
+            captured['timeout'] = kwargs.get('timeout')
+            return mock.Mock(
+                returncode=0,
+                stdout=json.dumps({'total_bytes': NODE1_TOTAL, 'free_bytes': NODE1_FREE, 'qa_used_bytes': 0}),
+                stderr='',
+            )
+
+        with mock.patch.object(self.remote.subprocess, 'run', side_effect=fake_run):
+            self.remote.remote_capacity(Path('/k'), 'jump', 'node1', '/storage/tokenkey-archive')
+        self.assertNotIn('find ', captured['input'])
+        self.assertNotIn('-type f', captured['input'])
+
+    def test_probes_wrap_remote_shell_in_timeout_shorter_than_client(self):
+        self.assertLess(
+            self.remote.PROBE_REMOTE_TIMEOUT_SECONDS + self.remote.PROBE_REMOTE_KILL_AFTER_SECONDS,
+            self.remote.PROBE_CLIENT_TIMEOUT_SECONDS,
+        )
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append((cmd, kwargs.get('timeout')))
+            out = (
+                json.dumps({'total_bytes': NODE1_TOTAL, 'free_bytes': NODE1_FREE, 'qa_used_bytes': 0})
+                if len(calls) == 1
+                else 'ABSENT\n'
+            )
+            return mock.Mock(returncode=0, stdout=out, stderr='')
+
+        with mock.patch.object(self.remote.subprocess, 'run', side_effect=fake_run):
+            self.remote.remote_capacity(Path('/k'), 'jump', 'node1', '/archive')
+            self.remote.remote_manifest_digest(Path('/k'), 'jump', 'node1', '/archive/qa-raw/prod/2026/11/02/01')
+
+        cap_cmd, cap_timeout = calls[0]
+        man_cmd, man_timeout = calls[1]
+        self.assertEqual(cap_timeout, self.remote.PROBE_CLIENT_TIMEOUT_SECONDS)
+        self.assertEqual(man_timeout, self.remote.PROBE_CLIENT_TIMEOUT_SECONDS)
+        self.assertEqual(
+            cap_cmd[-6:],
+            ['timeout', '-k', '10s', '90s', 'bash', '-s'],
+        )
+        self.assertEqual(
+            man_cmd[-6:],
+            ['timeout', '-k', '10s', '90s', 'sh', '-s'],
+        )
+
+    def test_qa_cap_constant_matches_storage_policy(self):
+        self.assertEqual(self.remote.QA_CAP_BYTES, archive.QA_CAP_BYTES)
+        self.assertGreater(self.remote.QA_CAP_FAST_THRESHOLD_BYTES, 0)
+        self.assertLess(self.remote.QA_CAP_FAST_THRESHOLD_BYTES, archive.QA_CAP_BYTES)
+
+    def test_fast_path_uses_o1_df_upper_bound_without_invoking_python3(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fs_used = 1_500_000_000_000  # 1.5 TB < 5.875 TiB threshold
+            result = self._run_capacity_script_with_fake_df(
+                root,
+                total=NODE1_TOTAL,
+                fs_used=fs_used,
+                free=NODE1_FREE,
+                forbid_python3=True,
+            )
+        self.assertEqual(result, {
+            'total_bytes': NODE1_TOTAL,
+            'free_bytes': NODE1_FREE,
+            'qa_used_bytes': fs_used,
+        })
+        policy_res = archive.check_remote_write(
+            required_bytes=143_766_465,
+            total_bytes=result['total_bytes'],
+            free_bytes=result['free_bytes'],
+            dataset_used_bytes=result['qa_used_bytes'],
+            dataset_cap_bytes=archive.QA_CAP_BYTES,
+        )
+        self.assertFalse(policy_res['warn'])
+
+    def test_fallback_sums_v1_and_v2_manifests_without_walking_payload_blobs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            qa_raw = root / 'archive' / 'qa-raw'
+
+            # Large sorted v1 manifest (> 512 bytes) exercises tail-seek path.
+            v1_hour = qa_raw / 'prod' / '2026' / '11' / '02' / '01'
+            v1_hour.mkdir(parents=True)
+            v1_manifest = {
+                'environment': 'prod',
+                'file_count': 40,
+                'files': [
+                    {'bytes': 3086, 'path': f'qa_blobs/2026/11/02/01/0a/f{i:03d}.json.zst', 'sha256': 'a' * 64}
+                    for i in range(40)
+                ],
+                'schema_version': archive.SCHEMA,
+                'total_bytes': 123_456,
+                'window_end': '2026-11-02T02:00:00+00:00',
+                'window_start': '2026-11-02T01:00:00+00:00',
+            }
+            (v1_hour / 'manifest.json').write_bytes(archive.manifest_bytes(v1_manifest))
+
+            # Decoy payload blobs + decoy manifest inside qa_blobs must NEVER be walked.
+            blob_dir = v1_hour / 'qa_blobs' / '2026' / '11' / '02' / '01' / '0a'
+            blob_dir.mkdir(parents=True)
+            (blob_dir / 'big.json.zst').write_bytes(b'x' * 999_999)
+            (blob_dir / 'manifest.json').write_text('{"total_bytes": 999999999}\n', encoding='utf-8')
+
+            # v2 source hour (sorted JSON).
+            v2_hour = qa_raw / 'cn-prod' / 'sources' / 'cn-app-1' / '2026' / '11' / '02' / '02'
+            v2_hour.mkdir(parents=True)
+            v2_manifest = {
+                'environment': 'cn-prod',
+                'file_count': 1,
+                'files': [{'bytes': 654_321, 'path': 'qa_blobs/x.json.zst', 'sha256': 'b' * 64}],
+                'schema_version': archive.SOURCE_SCHEMA,
+                'source_id': 'cn-app-1',
+                'total_bytes': 654_321,
+                'window_end': '2026-11-02T03:00:00+00:00',
+                'window_start': '2026-11-02T02:00:00+00:00',
+            }
+            (v2_hour / 'manifest.json').write_bytes(archive.manifest_bytes(v2_manifest))
+
+            # Unsorted manifest exercises full json.load fallback when total_bytes precedes files.
+            unsorted_hour = qa_raw / 'prod' / 'sources' / 'lhins-new' / '2026' / '11' / '02' / '03'
+            unsorted_hour.mkdir(parents=True)
+            (unsorted_hour / 'manifest.json').write_text(
+                '{"total_bytes": 111, "files": []}\n',
+                encoding='utf-8',
+            )
+
+            # Corrupt manifest is skipped cleanly.
+            corrupt_hour = qa_raw / 'prod' / '2026' / '11' / '02' / '04'
+            corrupt_hour.mkdir(parents=True)
+            (corrupt_hour / 'manifest.json').write_text('{not valid json', encoding='utf-8')
+
+            # Staging directory (.incoming-*) must NOT be counted as published QA.
+            staging = qa_raw / 'prod' / '2026' / '11' / '02' / '.incoming-abc123'
+            staging.mkdir(parents=True)
+            (staging / 'manifest.json').write_text('{"total_bytes": 888888}\n', encoding='utf-8')
+
+            # Simulate filesystem usage above QA cap (e.g. DB + QA combined) -> fallback path.
+            fs_used = self.remote.QA_CAP_BYTES + 100_000_000_000
+            result = self._run_capacity_script_with_fake_df(
+                root,
+                total=NODE1_TOTAL,
+                fs_used=fs_used,
+                free=NODE1_FREE,
+            )
+
+        expected_qa_used = 123_456 + 654_321 + 111
+        self.assertEqual(result, {
+            'total_bytes': NODE1_TOTAL,
+            'free_bytes': NODE1_FREE,
+            'qa_used_bytes': expected_qa_used,
+        })
+        # Cap enforcement still allows writes when QA manifests are under 6 TiB
+        # even though total volume used (DB + QA) exceeds 6 TiB.
+        archive.check_remote_write(
+            required_bytes=1024,
+            total_bytes=result['total_bytes'],
+            free_bytes=result['free_bytes'],
+            dataset_used_bytes=result['qa_used_bytes'],
+            dataset_cap_bytes=archive.QA_CAP_BYTES,
+        )
+        # And still blocks when QA manifests exceed the cap.
+        with self.assertRaisesRegex(archive.StoragePolicyError, 'dataset cap exceeded'):
+            archive.check_remote_write(
+                required_bytes=1024,
+                total_bytes=result['total_bytes'],
+                free_bytes=result['free_bytes'],
+                dataset_used_bytes=result['qa_used_bytes'],
+                dataset_cap_bytes=expected_qa_used,
+            )
