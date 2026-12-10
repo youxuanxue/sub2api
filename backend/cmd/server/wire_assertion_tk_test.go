@@ -176,3 +176,22 @@ func TestProvideTKTrafficProfileRouting_NilGatewayIsNoOp(t *testing.T) {
 		_ = service.ProvideTKTrafficProfileRouting(nil, nil, nil, nil)
 	})
 }
+
+func TestProvideTKAutoRouting_WiresGatewayAndResolver(t *testing.T) {
+	gw := &service.GatewayService{}
+	api := service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, nil)
+	require.False(t, gw.HasAutoRouter(), "baseline: bare GatewayService has no auto-router")
+	require.False(t, api.UniversalResolver().HasAutoRouter(), "baseline: bare UniversalRoutingResolver has no auto-router")
+
+	ready := service.ProvideTKAutoRouting(gw, api, nil, nil, nil)
+	_ = ready
+	require.True(t, gw.HasAutoRouter(), "after Provide: GatewayService must have auto-router wired")
+	require.True(t, api.UniversalResolver().HasAutoRouter(), "after Provide: UniversalRoutingResolver must have auto-router wired")
+	require.False(t, gw.AutoRouter().Config(t.Context()).Enabled, "auto-routing must be fail-closed by default")
+}
+
+func TestProvideTKAutoRouting_NilDepsAreNoOp(t *testing.T) {
+	require.NotPanics(t, func() {
+		_ = service.ProvideTKAutoRouting(nil, nil, nil, nil, nil)
+	})
+}

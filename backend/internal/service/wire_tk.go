@@ -40,6 +40,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTKPricingMissingNotifier,
 	ProvideTKKiroCacheBilling,
 	ProvideTKTrafficProfileRouting,
+	ProvideTKAutoRouting,
 )
 
 // tkWireSettingServiceExtras applies TokenKey-only SettingService post-construction
@@ -461,4 +462,49 @@ func ProvideTKTrafficProfileRouting(
 		gw.SetTrafficProfileConfigStore(store)
 	}
 	return TKTrafficProfileRoutingReady{}
+}
+
+// TKAutoRoutingReady is a wire sentinel proving that GatewayService and
+// APIKeyService's UniversalRoutingResolver have had the Stage 2 smart
+// auto-router wired (Redis sticky cache + SettingKeyTKAutoRouting config store
+// with initial load + SettingPubSub reload).
+type TKAutoRoutingReady struct{}
+
+// ProvideTKAutoRouting wires the Redis Layer 0 sticky cache and runtime JSON
+// setting store (SettingKeyTKAutoRouting) onto GatewayService and
+// UniversalRoutingResolver post-construction. All deps are nil-safe; config is
+// fail-closed (enabled: false) by default.
+func ProvideTKAutoRouting(
+	gw *GatewayService,
+	api *APIKeyService,
+	cache AutoRoutingStickyCache,
+	settingService *SettingService,
+	pubsub SettingPubSub,
+) TKAutoRoutingReady {
+	var getter func(ctx context.Context) (string, bool)
+	if settingService != nil {
+		getter = func(ctx context.Context) (string, bool) {
+			return settingService.GetRawSettingValue(ctx, SettingKeyTKAutoRouting)
+		}
+	}
+	store := newTKAutoRoutingConfigStore(getter)
+	if err := store.Reload(context.Background()); err != nil {
+		logger.LegacyPrintf("service.auto_routing", "[AutoRouting] initial config load failed: %v", err)
+	}
+	store.Subscribe(context.Background(), pubsub)
+
+	var priceLookup TKAutoModelPriceLookup
+	if gw != nil && gw.billingService != nil {
+		priceLookup = gw.billingService.GetModelPricing
+	}
+	router := NewTKAutoRouter(store, cache, priceLookup)
+	if gw != nil {
+		gw.SetAutoRouter(router)
+	}
+	if api != nil {
+		if resolver := api.UniversalResolver(); resolver != nil {
+			resolver.SetAutoRouter(router)
+		}
+	}
+	return TKAutoRoutingReady{}
 }

@@ -840,6 +840,9 @@ const (
 	// SettingKeyTKTrafficProfileRouting is the runtime JSON config for
 	// Kiro vs External (TokenSea) traffic-profile routing (mode: off/shadow/enforce).
 	SettingKeyTKTrafficProfileRouting = "tk_traffic_profile_routing"
+	// SettingKeyTKAutoRouting is the runtime JSON config for TokenKey smart
+	// auto-router virtual models (tokenkey/auto, tokenkey/auto-code).
+	SettingKeyTKAutoRouting = "tk_auto_routing"
 	// SettingKeyOpenAICodexUserAgent OpenAI Codex 完整 User-Agent（空值使用内置默认）
 	// 当客户端 UA 被识别为浏览器（Chrome/Firefox/Safari/Edge 等）时，转发给 OpenAI 上游前会替换为此值，
 	// 用于避免 Cloudflare 对浏览器型 UA 的质询拦截。

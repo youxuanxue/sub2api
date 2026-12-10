@@ -38,6 +38,7 @@ func provideTKCleanupHooks(
 	_ service.ProtocolRoutingSSOTReady,
 	_ service.TKKiroCacheBillingReady,
 	_ service.TKTrafficProfileRoutingReady,
+	_ service.TKAutoRoutingReady,
 ) tkCleanupHooks {
 	return tkCleanupHooks{
 		schedulerRateLimitReaper:  schedulerRateLimitReaper,

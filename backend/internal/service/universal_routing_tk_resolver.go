@@ -45,6 +45,7 @@ type UniversalRoutingResolver struct {
 	candidateGateway       *GatewayService
 	candidateOpenAI        *OpenAIGatewayService
 	candidateSubscriptions *SubscriptionService
+	autoRouter             *TKAutoRouter
 }
 
 // subscriptionGroupUsability 判断订阅型后端组此刻能否接请求。

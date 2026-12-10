@@ -74,6 +74,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		service.ProtocolRoutingSSOTReady{},
 		service.TKKiroCacheBillingReady{},
 		service.TKTrafficProfileRoutingReady{},
+		service.TKAutoRoutingReady{},
 	)
 
 	cleanup := provideCleanup(
