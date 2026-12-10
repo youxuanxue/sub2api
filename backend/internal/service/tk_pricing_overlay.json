@@ -20,6 +20,7 @@
     "gpt-image-2.5": "gpt-image-2.5-flare",
     "nano-2": "gemini-3.1-flash-image",
     "nano-banana-2": "gemini-3.1-flash-image",
+    "nano-banana-3": "gemini-nano-banana-3",
     "nano-pro": "gemini-3-pro-image",
     "nano-banana-pro": "gemini-3-pro-image",
     "gemini-3-flash-preview": "gemini-3-flash",
@@ -4472,6 +4473,46 @@
     "supports_web_search": true,
     "gemini_native_audio": true,
     "input_cost_per_image_token": 3e-06
+  },
+  "gemini-nano-banana-3": {
+    "input_cost_per_image": 0.00168,
+    "input_cost_per_token": 1.5e-06,
+    "litellm_provider": "vertex_ai-language-models",
+    "max_input_tokens": 65536,
+    "max_output_tokens": 32768,
+    "max_tokens": 32768,
+    "mode": "image_generation",
+    "output_cost_per_image": 0.0336,
+    "output_cost_per_image_token": 3e-05,
+    "output_cost_per_token": 7.5e-06,
+    "image_price_1k": 0.0336,
+    "image_price_2k": 0.0504,
+    "image_price_4k": 0.1134,
+    "search_context_cost_per_query": {
+      "search_context_size_high": 0.014,
+      "search_context_size_low": 0.014,
+      "search_context_size_medium": 0.014
+    },
+    "source": "Google official Gemini Nano Banana 3 pricing (confirmed against https://ai.google.dev/gemini-api/docs/pricing and https://us-east.tokensea.ai/api/pricing, captured 2026-12-10): input $1.50/M (input image 1120 tok = $0.00168), text/thoughts output $7.50/M, image output $30.00/M (1K=1120 tok=$0.0336, 2K=1680 tok=$0.0504, 4K=3780 tok=$0.1134).",
+    "supported_endpoints": [
+      "/v1/chat/completions",
+      "/v1/completions",
+      "/v1/batch"
+    ],
+    "supported_modalities": [
+      "text",
+      "image"
+    ],
+    "supported_output_modalities": [
+      "text",
+      "image"
+    ],
+    "supports_function_calling": false,
+    "supports_response_schema": true,
+    "supports_system_messages": true,
+    "supports_vision": true,
+    "supports_web_search": true,
+    "web_search_billing_unit": "per_query"
   },
   "gemini-omni-flash-preview": {
     "input_cost_per_audio_token": 1.5e-06,
