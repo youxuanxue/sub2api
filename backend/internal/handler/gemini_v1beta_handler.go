@@ -721,7 +721,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 		}
 		account := selection.Account
-		if service.CandidateRequestFromContext(c.Request.Context()) == nil && apiKey.IsUniversal() && apiKey.Group != nil && apiKey.Group.Platform == service.PlatformNewAPI && !account.IsNewAPIVertexServiceAccount() {
+		if service.CandidateRequestFromContext(c.Request.Context()) == nil && apiKey.IsUniversal() && apiKey.Group != nil && apiKey.Group.Platform == service.PlatformNewAPI && !account.IsNewAPIVertexServiceAccount() && !account.IsNewAPIGeminiAPIKey() {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
 			}

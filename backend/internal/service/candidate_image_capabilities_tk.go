@@ -26,7 +26,7 @@ var geminiImageDiscoveryRatios = apicompat.GeminiImageAspectRatios()
 
 func (s *UniversalCapabilityService) candidateImageProfile(ctx context.Context, base *CandidateRequest, account *Account, group *Group) *ImageGenerationCapability {
 	gemini := antigravity.IsImageModel(base.model)
-	if gemini && base.shape == ShapeOpenAIImages && !usesNativeGeminiImages(account.Platform) {
+	if gemini && base.shape == ShapeOpenAIImages && !usesNativeGeminiImages(account) {
 		return nil
 	}
 	if (!gemini || (base.shape != ShapeOpenAIChat && base.shape != ShapeGemini)) && base.shape != ShapeOpenAIImages {

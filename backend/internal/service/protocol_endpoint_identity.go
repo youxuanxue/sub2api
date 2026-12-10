@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	newapiconstant "github.com/QuantumNous/new-api/constant"
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/anthropicpolicy"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
@@ -484,7 +485,8 @@ func NativeDeclaredProtocolContract(identity ProtocolEndpointIdentity) []protoco
 		return nil
 	}
 	switch {
-	case identity.Platform == PlatformGemini &&
+	case (identity.Platform == PlatformGemini ||
+		(identity.Platform == PlatformNewAPI && identity.ChannelType == strconv.Itoa(newapiconstant.ChannelTypeGemini))) &&
 		identity.EndpointProfile == string(protocolrouter.GeminiEndpointNativeAPIKey) &&
 		(identity.UpstreamRequestProfile == string(protocolrouter.GeminiEndpointNativeAPIKey) ||
 			identity.UpstreamRequestProfile == "gemini_web_single_turn_v1"):

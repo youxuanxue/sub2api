@@ -233,9 +233,11 @@ func protocolRoutingGovernsAccount(account *Account) bool {
 	if account == nil || account.IsBedrock() {
 		return false
 	}
-	// Native Gemini also carries image generation; an image-only AG mapping
-	// must retain endpoint capability and immutable Plan validation.
-	if (account.Platform == PlatformGemini && account.Type == AccountTypeAPIKey) || protocolRoutingSupportsAntigravityAccount(account) {
+	// Native Gemini also carries image generation; an image-only AG or NewAPI
+	// Gemini mapping must retain endpoint capability and immutable Plan validation.
+	if (account.Platform == PlatformGemini && account.Type == AccountTypeAPIKey) ||
+		account.IsNewAPIGeminiAPIKey() ||
+		protocolRoutingSupportsAntigravityAccount(account) {
 		return true
 	}
 	if protocolRoutingAccountHasNoTextModels(account) {

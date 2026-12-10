@@ -1623,7 +1623,7 @@
     {
       "path": "backend/internal/service/candidate_eligibility.go",
       "must_contain": [
-        "native != usesNativeGeminiImages(account.Platform)"
+        "native != usesNativeGeminiImages(account)"
       ],
       "rationale": "Apply the dispatched Images protocol constraint in shared admission, including retries and account rechecks."
     },
