@@ -10,8 +10,12 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import stat
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -386,8 +390,11 @@ class PricingRegistryRuntimeTests(unittest.TestCase):
             runtime._write_runtime_document("i-" + "1" * 17, b"{}", "absent")
         self.assertNotIn("tokenkey-postgres psql", seen["shell"])
         self.assertNotIn("tokenkey-redis env", seen["shell"])
+        self.assertNotIn("env -u REDISCLI_AUTH", seen["shell"])
         self.assertIn("$TK_PG psql", seen["shell"])
-        self.assertIn("$TK_REDIS env", seen["shell"])
+        self.assertIn('"$TK_REDIS" sh -c', seen["shell"])
+        self.assertIn("/run/requirepass", seen["shell"])
+        self.assertIn("--no-auth-warning", seen["shell"])
         for name in ("tokenkey-postgres", "tk-archive-standby", "tokenkey-redis", "tk-cutover-prod-redis"):
             self.assertIn(name, seen["preamble"])
         self.assertIn("export TK_PG", seen["preamble"])
@@ -396,7 +403,8 @@ class PricingRegistryRuntimeTests(unittest.TestCase):
     def test_remote_cas_applied_requires_exact_readback(self) -> None:
         payload = b"{}"
         expected = (
-            f"{runtime.SETTING_KEY}|2|{hashlib.md5(payload).hexdigest()}\nCAS_APPLIED\n"
+            f"{runtime.SETTING_KEY}|2|{hashlib.md5(payload).hexdigest()}\n"
+            "CAS_APPLIED\nREDIS_PUBLISH_OK|2\n"
         )
         with mock.patch.object(
             runtime._SSM, "run_shell_b64", return_value=expected
@@ -405,9 +413,174 @@ class PricingRegistryRuntimeTests(unittest.TestCase):
                 runtime._write_runtime_document("i-" + "1" * 17, payload, "42")
             )
         with mock.patch.object(
-            runtime._SSM, "run_shell_b64", return_value="CAS_APPLIED\n"
+            runtime._SSM, "run_shell_b64", return_value="CAS_APPLIED\nREDIS_PUBLISH_OK|2\n"
         ), self.assertRaisesRegex(SystemExit, "2"):
             runtime._write_runtime_document("i-" + "1" * 17, payload, "42")
+
+    def test_remote_cas_rejects_redis_noauth_and_publish_failures(self) -> None:
+        payload = b"{}"
+        readback = f"{runtime.SETTING_KEY}|2|{hashlib.md5(payload).hexdigest()}\nCAS_APPLIED\n"
+        bad_outputs = (
+            readback + "NOAUTH Authentication required.\n",
+            readback + "REDIS_PUBLISH_FAILED|NOAUTH Authentication required.\n",
+            readback + "REDIS_PUBLISH_FAILED|Could not connect to Redis\n",
+            readback + "REDIS_PUBLISH_FAILED|\n",
+            readback + "REDIS_PUBLISH_OK|not-an-int\n",
+            readback,
+        )
+        for output in bad_outputs:
+            with self.subTest(output=output), mock.patch.object(
+                runtime._SSM, "run_shell_b64", return_value=output
+            ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+                io.StringIO()
+            ) as stderr, self.assertRaisesRegex(
+                SystemExit, "2"
+            ):
+                runtime._write_runtime_document("i-" + "1" * 17, payload, "42")
+            self.assertIn("Redis PUBLISH", stderr.getvalue())
+
+    def test_remote_cas_warns_on_zero_redis_subscribers_but_succeeds(self) -> None:
+        payload = b"{}"
+        output = (
+            f"{runtime.SETTING_KEY}|2|{hashlib.md5(payload).hexdigest()}\n"
+            "CAS_APPLIED\nREDIS_PUBLISH_OK|0\n"
+        )
+        with mock.patch.object(
+            runtime._SSM, "run_shell_b64", return_value=output
+        ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+            io.StringIO()
+        ) as stderr:
+            self.assertTrue(
+                runtime._write_runtime_document("i-" + "1" * 17, payload, "42")
+            )
+        self.assertIn("reached 0 subscribers", stderr.getvalue())
+
+    def test_rediscli_container_sh_auth_topologies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = pathlib.Path(tmpdir)
+            fake_cli = tmp / "redis-cli"
+            fake_cli.write_text(
+                "#!/bin/sh\n"
+                'if [ "${REDISCLI_AUTH+set}" = "set" ]; then\n'
+                '  printf "AUTH_SET=%s\\n" "$REDISCLI_AUTH"\n'
+                "else\n"
+                '  printf "AUTH_UNSET\\n"\n'
+                "fi\n"
+                'printf "ARGS=%s\\n" "$*"\n',
+                encoding="utf-8",
+            )
+            fake_cli.chmod(fake_cli.stat().st_mode | stat.S_IXUSR)
+            base_env = {"PATH": f"{tmp}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
+
+            # 1. Data-machine server container: /run/requirepass takes precedence
+            # over absent/stale REDISCLI_AUTH.
+            req_file = tmp / "requirepass"
+            req_file.write_text("data-host-secret\n", encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    "sh", "-c", runtime.REDISCLI_CONTAINER_SH, "sh",
+                    "--raw", "PUBLISH", "settings_updated", "refresh",
+                ],
+                env={
+                    **base_env,
+                    "TK_REDIS_REQUIREPASS_FILE": str(req_file),
+                    "REDISCLI_AUTH": "stale-password",
+                },
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                proc.stdout.splitlines(),
+                [
+                    "AUTH_SET=data-host-secret",
+                    "ARGS=--no-auth-warning --raw PUBLISH settings_updated refresh",
+                ],
+            )
+
+            # 2. Unauthenticated stage0 compose container: empty REDISCLI_AUTH=""
+            # must be unset so redis-cli does not attempt AUTH.
+            missing = tmp / "missing-requirepass"
+            proc = subprocess.run(
+                [
+                    "sh", "-c", runtime.REDISCLI_CONTAINER_SH, "sh",
+                    "--raw", "PUBLISH", "settings_updated", "refresh",
+                ],
+                env={
+                    **base_env,
+                    "TK_REDIS_REQUIREPASS_FILE": str(missing),
+                    "REDISCLI_AUTH": "",
+                },
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                proc.stdout.splitlines(),
+                [
+                    "AUTH_UNSET",
+                    "ARGS=--no-auth-warning --raw PUBLISH settings_updated refresh",
+                ],
+            )
+
+            # 3. Authenticated stage0 compose container: non-empty REDISCLI_AUTH
+            # is preserved when no requirepass file exists.
+            proc = subprocess.run(
+                [
+                    "sh", "-c", runtime.REDISCLI_CONTAINER_SH, "sh",
+                    "--raw", "PUBLISH", "settings_updated", "refresh",
+                ],
+                env={
+                    **base_env,
+                    "TK_REDIS_REQUIREPASS_FILE": str(missing),
+                    "REDISCLI_AUTH": "compose-secret",
+                },
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                proc.stdout.splitlines(),
+                [
+                    "AUTH_SET=compose-secret",
+                    "ARGS=--no-auth-warning --raw PUBLISH settings_updated refresh",
+                ],
+            )
+
+    def test_runtime_cas_tail_shell_classifies_noauth_and_integer_publish_replies(self) -> None:
+        # Exercise the exact remote shell snippet under bash with set -euo pipefail
+        # and verify redis-cli exit-0 NOAUTH is emitted as REDIS_PUBLISH_FAILED.
+        tail = runtime._runtime_cas_tail("SELECT 'CAS_APPLIED'", 4)
+        publish_snippet = tail[tail.index("if PUB_OUT="):]
+        for label, body, expected_line in (
+            ("ok_integer", 'printf "2\\n"', "REDIS_PUBLISH_OK|2"),
+            (
+                "noauth_exit_zero",
+                'printf "NOAUTH Authentication required.\\n"',
+                "REDIS_PUBLISH_FAILED|NOAUTH Authentication required.",
+            ),
+            (
+                "transport_error_exit_nonzero",
+                'printf "Could not connect to Redis\\n" >&2; exit 1',
+                "REDIS_PUBLISH_FAILED|Could not connect to Redis",
+            ),
+        ):
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmpdir:
+                tmp = pathlib.Path(tmpdir)
+                fake_sudo = tmp / "sudo"
+                fake_sudo.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                fake_sudo.chmod(fake_sudo.stat().st_mode | stat.S_IXUSR)
+                proc = subprocess.run(
+                    ["bash", "-c", "set -euo pipefail\n" + publish_snippet],
+                    env={
+                        "PATH": f"{tmp}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                        "TK_REDIS": "tokenkey-redis",
+                    },
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc.stdout.strip(), expected_line)
 
     def test_oversized_publish_shell_stages_gzip_in_tat_safe_chunks(self) -> None:
         # Use the live registry bytes: they already overflow TAT_SAFE_SHELL_B64 when
@@ -445,7 +618,7 @@ class PricingRegistryRuntimeTests(unittest.TestCase):
                 self.assertIn('JSON_B64="$(gzip -dc "$STAGED"', shell)
                 self.assertIn("/var/tmp/tk-pricing-registry-", shell)
                 self.assertNotRegex(shell, r"echo [A-Za-z0-9+/=]{200,}")
-                return f"{expected_line}\nCAS_APPLIED\n"
+                return f"{expected_line}\nCAS_APPLIED\nREDIS_PUBLISH_OK|2\n"
             raise AssertionError(f"unexpected comment: {comment}")
 
         with mock.patch.object(runtime._SSM, "run_shell_b64", side_effect=fake_run):
