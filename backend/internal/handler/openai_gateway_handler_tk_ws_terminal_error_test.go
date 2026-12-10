@@ -91,6 +91,20 @@ func TestOpenAIWSFailoverExhaustedSendsTerminalErrorBeforeClose(t *testing.T) {
 			wantClose: coderws.StatusTryAgainLater, wantMessage: "upstream service temporarily unavailable",
 		},
 		{
+			// Upstream advertises 344s; Codex would sleep through it, so the
+			// frame carries the bounded default instead.
+			name: "capacity shed never forwards the upstream window",
+			failover: &service.UpstreamFailoverError{
+				StatusCode:             http.StatusServiceUnavailable,
+				RequestScopedTransient: true,
+				UpstreamRetryAfter:     344 * time.Second,
+				ResponseHeaders:        http.Header{"Retry-After": []string{"344"}},
+				ResponseBody:           []byte(`{"error":{"code":"server_is_overloaded","message":"Our servers are currently overloaded."}}`),
+			},
+			wantStatus: 503, wantType: "upstream_error", wantCode: "server_error", wantRetry: strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds),
+			wantClose: coderws.StatusTryAgainLater, wantMessage: "upstream service temporarily unavailable",
+		},
+		{
 			name:       "generic failure",
 			failover:   &service.UpstreamFailoverError{StatusCode: http.StatusBadRequest},
 			wantStatus: 502, wantType: "upstream_error", wantCode: "upstream_error",

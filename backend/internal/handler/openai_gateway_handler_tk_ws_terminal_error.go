@@ -103,7 +103,12 @@ func tkOpenAIWSFailoverTerminalError(failoverErr *service.UpstreamFailoverError,
 		// retry advice keeps its built-in backoff (same rewrite as the WS ingress
 		// write path, sanitizeOpenAICapacityShedErrorCodeForClient).
 		frame.Code = "server_error"
-		frame.RetryAfterValue = retryAfter
+		if failoverErr.IsOpenAICapacityShed() {
+			// Upstream overload windows are 300s+; Codex would sleep through them.
+			frame.RetryAfterValue = strconv.Itoa(service.OpenAICapacityShedClientRetryAfter(failoverErr))
+		} else {
+			frame.RetryAfterValue = retryAfter
+		}
 		if frame.RetryAfterValue == "" {
 			frame.RetryAfterValue = strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds)
 		}
