@@ -521,7 +521,6 @@ func ClassifyTrafficProfile(
 				hasNegativeBatch = true
 				if !burstIncremented && cache != nil && input.APIKeyID > 0 {
 					if count, err := cache.IncrBurst(ctx, input.APIKeyID, cfg.BurstWindowSec); err == nil {
-						burstIncremented = true
 						decision.BurstCount = count
 					}
 				}
@@ -636,19 +635,19 @@ func extractBoundedTrafficProfileText(systemRaw, messagesRaw, body []byte) strin
 	var out strings.Builder
 	out.Grow(sysBuf.Len() + headBuf.Len() + tailBuf.Len() + 2)
 	if sysBuf.Len() > 0 {
-		out.WriteString(sysBuf.String())
+		_, _ = out.WriteString(sysBuf.String())
 	}
 	if headBuf.Len() > 0 {
 		if out.Len() > 0 {
-			out.WriteByte('\n')
+			_ = out.WriteByte('\n')
 		}
-		out.WriteString(headBuf.String())
+		_, _ = out.WriteString(headBuf.String())
 	}
 	if tailBuf.Len() > 0 {
 		if out.Len() > 0 {
-			out.WriteByte('\n')
+			_ = out.WriteByte('\n')
 		}
-		out.WriteString(tailBuf.String())
+		_, _ = out.WriteString(tailBuf.String())
 	}
 	return out.String()
 }
@@ -664,13 +663,13 @@ func appendBoundedHeadGJSONText(dst *strings.Builder, val gjson.Result, limit in
 			return
 		}
 		if dst.Len() > 0 && dst.Len() < limit {
-			dst.WriteByte('\n')
+			_ = dst.WriteByte('\n')
 		}
 		remaining := limit - dst.Len()
 		if remaining <= 0 {
 			return
 		}
-		dst.WriteString(truncateUTF8Prefix(s, remaining))
+		_, _ = dst.WriteString(truncateUTF8Prefix(s, remaining))
 	case gjson.JSON:
 		if val.IsArray() {
 			val.ForEach(func(_, item gjson.Result) bool {

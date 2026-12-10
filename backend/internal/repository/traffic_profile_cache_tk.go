@@ -78,7 +78,7 @@ func (c *trafficProfileCache) SetKiroBypass(ctx context.Context, apiKeyID int64,
 	if ttlSec <= 0 {
 		return fmt.Errorf("invalid bypass ttl: %d", ttlSec)
 	}
-	if err := c.rdb.SetEx(ctx, tkTrafficProfileBypassKey(apiKeyID), "1", time.Duration(ttlSec)*time.Second).Err(); err != nil {
+	if err := c.rdb.Set(ctx, tkTrafficProfileBypassKey(apiKeyID), "1", time.Duration(ttlSec)*time.Second).Err(); err != nil {
 		return fmt.Errorf("set traffic profile kiro bypass: %w", err)
 	}
 	return nil
