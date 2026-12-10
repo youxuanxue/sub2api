@@ -143,10 +143,10 @@ func TestOpenAIWSNoAvailableAccountSendsCapacityFrame(t *testing.T) {
 	require.Len(t, frames, 1)
 	require.Equal(t, int64(429), gjson.Get(frames[0], "status").Int())
 	require.Equal(t, "api_error", gjson.Get(frames[0], "error.type").String())
-	require.Equal(t, "no_available_accounts", gjson.Get(frames[0], "error.code").String())
+	require.Equal(t, "rate_limit_exceeded", gjson.Get(frames[0], "error.code").String())
 	require.Equal(t, service.NoAvailableAccountsRetryAfterSeconds, gjson.Get(frames[0], "headers.retry-after").String())
 	require.Equal(t, coderws.StatusTryAgainLater, closeErr.Code)
-	require.Equal(t, "no available account", closeErr.Reason)
+	require.Equal(t, "service temporarily busy", closeErr.Reason)
 
 	frames, _ = runWSTerminalCase(t, func(c *gin.Context, conn *coderws.Conn) {
 		tkCloseOpenAIWSNoAvailableAccount(c, conn, errors.New("database unavailable"))
@@ -164,5 +164,5 @@ func TestOpenAIWSTerminalErrorWrittenOncePerTurn(t *testing.T) {
 		closeOpenAIWSFailoverExhausted(c, conn, &service.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests})
 	})
 	require.Len(t, frames, 1, "no duplicate terminal frame within one turn")
-	require.Equal(t, "no_available_accounts", gjson.Get(frames[0], "error.code").String())
+	require.Equal(t, "rate_limit_exceeded", gjson.Get(frames[0], "error.code").String())
 }

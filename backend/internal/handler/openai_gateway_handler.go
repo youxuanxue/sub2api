@@ -3480,7 +3480,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					if attemptPolicyWS.Failure.QuotaErr != nil {
 						closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
 					} else {
-						closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "no available account")
+						closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "service temporarily busy")
 					}
 					return
 				}

@@ -1034,3 +1034,33 @@ func TestGeminiImagesInvalidOptionsRejectBeforeCandidateBinding(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "n=1")
 	require.Nil(t, key.GroupID)
 }
+
+func TestWriteUniversalRoutingCapacityError_SanitizesOpenAICompatCode(t *testing.T) {
+	for _, shape := range []service.UniversalShape{service.ShapeOpenAIChat, service.ShapeOpenAIImages} {
+		t.Run(fmt.Sprintf("shape-%d", shape), func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+			writeUniversalRoutingCapacityError(c, shape, service.ErrNoAvailableAccounts)
+
+			require.Equal(t, http.StatusTooManyRequests, rec.Code)
+			require.Equal(t, service.NoAvailableAccountsRetryAfterSeconds, rec.Header().Get("Retry-After"))
+			body := rec.Body.Bytes()
+			require.NotContains(t, string(body), "no_available_accounts")
+			require.True(t, service.TkBodyLooksLikeGatewayCapacityBusy429("", body))
+
+			var parsed struct {
+				Error struct {
+					Message string `json:"message"`
+					Type    string `json:"type"`
+					Code    string `json:"code"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal(body, &parsed))
+			require.Equal(t, service.TkClientFacingBusy429Message, parsed.Error.Message)
+			require.Equal(t, "api_error", parsed.Error.Type)
+			require.Equal(t, "rate_limit_exceeded", parsed.Error.Code)
+		})
+	}
+}

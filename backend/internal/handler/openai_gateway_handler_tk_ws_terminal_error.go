@@ -128,7 +128,7 @@ func tkOpenAIWSSelectionTerminalError(err error) tkOpenAIWSTerminalError {
 		return tkOpenAIWSTerminalError{
 			Status:          http.StatusTooManyRequests,
 			ErrType:         "api_error",
-			Code:            "no_available_accounts",
+			Code:            "rate_limit_exceeded",
 			Message:         service.TkClientFacingBusy429Message,
 			RetryAfterValue: service.NoAvailableAccountsRetryAfterSeconds,
 		}
@@ -141,11 +141,11 @@ func tkOpenAIWSSelectionTerminalError(err error) tkOpenAIWSTerminalError {
 	}
 }
 
-// tkCloseOpenAIWSNoAvailableAccount sends the capacity frame, then keeps the
-// existing 1013 "no available account" close.
+// tkCloseOpenAIWSNoAvailableAccount sends the capacity frame, then closes with
+// 1013 (Try Again Later) using provider-neutral wording.
 func tkCloseOpenAIWSNoAvailableAccount(c *gin.Context, conn *coderws.Conn, err error) {
 	tkWriteOpenAIWSTerminalError(c, conn, tkOpenAIWSSelectionTerminalError(err))
-	closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, "no available account")
+	closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, "service temporarily busy")
 }
 
 func tkOpenAIWSUpstreamCapacityStatus(status int) bool {
