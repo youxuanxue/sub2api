@@ -844,3 +844,51 @@ func TestTKPricingOverlay_GeminiTrafficAliasesSharePriceOwner(t *testing.T) {
 		require.Equal(t, svc.GetModelPricing(target), svc.GetModelPricing(alias), "all billing fields must use target owner: %s", alias)
 	}
 }
+
+func TestTKPricingOverlay_GeminiNanoBanana3PricingAndAlias(t *testing.T) {
+	pricingSvc := NewPricingService(&config.Config{}, nil)
+	billing := NewBillingService(&config.Config{}, pricingSvc)
+
+	owner, declared := tkPricingRegistryAliasOwner("nano-banana-3")
+	require.True(t, declared, "nano-banana-3 must be declared in _aliases")
+	require.Equal(t, "gemini-nano-banana-3", owner)
+
+	for _, model := range []string{"gemini-nano-banana-3", "nano-banana-3"} {
+		litellm := pricingSvc.GetModelPricing(model)
+		require.NotNil(t, litellm, model)
+		require.Equal(t, "image_generation", litellm.Mode, model)
+		require.InDelta(t, 1.5e-6, litellm.InputCostPerToken, 1e-18, model)
+		require.InDelta(t, 7.5e-6, litellm.OutputCostPerToken, 1e-18, model)
+		require.InDelta(t, 3e-5, litellm.OutputCostPerImageToken, 1e-18, model)
+		require.InDelta(t, 0.0336, litellm.OutputCostPerImage, 1e-12, model)
+		require.InDelta(t, 0.0336, litellm.ImagePrice1K, 1e-12, model)
+		require.InDelta(t, 0.0504, litellm.ImagePrice2K, 1e-12, model)
+		require.InDelta(t, 0.1134, litellm.ImagePrice4K, 1e-12, model)
+
+		mp, err := billing.GetModelPricing(model)
+		require.NoError(t, err, model)
+		require.NotNil(t, mp, model)
+		require.InDelta(t, 1.5e-6, mp.InputPricePerToken, 1e-18, model)
+		require.InDelta(t, 7.5e-6, mp.OutputPricePerToken, 1e-18, model)
+		require.InDelta(t, 3e-5, mp.ImageOutputPricePerToken, 1e-18, model)
+		require.False(t, billing.IsServedViaFamilyFloor(model), model)
+
+		// Verify token-based cost calculation (1000 input, 200 text/thoughts output, 1120 image output tokens).
+		tokenCost, err := billing.CalculateCost(model, UsageTokens{
+			InputTokens:       1000,
+			OutputTokens:      1320,
+			ImageOutputTokens: 1120,
+		}, 1.0)
+		require.NoError(t, err, model)
+		require.InDelta(t, 0.0015, tokenCost.InputCost, 1e-12, model)
+		require.InDelta(t, 0.0015, tokenCost.OutputCost, 1e-12, model)
+		require.InDelta(t, 0.0336, tokenCost.ImageOutputCost, 1e-12, model)
+		require.InDelta(t, 0.0366, tokenCost.TotalCost, 1e-12, model)
+
+		// Verify per-image tier pricing (1K=1120, 2K=1680, 4K=3780 tokens at $30/M).
+		require.InDelta(t, 0.0336, billing.CalculateImageCost(model, "1K", 1, nil, 1.0).TotalCost, 1e-12, model+" 1K")
+		require.InDelta(t, 0.0504, billing.CalculateImageCost(model, "2K", 1, nil, 1.0).TotalCost, 1e-12, model+" 2K")
+		require.InDelta(t, 0.1134, billing.CalculateImageCost(model, "4K", 1, nil, 1.0).TotalCost, 1e-12, model+" 4K")
+		require.InDelta(t, 0.0504, billing.CalculateImageCost(model, "", 1, nil, 1.0).TotalCost, 1e-12, model+" default")
+	}
+}

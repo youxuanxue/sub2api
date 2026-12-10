@@ -283,6 +283,9 @@ func supplierVerifiedProtocolForAccount(account *service.Account) protocolrouter
 	if account != nil && account.ChannelType == newapiconstant.ChannelTypeAnthropic {
 		return protocolrouter.ProtocolMessages
 	}
+	if account != nil && account.IsNewAPIGeminiAPIKey() {
+		return protocolrouter.ProtocolGeminiGenerateContent
+	}
 	return protocolrouter.ProtocolChatCompletions
 }
 
