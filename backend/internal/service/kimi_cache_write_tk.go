@@ -1,9 +1,11 @@
 package service
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -14,7 +16,61 @@ import (
 const (
 	kimiCacheWriteHeader5m = "Msh-Usage-Cache-Write-Tokens-5m"
 	kimiCacheWriteHeader1h = "Msh-Usage-Cache-Write-Tokens-1h"
+
+	kimiCacheTTL5m = "5m"
+	kimiCacheTTL1h = "1h"
 )
+
+// kimiCacheTTLValid is the single owner of which cache TTLs Kimi accepts:
+// empty (default 5m), 5m and 1h. Request validation and metering both use it.
+func kimiCacheTTLValid(ttl string) bool {
+	return ttl == "" || ttl == kimiCacheTTL5m || ttl == kimiCacheTTL1h
+}
+
+// kimiCacheWriteEligible is the single scope check for Kimi cache-write
+// metering and for carrying a client's cache TTL onto the Chat body.
+func kimiCacheWriteEligible(account *Account, model string) bool {
+	return account != nil && (model == "kimi-k3" || model == "kimi-k3.1-pro") && isNewAPIVolcEngineAgentPlanAccount(account)
+}
+
+// applyKimiMessagesCacheTTL carries the cache TTL an Anthropic Messages client
+// asked for onto the converted Chat body. Kimi has one request-level TTL, so
+// the longest requested wins (Anthropic orders longer TTL breakpoints first).
+// Values other than 5m/1h are rejected with an Anthropic-shaped 400, matching
+// the Chat entry contract. Out-of-scope accounts/models are left untouched.
+func applyKimiMessagesCacheTTL(c *gin.Context, account *Account, model string, req *apicompat.AnthropicRequest, chat *apicompat.ChatCompletionsRequest) error {
+	if chat == nil || !kimiCacheWriteEligible(account, model) {
+		return nil
+	}
+	ttl := ""
+	for _, requested := range apicompat.AnthropicCacheControlTTLs(req) {
+		if !kimiCacheTTLValid(requested) {
+			err := newOpenAIInvalidParameterError("cache_control.ttl", "ttl must be 5m or 1h")
+			if c != nil {
+				MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
+				writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", err.Message)
+			}
+			return err
+		}
+		if requested == kimiCacheTTL1h {
+			ttl = kimiCacheTTL1h
+		}
+	}
+	if ttl != "" {
+		chat.PromptCacheOptions = json.RawMessage(`{"ttl":"` + ttl + `"}`)
+	}
+	return nil
+}
+
+// carryKimiResponsesCacheOptions passes a Responses client's prompt_cache_options
+// to the Chat body (the Responses→Chat converter does not carry it). Validation
+// stays with validateVolcKimiRequestLimits on the final Chat body.
+func carryKimiResponsesCacheOptions(account *Account, model string, req *apicompat.ResponsesRequest, chat *apicompat.ChatCompletionsRequest) {
+	if chat == nil || req == nil || len(req.PromptCacheOptions) == 0 || !kimiCacheWriteEligible(account, model) {
+		return
+	}
+	chat.PromptCacheOptions = req.PromptCacheOptions
+}
 
 type kimiCacheWriteMeter struct {
 	prefix           string
@@ -29,14 +85,14 @@ type kimiCacheWriteMeter struct {
 }
 
 func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kimiCacheWriteMeter {
-	if c == nil || account == nil || (model != "kimi-k3" && model != "kimi-k3.1-pro") || !isNewAPIVolcEngineAgentPlanAccount(account) {
+	if c == nil || !kimiCacheWriteEligible(account, model) {
 		return nil
 	}
 	raw, _ := c.Get(usageEstimateUpstreamBodyKey)
 	body, _ := raw.([]byte)
 	ttl := gjson.GetBytes(body, "prompt_cache_options.ttl").String()
 	if ttl == "" {
-		ttl = "5m"
+		ttl = kimiCacheTTL5m
 	}
 	msg := gjson.GetBytes(body, "messages.0")
 	prefix := ""
@@ -88,7 +144,7 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 		write = max(0, min(m.blocks, u.InputTokens/256)*256-u.CacheReadInputTokens)
 		source = "estimated"
 	}
-	if m.ttl != "5m" && m.ttl != "1h" {
+	if !kimiCacheTTLValid(m.ttl) {
 		return payload
 	}
 	updated, err := sjson.Set(payload, "usage.prompt_tokens_details.cache_write_tokens", write)
@@ -98,7 +154,7 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 	u.CacheCreationInputTokens = write
 	u.CacheCreation5mTokens = 0
 	u.CacheCreation1hTokens = 0
-	if m.ttl == "5m" {
+	if m.ttl == kimiCacheTTL5m {
 		u.CacheCreation5mTokens = write
 	} else {
 		u.CacheCreation1hTokens = write
@@ -132,9 +188,9 @@ func (m *kimiCacheWriteMeter) writeResponseHeaders() {
 	}
 	five, one := 0, 0
 	switch m.ttl {
-	case "5m":
+	case kimiCacheTTL5m:
 		five = m.write
-	case "1h":
+	case kimiCacheTTL1h:
 		one = m.write
 	}
 	m.header.Set(kimiCacheWriteHeader5m, strconv.Itoa(five))
