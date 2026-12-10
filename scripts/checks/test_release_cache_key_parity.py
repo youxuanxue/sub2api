@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import stat
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -11,6 +15,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_CI = REPO_ROOT / ".github" / "workflows" / "backend-ci.yml"
 WARM_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "warm-release-cache-main.yml"
+RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
 
 
 def load_workflow(path: Path) -> dict:
@@ -198,6 +203,158 @@ class ReleaseCacheWorkflowTest(unittest.TestCase):
                     f"{config.name} build {build.get('id')!r} must pass -trimpath "
                     "to share the warm release build cache",
                 )
+
+    def test_release_model_surface_bundle_step_aligns_with_warm_release_cache(self) -> None:
+        warm_steps = load_workflow(WARM_WORKFLOW)["jobs"]["warm-release-cache"]["steps"]
+        release_warm = next(
+            step for step in warm_steps if step.get("name") == "Warm cross-arch Go build cache"
+        )
+        release_steps = load_workflow(RELEASE_WORKFLOW)["jobs"]["release"]["steps"]
+        bundle_step = next(
+            step for step in release_steps if step.get("name") == "Verify model surface bundle"
+        )
+        bundle_env = bundle_step.get("env") or {}
+        self.assertEqual(
+            str(bundle_env.get("CGO_ENABLED")),
+            str(release_warm["env"]["CGO_ENABLED"]),
+            "Verify model surface bundle must match warm cache CGO_ENABLED=0",
+        )
+        self.assertIn(
+            "-trimpath",
+            str(bundle_env.get("GOFLAGS", "")).split(),
+            "Verify model surface bundle must set GOFLAGS=-trimpath to hit the warm release Go cache",
+        )
+        self.assertIn(
+            "bundle --check ../ops/pricing/model-surface-bundle.json",
+            bundle_step["run"],
+        )
+
+    def test_release_frontend_reuse_is_fail_closed_and_bounded(self) -> None:
+        steps = load_workflow(RELEASE_WORKFLOW)["jobs"]["build-frontend"]["steps"]
+        by_name = {step.get("name"): (idx, step) for idx, step in enumerate(steps)}
+
+        reuse_idx, reuse_step = by_name["Try reusing frontend-dist from recent release"]
+        self.assertEqual(reuse_step.get("id"), "reuse_frontend")
+        self.assertIn("GH_TOKEN", reuse_step.get("env") or {})
+        self.assertIn("GH_REPO", reuse_step.get("env") or {})
+        self.assertIn("frontend-dist-freshness.py --check", reuse_step["run"])
+        self.assertIn("frontend-release-assets.py --dist", reuse_step["run"])
+
+        gated_names = (
+            "Setup pnpm",
+            "Setup Node.js",
+            "Install dependencies",
+            "Build frontend",
+        )
+        for name in gated_names:
+            idx, step = by_name[name]
+            self.assertGreater(idx, reuse_idx, name)
+            self.assertEqual(
+                step.get("if"),
+                "steps.reuse_frontend.outputs.reused != 'true'",
+                name,
+            )
+
+        verify_idx, verify_step = by_name["Verify frontend release assets"]
+        self.assertGreater(verify_idx, by_name["Build frontend"][0])
+        self.assertNotIn("if", verify_step)
+
+        upload_idx, upload_step = by_name["Upload frontend artifact"]
+        self.assertGreater(upload_idx, verify_idx)
+        self.assertEqual(upload_step["with"]["name"], "frontend-dist")
+        self.assertEqual(upload_step["with"]["retention-days"], 7)
+
+    def test_release_frontend_reuse_script_fails_closed_and_reuses_valid_artifact(self) -> None:
+        steps = load_workflow(RELEASE_WORKFLOW)["jobs"]["build-frontend"]["steps"]
+        reuse_step = next(
+            step
+            for step in steps
+            if step.get("name") == "Try reusing frontend-dist from recent release"
+        )
+        script = reuse_step["run"]
+
+        def run_scenario(fake_gh_body: str, freshness_rc: int, assets_rc: int) -> tuple[int, list[str], Path, Path]:
+            tmp_dir = Path(tempfile.mkdtemp(prefix="release-frontend-reuse-"))
+            self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(tmp_dir)], check=False))
+
+            fake_bin = tmp_dir / "bin"
+            fake_bin.mkdir()
+            fake_gh = fake_bin / "gh"
+            fake_gh.write_text("#!/usr/bin/env bash\n" + fake_gh_body, encoding="utf-8")
+            fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+            repo = tmp_dir / "repo"
+            (repo / "scripts" / "checks").mkdir(parents=True)
+            (repo / "backend" / "internal" / "web" / "dist").mkdir(parents=True)
+            (repo / "backend" / "internal" / "web" / "dist" / "sentinel.txt").write_text(
+                "original\n", encoding="utf-8"
+            )
+            (repo / "scripts" / "checks" / "frontend-dist-freshness.py").write_text(
+                f"import sys; sys.exit({freshness_rc})\n", encoding="utf-8"
+            )
+            (repo / "scripts" / "checks" / "frontend-release-assets.py").write_text(
+                f"import sys; sys.exit({assets_rc})\n", encoding="utf-8"
+            )
+
+            github_output = tmp_dir / "github_output"
+            github_output.write_text("", encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+            env["GITHUB_OUTPUT"] = str(github_output)
+
+            completed = subprocess.run(
+                ["bash", "-c", script],
+                cwd=repo,
+                env=env,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            outputs = github_output.read_text(encoding="utf-8").splitlines()
+            return completed.returncode, outputs, repo / "backend" / "internal" / "web" / "dist", tmp_dir
+
+        # Case 1: gh run list fails -> fails closed (reused=false), exits 0, dist untouched.
+        rc, outputs, dist, _ = run_scenario("exit 1\n", freshness_rc=0, assets_rc=0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(outputs, ["reused=false"])
+        self.assertEqual((dist / "sentinel.txt").read_text(encoding="utf-8"), "original\n")
+
+        # Case 2: Run 101 has no artifact (e.g. notify_feishu), Run 100 fails freshness -> reused=false, dist untouched.
+        fake_gh_two_runs = (
+            'if [ "$1" = "run" ] && [ "$2" = "list" ]; then\n'
+            '  printf "101\\n100\\n"\n'
+            '  exit 0\n'
+            'fi\n'
+            'if [ "$1" = "run" ] && [ "$2" = "download" ] && [ "$3" = "101" ]; then\n'
+            '  exit 1\n'
+            'fi\n'
+            'if [ "$1" = "run" ] && [ "$2" = "download" ] && [ "$3" = "100" ]; then\n'
+            '  dir="$7"\n'
+            '  printf "<html>reused</html>\\n" > "$dir/index.html"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 1\n'
+        )
+        rc, outputs, dist, _ = run_scenario(fake_gh_two_runs, freshness_rc=1, assets_rc=0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(outputs, ["reused=false"])
+        self.assertEqual((dist / "sentinel.txt").read_text(encoding="utf-8"), "original\n")
+        self.assertFalse((dist / "index.html").exists())
+
+        # Case 3: Run 100 passes freshness but fails release-asset check -> reused=false, dist untouched.
+        rc, outputs, dist, _ = run_scenario(fake_gh_two_runs, freshness_rc=0, assets_rc=1)
+        self.assertEqual(rc, 0)
+        self.assertEqual(outputs, ["reused=false"])
+        self.assertEqual((dist / "sentinel.txt").read_text(encoding="utf-8"), "original\n")
+        self.assertFalse((dist / "index.html").exists())
+
+        # Case 4: Run 101 has no artifact, Run 100 passes both verifiers -> reused=true, dist replaced.
+        rc, outputs, dist, _ = run_scenario(fake_gh_two_runs, freshness_rc=0, assets_rc=0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(outputs, ["reused=true"])
+        self.assertEqual((dist / "index.html").read_text(encoding="utf-8"), "<html>reused</html>\n")
+        self.assertFalse((dist / "sentinel.txt").exists())
 
 
 if __name__ == "__main__":

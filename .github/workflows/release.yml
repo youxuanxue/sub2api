@@ -121,12 +121,65 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Try reusing frontend-dist from recent release
+        id: reuse_frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          reused=false
+          stage_dir="$(mktemp -d)"
+          cleanup() {
+            rm -rf "$stage_dir"
+            echo "reused=${reused}" >> "$GITHUB_OUTPUT"
+          }
+          trap cleanup EXIT
+
+          run_ids=""
+          if ! run_ids="$(gh run list --workflow release.yml --status success --limit 5 --json databaseId --jq '.[].databaseId' 2>/dev/null)"; then
+            echo "Could not query recent release.yml runs; building frontend from source."
+            exit 0
+          fi
+
+          if [ -z "$run_ids" ]; then
+            echo "No recent successful release.yml runs found; building frontend from source."
+            exit 0
+          fi
+
+          for run_id in $run_ids; do
+            rm -rf "$stage_dir"
+            mkdir -p "$stage_dir"
+            if ! gh run download "$run_id" --name frontend-dist --dir "$stage_dir" >/dev/null 2>&1; then
+              echo "Run ${run_id} has no downloadable frontend-dist artifact; trying next."
+              continue
+            fi
+            if [ ! -f "${stage_dir}/index.html" ]; then
+              echo "Run ${run_id} frontend-dist missing index.html; trying next."
+              continue
+            fi
+            if python3 scripts/checks/frontend-dist-freshness.py --check "$stage_dir" \
+              && python3 scripts/checks/frontend-release-assets.py --dist "$stage_dir"; then
+              rm -rf backend/internal/web/dist
+              mkdir -p backend/internal/web/dist
+              cp -R "${stage_dir}/." backend/internal/web/dist/
+              reused=true
+              echo "Reused verified frontend-dist from release run ${run_id}."
+              exit 0
+            fi
+            echo "Run ${run_id} frontend-dist failed freshness or release-asset verification; trying next."
+          done
+
+          echo "No reusable frontend-dist matched current frontend sources; building from source."
+
       - name: Setup pnpm
+        if: steps.reuse_frontend.outputs.reused != 'true'
         uses: pnpm/action-setup@v6
         with:
           version: 9
 
       - name: Setup Node.js
+        if: steps.reuse_frontend.outputs.reused != 'true'
         uses: actions/setup-node@v6
         with:
           # Major must match Dockerfile ARG NODE_IMAGE — the release image's
@@ -136,10 +189,12 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
+        if: steps.reuse_frontend.outputs.reused != 'true'
         run: pnpm install --frozen-lockfile
         working-directory: frontend
 
       - name: Build frontend
+        if: steps.reuse_frontend.outputs.reused != 'true'
         # vue-tsc on this tree OOMs the default ~2GiB Node heap (seen on v1.8.405).
         env:
           NODE_OPTIONS: --max-old-space-size=8192
@@ -156,7 +211,7 @@ jobs:
         with:
           name: frontend-dist
           path: backend/internal/web/dist/
-          retention-days: 1
+          retention-days: 7
 
   release:
     if: github.event_name != 'workflow_dispatch' || inputs.operation != 'notify_feishu'
@@ -239,6 +294,9 @@ jobs:
           go version | grep -Fq "go${expected}"
 
       - name: Verify model surface bundle
+        env:
+          CGO_ENABLED: '0'
+          GOFLAGS: '-trimpath'
         run: |
           cd backend
           go run ./cmd/account-model-mapping bundle --check ../ops/pricing/model-surface-bundle.json
