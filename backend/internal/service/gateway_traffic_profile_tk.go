@@ -748,9 +748,9 @@ func writeBoundedTail(dst *strings.Builder, parts []string, limit int) {
 			part = truncateUTF8Suffix(part, avail)
 		}
 		if dst.Len() > 0 {
-			dst.WriteByte('\n')
+			_ = dst.WriteByte('\n')
 		}
-		dst.WriteString(part)
+		_, _ = dst.WriteString(part)
 	}
 }
 
