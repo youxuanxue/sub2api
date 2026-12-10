@@ -9019,17 +9019,37 @@
         "c.Set(tkOpenAIWSTerminalErrorTurnKey, turn)",
         "frame.ErrType = \"usage_limit_reached\"",
         "frame.Code = \"server_error\"",
+        "frame.RetryAfterValue = strconv.Itoa(service.OpenAICapacityShedClientRetryAfter(failoverErr))",
         "func tkCloseOpenAIWSNoAvailableAccount(c *gin.Context, conn *coderws.Conn, err error)"
       ],
-      "rationale": "Responses WebSocket terminal error frame owner. Failover exhaustion and no-available-account closes must send one wrapped {type:error,status,error} frame per turn before the 1013/1011 close, otherwise Codex CLI treats the bare close as a network drop and reconnects/replays the turn (429 amplification family, #3088). usage_limit_reached only when upstream said so; 5xx uses server_error + retry-after (server_is_overloaded is fatal in Codex)."
+      "rationale": "Responses WebSocket terminal error frame owner. Failover exhaustion and no-available-account closes must send one wrapped {type:error,status,error} frame per turn before the 1013/1011 close, otherwise Codex CLI treats the bare close as a network drop and reconnects/replays the turn (429 amplification family, #3088). usage_limit_reached only when upstream said so; 5xx uses server_error + retry-after (server_is_overloaded is fatal in Codex). Capacity shed advertises the bounded OpenAICapacityShedClientRetryAfter, never the upstream 300s+ window."
+    },
+    {
+      "path": "backend/internal/service/openai_ws_terminal_error_tk.go",
+      "must_contain": [
+        "func OpenAICapacityShedClientRetryAfter(failoverErr *UpstreamFailoverError) int",
+        "seconds <= OpenAICapacityShedClientRetryAfterSeconds",
+        "return OpenAICapacityShedClientRetryAfterSeconds"
+      ],
+      "rationale": "Single owner of the Retry-After advertised after an exhausted OpenAI capacity shed (HTTP and WS terminal frame): honor a short upstream hint, otherwise the shared 30s default. Upstream hints are 300s+ and Codex sleeps through them (CLIProxyAPI #8837); same rule as the in-stream rewrite isShortOpenAIRetryAfter."
+    },
+    {
+      "path": "backend/internal/handler/openai_gateway_credential_failover_test.go",
+      "must_contain": [
+        "TestFailoverExhaustionCapacityShedUsesBoundedRetryAfter",
+        "TestFailoverExhaustionNonCapacity503KeepsNoRetryAfter",
+        "TestOpenAICapacityFailoverExhaustionPreservesMessageAsServerError"
+      ],
+      "rationale": "Regression coverage for the bounded capacity-shed Retry-After across native, Responses-compat, Chat-compat and Anthropic-compat exhaustion, plus the negative case that non-capacity 503s stay without Retry-After. Keep so an upstream merge cannot silently restore the early return in applyRateLimitRetryAfter."
     },
     {
       "path": "backend/internal/handler/openai_gateway_handler.go",
       "must_contain": [
         "tkWriteOpenAIWSTerminalError(c, conn, tkOpenAIWSFailoverTerminalError(failoverErr, intendedStatus, errorType, message, time.Now()))",
-        "tkCloseOpenAIWSNoAvailableAccount(c, wsConn, err)"
+        "tkCloseOpenAIWSNoAvailableAccount(c, wsConn, err)",
+        "c.Header(\"Retry-After\", strconv.Itoa(service.OpenAICapacityShedClientRetryAfter(failoverErr)))"
       ],
-      "rationale": "Upstream-file hooks for the WS terminal error frame. An upstream merge that rewrites closeOpenAIWSFailoverExhausted or the WS selection-failure close must keep the TK frame-before-close hook."
+      "rationale": "Upstream-file hooks for the WS terminal error frame. An upstream merge that rewrites closeOpenAIWSFailoverExhausted or the WS selection-failure close must keep the TK frame-before-close hook. applyRateLimitRetryAfter must keep advertising the bounded capacity-shed Retry-After instead of returning early (HTTP exhaustion parity with the streamed rewrite)."
     },
     {
       "path": "backend/internal/service/gemini_nonstream_detach_tk.go",

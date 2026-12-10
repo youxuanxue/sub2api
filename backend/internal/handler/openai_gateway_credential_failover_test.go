@@ -105,6 +105,7 @@ func TestOpenAICapacityFailoverExhaustionPreservesMessageAsServerError(t *testin
 		require.Equal(t, "server_error", gjson.Get(recorder.Body.String(), "error.type").String())
 		require.Equal(t, message, gjson.Get(recorder.Body.String(), "error.message").String())
 		require.NotContains(t, recorder.Body.String(), "server_is_overloaded")
+		require.Equal(t, strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds), recorder.Header().Get("Retry-After"))
 	})
 
 	t.Run("responses_compat", func(t *testing.T) {
@@ -114,6 +115,16 @@ func TestOpenAICapacityFailoverExhaustionPreservesMessageAsServerError(t *testin
 		require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 		require.Equal(t, "server_error", gjson.Get(recorder.Body.String(), "error.code").String())
 		require.Equal(t, message, gjson.Get(recorder.Body.String(), "error.message").String())
+		require.Equal(t, strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds), recorder.Header().Get("Retry-After"))
+	})
+
+	t.Run("chat_completions_compat", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		(&GatewayHandler{}).handleCCFailoverExhausted(c, failoverErr, false)
+		require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+		require.Equal(t, message, gjson.Get(recorder.Body.String(), "error.message").String())
+		require.Equal(t, strconv.Itoa(service.OpenAICapacityShedClientRetryAfterSeconds), recorder.Header().Get("Retry-After"))
 	})
 
 	t.Run("anthropic_compat", func(t *testing.T) {
