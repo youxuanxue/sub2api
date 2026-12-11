@@ -401,3 +401,45 @@ func TestKimiCacheWriteSettlement_MessagesOmitsBreakdownWithoutBasis(t *testing.
 		})
 	}
 }
+
+// Responses clients get Moonshot's Responses cache fields only:
+// input_tokens_details.cache_write_tokens, no top-level cache_creation_input_tokens
+// and no cache_creation_tokens alias.
+func TestKimiCacheWriteSettlement_ResponsesOfficialUsageFields(t *testing.T) {
+	usage := `{"prompt_tokens":5547,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
+			body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","stream":%t,"store":false,"prompt_cache_options":{"ttl":"1h"},"input":[{"role":"user","content":%q}]}`, stream, strings.Repeat(" book", 5000))
+			reply := `{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
+			if stream {
+				reply = "data: " + `{"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}` + "\n\ndata: " + `{"choices":[],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+			}
+			account := volcEnginePlanTestAccount()
+			account.Credentials["api_key"] = "test"
+			account.Credentials["api_protocol"] = APIProtocolChatCompletions
+			up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+			if stream {
+				up.resp.Header.Set("Content-Type", "text/event-stream")
+			}
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
+			result, err := svc.Forward(context.Background(), c, account, []byte(body))
+			require.NoError(t, err)
+			require.Equal(t, 5376, result.Usage.CacheCreation1hTokens)
+			require.Equal(t, "5376", rec.Header().Get(kimiCacheWriteHeader1h))
+			usageJSON := gjson.Get(rec.Body.String(), "usage")
+			if stream {
+				for _, line := range strings.Split(rec.Body.String(), "\n") {
+					if data, ok := extractOpenAISSEDataLine(line); ok && gjson.Get(data, "type").String() == "response.completed" {
+						usageJSON = gjson.Get(data, "response.usage")
+					}
+				}
+			}
+			require.EqualValues(t, 5376, usageJSON.Get("input_tokens_details.cache_write_tokens").Int())
+			require.False(t, usageJSON.Get("cache_creation_input_tokens").Exists())
+			require.False(t, usageJSON.Get("input_tokens_details.cache_creation_tokens").Exists())
+		})
+	}
+}

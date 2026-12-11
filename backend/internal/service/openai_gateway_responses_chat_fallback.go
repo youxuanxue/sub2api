@@ -216,6 +216,7 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 	}
 	if cacheMeter != nil {
 		cacheMeter.writeResponseHeaders()
+		cacheMeter.officialResponsesUsage(responsesResp.Usage)
 	}
 	// Wei-Shaw/sub2api#1311: WriteFilteredHeaders may have propagated the
 	// upstream SSE Content-Type; override before c.JSON so OpenAI SDK clients
@@ -305,6 +306,7 @@ func (s *OpenAIGatewayService) bufferStreamChatCompletionsAsResponses(
 	if scan.CacheMeter != nil {
 		scan.CacheMeter.ensureHeaders()
 		scan.CacheMeter.writeResponseHeaders()
+		scan.CacheMeter.officialResponsesUsage(responsesResp.Usage)
 	}
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	c.JSON(http.StatusOK, responsesResp)
@@ -487,6 +489,11 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 	}
 
 	finalEvents := apicompat.FinalizeChatCompletionsResponsesStream(state)
+	for _, event := range finalEvents {
+		if event.Response != nil {
+			cacheMeter.officialResponsesUsage(event.Response.Usage)
+		}
+	}
 	s.cacheReasoningItemsFromEvents(finalEvents)
 	writeEvents(pendingEvents)
 	writeEvents(finalEvents)

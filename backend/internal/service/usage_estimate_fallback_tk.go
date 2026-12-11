@@ -260,7 +260,7 @@ func openAIUsageLogBillingTier(result *OpenAIForwardResult) *string {
 	return &tier
 }
 
-// countUsageEstimateText uses the same tokenizer for whole-request and prefix estimates.
+// countUsageEstimateText is the shared tokenizer for whole-request usage estimates.
 func countUsageEstimateText(text string) int {
 	return tokenestimate.Count(text)
 }

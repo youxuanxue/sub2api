@@ -184,6 +184,20 @@ func (m *kimiCacheWriteMeter) anthropicCacheCreation() *apicompat.AnthropicCache
 	return &apicompat.AnthropicCacheCreation{Ephemeral5mInputTokens: &five, Ephemeral1hInputTokens: &one}
 }
 
+// officialResponsesUsage keeps only Moonshot's Responses cache fields
+// (input_tokens_details.cached_tokens / cache_write_tokens) on a converted
+// Responses usage: the shared converter's top-level cache_creation_input_tokens
+// and cache_creation_tokens alias are not part of Kimi's response contract.
+func (m *kimiCacheWriteMeter) officialResponsesUsage(u *apicompat.ResponsesUsage) {
+	if m == nil || u == nil {
+		return
+	}
+	u.CacheCreationInputTokens = 0
+	if u.InputTokensDetails != nil {
+		u.InputTokensDetails.CacheCreationTokens = 0
+	}
+}
+
 // ensureHeaders emits request-TTL bucket headers once. Call after apply or at
 // stream/buffer end so clients always see both Msh headers, even with zero write.
 func (m *kimiCacheWriteMeter) ensureHeaders() {
