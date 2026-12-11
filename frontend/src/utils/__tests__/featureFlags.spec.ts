@@ -79,3 +79,19 @@ describe('FeatureFlags.mcp', () => {
     expect(resolveFeatureFlag({ mcp_enabled: true } as PublicSettings, FeatureFlags.mcp)).toBe(true)
   })
 })
+
+describe('FeatureFlags.trustReportPublic', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    delete (window as any).__APP_CONFIG__
+  })
+
+  it('defaults to false (opt-in) until trust_report_public_enabled is explicitly true', () => {
+    expect(FeatureFlags.trustReportPublic.key).toBe('trust_report_public_enabled')
+    expect(FeatureFlags.trustReportPublic.mode).toBe('opt-in')
+    expect(isFeatureFlagEnabled(FeatureFlags.trustReportPublic)).toBe(false)
+    expect(resolveFeatureFlag({} as PublicSettings, FeatureFlags.trustReportPublic)).toBe(false)
+    expect(resolveFeatureFlag({ trust_report_public_enabled: false } as PublicSettings, FeatureFlags.trustReportPublic)).toBe(false)
+    expect(resolveFeatureFlag({ trust_report_public_enabled: true } as PublicSettings, FeatureFlags.trustReportPublic)).toBe(true)
+  })
+})

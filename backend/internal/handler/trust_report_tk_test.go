@@ -90,6 +90,8 @@ func newTestTrustReportRouter(repo *fakeTrustReportSettingRepo) *gin.Engine {
 
 	r.GET("/trust", h.ServePublic)
 	r.GET("/trust/", h.ServePublic)
+	r.HEAD("/trust", h.ServePublic)
+	r.HEAD("/trust/", h.ServePublic)
 	r.GET("/api/v1/admin/trust-report", h.AdminGet)
 	r.PUT("/api/v1/admin/trust-report", h.AdminPut)
 	return r
@@ -103,6 +105,7 @@ type trustReportEnvelope struct {
 
 func TestTrustReport_PublicEmptyReturns404HTML(t *testing.T) {
 	repo := newFakeTrustReportSettingRepo()
+	repo.data[service.SettingKeyTrustReportPublicEnabled] = "true"
 	r := newTestTrustReportRouter(repo)
 
 	for _, path := range []string{"/trust", "/trust/"} {
@@ -112,10 +115,18 @@ func TestTrustReport_PublicEmptyReturns404HTML(t *testing.T) {
 
 		require.Equal(t, http.StatusNotFound, w.Code, "path=%s", path)
 		require.Equal(t, "text/html; charset=utf-8", w.Header().Get("Content-Type"), "path=%s", path)
+		require.Equal(t, "no-cache", w.Header().Get("Cache-Control"), "path=%s", path)
 		require.Equal(t, "SAMEORIGIN", w.Header().Get("X-Frame-Options"), "path=%s", path)
 		require.Equal(t, "frame-ancestors 'self'", w.Header().Get("Content-Security-Policy"), "path=%s", path)
 		require.Contains(t, strings.ToLower(w.Body.String()), "<!doctype html>")
 		require.Contains(t, strings.ToLower(w.Body.String()), "not yet published")
+
+		wHead := httptest.NewRecorder()
+		r.ServeHTTP(wHead, httptest.NewRequest(http.MethodHead, path, nil))
+		require.Equal(t, http.StatusNotFound, wHead.Code, "HEAD path=%s", path)
+		require.Equal(t, "text/html; charset=utf-8", wHead.Header().Get("Content-Type"), "HEAD path=%s", path)
+		require.Equal(t, "no-cache", wHead.Header().Get("Cache-Control"), "HEAD path=%s", path)
+		require.Empty(t, wHead.Body.String(), "HEAD body must be empty for path=%s", path)
 	}
 }
 
@@ -132,6 +143,7 @@ func TestTrustReport_AdminGetWhenEmpty(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
 	require.Equal(t, 0, env.Code)
 	require.False(t, env.Data.Configured)
+	require.False(t, env.Data.PublicEnabled)
 	require.Zero(t, env.Data.Bytes)
 	require.Empty(t, env.Data.SHA256)
 	require.Empty(t, env.Data.UpdatedAt)
@@ -212,6 +224,7 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	require.NoError(t, json.Unmarshal(wPut.Body.Bytes(), &putEnv))
 	require.Equal(t, 0, putEnv.Code)
 	require.True(t, putEnv.Data.Configured)
+	require.False(t, putEnv.Data.PublicEnabled, "default trust_report_public_enabled is false")
 	require.Equal(t, len(sampleHTML), putEnv.Data.Bytes)
 	require.Equal(t, expectedSHA, putEnv.Data.SHA256)
 	require.Equal(t, "TokenKey Q4 Trust & Eval Report", putEnv.Data.Title)
@@ -222,7 +235,36 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	require.Equal(t, sampleHTML, repo.data[service.SettingKeyTKTrustReportHTML])
 	require.NotEmpty(t, repo.data[service.SettingKeyTKTrustReportMeta])
 
-	// Verify GET /trust and GET /trust/ return verbatim HTML + required framing/caching headers.
+	// While trust_report_public_enabled is unset/false, GET & HEAD /trust MUST return 404
+	// even though HTML is persisted, while AdminGet still returns metadata + HTML preview.
+	for _, path := range []string{"/trust", "/trust/"} {
+		wHidden := httptest.NewRecorder()
+		r.ServeHTTP(wHidden, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusNotFound, wHidden.Code, "hidden GET path=%s", path)
+		require.Equal(t, "no-cache", wHidden.Header().Get("Cache-Control"), "hidden GET path=%s", path)
+		require.Contains(t, strings.ToLower(wHidden.Body.String()), "not yet published")
+
+		wHiddenHead := httptest.NewRecorder()
+		r.ServeHTTP(wHiddenHead, httptest.NewRequest(http.MethodHead, path, nil))
+		require.Equal(t, http.StatusNotFound, wHiddenHead.Code, "hidden HEAD path=%s", path)
+		require.Equal(t, "no-cache", wHiddenHead.Header().Get("Cache-Control"), "hidden HEAD path=%s", path)
+		require.Empty(t, wHiddenHead.Body.String(), "hidden HEAD body must be empty")
+	}
+
+	// AdminGet with include_html=1 still returns the HTML preview while hidden from public.
+	wAdminHidden := httptest.NewRecorder()
+	r.ServeHTTP(wAdminHidden, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report?include_html=1", nil))
+	require.Equal(t, http.StatusOK, wAdminHidden.Code)
+	var adminHiddenEnv trustReportEnvelope
+	require.NoError(t, json.Unmarshal(wAdminHidden.Body.Bytes(), &adminHiddenEnv))
+	require.True(t, adminHiddenEnv.Data.Configured)
+	require.False(t, adminHiddenEnv.Data.PublicEnabled)
+	require.Equal(t, sampleHTML, adminHiddenEnv.Data.HTML)
+
+	// Flip trust_report_public_enabled ON.
+	repo.data[service.SettingKeyTrustReportPublicEnabled] = "true"
+
+	// Verify GET/HEAD /trust and /trust/ now return 200 OK + required framing/caching headers.
 	for _, path := range []string{"/trust", "/trust/"} {
 		wPub := httptest.NewRecorder()
 		reqPub := httptest.NewRequest(http.MethodGet, path, nil)
@@ -234,9 +276,18 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 		require.Equal(t, "public, max-age=60", wPub.Header().Get("Cache-Control"), "path=%s", path)
 		require.Equal(t, "SAMEORIGIN", wPub.Header().Get("X-Frame-Options"), "path=%s", path)
 		require.Equal(t, "frame-ancestors 'self'", wPub.Header().Get("Content-Security-Policy"), "path=%s", path)
+
+		wHead := httptest.NewRecorder()
+		r.ServeHTTP(wHead, httptest.NewRequest(http.MethodHead, path, nil))
+		require.Equal(t, http.StatusOK, wHead.Code, "HEAD path=%s", path)
+		require.Empty(t, wHead.Body.String(), "HEAD body must be empty for path=%s", path)
+		require.Equal(t, "text/html; charset=utf-8", wHead.Header().Get("Content-Type"), "HEAD path=%s", path)
+		require.Equal(t, "public, max-age=60", wHead.Header().Get("Cache-Control"), "HEAD path=%s", path)
+		require.Equal(t, "SAMEORIGIN", wHead.Header().Get("X-Frame-Options"), "HEAD path=%s", path)
+		require.Equal(t, "frame-ancestors 'self'", wHead.Header().Get("Content-Security-Policy"), "HEAD path=%s", path)
 	}
 
-	// Verify GET /api/v1/admin/trust-report omits html by default.
+	// Verify GET /api/v1/admin/trust-report omits html by default and reflects public_enabled=true.
 	wGet := httptest.NewRecorder()
 	reqGet := httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report", nil)
 	r.ServeHTTP(wGet, reqGet)
@@ -246,6 +297,7 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	var getEnv trustReportEnvelope
 	require.NoError(t, json.Unmarshal(wGet.Body.Bytes(), &getEnv))
 	require.True(t, getEnv.Data.Configured)
+	require.True(t, getEnv.Data.PublicEnabled)
 	require.Equal(t, len(sampleHTML), getEnv.Data.Bytes)
 	require.Equal(t, expectedSHA, getEnv.Data.SHA256)
 	require.Equal(t, putEnv.Data.UpdatedAt, getEnv.Data.UpdatedAt)
@@ -266,6 +318,7 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 
 func TestTrustReport_AcceptsHTMLRootTagCaseInsensitive(t *testing.T) {
 	repo := newFakeTrustReportSettingRepo()
+	repo.data[service.SettingKeyTrustReportPublicEnabled] = "true"
 	r := newTestTrustReportRouter(repo)
 
 	rawHTML := "  \n<HTML lang=\"zh-CN\"><head><title>Eval</title></head><body>ok</body></HTML>"

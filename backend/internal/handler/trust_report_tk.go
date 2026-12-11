@@ -44,6 +44,7 @@ const (
 
 // TrustReportStore abstracts persistence for the public trust report page.
 type TrustReportStore interface {
+	IsTrustReportPublicEnabled(ctx context.Context) bool
 	GetTrustReportHTML(ctx context.Context) (string, error)
 	GetTrustReport(ctx context.Context) (html string, meta *service.TrustReportMeta, configured bool, err error)
 	SaveTrustReport(ctx context.Context, html, title string) (*service.TrustReportMeta, error)
@@ -61,12 +62,13 @@ func NewTrustReportHandler(store TrustReportStore) *TrustReportHandler {
 
 // TrustReportAdminResponse is the payload returned by GET/PUT /api/v1/admin/trust-report.
 type TrustReportAdminResponse struct {
-	Configured bool   `json:"configured"`
-	Bytes      int    `json:"bytes"`
-	SHA256     string `json:"sha256"`
-	UpdatedAt  string `json:"updated_at"`
-	Title      string `json:"title"`
-	HTML       string `json:"html,omitempty"`
+	Configured    bool   `json:"configured"`
+	PublicEnabled bool   `json:"public_enabled"`
+	Bytes         int    `json:"bytes"`
+	SHA256        string `json:"sha256"`
+	UpdatedAt     string `json:"updated_at"`
+	Title         string `json:"title"`
+	HTML          string `json:"html,omitempty"`
 }
 
 type trustReportPutRequest struct {
@@ -74,59 +76,72 @@ type trustReportPutRequest struct {
 	Title string `json:"title"`
 }
 
-// ServePublic handles GET /trust and GET /trust/.
+func writeTrustReportHTML(c *gin.Context, status int, html string) {
+	c.Header("Content-Type", trustReportContentTypeHTML)
+	if c.Request != nil && c.Request.Method == http.MethodHead {
+		c.Status(status)
+		return
+	}
+	c.Data(status, trustReportContentTypeHTML, []byte(html))
+}
+
+// ServePublic handles GET/HEAD /trust and GET/HEAD /trust/.
 func (h *TrustReportHandler) ServePublic(c *gin.Context) {
 	// Override global SecurityHeaders middleware (which defaults to X-Frame-Options: DENY
-	// and strict nonce CSP) so same-origin /custom/trust iframe embedding and inline
+	// and strict nonce CSP) so same-origin /trust-center iframe embedding and inline
 	// styles/scripts in the self-contained HTML report both work cleanly.
 	c.Header("X-Frame-Options", "SAMEORIGIN")
 	c.Header("Content-Security-Policy", trustReportPublicCSP)
 
-	if h == nil || h.store == nil {
+	if h == nil || h.store == nil || !h.store.IsTrustReportPublicEnabled(c.Request.Context()) {
 		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusNotFound, trustReportContentTypeHTML, []byte(trustReportNotPublishedHTML))
+		writeTrustReportHTML(c, http.StatusNotFound, trustReportNotPublishedHTML)
 		return
 	}
 
 	html, err := h.store.GetTrustReportHTML(c.Request.Context())
 	if err != nil {
 		c.Header("Cache-Control", "no-store")
-		c.Data(http.StatusInternalServerError, trustReportContentTypeHTML, []byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Error</title></head><body><p>Failed to load trust report.</p></body></html>`))
+		writeTrustReportHTML(c, http.StatusInternalServerError, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Error</title></head><body><p>Failed to load trust report.</p></body></html>`)
 		return
 	}
 	if strings.TrimSpace(html) == "" {
 		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusNotFound, trustReportContentTypeHTML, []byte(trustReportNotPublishedHTML))
+		writeTrustReportHTML(c, http.StatusNotFound, trustReportNotPublishedHTML)
 		return
 	}
 
 	c.Header("Cache-Control", "public, max-age=60")
-	c.Data(http.StatusOK, trustReportContentTypeHTML, []byte(html))
+	writeTrustReportHTML(c, http.StatusOK, html)
 }
 
 // AdminGet handles GET /api/v1/admin/trust-report.
 func (h *TrustReportHandler) AdminGet(c *gin.Context) {
 	if h == nil || h.store == nil {
-		response.Success(c, TrustReportAdminResponse{Configured: false})
+		response.Success(c, TrustReportAdminResponse{Configured: false, PublicEnabled: false})
 		return
 	}
 
-	html, meta, configured, err := h.store.GetTrustReport(c.Request.Context())
+	ctx := c.Request.Context()
+	publicEnabled := h.store.IsTrustReportPublicEnabled(ctx)
+
+	html, meta, configured, err := h.store.GetTrustReport(ctx)
 	if err != nil {
 		response.InternalError(c, "Failed to load trust report")
 		return
 	}
 	if !configured || meta == nil {
-		response.Success(c, TrustReportAdminResponse{Configured: false})
+		response.Success(c, TrustReportAdminResponse{Configured: false, PublicEnabled: publicEnabled})
 		return
 	}
 
 	resp := TrustReportAdminResponse{
-		Configured: true,
-		Bytes:      meta.Bytes,
-		SHA256:     meta.SHA256,
-		UpdatedAt:  meta.UpdatedAt,
-		Title:      meta.Title,
+		Configured:    true,
+		PublicEnabled: publicEnabled,
+		Bytes:         meta.Bytes,
+		SHA256:        meta.SHA256,
+		UpdatedAt:     meta.UpdatedAt,
+		Title:         meta.Title,
 	}
 	if includeHTML := strings.TrimSpace(c.Query("include_html")); includeHTML == "1" || strings.EqualFold(includeHTML, "true") {
 		resp.HTML = html
@@ -158,18 +173,20 @@ func (h *TrustReportHandler) AdminPut(c *gin.Context) {
 		return
 	}
 
-	meta, err := h.store.SaveTrustReport(c.Request.Context(), req.HTML, req.Title)
+	ctx := c.Request.Context()
+	meta, err := h.store.SaveTrustReport(ctx, req.HTML, req.Title)
 	if err != nil {
 		response.InternalError(c, "Failed to save trust report")
 		return
 	}
 
 	response.Success(c, TrustReportAdminResponse{
-		Configured: true,
-		Bytes:      meta.Bytes,
-		SHA256:     meta.SHA256,
-		UpdatedAt:  meta.UpdatedAt,
-		Title:      meta.Title,
+		Configured:    true,
+		PublicEnabled: h.store.IsTrustReportPublicEnabled(ctx),
+		Bytes:         meta.Bytes,
+		SHA256:        meta.SHA256,
+		UpdatedAt:     meta.UpdatedAt,
+		Title:         meta.Title,
 	})
 }
 

@@ -71,11 +71,26 @@ describe('AppSidebar subscription feature flag', () => {
     expect(componentSource).toMatch(/path: '\/monitor'[^\n]*featureFlag: flagChannelMonitor/)
   })
 
-  it('keeps admin Subscription Management and Channel Monitor always visible in adminNavItems', () => {
+  it('keeps admin Subscription Management, Channel Monitor, Order Management, and Trust & Eval always visible in adminNavItems', () => {
     expect(componentSource).toMatch(/path: '\/admin\/subscriptions'/)
     expect(componentSource).not.toMatch(/path: '\/admin\/subscriptions'[^\n]*featureFlag: flagSubscription/)
     expect(componentSource).toMatch(/path: '\/admin\/channels\/monitor'/)
     expect(componentSource).not.toMatch(/path: '\/admin\/channels\/monitor'[^\n]*featureFlag: flagChannelMonitor/)
+    expect(componentSource).toMatch(/path: '\/admin\/orders'/)
+    expect(componentSource).not.toContain('flagAdminPayment')
+    expect(componentSource).toMatch(/path: '\/admin\/trust-report'[^\n]*label: t\('nav\.trustReport'\), icon: ShieldCheckIcon/)
+    expect(componentSource).not.toMatch(/path: '\/admin\/trust-report'[^\n]*featureFlag:/)
+  })
+
+  it('keeps customer purchase and orders gated by flagPayment', () => {
+    expect(componentSource).toMatch(/path: '\/purchase'[^\n]*featureFlag: flagPayment/)
+    expect(componentSource).toMatch(/path: '\/orders'[^\n]*featureFlag: flagPayment/)
+  })
+
+  it('exposes /trust-center only in customer main sidebar (withDashboard=true) gated by flagTrustReportPublic and filters legacy custom_menu_items', () => {
+    expect(componentSource).toContain('const flagTrustReportPublic = makeSidebarFlag(FeatureFlags.trustReportPublic)')
+    expect(componentSource).toMatch(/withDashboard[\s\S]*?path: '\/trust-center'[^\n]*featureFlag: flagTrustReportPublic/)
+    expect(componentSource).toContain("new Set(['trust', 'admin-trust'])")
   })
 
   it('derives the purchase entry label from the site billing mode', () => {

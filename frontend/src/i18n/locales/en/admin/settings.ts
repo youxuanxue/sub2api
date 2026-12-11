@@ -45,6 +45,13 @@ export default {
           enabled: 'Enable Available Channels',
           enabledHint: 'When off, the sidebar entry is hidden and the endpoint returns an empty list.',
         },
+        trustReport: {
+          title: 'Trust & Eval Report',
+          description: 'Controls whether the customer sidebar Trust & Eval entry and public /trust page are visible. Disabled by default; admins can always preview in the admin console.',
+          configureLink: 'Preview report in Trust & Eval',
+          enabled: 'Show Trust & Eval Report to Customers',
+          enabledHint: 'When off, /trust returns 404 to customers and anonymous visitors and the customer menu entry is hidden; admin preview remains available.',
+        },
         siteBillingMode: {
           title: 'Site Billing Mode',
           description: 'Controls which purchase options users see. Defaults to "Recharge & Subscription".',

@@ -324,6 +324,7 @@ export type SettingsForm = {
   model_plaza_description: string;
   affiliate_enabled: boolean;
   allow_user_view_error_requests: boolean;
+  trust_report_public_enabled: boolean;
 };
 
 // ── Injection key ──

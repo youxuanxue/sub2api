@@ -45,6 +45,13 @@ export default {
           enabled: '启用可用渠道',
           enabledHint: '关闭后用户端侧边栏入口隐藏，接口返回空数组。',
         },
+        trustReport: {
+          title: '评测与可信报告',
+          description: '控制客户侧菜单「评测与可信」以及公开地址 /trust 是否对外可见。默认关闭，管理员始终可在总台预览。',
+          configureLink: '前往 评测与可信 预览报告',
+          enabled: '对客户公开展示评测与可信报告',
+          enabledHint: '关闭时 /trust 对客户与未登录访客返回 404，客户侧菜单自动隐藏；总台预览不受影响。',
+        },
         siteBillingMode: {
           title: '站点类型',
           description: '决定用户端提供哪些购买方式。默认「充值 & 订阅」。',

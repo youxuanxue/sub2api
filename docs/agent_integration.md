@@ -722,6 +722,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /setup/status` from `backend/internal/server/routes/common.go`
 - `POST /stt` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
 - `GET /trust` from `backend/internal/server/routes/public_tk_trust_report_routes.go`
+- `HEAD /trust` from `backend/internal/server/routes/public_tk_trust_report_routes.go`
 - `POST /tts` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
 - `POST /v1/alpha/search` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/audio/speech` from `backend/internal/server/routes/gateway.go`

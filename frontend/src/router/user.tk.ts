@@ -222,6 +222,17 @@ const userShellChildren: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'trust-center',
+    name: 'TrustCenter',
+    component: () => import('@/views/user/TrustReportView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Trust & Eval',
+      titleKey: 'nav.trustReport',
+    },
+  },
+  {
     path: 'settings/mcp',
     name: 'MCP',
     component: () => import('@/views/user/MCPView.vue'),

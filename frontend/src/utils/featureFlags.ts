@@ -140,6 +140,11 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'MCP',
   }),
+  trustReportPublic: defineFlag({
+    key: 'trust_report_public_enabled',
+    mode: 'opt-in',
+    label: 'Trust & Eval Report',
+  }),
 } as const
 
 export type RegisteredFeatureFlag = keyof typeof FeatureFlags

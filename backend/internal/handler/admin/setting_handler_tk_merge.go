@@ -86,6 +86,7 @@ func tkApplyTokenKeySettingsFields(dst *service.SystemSettings, req *UpdateSetti
 		maxBal = 0
 	}
 	dst.TrialUnpaidMediaMaxBalance = maxBal
+	dst.TrustReportPublicEnabled = tkCoalesceOptionalBool(req.TrustReportPublicEnabled, previous.TrustReportPublicEnabled)
 }
 
 // tkTokenKeyBridgeSetting exposes the bridge flag for admin settings DTO assembly.
@@ -113,6 +114,7 @@ func tkAttachColdStartSettings(dst *dto.SystemSettings, s *service.SystemSetting
 	dst.SignupBonusIPDailyLimit = s.SignupBonusIPDailyLimit
 	dst.TrialUnpaidMediaBlocked = s.TrialUnpaidMediaBlocked
 	dst.TrialUnpaidMediaMaxBalance = s.TrialUnpaidMediaMaxBalance
+	dst.TrustReportPublicEnabled = s.TrustReportPublicEnabled
 }
 
 // tkDiffColdStartSettings appends audit diff entries for the cold-start fields.
@@ -149,6 +151,9 @@ func tkDiffColdStartSettings(before, after *service.SystemSettings) []string {
 	}
 	if before.TrialUnpaidMediaMaxBalance != after.TrialUnpaidMediaMaxBalance {
 		changed = append(changed, "trial_unpaid_media_max_balance")
+	}
+	if before.TrustReportPublicEnabled != after.TrustReportPublicEnabled {
+		changed = append(changed, "trust_report_public_enabled")
 	}
 	return changed
 }

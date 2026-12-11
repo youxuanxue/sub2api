@@ -51,18 +51,6 @@ func (s *channelMonitorRouteSettingRepoStub) Delete(context.Context, string) err
 	panic("unexpected Delete call")
 }
 
-func newChannelMonitorRouteSettings(enabled bool) *service.SettingService {
-	value := "false"
-	if enabled {
-		value = "true"
-	}
-	return service.NewSettingService(&channelMonitorRouteSettingRepoStub{
-		values: map[string]string{
-			service.SettingKeyChannelMonitorEnabled: value,
-		},
-	}, &config.Config{})
-}
-
 func newChannelMonitorModeSettings(enabled bool, mode string) *service.SettingService {
 	enabledVal := "false"
 	if enabled {
@@ -76,25 +64,39 @@ func newChannelMonitorModeSettings(enabled bool, mode string) *service.SettingSe
 	}, &config.Config{})
 }
 
-func TestChannelMonitorAdminFeatureGuard(t *testing.T) {
+func TestChannelMonitorAdminModeV2Guard(t *testing.T) {
 	tests := []struct {
 		name       string
 		svc        *service.SettingService
 		wantStatus int
+		wantCode   string
 	}{
 		{
-			name:       "nil setting service blocks",
+			name:       "nil blocks as disabled",
 			svc:        nil,
 			wantStatus: http.StatusForbidden,
+			wantCode:   "CHANNEL_MONITOR_DISABLED",
 		},
 		{
-			name:       "disabled blocks",
-			svc:        newChannelMonitorRouteSettings(false),
+			name:       "mode v1 blocks with mode mismatch even when customer flag enabled",
+			svc:        newChannelMonitorModeSettings(true, service.ChannelMonitorModeV1),
 			wantStatus: http.StatusForbidden,
+			wantCode:   "CHANNEL_MONITOR_MODE_MISMATCH",
 		},
 		{
-			name:       "enabled allows",
-			svc:        newChannelMonitorRouteSettings(true),
+			name:       "mode v1 blocks with mode mismatch when customer flag disabled",
+			svc:        newChannelMonitorModeSettings(false, service.ChannelMonitorModeV1),
+			wantStatus: http.StatusForbidden,
+			wantCode:   "CHANNEL_MONITOR_MODE_MISMATCH",
+		},
+		{
+			name:       "mode v2 allows admin reads even when customer flag disabled",
+			svc:        newChannelMonitorModeSettings(false, service.ChannelMonitorModeV2),
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "mode v2 allows admin reads when customer flag enabled",
+			svc:        newChannelMonitorModeSettings(true, service.ChannelMonitorModeV2),
 			wantStatus: http.StatusOK,
 		},
 	}
@@ -102,20 +104,17 @@ func TestChannelMonitorAdminFeatureGuard(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			gin.SetMode(gin.TestMode)
-
 			router := gin.New()
-			router.Use(channelMonitorAdminFeatureGuard(tt.svc))
+			router.Use(channelMonitorAdminModeV2Guard(tt.svc))
 			router.GET("/test", func(c *gin.Context) {
 				c.JSON(http.StatusOK, gin.H{"ok": true})
 			})
-
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 			router.ServeHTTP(rec, req)
-
 			require.Equal(t, tt.wantStatus, rec.Code)
-			if tt.wantStatus == http.StatusForbidden {
-				require.Contains(t, rec.Body.String(), "CHANNEL_MONITOR_DISABLED")
+			if tt.wantCode != "" {
+				require.Contains(t, rec.Body.String(), tt.wantCode)
 			}
 		})
 	}

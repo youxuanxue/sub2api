@@ -242,6 +242,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyAffiliateEnabled,
 		SettingKeyRiskControlEnabled,
 		SettingKeyAllowUserViewErrorRequests,
+		SettingKeyTrustReportPublicEnabled,
 	}
 	// TK: signup bonus + pricing catalog public keys — see setting_public_tk_signup_pricing.go
 	keys = append(keys, tkPublicSignupPricingSettingKeys()...)
@@ -381,6 +382,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		RiskControlEnabled: settings[SettingKeyRiskControlEnabled] == "true",
 
 		AllowUserViewErrorRequests: settings[SettingKeyAllowUserViewErrorRequests] == "true",
+		TrustReportPublicEnabled:   settings[SettingKeyTrustReportPublicEnabled] == "true",
 	}
 	// TK: signup bonus + pricing catalog preview — see setting_public_tk_signup_pricing.go
 	tkApplyPublicSignupPricing(out, tkParsePublicSignupPricing(settings))
@@ -658,6 +660,7 @@ type PublicSettingsInjectionPayload struct {
 	AffiliateEnabled              bool `json:"affiliate_enabled"`
 	RiskControlEnabled            bool `json:"risk_control_enabled"`
 	AllowUserViewErrorRequests    bool `json:"allow_user_view_error_requests"`
+	TrustReportPublicEnabled      bool `json:"trust_report_public_enabled"`
 }
 
 // GetPublicSettingsForInjection returns public settings in a format suitable for HTML injection.
@@ -744,6 +747,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		AffiliateEnabled:                     settings.AffiliateEnabled,
 		RiskControlEnabled:                   settings.RiskControlEnabled,
 		AllowUserViewErrorRequests:           settings.AllowUserViewErrorRequests,
+		TrustReportPublicEnabled:             settings.TrustReportPublicEnabled,
 	}
 	// TK: signup bonus + pricing catalog injection fields — see setting_public_tk_signup_pricing.go
 	tkApplyPublicSignupPricingInjection(payload, settings)

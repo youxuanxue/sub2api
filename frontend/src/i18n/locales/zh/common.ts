@@ -217,6 +217,7 @@ export default {
     contentModeration: '内容审计',
     promptAudit: '提示词审计',
     auditLogs: '操作日志',
+    trustReport: '评测与可信',
   },
 
   // Auth
@@ -457,6 +458,25 @@ export default {
     verifyFailed: '验证失败，请重试',
     notEnabled: '此操作需要开启二次验证，请先在个人资料中启用 TOTP。',
     adminApiKeyForbidden: '管理 API Key 无法执行此操作，请使用已通过二次验证的管理员会话。'
+  },
+
+  trustReport: {
+    title: '评测与可信报告',
+    subtitle: '查看已发布的网关质量评测与可信验证报告',
+    adminSubtitle: '总台独立预览与客户可见性一键开关（关闭时 /trust 对客户与外部访客返回 404）',
+    statusPublic: '已对客户公开',
+    statusHidden: '仅总台预览 · 客户侧已隐藏',
+    showToCustomers: '对客户公开展示',
+    openPublicPage: '新窗口打开 (/trust)',
+    refreshPreview: '刷新预览',
+    updatedAt: '最近更新',
+    size: '大小',
+    emptyTitle: '尚未上传评测与可信报告',
+    emptyDesc: '请通过管理接口 PUT /api/v1/admin/trust-report 上传自包含 HTML 报告后再开启客户侧展示。',
+    publicEnabledToast: '已开启客户侧公开展示（/trust 与客户侧菜单已生效）',
+    publicDisabledToast: '已关闭客户侧公开展示（仅总台可预览）',
+    loadFailed: '加载评测与可信报告失败',
+    toggleFailed: '更新客户侧展示开关失败'
   },
 
   // Dashboard
