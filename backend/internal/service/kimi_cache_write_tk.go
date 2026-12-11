@@ -198,6 +198,46 @@ func (m *kimiCacheWriteMeter) officialResponsesUsage(u *apicompat.ResponsesUsage
 	}
 }
 
+// officialResponsesJSON returns the Responses body with Moonshot's
+// input_tokens_details.cached_tokens / cache_write_tokens always present once a
+// write was metered (the shared struct omits zeros, e.g. a full cache hit).
+// ok=false means the caller keeps its normal writer.
+func (m *kimiCacheWriteMeter) officialResponsesJSON(resp *apicompat.ResponsesResponse) ([]byte, bool) {
+	if m == nil || !m.settled || resp == nil || resp.Usage == nil {
+		return nil, false
+	}
+	body, err := json.Marshal(resp)
+	if err != nil {
+		return nil, false
+	}
+	return m.patchResponsesUsage(body, "usage"), true
+}
+
+// officialResponsesEventSSE applies the same field guarantee to a Responses
+// stream event that carries the final response usage.
+func (m *kimiCacheWriteMeter) officialResponsesEventSSE(event apicompat.ResponsesStreamEvent, sse string) string {
+	if m == nil || !m.settled || event.Response == nil || event.Response.Usage == nil {
+		return sse
+	}
+	body, err := json.Marshal(event)
+	if err != nil {
+		return sse
+	}
+	return "event: " + event.Type + "\ndata: " + string(m.patchResponsesUsage(body, "response.usage")) + "\n\n"
+}
+
+func (m *kimiCacheWriteMeter) patchResponsesUsage(body []byte, usagePath string) []byte {
+	cached := gjson.GetBytes(body, usagePath+".input_tokens_details.cached_tokens").Int()
+	out, err := sjson.SetBytes(body, usagePath+".input_tokens_details.cached_tokens", cached)
+	if err != nil {
+		return body
+	}
+	if out, err = sjson.SetBytes(out, usagePath+".input_tokens_details.cache_write_tokens", m.write); err != nil {
+		return body
+	}
+	return out
+}
+
 // ensureHeaders emits request-TTL bucket headers once. Call after apply or at
 // stream/buffer end so clients always see both Msh headers, even with zero write.
 func (m *kimiCacheWriteMeter) ensureHeaders() {

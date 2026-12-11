@@ -13,7 +13,7 @@ approved_by: "产品负责人，2026-12-07 会话确认；2026-12-09 确认默�
 | 入口 | 缓存读 | 缓存写 |
 |---|---|---|
 | Chat | `usage.prompt_tokens_details.cached_tokens` | `usage.prompt_tokens_details.cache_write_tokens` |
-| Responses | `usage.input_tokens_details.cached_tokens` | `usage.input_tokens_details.cache_write_tokens`（不输出顶层 `cache_creation_input_tokens` 与 `cache_creation_tokens` 别名） |
+| Responses | `usage.input_tokens_details.cached_tokens` | `usage.input_tokens_details.cache_write_tokens`（有写量计量时两字段均出现，全命中时写量为 `0` 而非省略，与 Chat 一致；不输出顶层 `cache_creation_input_tokens` 与 `cache_creation_tokens` 别名） |
 | Messages | `usage.cache_read_input_tokens` | `usage.cache_creation_input_tokens`，及按请求 TTL 的 `usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`（两字段均出现，非本档为 0，流式在 `message_delta`） |
 
 流式在网关侧结算后交付（上游强制 include_usage，不依赖客户端 stream_options.include_usage）。来源仅进 ops log。日志以请求 ID 关联模型、线路、读写 token、估算版本及输入总量。

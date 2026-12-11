@@ -443,3 +443,67 @@ func TestKimiCacheWriteSettlement_ResponsesOfficialUsageFields(t *testing.T) {
 		})
 	}
 }
+
+// Full cache hit: Moonshot returns cache_write_tokens 0 rather than omitting it.
+// Responses must keep both official detail fields present, matching Chat.
+func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField(t *testing.T) {
+	usage := `{"prompt_tokens":5547,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":5376}}`
+	text := strings.Repeat(" book", 5000)
+	for _, tc := range []struct{ path, body, usagePath string }{
+		{"/v1/chat/completions", `{"model":"kimi-k3.1-pro","stream":%t,"messages":[{"role":"user","content":%q}],"prompt_cache_options":{"ttl":"1h"}}`, "prompt_tokens_details"},
+		{"/v1/responses", `{"model":"kimi-k3.1-pro","stream":%t,"store":false,"prompt_cache_options":{"ttl":"1h"},"input":[{"role":"user","content":%q}]}`, "input_tokens_details"},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%v", tc.path, stream), func(t *testing.T) {
+				body := fmt.Sprintf(tc.body, stream, text)
+				reply := `{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
+				if stream {
+					reply = "data: " + `{"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}` + "\n\ndata: " + `{"choices":[],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+				}
+				account := volcEnginePlanTestAccount()
+				account.Credentials["api_key"] = "test"
+				account.Credentials["api_protocol"] = APIProtocolChatCompletions
+				up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+				if stream {
+					up.resp.Header.Set("Content-Type", "text/event-stream")
+				}
+				svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest("POST", tc.path, strings.NewReader(body))
+				var result *OpenAIForwardResult
+				var err error
+				if tc.path == "/v1/responses" {
+					result, err = svc.Forward(context.Background(), c, account, []byte(body))
+				} else {
+					result, err = svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, []byte(body), "", "")
+				}
+				require.NoError(t, err)
+				require.Zero(t, result.Usage.CacheCreationInputTokens)
+				require.Equal(t, 5376, result.Usage.CacheReadInputTokens)
+				require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader5m))
+				require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader1h))
+				usageJSON := gjson.Get(rec.Body.String(), "usage")
+				if stream {
+					for _, line := range strings.Split(rec.Body.String(), "\n") {
+						data, ok := extractOpenAISSEDataLine(line)
+						if !ok {
+							continue
+						}
+						if u := gjson.Get(data, "usage"); u.IsObject() {
+							usageJSON = u
+						}
+						if u := gjson.Get(data, "response.usage"); gjson.Get(data, "type").String() == "response.completed" && u.IsObject() {
+							usageJSON = u
+						}
+					}
+				}
+				write := usageJSON.Get(tc.usagePath + ".cache_write_tokens")
+				require.True(t, write.Exists(), "cache_write_tokens must be present on a full hit: %s", usageJSON.Raw)
+				require.Zero(t, write.Int())
+				require.EqualValues(t, 5376, usageJSON.Get(tc.usagePath+".cached_tokens").Int())
+				require.False(t, usageJSON.Get("cache_creation_input_tokens").Exists())
+			})
+		}
+	}
+}

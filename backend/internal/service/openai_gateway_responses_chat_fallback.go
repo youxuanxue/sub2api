@@ -223,7 +223,11 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 	// branching on Content-Type don't misroute the JSON body through an SSE
 	// parser.
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	c.JSON(http.StatusOK, responsesResp)
+	if body, ok := cacheMeter.officialResponsesJSON(responsesResp); ok {
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+	} else {
+		c.JSON(http.StatusOK, responsesResp)
+	}
 
 	return &OpenAIForwardResult{
 		RequestID:                     requestID,
@@ -309,7 +313,11 @@ func (s *OpenAIGatewayService) bufferStreamChatCompletionsAsResponses(
 		scan.CacheMeter.officialResponsesUsage(responsesResp.Usage)
 	}
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	c.JSON(http.StatusOK, responsesResp)
+	if body, ok := scan.CacheMeter.officialResponsesJSON(responsesResp); ok {
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+	} else {
+		c.JSON(http.StatusOK, responsesResp)
+	}
 
 	return &OpenAIForwardResult{
 		RequestID:                     requestID,
@@ -379,6 +387,9 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 		writeStreamHeaders()
 		for _, event := range events {
 			sse, err := apicompat.ResponsesEventToSSE(event)
+			if err == nil {
+				sse = cacheMeter.officialResponsesEventSSE(event, sse)
+			}
 			if err != nil {
 				logger.L().Warn("openai responses chat fallback: failed to marshal stream event",
 					zap.Error(err),
