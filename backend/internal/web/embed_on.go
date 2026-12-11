@@ -505,6 +505,8 @@ func shouldBypassEmbeddedFrontend(path, host string) bool {
 		strings.HasPrefix(trimmed, "/antigravity/") ||
 		strings.HasPrefix(trimmed, "/setup/") ||
 		trimmed == "/health" ||
+		trimmed == "/trust" ||
+		trimmed == "/trust/" ||
 		// /health/live (docker healthcheck) 与 /health/inflight (deploy drain 轮询)
 		// 是真 JSON 探针端点，必须绕过 SPA fallback——否则被 catch-all 中间件返回
 		// index.html，deploy_via_ssm.sh 的 in_flight=0 等待会空转满 ~76s（已在

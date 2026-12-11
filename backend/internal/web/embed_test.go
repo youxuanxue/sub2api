@@ -990,11 +990,20 @@ func TestEmbeddedFrontendBypassesBareAPIAliases(t *testing.T) {
 	for _, path := range []string{
 		"/model-plaza",
 		"/custom/page-1",
+		"/custom/trust",
 		"/monitor",
 		"/setup",
 		"/v3/other",
 	} {
 		require.False(t, shouldBypassEmbeddedFrontend(path, ""), "path=%s", path)
+	}
+}
+
+func TestEmbeddedFrontendBypassesTrustReportPublicPage(t *testing.T) {
+	for _, host := range []string{"", "tokenkey.dev", "callmodel.io"} {
+		require.True(t, shouldBypassEmbeddedFrontend("/trust", host), "host=%s", host)
+		require.True(t, shouldBypassEmbeddedFrontend("/trust/", host), "host=%s", host)
+		require.False(t, shouldBypassEmbeddedFrontend("/custom/trust", host), "host=%s", host)
 	}
 }
 

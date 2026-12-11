@@ -470,6 +470,8 @@ Generated from live Gin route registrations; do not edit this section.
 - `DELETE /api/v1/admin/tls-fingerprint-profiles/:id` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/tls-fingerprint-profiles/:id` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/tls-fingerprint-profiles/:id` from `backend/internal/server/routes/admin.go`
+- `GET /api/v1/admin/trust-report` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
+- `PUT /api/v1/admin/trust-report` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
 - `GET /api/v1/admin/usage` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/usage/billing-history` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/usage/cleanup-tasks` from `backend/internal/server/routes/admin.go`
@@ -719,6 +721,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /responses/*subpath` from `backend/internal/server/routes/gateway.go`
 - `GET /setup/status` from `backend/internal/server/routes/common.go`
 - `POST /stt` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
+- `GET /trust` from `backend/internal/server/routes/public_tk_trust_report_routes.go`
 - `POST /tts` from `backend/internal/server/routes/gateway_tk_grok_voice_routes.go`
 - `POST /v1/alpha/search` from `backend/internal/server/routes/gateway.go`
 - `POST /v1/audio/speech` from `backend/internal/server/routes/gateway.go`

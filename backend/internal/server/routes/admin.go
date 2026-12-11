@@ -81,6 +81,7 @@ func RegisterAdminRoutes(
 
 		// 系统设置
 		registerSettingsRoutes(admin, h, stepUpAuth)
+		registerTKTrustReportAdminRoutes(admin, settingService)
 		registerPluginRoutes(admin, h, stepUpAuth)
 
 		// 数据管理
