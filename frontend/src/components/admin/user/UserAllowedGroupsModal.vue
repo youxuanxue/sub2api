@@ -20,6 +20,32 @@
         </svg>
       </div>
 
+      <!-- 加载失败状态 -->
+      <div
+        v-else-if="loadError"
+        role="alert"
+        data-testid="load-groups-error"
+        class="flex flex-col items-center justify-center rounded-xl border border-red-200 bg-red-50/70 px-6 py-10 text-center dark:border-red-900/50 dark:bg-red-950/30"
+      >
+        <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-red-700 dark:text-red-300">{{ t('admin.users.failedToLoadGroups') }}</p>
+        <p v-if="loadError !== t('admin.users.failedToLoadGroups')" class="mt-1 max-w-md text-xs text-red-600/90 dark:text-red-400/90">
+          {{ loadError }}
+        </p>
+        <button
+          type="button"
+          data-testid="retry-load-groups"
+          class="btn btn-secondary mt-4 px-5"
+          @click="load"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </div>
+
       <div v-else class="space-y-6">
         <!-- 专属分组区域 -->
         <div v-if="exclusiveGroups.length > 0">
@@ -201,12 +227,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, onMounted } from 'vue'
+import { ref, watch, computed, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPlatformLabel } from '@/composables/usePlatformOptions'
 import { STATUS_ACTIVE } from '@/constants/channel'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
+import { extractApiErrorMessage } from '@/utils/apiError'
 import type { AdminUser, Group, GroupPlatform } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
@@ -231,8 +258,10 @@ const groupConfigs = ref<GroupRateConfig[]>([])
 const originalGroupRates = ref<Record<number, number>>({}) // 记录原始专属倍率，用于检测删除
 const loading = ref(false)
 const loaded = ref(false)
+const loadError = ref<string | null>(null)
 const submitting = ref(false)
 const restrictPublicGroups = ref(false)
+let loadSeq = 0
 
 // 分离专属分组和公开分组
 const exclusiveGroups = computed(() => groups.value.filter((g) => g.is_exclusive))
@@ -241,27 +270,25 @@ const publicGroups = computed(() => groups.value.filter((g) => !g.is_exclusive))
 const exclusiveGroupConfigs = computed(() => groupConfigs.value.filter((c) => c.isExclusive))
 const publicGroupConfigs = computed(() => groupConfigs.value.filter((c) => !c.isExclusive))
 
-watch(
-  () => props.show,
-  (v) => {
-    if (v && props.user) {
-      load()
-    }
-  }
-)
-
 const load = async () => {
+  if (!props.user) return
+  const seq = ++loadSeq
   loaded.value = false
+  loadError.value = null
+  groups.value = []
+  groupConfigs.value = []
+  originalGroupRates.value = {}
   loading.value = true
   try {
     const res = await adminAPI.groups.list(1, 1000)
+    if (seq !== loadSeq || !props.show || !props.user) return
     // 只显示标准类型且活跃的分组
     groups.value = res.items.filter((g) => g.subscription_type === 'standard' && g.status === STATUS_ACTIVE)
 
     // 初始化配置
-    const userAllowedGroups = props.user?.allowed_groups || []
-    const userGroupRates = props.user?.group_rates || {}
-    restrictPublicGroups.value = props.user?.restrict_public_groups ?? false
+    const userAllowedGroups = props.user.allowed_groups || []
+    const userGroupRates = props.user.group_rates || {}
+    restrictPublicGroups.value = props.user.restrict_public_groups ?? false
 
     // 保存原始专属倍率，用于检测删除操作
     originalGroupRates.value = { ...userGroupRates }
@@ -280,21 +307,33 @@ const load = async () => {
     }))
     loaded.value = true
   } catch (error) {
+    if (seq !== loadSeq || !props.show) return
     console.error('Failed to load groups:', error)
+    const message = extractApiErrorMessage(error, t('admin.users.failedToLoadGroups'))
+    loadError.value = message
+    appStore.showError(message)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+    }
   }
 }
 
-// #900: AccountsView/UsersView lazy-mount this modal with show already true on
-// first open. The show-watch is not { immediate: true } (loaders are
-// const-declared after it → TDZ), so mirror its true-branch here for the
-// already-shown initial mount. onMounted fires once at mount only, so reopens
-// (which toggle show → watch fires) do not double-load.
-onMounted(() => {
-  if (props.show && props.user) {
-    load()
-  }
+watch(
+  [() => props.show, () => props.user?.id],
+  ([show]) => {
+    if (show && props.user) {
+      load()
+    } else {
+      loadSeq += 1
+      loading.value = false
+    }
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  loadSeq += 1
 })
 
 const toggleExclusiveGroup = (groupId: number) => {
@@ -371,6 +410,7 @@ const handleSave = async () => {
     emit('close')
   } catch (error) {
     console.error('Failed to update user group config:', error)
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.failedToUpdateAllowedGroups')))
   } finally {
     submitting.value = false
   }
