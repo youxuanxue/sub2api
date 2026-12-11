@@ -151,6 +151,8 @@ func (s *adminServiceImpl) tkApplyUpdateAccountTKFields(ctx context.Context, acc
 			OpenCodeGoUsageSnapshotExtraKey,
 			SupplierSourceIDExtraKey,
 			SupplierDiscountBandExtraKey,
+			SupplierModelRatiosExtraKey,
+			SupplierSingleAccountModeExtraKey,
 		} {
 			if v, ok := account.Extra[key]; ok {
 				normalizedExtra[key] = v

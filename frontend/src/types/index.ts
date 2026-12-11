@@ -1352,6 +1352,8 @@ export interface Account {
   extra?: (CodexUsageSnapshot & OpenAICompactState & {
     supplier_source_id?: number | string | null
     supplier_discount_band?: number | string | null
+    supplier_single_account_mode?: boolean | null
+    supplier_model_ratios?: Record<string, number> | null
     model_rate_limits?: Record<string, { rate_limited_at: string; rate_limit_reset_at: string }>
     antigravity_credits_overages?: Record<string, { activated_at: string; active_until: string }>
     upstream_billing_probe_enabled?: boolean

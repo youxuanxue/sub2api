@@ -47,6 +47,12 @@ func ValidateSupplierReservedAccountExtra(extra map[string]any) error {
 	if _, exists := extra[SupplierDiscountBandExtraKey]; exists {
 		return ErrSupplierReservedAccountExtra
 	}
+	if _, exists := extra[SupplierModelRatiosExtraKey]; exists {
+		return ErrSupplierReservedAccountExtra
+	}
+	if _, exists := extra[SupplierSingleAccountModeExtraKey]; exists {
+		return ErrSupplierReservedAccountExtra
+	}
 	return nil
 }
 
@@ -59,6 +65,8 @@ func StripSupplierReservedAccountExtra(extra map[string]any) map[string]any {
 	out := maps.Clone(extra)
 	delete(out, SupplierSourceIDExtraKey)
 	delete(out, SupplierDiscountBandExtraKey)
+	delete(out, SupplierModelRatiosExtraKey)
+	delete(out, SupplierSingleAccountModeExtraKey)
 	return out
 }
 
@@ -71,11 +79,13 @@ func PreserveSupplierManagedExtraKeys(account *Account, extra map[string]any) ma
 	}
 	sourceID, sourceOK := account.Extra[SupplierSourceIDExtraKey]
 	band, bandOK := account.Extra[SupplierDiscountBandExtraKey]
-	if !sourceOK && !bandOK {
+	ratios, ratiosOK := account.Extra[SupplierModelRatiosExtraKey]
+	singleMode, singleModeOK := account.Extra[SupplierSingleAccountModeExtraKey]
+	if !sourceOK && !bandOK && !ratiosOK && !singleModeOK {
 		return extra
 	}
 	if extra == nil {
-		extra = make(map[string]any, 2)
+		extra = make(map[string]any, 4)
 	} else {
 		extra = maps.Clone(extra)
 	}
@@ -84,6 +94,19 @@ func PreserveSupplierManagedExtraKeys(account *Account, extra map[string]any) ma
 	}
 	if bandOK {
 		extra[SupplierDiscountBandExtraKey] = band
+	}
+	if ratiosOK {
+		switch typed := ratios.(type) {
+		case map[string]float64:
+			extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(typed)
+		case map[string]any:
+			extra[SupplierModelRatiosExtraKey] = cloneSupplierJSONMap(typed)
+		default:
+			extra[SupplierModelRatiosExtraKey] = ratios
+		}
+	}
+	if singleModeOK {
+		extra[SupplierSingleAccountModeExtraKey] = singleMode
 	}
 	return extra
 }

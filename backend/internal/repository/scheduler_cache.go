@@ -1805,6 +1805,8 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		service.GrokMediaEligibleExtraKey,
 		"grok_billing_snapshot",
 		"grok_usage_snapshot",
+		service.SupplierSingleAccountModeExtraKey,
+		service.SupplierModelRatiosExtraKey,
 	}
 	filtered := make(map[string]any)
 	for _, key := range keys {

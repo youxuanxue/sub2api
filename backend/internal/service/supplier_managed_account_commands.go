@@ -7,20 +7,24 @@ import (
 )
 
 type SupplierManagedAccountCreateInput struct {
-	SourceID     int64
-	DiscountBand int
-	Name         string
-	Endpoint     string
-	ChannelType  int
-	Credential   string
-	Priority     int
-	Concurrency  int
+	SourceID          int64
+	DiscountBand      int
+	SingleAccountMode bool
+	ModelRatios       map[string]float64
+	Name              string
+	Endpoint          string
+	ChannelType       int
+	Credential        string
+	Priority          int
+	Concurrency       int
 }
 
 type SupplierManagedAccountUpdateInput struct {
 	AccountID           int64
 	SourceID            int64
 	DiscountBand        int
+	SingleAccountMode   bool
+	ModelRatios         map[string]float64
 	MetadataOnly        bool
 	Adopt               bool
 	Name                string
@@ -81,15 +85,20 @@ func (s *adminServiceImpl) CreateSupplierManagedAccount(
 	if err != nil {
 		return nil, err
 	}
+	extra := map[string]any{
+		SupplierSourceIDExtraKey:     input.SourceID,
+		SupplierDiscountBandExtraKey: input.DiscountBand,
+	}
+	if input.SingleAccountMode {
+		extra[SupplierSingleAccountModeExtraKey] = true
+		extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(input.ModelRatios)
+	}
 	initialSchedulable := false
 	return s.createAccount(ctx, &CreateAccountInput{
 		Name: input.Name, Platform: PlatformNewAPI, Type: AccountTypeAPIKey,
-		ChannelType: transport.ChannelType,
-		Credentials: supplierManagedCredentials(input.Endpoint, input.Credential, map[string]string{}, input.ChannelType),
-		Extra: map[string]any{
-			SupplierSourceIDExtraKey:     input.SourceID,
-			SupplierDiscountBandExtraKey: input.DiscountBand,
-		},
+		ChannelType:          transport.ChannelType,
+		Credentials:          supplierManagedCredentials(input.Endpoint, input.Credential, map[string]string{}, input.ChannelType),
+		Extra:                extra,
 		Concurrency:          ResolveSupplierSourceAccountConcurrency(input.Concurrency),
 		Priority:             input.Priority,
 		GroupIDs:             routingGroupIDs,
@@ -166,10 +175,14 @@ func (s *adminServiceImpl) UpdateSupplierManagedAccount(
 	account.Credentials = supplierManagedCredentials(input.Endpoint, input.Credential, input.ModelMapping, input.ChannelType)
 	account.Extra = maps.Clone(account.Extra)
 	if account.Extra == nil {
-		account.Extra = make(map[string]any, 2)
+		account.Extra = make(map[string]any, 4)
 	}
 	account.Extra[SupplierSourceIDExtraKey] = input.SourceID
 	account.Extra[SupplierDiscountBandExtraKey] = input.DiscountBand
+	if input.SingleAccountMode {
+		account.Extra[SupplierSingleAccountModeExtraKey] = true
+		account.Extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(input.ModelRatios)
+	}
 	account.Priority = input.Priority
 	account.Concurrency = ResolveSupplierSourceAccountConcurrency(input.Concurrency)
 	if input.Status == "" {

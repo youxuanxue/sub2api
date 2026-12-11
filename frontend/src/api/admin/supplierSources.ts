@@ -43,6 +43,7 @@ export interface SupplierPriorityPreviewEntry {
   source_id: number
   supplier_name: string
   supplier_lane: string
+  single_account_mode?: boolean
   discount_band: number
   discount_priority: number
   priority: number
@@ -70,6 +71,7 @@ export interface SupplierProbeResult {
 
 export interface SupplierSourceAccountChange {
   account_id: number
+  single_account_mode?: boolean
   discount_band: number
   action: string
   added_models: string[]

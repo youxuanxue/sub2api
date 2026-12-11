@@ -65,13 +65,18 @@ func TestUS048_SupplierSyncGroupsSameBandModelsIntoOneAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, result.ProbeResults)
 	require.Equal(t, 1, accounts.createCalls)
-	require.Equal(t, 3, accounts.created[0].DiscountBand)
-	require.Equal(t, 130, accounts.created[0].Priority)
+	require.True(t, accounts.created[0].SingleAccountMode)
+	require.Equal(t, 100, accounts.created[0].Priority)
+	require.Equal(t, "佳杰/stbl-5", accounts.created[0].Name)
 	require.NotEmpty(t, accounts.updated)
 	require.Equal(t, map[string]string{
 		"deepseek-v4-pro": "deepseek-v4-pro",
 		"qwen-3.7-max":    "qwen-3.7-max",
 	}, accounts.updated[0].ModelMapping)
+	require.Equal(t, map[string]float64{
+		"deepseek-v4-pro": 0.5,
+		"qwen-3.7-max":    0.55,
+	}, accounts.updated[0].ModelRatios)
 	require.True(t, accounts.updated[0].Schedulable)
 	require.NotZero(t, accounts.getCalls, "addition must be read back before any removal can start")
 }
@@ -171,7 +176,12 @@ func TestUS048_SupplierSyncMetadataOnlySkipsProbe(t *testing.T) {
 		ID: 41, Name: "existing", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
 		Credentials: supplierManagedCredentials(
 			"https://supplier.example/v1", "secret", map[string]string{"model": "model"}, 1),
-		Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
+		Extra: map[string]any{
+			SupplierSourceIDExtraKey:          int64(7),
+			SupplierDiscountBandExtraKey:      3,
+			SupplierSingleAccountModeExtraKey: true,
+			SupplierModelRatiosExtraKey:       map[string]float64{"model": 0.5},
+		},
 		Priority: 102, Status: StatusActive, Schedulable: true, Concurrency: SupplierSourceDefaultAccountConcurrency,
 	}}}
 	probe := &supplierSyncProbeFake{failIfCalled: true}
@@ -183,8 +193,8 @@ func TestUS048_SupplierSyncMetadataOnlySkipsProbe(t *testing.T) {
 	require.Empty(t, result.ProbeResults)
 	require.Len(t, accounts.updated, 1)
 	require.True(t, accounts.updated[0].MetadataOnly)
-	require.Equal(t, "佳杰/stbl-5 · 档位 3", accounts.updated[0].Name)
-	require.Equal(t, 130, accounts.updated[0].Priority)
+	require.Equal(t, "佳杰/stbl-5", accounts.updated[0].Name)
+	require.Equal(t, 100, accounts.updated[0].Priority)
 }
 
 func TestUS048_SupplierSyncNameChangeUpdatesAccountWithoutProbe(t *testing.T) {
@@ -195,11 +205,16 @@ func TestUS048_SupplierSyncNameChangeUpdatesAccountWithoutProbe(t *testing.T) {
 		Models: []SupplierSourceModel{{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio}},
 	}}
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{{
-		ID: 41, Name: "佳杰/stbl-5 · 档位 3", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
+		ID: 41, Name: "佳杰/stbl-5", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
 		Credentials: supplierManagedCredentials(
 			"https://supplier.example/v1", "secret", map[string]string{"model": "model"}, 1),
-		Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
-		Priority: 130, Status: StatusActive, Schedulable: true, Concurrency: SupplierSourceDefaultAccountConcurrency,
+		Extra: map[string]any{
+			SupplierSourceIDExtraKey:          int64(7),
+			SupplierDiscountBandExtraKey:      3,
+			SupplierSingleAccountModeExtraKey: true,
+			SupplierModelRatiosExtraKey:       map[string]float64{"model": 0.5},
+		},
+		Priority: 100, Status: StatusActive, Schedulable: true, Concurrency: SupplierSourceDefaultAccountConcurrency,
 	}}}
 	probe := &supplierSyncProbeFake{failIfCalled: true}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
@@ -209,23 +224,33 @@ func TestUS048_SupplierSyncNameChangeUpdatesAccountWithoutProbe(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, result.ProbeResults)
 	require.Len(t, accounts.updated, 1)
-	require.Equal(t, "佳杰科技/stbl-6 · 档位 3", accounts.updated[0].Name)
+	require.Equal(t, "佳杰科技/stbl-6", accounts.updated[0].Name)
 }
 
 func TestUS048_SupplierSyncMovesModelByAddingBeforeRemoving(t *testing.T) {
 	ratio := 0.7
+	stayRatio := 0.15
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", ChannelType: 1, Endpoint: "https://supplier.example/v1",
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
-		Models: []SupplierSourceModel{{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio}},
+		Models: []SupplierSourceModel{
+			{ClientModelID: "stay", UpstreamModelID: "stay", PurchaseRatio: &stayRatio},
+			{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio},
+		},
 	}}
-	accounts := &supplierSyncAccountStoreFake{managed: []*Account{{
-		ID: 41, Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
-		Credentials: supplierManagedCredentials(
-			"https://supplier.example/v1", "secret", map[string]string{"model": "model"}, 1),
-		Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
-		Priority: 130, Status: StatusActive, Schedulable: true, Concurrency: SupplierSourceDefaultAccountConcurrency,
-	}}}
+	// Legacy multi-band source (>=2 managed accounts) keeps add-before-remove semantics.
+	accounts := &supplierSyncAccountStoreFake{managed: []*Account{
+		supplierSyncManagedAccount(40, 7, 1, 110, map[string]string{"stay": "stay"}, true),
+		{
+			ID: 41, Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
+			Credentials: supplierManagedCredentials(
+				"https://supplier.example/v1", "secret", map[string]string{"model": "model"}, 1),
+			Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
+			Priority: 130, Status: StatusActive, Schedulable: true, Concurrency: SupplierSourceDefaultAccountConcurrency,
+		},
+	}}
+	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 1)
+	accounts.managed[1].Name = supplierManagedAccountName(repo.stored, 3)
 	probe := &supplierSyncProbeFake{}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
@@ -247,19 +272,26 @@ func TestUS048_SupplierSyncMovesModelByAddingBeforeRemoving(t *testing.T) {
 
 func TestUS048_SupplierSyncStopsBeforeRemovalWhenVerifiedProjectionWriteFails(t *testing.T) {
 	ratio := 0.7
+	stayRatio := 0.15
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", ChannelType: 1, Endpoint: "https://supplier.example/v1",
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
-		Models: []SupplierSourceModel{{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio}},
+		Models: []SupplierSourceModel{
+			{ClientModelID: "stay", UpstreamModelID: "stay", PurchaseRatio: &stayRatio},
+			{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio},
+		},
 	}}
+	// Legacy multi-band source (>=2 managed accounts): stop before removing from band 3 when band 4 fails.
 	accounts := &supplierSyncAccountStoreFake{
-		managed: []*Account{supplierSyncManagedAccount(
-			41, 7, 3, 130, map[string]string{"model": "model"}, true,
-		)},
-		updateErrAt: 1,
+		managed: []*Account{
+			supplierSyncManagedAccount(40, 7, 1, 110, map[string]string{"stay": "stay"}, true),
+			supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{"model": "model"}, true),
+		},
+		updateErrAt: 2, // update #1 is band 1 (unchanged/idempotent add pass), update #2 is band 4
 		updateErr:   ErrSupplierProjectionProtocolNotReady,
 	}
-	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 3)
+	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 1)
+	accounts.managed[1].Name = supplierManagedAccountName(repo.stored, 3)
 	probe := &supplierSyncProbeFake{}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
@@ -269,10 +301,9 @@ func TestUS048_SupplierSyncStopsBeforeRemovalWhenVerifiedProjectionWriteFails(t 
 	require.Equal(t, "add_band_4", result.FailedStep)
 	require.Contains(t, accounts.operations, "update:band=4:models=1")
 	require.NotContains(t, accounts.operations, "update:band=3:models=0")
-	require.Len(t, result.Changes, 1, "the safely created empty account must remain visible when the atomic projection fails")
-	require.Equal(t, "created", result.Changes[0].Action)
-	require.Empty(t, result.Changes[0].AddedModels)
-	require.False(t, result.Changes[0].SchedulableAfter)
+	require.Equal(t, "created", result.Changes[len(result.Changes)-1].Action)
+	require.Empty(t, result.Changes[len(result.Changes)-1].AddedModels)
+	require.False(t, result.Changes[len(result.Changes)-1].SchedulableAfter)
 }
 
 func TestUS048_SupplierSyncClearsEmptyBandWithoutDeletingAccount(t *testing.T) {
@@ -299,22 +330,26 @@ func TestUS048_SupplierSyncClearsEmptyBandWithoutDeletingAccount(t *testing.T) {
 }
 
 func TestUS048_SupplierSyncAdditionFailureStopsBeforeRemovalAndRetryConverges(t *testing.T) {
-	ratio05, ratio07 := 0.5, 0.7
+	stayRatio, ratio05, ratio07 := 0.15, 0.5, 0.7
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", ChannelType: 1, Endpoint: "https://supplier.example/v1",
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
 		Models: []SupplierSourceModel{
+			{ClientModelID: "stay-model", UpstreamModelID: "stay-model", PurchaseRatio: &stayRatio},
 			{ClientModelID: "move-model", UpstreamModelID: "move-model", PurchaseRatio: &ratio05},
 			{ClientModelID: "new-model", UpstreamModelID: "new-model", PurchaseRatio: &ratio07},
 		},
 	}}
+	// Legacy multi-band source (>=2 managed accounts): add failure stops before removal and retry converges.
 	accounts := &supplierSyncAccountStoreFake{
-		managed: []*Account{supplierSyncManagedAccount(
-			41, 7, 2, 120, map[string]string{"move-model": "move-model"}, true,
-		)},
-		updateErrAt: 2,
+		managed: []*Account{
+			supplierSyncManagedAccount(40, 7, 1, 110, map[string]string{"stay-model": "stay-model"}, true),
+			supplierSyncManagedAccount(41, 7, 2, 120, map[string]string{"move-model": "move-model"}, true),
+		},
+		updateErrAt: 3, // #1 band 1, #2 band 3, #3 band 4 fails
 	}
-	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 2)
+	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 1)
+	accounts.managed[1].Name = supplierManagedAccountName(repo.stored, 2)
 	probe := &supplierSyncProbeFake{}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
@@ -324,11 +359,10 @@ func TestUS048_SupplierSyncAdditionFailureStopsBeforeRemovalAndRetryConverges(t 
 	require.Equal(t, "add_band_4", firstResult.FailedStep)
 	require.Contains(t, accounts.operations, "update:band=3:models=1")
 	require.NotContains(t, accounts.operations, "update:band=2:models=0")
-	require.Equal(t, map[string]string{"move-model": "move-model"}, supplierModelMapping(accounts.managed[0].Credentials))
-	require.Len(t, firstResult.Changes, 2, "the response must report the account created before the later add failed")
-	require.Equal(t, "created", firstResult.Changes[1].Action)
-	require.Empty(t, firstResult.Changes[1].AddedModels)
-	require.False(t, firstResult.Changes[1].SchedulableAfter)
+	require.Equal(t, map[string]string{"move-model": "move-model"}, supplierModelMapping(accounts.managed[1].Credentials))
+	require.Equal(t, "created", firstResult.Changes[len(firstResult.Changes)-1].Action)
+	require.Empty(t, firstResult.Changes[len(firstResult.Changes)-1].AddedModels)
+	require.False(t, firstResult.Changes[len(firstResult.Changes)-1].SchedulableAfter)
 
 	accounts.updateErrAt = 0
 	accounts.operations = nil
@@ -360,7 +394,7 @@ func TestUS048_SupplierSyncReadbackFailureReportsTheCompletedAddition(t *testing
 	result, err := svc.Sync(context.Background(), 7)
 
 	require.Error(t, err)
-	require.Equal(t, "verify_band_3", result.FailedStep)
+	require.Equal(t, "verify_single_account", result.FailedStep)
 	require.Len(t, result.Changes, 1)
 	require.Equal(t, "created", result.Changes[0].Action)
 	require.Equal(t, []string{"model"}, result.Changes[0].AddedModels)
@@ -382,7 +416,7 @@ func TestUS048_SupplierSyncCreateUpdateFailureRetryConverges(t *testing.T) {
 	firstResult, firstErr := svc.Sync(context.Background(), 7)
 
 	require.Error(t, firstErr)
-	require.Equal(t, "add_band_3", firstResult.FailedStep)
+	require.Equal(t, "update_single_account", firstResult.FailedStep)
 	require.Len(t, accounts.managed, 1)
 	require.Empty(t, supplierModelMapping(accounts.managed[0].Credentials))
 	require.False(t, accounts.managed[0].Schedulable)
@@ -495,6 +529,8 @@ func TestUS048_IncompatibleTransportExactMatchDoesNotBlockParallelProjection(t *
 }
 
 func TestUS048_MultiBandExactAccountMatchBlocksDuplicateSupplierAccountCreation(t *testing.T) {
+	// In 1:1 single-account mode, a single unmanaged exact match whose model_mapping
+	// is a subset of the source's models is safely adopted without creating duplicates.
 	ratio03, ratio05 := 0.3, 0.5
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", ChannelType: 1, Endpoint: "https://supplier.example/v1",
@@ -517,10 +553,14 @@ func TestUS048_MultiBandExactAccountMatchBlocksDuplicateSupplierAccountCreation(
 
 	result, err := svc.Sync(context.Background(), 7)
 
-	require.ErrorIs(t, err, ErrSupplierSourceIdentityConflict)
-	require.Equal(t, "match_existing_account", result.FailedStep)
+	require.NoError(t, err)
+	require.Empty(t, result.FailedStep)
 	require.Zero(t, accounts.createCalls)
-	require.Empty(t, accounts.updated)
+	require.Len(t, accounts.updated, 1)
+	require.True(t, accounts.updated[0].Adopt)
+	require.True(t, accounts.updated[0].SingleAccountMode)
+	require.Equal(t, int64(90), accounts.updated[0].AccountID)
+	require.Equal(t, map[string]float64{"model-band-2": 0.3, "model-band-3": 0.5}, accounts.updated[0].ModelRatios)
 }
 
 func TestUS048_SupplierSyncRepairsNonEmptySchedulingProjectionWithoutProbe(t *testing.T) {
@@ -530,8 +570,8 @@ func TestUS048_SupplierSyncRepairsNonEmptySchedulingProjectionWithoutProbe(t *te
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
 		Models: []SupplierSourceModel{{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio}},
 	}}
-	account := supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{"model": "model"}, false)
-	account.Name = supplierManagedAccountName(repo.stored, 3)
+	account := supplierSyncSingleAccount(41, 7, 3, 100, map[string]string{"model": "model"}, map[string]float64{"model": 0.5}, false)
+	account.Name = supplierSingleAccountName(repo.stored)
 	account.Status = StatusError
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{account}}
 	svc := NewSupplierSourceService(
@@ -554,8 +594,8 @@ func TestUS048_SupplierSyncRepairsEmptySchedulingProjectionWithoutProbe(t *testi
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
 		Models: []SupplierSourceModel{},
 	}}
-	account := supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{}, true)
-	account.Name = supplierManagedAccountName(repo.stored, 3)
+	account := supplierSyncSingleAccount(41, 7, 3, 100, map[string]string{}, map[string]float64{}, true)
+	account.Name = supplierSingleAccountName(repo.stored)
 	account.Status = StatusDisabled
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{account}}
 	svc := NewSupplierSourceService(
@@ -694,8 +734,12 @@ func TestUS048_OpenAISupplierAccountsDoNotBlockAnthropicParallelSourceSync(t *te
 
 	require.NoError(t, err)
 	require.Empty(t, result.FailedStep)
-	require.Equal(t, 2, accounts.createCalls, "Anthropic source should create its own band accounts")
+	require.Equal(t, 1, accounts.createCalls, "Anthropic source should create one stable 1:1 account")
 	require.NotEmpty(t, accounts.updated)
+	require.Equal(t, map[string]float64{
+		"claude-fable-5":  0.85,
+		"claude-opus-4-6": 0.2,
+	}, accounts.updated[0].ModelRatios)
 	require.NotEmpty(t, result.Changes)
 }
 
@@ -731,14 +775,21 @@ func TestUS048_SameTransportOtherSourceManagedStillConflicts(t *testing.T) {
 
 func TestUS048_SupplierSyncSameBandRatioChangeDoesNotTouchAccounts(t *testing.T) {
 	ratio := 0.59
+	stayRatio := 0.15
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "佳杰新名称", SupplierLane: "stbl-5-new", ChannelType: 1, Endpoint: "https://supplier.example/v1",
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
-		Models: []SupplierSourceModel{{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio}},
+		Models: []SupplierSourceModel{
+			{ClientModelID: "stay", UpstreamModelID: "stay", PurchaseRatio: &stayRatio},
+			{ClientModelID: "model", UpstreamModelID: "model", PurchaseRatio: &ratio},
+		},
 	}}
-	account := supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{"model": "model"}, true)
-	account.Name = supplierManagedAccountName(repo.stored, 3)
-	accounts := &supplierSyncAccountStoreFake{managed: []*Account{account}}
+	// Legacy multi-band source (>=2 managed accounts): same-band ratio change is a no-op.
+	acc1 := supplierSyncManagedAccount(40, 7, 1, 110, map[string]string{"stay": "stay"}, true)
+	acc1.Name = supplierManagedAccountName(repo.stored, 1)
+	acc3 := supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{"model": "model"}, true)
+	acc3.Name = supplierManagedAccountName(repo.stored, 3)
+	accounts := &supplierSyncAccountStoreFake{managed: []*Account{acc1, acc3}}
 	probe := &supplierSyncProbeFake{failIfCalled: true}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
@@ -751,16 +802,21 @@ func TestUS048_SupplierSyncSameBandRatioChangeDoesNotTouchAccounts(t *testing.T)
 }
 
 func TestUS048_SupplierSyncCrossBandMoveUpdatesDestinationPriority(t *testing.T) {
+	stayRatio := 0.15
 	ratio := 0.7 // band 4 → priority 140
 	repo := &supplierSourceRepoFake{stored: &SupplierSource{
 		ID: 7, SupplierName: "tokensea", SupplierLane: "anthropic", ChannelType: 1, Endpoint: "https://supplier.example/v1",
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
-		Models: []SupplierSourceModel{{ClientModelID: "claude", UpstreamModelID: "claude", PurchaseRatio: &ratio}},
+		Models: []SupplierSourceModel{
+			{ClientModelID: "stay", UpstreamModelID: "stay", PurchaseRatio: &stayRatio},
+			{ClientModelID: "claude", UpstreamModelID: "claude", PurchaseRatio: &ratio},
+		},
 	}}
-	// Stale band-3 account still holding the model at the old formula/priority.
-	accounts := &supplierSyncAccountStoreFake{managed: []*Account{supplierSyncManagedAccount(
-		133, 7, 3, 103, map[string]string{"claude": "claude"}, true,
-	)}}
+	// Legacy multi-band source (>=2 managed accounts): stale band-3 account moves model to band 4.
+	accounts := &supplierSyncAccountStoreFake{managed: []*Account{
+		supplierSyncManagedAccount(132, 7, 1, 110, map[string]string{"stay": "stay"}, true),
+		supplierSyncManagedAccount(133, 7, 3, 103, map[string]string{"claude": "claude"}, true),
+	}}
 	svc := NewSupplierSourceService(repo, accounts, &supplierSyncProbeFake{}, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
 	result, err := svc.Sync(context.Background(), 7)
@@ -796,18 +852,19 @@ func TestUS048_SupplierSyncBasePriorityChangeWithMappingChangeUpdatesPriority(t 
 			{ClientModelID: "claude-extra", UpstreamModelID: "claude-extra", PurchaseRatio: &ratio},
 		},
 	}}
-	accounts := &supplierSyncAccountStoreFake{managed: []*Account{supplierSyncManagedAccount(
-		133, 7, 3, 130, map[string]string{"claude": "claude"}, true,
+	accounts := &supplierSyncAccountStoreFake{managed: []*Account{supplierSyncSingleAccount(
+		133, 7, 3, 100, map[string]string{"claude": "claude"}, map[string]float64{"claude": 0.5}, true,
 	)}}
-	accounts.managed[0].Name = supplierManagedAccountName(repo.stored, 3)
+	accounts.managed[0].Name = supplierSingleAccountName(repo.stored)
 	svc := NewSupplierSourceService(repo, accounts, &supplierSyncProbeFake{}, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
 
 	result, err := svc.Sync(context.Background(), 7)
 
 	require.NoError(t, err)
 	require.Empty(t, result.FailedStep)
-	require.Equal(t, 230, accounts.managed[0].Priority,
+	require.Equal(t, 200, accounts.managed[0].Priority,
 		"base_priority bump during a mapping sync must rewrite projected priority")
+	require.Equal(t, 250, accounts.managed[0].EffectivePriorityForModel("claude"))
 	require.Equal(t, map[string]string{
 		"claude": "claude", "claude-extra": "claude-extra",
 	}, supplierModelMapping(accounts.managed[0].Credentials))
@@ -879,8 +936,8 @@ func TestUS048_SupplierSyncMetadataOnlyAcceptsJSONNumberDiscountBand(t *testing.
 		EncryptedCredential: "secret", CredentialFingerprint: "fp:secret", BasePriority: 100,
 		Models: []SupplierSourceModel{{ClientModelID: "claude", UpstreamModelID: "claude", PurchaseRatio: &ratio}},
 	}}
-	account := supplierSyncManagedAccount(133, 7, 3, 102, map[string]string{"claude": "claude"}, true)
-	account.Name = supplierManagedAccountName(repo.stored, 3)
+	account := supplierSyncSingleAccount(133, 7, 3, 102, map[string]string{"claude": "claude"}, map[string]float64{"claude": 0.5}, true)
+	account.Name = supplierSingleAccountName(repo.stored)
 	account.Extra[SupplierDiscountBandExtraKey] = json.Number("3")
 	account.Extra[SupplierSourceIDExtraKey] = json.Number("7")
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{account}}
@@ -890,7 +947,7 @@ func TestUS048_SupplierSyncMetadataOnlyAcceptsJSONNumberDiscountBand(t *testing.
 
 	require.NoError(t, err)
 	require.Empty(t, result.FailedStep)
-	require.Equal(t, 130, accounts.managed[0].Priority)
+	require.Equal(t, 100, accounts.managed[0].Priority)
 	require.True(t, accounts.updated[0].MetadataOnly)
 }
 
@@ -1041,6 +1098,19 @@ func supplierSyncManagedAccount(id, sourceID int64, band, priority int, mapping 
 	}
 }
 
+func supplierSyncSingleAccount(
+	id, sourceID int64,
+	band, basePriority int,
+	mapping map[string]string,
+	ratios map[string]float64,
+	schedulable bool,
+) *Account {
+	account := supplierSyncManagedAccount(id, sourceID, band, basePriority, mapping, schedulable)
+	account.Extra[SupplierSingleAccountModeExtraKey] = true
+	account.Extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(ratios)
+	return account
+}
+
 type supplierSyncEncryptor struct{}
 
 func (supplierSyncEncryptor) Encrypt(value string) (string, error) { return "enc:" + value, nil }
@@ -1148,10 +1218,15 @@ func (f *supplierSyncAccountStoreFake) CreateManagedAccount(_ context.Context, i
 	}
 	f.nextID++
 	transport, _ := resolveSupplierManagedTransport(input.Endpoint, input.ChannelType)
+	extra := map[string]any{SupplierSourceIDExtraKey: input.SourceID, SupplierDiscountBandExtraKey: input.DiscountBand}
+	if input.SingleAccountMode {
+		extra[SupplierSingleAccountModeExtraKey] = true
+		extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(input.ModelRatios)
+	}
 	account := &Account{
 		ID: f.nextID, Name: input.Name, Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: transport.ChannelType,
 		Credentials: supplierManagedCredentials(input.Endpoint, input.Credential, map[string]string{}, input.ChannelType),
-		Extra:       map[string]any{SupplierSourceIDExtraKey: input.SourceID, SupplierDiscountBandExtraKey: input.DiscountBand},
+		Extra:       extra,
 		Priority:    input.Priority, Status: StatusActive, Schedulable: false,
 	}
 	f.managed = append(f.managed, account)
@@ -1179,8 +1254,18 @@ func (f *supplierSyncAccountStoreFake) UpdateManagedAccount(_ context.Context, i
 			account.Priority = input.Priority
 		} else {
 			transport, _ := resolveSupplierManagedTransport(input.Endpoint, input.ChannelType)
+			account.Name = input.Name
 			account.ChannelType = transport.ChannelType
 			account.Credentials = supplierManagedCredentials(input.Endpoint, input.Credential, input.ModelMapping, input.ChannelType)
+			if account.Extra == nil {
+				account.Extra = make(map[string]any, 4)
+			}
+			account.Extra[SupplierSourceIDExtraKey] = input.SourceID
+			account.Extra[SupplierDiscountBandExtraKey] = input.DiscountBand
+			if input.SingleAccountMode {
+				account.Extra[SupplierSingleAccountModeExtraKey] = true
+				account.Extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(input.ModelRatios)
+			}
 			account.Priority = input.Priority
 			account.Concurrency = ResolveSupplierSourceAccountConcurrency(input.Concurrency)
 			account.Status = input.Status
@@ -1191,10 +1276,15 @@ func (f *supplierSyncAccountStoreFake) UpdateManagedAccount(_ context.Context, i
 	}
 	if input.Adopt {
 		transport, _ := resolveSupplierManagedTransport(input.Endpoint, input.ChannelType)
+		extra := map[string]any{SupplierSourceIDExtraKey: input.SourceID, SupplierDiscountBandExtraKey: input.DiscountBand}
+		if input.SingleAccountMode {
+			extra[SupplierSingleAccountModeExtraKey] = true
+			extra[SupplierModelRatiosExtraKey] = cloneSupplierFloatMap(input.ModelRatios)
+		}
 		account := &Account{
 			ID: input.AccountID, Name: input.Name, Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: transport.ChannelType,
 			Credentials: supplierManagedCredentials(input.Endpoint, input.Credential, input.ModelMapping, input.ChannelType),
-			Extra:       map[string]any{SupplierSourceIDExtraKey: input.SourceID, SupplierDiscountBandExtraKey: input.DiscountBand},
+			Extra:       extra,
 			Priority:    input.Priority, Status: input.Status, Schedulable: input.Schedulable,
 		}
 		f.managed = append(f.managed, account)
@@ -1288,12 +1378,17 @@ func TestUS048_SupplierSyncAppliesSourceAccountConcurrency(t *testing.T) {
 		},
 	}}
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{{
-		ID: 41, Name: "佳杰/stbl-5 · 档位 3", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
+		ID: 41, Name: "佳杰/stbl-5", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
 		Credentials: supplierManagedCredentials(
 			"https://supplier.example/v1", "secret",
 			map[string]string{"deepseek-v4-pro": "deepseek-v4-pro"}, 1),
-		Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
-		Priority: 130, Status: StatusActive, Schedulable: true, Concurrency: 1,
+		Extra: map[string]any{
+			SupplierSourceIDExtraKey:          int64(7),
+			SupplierDiscountBandExtraKey:      3,
+			SupplierSingleAccountModeExtraKey: true,
+			SupplierModelRatiosExtraKey:       map[string]float64{"deepseek-v4-pro": 0.5},
+		},
+		Priority: 100, Status: StatusActive, Schedulable: true, Concurrency: 1,
 	}}}
 	probe := &supplierSyncProbeFake{failIfCalled: true}
 	svc := NewSupplierSourceService(repo, accounts, probe, supplierSyncEncryptor{}, supplierSourceTestFingerprinter{})
@@ -1318,13 +1413,18 @@ func TestUS048_SupplierSyncProtocolIdentityDriftRepairsWithoutProbe(t *testing.T
 		}},
 	}}
 	accounts := &supplierSyncAccountStoreFake{managed: []*Account{{
-		ID: 41, Name: "佳杰/stbl-5 · 档位 3", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
+		ID: 41, Name: "佳杰/stbl-5", Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: 1,
 		Credentials: map[string]any{
 			"base_url": "https://supplier.example/v1", "api_key": "secret",
 			"model_mapping": map[string]string{"deepseek-v4-pro": "deepseek-v4-pro"},
 		},
-		Extra:    map[string]any{SupplierSourceIDExtraKey: int64(7), SupplierDiscountBandExtraKey: 3},
-		Priority: 130, Status: StatusActive, Schedulable: true, Concurrency: 1000,
+		Extra: map[string]any{
+			SupplierSourceIDExtraKey:          int64(7),
+			SupplierDiscountBandExtraKey:      3,
+			SupplierSingleAccountModeExtraKey: true,
+			SupplierModelRatiosExtraKey:       map[string]float64{"deepseek-v4-pro": 0.5},
+		},
+		Priority: 100, Status: StatusActive, Schedulable: true, Concurrency: 1000,
 		ProtocolEndpointCapabilityID: &capabilityID,
 		ProtocolEndpointCapability:   &ProtocolEndpointCapability{ID: capabilityID, CapabilityKey: "stale-identity"},
 	}}}

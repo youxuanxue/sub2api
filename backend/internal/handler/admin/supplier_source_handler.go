@@ -65,13 +65,14 @@ type supplierPriorityPreviewResponse struct {
 }
 
 type supplierPriorityPreviewEntryResponse struct {
-	SourceID         int64    `json:"source_id"`
-	SupplierName     string   `json:"supplier_name"`
-	SupplierLane     string   `json:"supplier_lane"`
-	DiscountBand     int      `json:"discount_band"`
-	DiscountPriority int      `json:"discount_priority"`
-	Priority         int      `json:"priority"`
-	ClientModelIDs   []string `json:"client_model_ids"`
+	SourceID          int64    `json:"source_id"`
+	SupplierName      string   `json:"supplier_name"`
+	SupplierLane      string   `json:"supplier_lane"`
+	SingleAccountMode bool     `json:"single_account_mode,omitempty"`
+	DiscountBand      int      `json:"discount_band"`
+	DiscountPriority  int      `json:"discount_priority"`
+	Priority          int      `json:"priority"`
+	ClientModelIDs    []string `json:"client_model_ids"`
 }
 
 type supplierPriorityPreviewWarningResponse struct {
@@ -124,7 +125,8 @@ func supplierPriorityPreviewToResponse(preview *service.SupplierPriorityPreview)
 	for _, entry := range preview.Entries {
 		result.Entries = append(result.Entries, supplierPriorityPreviewEntryResponse{
 			SourceID: entry.SourceID, SupplierName: entry.SupplierName, SupplierLane: entry.SupplierLane,
-			DiscountBand: entry.DiscountBand, DiscountPriority: entry.DiscountPriority,
+			SingleAccountMode: entry.SingleAccountMode,
+			DiscountBand:      entry.DiscountBand, DiscountPriority: entry.DiscountPriority,
 			Priority: entry.Priority, ClientModelIDs: entry.ClientModelIDs,
 		})
 	}

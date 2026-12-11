@@ -170,6 +170,8 @@ func cloneSupplierJSONMap(input map[string]any) map[string]any {
 				copyMap[mapKey] = mapValue
 			}
 			result[key] = copyMap
+		case map[string]float64:
+			result[key] = cloneSupplierFloatMap(typed)
 		case map[string]any:
 			result[key] = cloneSupplierJSONMap(typed)
 		default:

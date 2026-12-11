@@ -174,10 +174,12 @@ var duplicateAccountDiscardedExtraKeys = map[string]struct{}{
 	"drive_storage_usage":                    {},
 	"drive_tier_updated_at":                  {},
 	// Codex fingerprint convergence uses a per-account random seed, never copied from another account.
-	codexFingerprintSeedExtraKey: {},
-	SupportedProtocolsExtraKey:   {},
-	SupplierSourceIDExtraKey:     {},
-	SupplierDiscountBandExtraKey: {},
+	codexFingerprintSeedExtraKey:      {},
+	SupportedProtocolsExtraKey:        {},
+	SupplierSourceIDExtraKey:          {},
+	SupplierDiscountBandExtraKey:      {},
+	SupplierModelRatiosExtraKey:       {},
+	SupplierSingleAccountModeExtraKey: {},
 }
 
 func duplicateAccountExtra(value map[string]any) (map[string]any, error) {

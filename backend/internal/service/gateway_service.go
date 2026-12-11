@@ -88,6 +88,7 @@ type accountWithLoad struct {
 	account           *Account
 	loadInfo          *AccountLoadInfo
 	saturationPenalty int
+	requestedModel    string
 }
 
 var ForceCacheBillingContextKey = forceCacheBillingKeyType{}

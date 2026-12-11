@@ -486,7 +486,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 					loadInfo = &AccountLoadInfo{AccountID: acc.ID}
 				}
 				if loadInfo.LoadRate < 100 {
-					routingAvailable = append(routingAvailable, accountWithLoad{account: acc, loadInfo: loadInfo})
+					routingAvailable = append(routingAvailable, accountWithLoad{account: acc, loadInfo: loadInfo, requestedModel: requestedModel})
 				}
 			}
 
@@ -724,7 +724,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 
 	loadMap, err := s.concurrencyService.GetAccountsLoadBatch(ctx, accountLoads)
 	if err != nil {
-		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, sessionHash, preferOAuth); legacyErr != nil {
+		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, sessionHash, preferOAuth, requestedModel); legacyErr != nil {
 			return nil, legacyErr
 		} else if ok {
 			return result, nil
@@ -738,8 +738,9 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			}
 			if loadInfo.LoadRate < 100 {
 				available = append(available, accountWithLoad{
-					account:  acc,
-					loadInfo: loadInfo,
+					account:        acc,
+					loadInfo:       loadInfo,
+					requestedModel: requestedModel,
 				})
 			}
 		}
@@ -789,7 +790,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	}
 
 	// ============ Layer 3: 兜底排队 ============
-	s.sortCandidatesForFallback(candidates, preferOAuth, cfg.FallbackSelectionMode)
+	s.sortCandidatesForFallback(candidates, preferOAuth, cfg.FallbackSelectionMode, requestedModel)
 	for _, acc := range candidates {
 		// 会话数量限制检查（等待计划也需要占用会话配额）
 		if !s.checkAndRegisterSession(ctx, acc, sessionHash) {
@@ -806,9 +807,9 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	return nil, s.tkGroupUnsupportedModelRecordErr(groupID, requestedModel, tkWrapSelectionFailure(platform, requestedModel, stats))
 }
 
-func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, sessionHash string, preferOAuth bool) (*AccountSelectionResult, bool, error) {
+func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, sessionHash string, preferOAuth bool, requestedModel ...string) (*AccountSelectionResult, bool, error) {
 	ordered := append([]*Account(nil), candidates...)
-	sortAccountsByPriorityAndLastUsed(ordered, preferOAuth)
+	sortAccountsByPriorityAndLastUsed(ordered, preferOAuth, requestedModel...)
 
 	for _, acc := range ordered {
 		result, err := s.tryAcquireAccountSlot(ctx, acc.ID, acc.Concurrency)
@@ -1599,11 +1600,13 @@ func selectByLRU(accounts []accountWithLoad, preferOAuth bool) *accountWithLoad 
 	return &accounts[selectedIdx]
 }
 
-func sortAccountsByPriorityAndLastUsed(accounts []*Account, preferOAuth bool) {
+func sortAccountsByPriorityAndLastUsed(accounts []*Account, preferOAuth bool, requestedModel ...string) {
+	model := firstRequestedModel(requestedModel)
 	sort.SliceStable(accounts, func(i, j int) bool {
 		a, b := accounts[i], accounts[j]
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
+		pa, pb := a.EffectivePriorityForModel(model), b.EffectivePriorityForModel(model)
+		if pa != pb {
+			return pa < pb
 		}
 		switch {
 		case a.LastUsedAt == nil && b.LastUsedAt != nil:
@@ -1619,7 +1622,7 @@ func sortAccountsByPriorityAndLastUsed(accounts []*Account, preferOAuth bool) {
 			return a.LastUsedAt.Before(*b.LastUsedAt)
 		}
 	})
-	shuffleWithinPriorityAndLastUsed(accounts, preferOAuth)
+	shuffleWithinPriorityAndLastUsed(accounts, preferOAuth, model)
 }
 
 // shuffleWithinSortGroups 对排序后的 accountWithLoad 切片，按 (Priority, LoadRate, LastUsedAt) 分组后组内随机打乱。
@@ -1645,7 +1648,7 @@ func shuffleWithinSortGroups(accounts []accountWithLoad) {
 
 // sameAccountWithLoadGroup 判断两个 accountWithLoad 是否属于同一排序组
 func sameAccountWithLoadGroup(a, b accountWithLoad) bool {
-	if a.account.Priority != b.account.Priority {
+	if a.account.EffectivePriorityForModel(a.requestedModel) != b.account.EffectivePriorityForModel(b.requestedModel) {
 		return false
 	}
 	if a.loadInfo.LoadRate != b.loadInfo.LoadRate {
@@ -1660,14 +1663,15 @@ func sameAccountWithLoadGroup(a, b accountWithLoad) bool {
 // 因此这里采用"组内分区 + 分区内 shuffle"的方式：
 // - 先把同组账号按 (OAuth / 非 OAuth) 拆成两段，保持 OAuth 段在前；
 // - 再分别在各段内随机打散，避免热点。
-func shuffleWithinPriorityAndLastUsed(accounts []*Account, preferOAuth bool) {
+func shuffleWithinPriorityAndLastUsed(accounts []*Account, preferOAuth bool, requestedModel ...string) {
 	if len(accounts) <= 1 {
 		return
 	}
+	model := firstRequestedModel(requestedModel)
 	i := 0
 	for i < len(accounts) {
 		j := i + 1
-		for j < len(accounts) && sameAccountGroup(accounts[i], accounts[j]) {
+		for j < len(accounts) && sameAccountGroup(accounts[i], accounts[j], model) {
 			j++
 		}
 		if j-i > 1 {
@@ -1700,8 +1704,9 @@ func shuffleWithinPriorityAndLastUsed(accounts []*Account, preferOAuth bool) {
 }
 
 // sameAccountGroup 判断两个 Account 是否属于同一排序组（Priority + LastUsedAt）
-func sameAccountGroup(a, b *Account) bool {
-	if a.Priority != b.Priority {
+func sameAccountGroup(a, b *Account, requestedModel ...string) bool {
+	model := firstRequestedModel(requestedModel)
+	if a.EffectivePriorityForModel(model) != b.EffectivePriorityForModel(model) {
 		return false
 	}
 	return sameLastUsedAt(a.LastUsedAt, b.LastUsedAt)
@@ -1721,23 +1726,25 @@ func sameLastUsedAt(a, b *time.Time) bool {
 
 // sortCandidatesForFallback 根据配置选择排序策略
 // mode: "last_used"(按最后使用时间) 或 "random"(随机)
-func (s *GatewayService) sortCandidatesForFallback(accounts []*Account, preferOAuth bool, mode string) {
+func (s *GatewayService) sortCandidatesForFallback(accounts []*Account, preferOAuth bool, mode string, requestedModel ...string) {
 	if mode == "random" {
 		// 先按优先级排序，然后在同优先级内随机打乱
-		sortAccountsByPriorityOnly(accounts, preferOAuth)
-		shuffleWithinPriority(accounts)
+		sortAccountsByPriorityOnly(accounts, preferOAuth, requestedModel...)
+		shuffleWithinPriority(accounts, requestedModel...)
 	} else {
 		// 默认按最后使用时间排序
-		sortAccountsByPriorityAndLastUsed(accounts, preferOAuth)
+		sortAccountsByPriorityAndLastUsed(accounts, preferOAuth, requestedModel...)
 	}
 }
 
 // sortAccountsByPriorityOnly 仅按优先级排序
-func sortAccountsByPriorityOnly(accounts []*Account, preferOAuth bool) {
+func sortAccountsByPriorityOnly(accounts []*Account, preferOAuth bool, requestedModel ...string) {
+	model := firstRequestedModel(requestedModel)
 	sort.SliceStable(accounts, func(i, j int) bool {
 		a, b := accounts[i], accounts[j]
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
+		pa, pb := a.EffectivePriorityForModel(model), b.EffectivePriorityForModel(model)
+		if pa != pb {
+			return pa < pb
 		}
 		if preferOAuth && a.Type != b.Type {
 			return a.Type == AccountTypeOAuth
@@ -1747,16 +1754,17 @@ func sortAccountsByPriorityOnly(accounts []*Account, preferOAuth bool) {
 }
 
 // shuffleWithinPriority 在同优先级内随机打乱顺序
-func shuffleWithinPriority(accounts []*Account) {
+func shuffleWithinPriority(accounts []*Account, requestedModel ...string) {
 	if len(accounts) <= 1 {
 		return
 	}
+	model := firstRequestedModel(requestedModel)
 	r := mathrand.New(mathrand.NewSource(time.Now().UnixNano()))
 	start := 0
 	for start < len(accounts) {
-		priority := accounts[start].Priority
+		priority := accounts[start].EffectivePriorityForModel(model)
 		end := start + 1
-		for end < len(accounts) && accounts[end].Priority == priority {
+		for end < len(accounts) && accounts[end].EffectivePriorityForModel(model) == priority {
 			end++
 		}
 		// 对 [start, end) 范围内的账户随机打乱
@@ -1853,9 +1861,9 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 				selected = acc
 				continue
 			}
-			if candidateEffectivePriority(acc, saturationCounts) < candidateEffectivePriority(selected, saturationCounts) {
+			if candidateEffectivePriority(acc, saturationCounts, requestedModel) < candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 				selected = acc
-			} else if candidateEffectivePriority(acc, saturationCounts) == candidateEffectivePriority(selected, saturationCounts) {
+			} else if candidateEffectivePriority(acc, saturationCounts, requestedModel) == candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 				switch {
 				case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
 					selected = acc
@@ -1933,9 +1941,9 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 			selected = acc
 			continue
 		}
-		if candidateEffectivePriority(acc, saturationCounts) < candidateEffectivePriority(selected, saturationCounts) {
+		if candidateEffectivePriority(acc, saturationCounts, requestedModel) < candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 			selected = acc
-		} else if candidateEffectivePriority(acc, saturationCounts) == candidateEffectivePriority(selected, saturationCounts) {
+		} else if candidateEffectivePriority(acc, saturationCounts, requestedModel) == candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 			switch {
 			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
 				selected = acc
@@ -2051,9 +2059,9 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 				selected = acc
 				continue
 			}
-			if candidateEffectivePriority(acc, saturationCounts) < candidateEffectivePriority(selected, saturationCounts) {
+			if candidateEffectivePriority(acc, saturationCounts, requestedModel) < candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 				selected = acc
-			} else if candidateEffectivePriority(acc, saturationCounts) == candidateEffectivePriority(selected, saturationCounts) {
+			} else if candidateEffectivePriority(acc, saturationCounts, requestedModel) == candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 				switch {
 				case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
 					selected = acc
@@ -2129,9 +2137,9 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 			selected = acc
 			continue
 		}
-		if candidateEffectivePriority(acc, saturationCounts) < candidateEffectivePriority(selected, saturationCounts) {
+		if candidateEffectivePriority(acc, saturationCounts, requestedModel) < candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 			selected = acc
-		} else if candidateEffectivePriority(acc, saturationCounts) == candidateEffectivePriority(selected, saturationCounts) {
+		} else if candidateEffectivePriority(acc, saturationCounts, requestedModel) == candidateEffectivePriority(selected, saturationCounts, requestedModel) {
 			switch {
 			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
 				selected = acc

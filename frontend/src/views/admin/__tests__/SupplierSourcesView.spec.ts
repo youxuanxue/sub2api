@@ -173,12 +173,54 @@ describe('SupplierSourcesView', () => {
     ])
   })
 
-  it('shows blank purchase ratio as band 6 and priority base plus 60', async () => {
+  it('shows blank purchase ratio as dynamic single-account mode with priority base plus 100', async () => {
     const wrapper = mount(SupplierSourcesView)
     await flushPromises()
 
-    expect(wrapper.get('[data-test="model-band-0"]').text()).toContain('6')
-    expect(wrapper.get('[data-test="model-priority-0"]').text()).toContain('160')
+    expect(wrapper.get('[data-test="model-band-0"]').text()).toContain('admin.supplierSources.singleAccountDynamicMode')
+    expect(wrapper.get('[data-test="model-priority-0"]').text()).toContain('200')
+
+    await wrapper.get('[data-test="purchase-ratio"]').setValue('0.18')
+    await nextTick()
+    expect(wrapper.get('[data-test="model-priority-0"]').text()).toContain('118')
+  })
+
+  it('renders single-account dynamic mode and legacy bands cleanly in global priority preview', async () => {
+    priorityPreview.mockResolvedValueOnce({
+      entries: [
+        {
+          source_id: 14,
+          supplier_name: 'tokensea',
+          supplier_lane: 'anthropic',
+          single_account_mode: true,
+          discount_band: 0,
+          discount_priority: 18,
+          priority: 118,
+          client_model_ids: ['claude-opus-4-6'],
+        },
+        {
+          source_id: 9,
+          supplier_name: 'cloudwise',
+          supplier_lane: 'openai',
+          single_account_mode: false,
+          discount_band: 2,
+          discount_priority: 20,
+          priority: 120,
+          client_model_ids: ['gpt-5.2'],
+        },
+      ],
+      warnings: [],
+    })
+    const wrapper = mount(SupplierSourcesView)
+    await flushPromises()
+
+    await wrapper.get('[data-test="priority-preview-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="preview-mode-14-18"]').text()).toContain('admin.supplierSources.singleAccountDynamicMode')
+    expect(wrapper.get('[data-test="preview-mode-14-18"]').text()).toContain('+18')
+    expect(wrapper.get('[data-test="preview-mode-9-20"]').text()).toContain('admin.supplierSources.discountBand')
+    expect(wrapper.get('[data-test="preview-mode-9-20"]').text()).toContain('2')
   })
 
   it('sorts mapping rows by ratio without changing saved order or editing and removing the wrong model', async () => {
