@@ -64,13 +64,18 @@ describe('AppSidebar header styles', () => {
 })
 
 describe('AppSidebar subscription feature flag', () => {
-  it('gates the My Subscriptions entry behind the subscription public-settings flag', () => {
+  it('gates the My Subscriptions and Channel Status user entries behind public-settings flags', () => {
     expect(componentSource).toContain('const flagSubscription = makeSidebarFlag(FeatureFlags.subscription)')
+    expect(componentSource).toContain('const flagChannelMonitor = makeSidebarFlag(FeatureFlags.channelMonitor)')
     expect(componentSource).toMatch(/path: '\/subscriptions'[^\n]*featureFlag: flagSubscription/)
+    expect(componentSource).toMatch(/path: '\/monitor'[^\n]*featureFlag: flagChannelMonitor/)
   })
 
-  it('also hides the admin Subscription Management entry on recharge-only sites', () => {
-    expect(componentSource).toMatch(/path: '\/admin\/subscriptions'[^\n]*featureFlag: flagSubscription/)
+  it('keeps admin Subscription Management and Channel Monitor always visible in adminNavItems', () => {
+    expect(componentSource).toMatch(/path: '\/admin\/subscriptions'/)
+    expect(componentSource).not.toMatch(/path: '\/admin\/subscriptions'[^\n]*featureFlag: flagSubscription/)
+    expect(componentSource).toMatch(/path: '\/admin\/channels\/monitor'/)
+    expect(componentSource).not.toMatch(/path: '\/admin\/channels\/monitor'[^\n]*featureFlag: flagChannelMonitor/)
   })
 
   it('derives the purchase entry label from the site billing mode', () => {
