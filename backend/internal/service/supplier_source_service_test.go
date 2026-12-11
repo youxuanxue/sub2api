@@ -108,15 +108,29 @@ func TestUS048_PriorityPreviewGroupsModelsBySourceBand(t *testing.T) {
 			{ClientModelID: "fallback-model", UpstreamModelID: "fallback-model", PurchaseRatio: &ratio09},
 		},
 	}}}
-	svc := NewSupplierSourceService(repo, nil, nil, supplierSourceTestEncryptor{}, supplierSourceTestFingerprinter{})
 
-	preview, err := svc.PriorityPreview(context.Background())
-
+	// Default (new or <=1 managed account) uses 1:1 single-account dynamic priority preview.
+	singleSvc := NewSupplierSourceService(repo, nil, nil, supplierSourceTestEncryptor{}, supplierSourceTestFingerprinter{})
+	singlePreview, err := singleSvc.PriorityPreview(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, []SupplierPriorityPreviewEntry{
-		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", DiscountBand: 3, DiscountPriority: 30, Priority: 130, ClientModelIDs: []string{"deepseek-v4-pro", "qwen-3.7-max"}},
-		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", DiscountBand: 5, DiscountPriority: 50, Priority: 150, ClientModelIDs: []string{"fallback-model"}},
-	}, preview.Entries)
+		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", SingleAccountMode: true, DiscountBand: 0, DiscountPriority: 50, Priority: 150, ClientModelIDs: []string{"deepseek-v4-pro"}},
+		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", SingleAccountMode: true, DiscountBand: 0, DiscountPriority: 55, Priority: 155, ClientModelIDs: []string{"qwen-3.7-max"}},
+		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", SingleAccountMode: true, DiscountBand: 0, DiscountPriority: 90, Priority: 190, ClientModelIDs: []string{"fallback-model"}},
+	}, singlePreview.Entries)
+
+	// Legacy sources with >=2 managed accounts keep multi-band priority preview.
+	legacyAccounts := &supplierSyncAccountStoreFake{managed: []*Account{
+		supplierSyncManagedAccount(41, 7, 3, 130, map[string]string{"deepseek-v4-pro": "deepseek-v4-pro"}, true),
+		supplierSyncManagedAccount(42, 7, 5, 150, map[string]string{"fallback-model": "fallback-model"}, true),
+	}}
+	legacySvc := NewSupplierSourceService(repo, legacyAccounts, nil, supplierSourceTestEncryptor{}, supplierSourceTestFingerprinter{})
+	legacyPreview, err := legacySvc.PriorityPreview(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []SupplierPriorityPreviewEntry{
+		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", SingleAccountMode: false, DiscountBand: 3, DiscountPriority: 30, Priority: 130, ClientModelIDs: []string{"deepseek-v4-pro", "qwen-3.7-max"}},
+		{SourceID: 7, SupplierName: "佳杰", SupplierLane: "stbl-5", SingleAccountMode: false, DiscountBand: 5, DiscountPriority: 50, Priority: 150, ClientModelIDs: []string{"fallback-model"}},
+	}, legacyPreview.Entries)
 }
 
 type supplierSourceTestEncryptor struct{}

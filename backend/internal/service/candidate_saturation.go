@@ -71,8 +71,8 @@ func candidateSaturated(count int64) bool {
 	return count >= saturationThreshold
 }
 
-func candidateEffectivePriority(account *Account, counts map[int64]int64) int {
-	priority := account.Priority
+func candidateEffectivePriority(account *Account, counts map[int64]int64, requestedModel ...string) int {
+	priority := account.EffectivePriorityForModel(firstRequestedModel(requestedModel))
 	count := counts[account.ID]
 	if candidateSaturatedFor(account, count) {
 		priority += saturationPriorityPenalty + int(count)*100
@@ -90,6 +90,6 @@ func candidateFailurePriorityPenalty(count int64) int {
 	return int(count) * saturationPriorityPenalty
 }
 
-func candidateSelectionEffectivePriority(account *Account, counts, failureCounts map[int64]int64) int {
-	return candidateEffectivePriority(account, counts) + candidateFailurePriorityPenalty(failureCounts[account.ID])
+func candidateSelectionEffectivePriority(account *Account, counts, failureCounts map[int64]int64, requestedModel ...string) int {
+	return candidateEffectivePriority(account, counts, requestedModel...) + candidateFailurePriorityPenalty(failureCounts[account.ID])
 }

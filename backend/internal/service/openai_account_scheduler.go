@@ -704,11 +704,11 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 	return nil, false, 0, nil
 }
 
-func openAIAccountSchedulingPriority(account *Account) int {
+func openAIAccountSchedulingPriority(account *Account, requestedModel ...string) int {
 	if account == nil {
 		return 0
 	}
-	return account.Priority
+	return account.EffectivePriorityForModel(firstRequestedModel(requestedModel))
 }
 
 func (s *defaultOpenAIAccountScheduler) shouldEscapeStickyAccount(accountID int64, cfg openAIStickyEscapeConfig) (reason string, errorRate float64, ttft float64, shouldEscape bool) {
@@ -731,6 +731,7 @@ type openAIAccountCandidateScore struct {
 	loadKnown              bool
 	score                  float64
 	priority               int
+	requestedModel         string
 	saturationScorePenalty float64
 	errorRate              float64
 	ttft                   float64
@@ -772,8 +773,10 @@ func isOpenAIAccountCandidateBetter(left openAIAccountCandidateScore, right open
 	if left.score != right.score {
 		return left.score > right.score
 	}
-	if left.account.Priority != right.account.Priority {
-		return left.account.Priority < right.account.Priority
+	leftPriority := left.account.EffectivePriorityForModel(left.requestedModel)
+	rightPriority := right.account.EffectivePriorityForModel(right.requestedModel)
+	if leftPriority != rightPriority {
+		return leftPriority < rightPriority
 	}
 	if left.loadInfo.LoadRate != right.loadInfo.LoadRate {
 		return left.loadInfo.LoadRate < right.loadInfo.LoadRate
@@ -947,12 +950,13 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 			errorRate, ttft, hasTTFT = s.stats.snapshot(account.ID)
 		}
 		allCandidates = append(allCandidates, openAIAccountCandidateScore{
-			account:   account,
-			loadInfo:  loadInfo,
-			loadKnown: loadKnown,
-			errorRate: errorRate,
-			ttft:      ttft,
-			hasTTFT:   hasTTFT,
+			account:        account,
+			loadInfo:       loadInfo,
+			loadKnown:      loadKnown,
+			requestedModel: req.RequestedModel,
+			errorRate:      errorRate,
+			ttft:           ttft,
+			hasTTFT:        hasTTFT,
 		})
 	}
 
@@ -980,7 +984,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 		return plan
 	}
 
-	minPriority, maxPriority := openAIAccountSchedulingPriority(candidates[0].account), openAIAccountSchedulingPriority(candidates[0].account)
+	minPriority, maxPriority := openAIAccountSchedulingPriority(candidates[0].account, req.RequestedModel), openAIAccountSchedulingPriority(candidates[0].account, req.RequestedModel)
 	maxWaiting := 1
 	loadRateSum := 0.0
 	loadRateSumSquares := 0.0
@@ -988,7 +992,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 	hasTTFTSample := false
 	for i := range candidates {
 		candidate := &candidates[i]
-		candidate.priority = openAIAccountSchedulingPriority(candidate.account)
+		candidate.priority = openAIAccountSchedulingPriority(candidate.account, req.RequestedModel)
 		if candidate.priority < minPriority {
 			minPriority = candidate.priority
 		}
@@ -1212,8 +1216,9 @@ func sortOpenAICompactRetryCandidates(pool []openAIAccountCandidateScore) []open
 	ordered := append([]openAIAccountCandidateScore(nil), pool...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i], ordered[j]
-		if a.account.Priority != b.account.Priority {
-			return a.account.Priority < b.account.Priority
+		pa, pb := a.account.EffectivePriorityForModel(a.requestedModel), b.account.EffectivePriorityForModel(b.requestedModel)
+		if pa != pb {
+			return pa < pb
 		}
 		if a.loadInfo.LoadRate != b.loadInfo.LoadRate {
 			return a.loadInfo.LoadRate < b.loadInfo.LoadRate

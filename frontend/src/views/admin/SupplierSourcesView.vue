@@ -33,15 +33,25 @@
           <thead class="text-gray-500">
             <tr>
               <th class="px-2 py-2">{{ t('admin.supplierSources.sources') }}</th>
-              <th class="px-2 py-2">{{ t('admin.supplierSources.discountBand') }}</th>
+              <th class="px-2 py-2">{{ t('admin.supplierSources.priorityModeColumn') }}</th>
               <th class="px-2 py-2">priority</th>
               <th class="px-2 py-2">{{ t('admin.supplierSources.clientModel') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="entry in priorityPreview.entries" :key="`${entry.source_id}-${entry.discount_band}`">
+            <tr
+              v-for="entry in priorityPreview.entries"
+              :key="`${entry.source_id}-${entry.single_account_mode ? 'dynamic' : entry.discount_band}-${entry.discount_priority}`"
+            >
               <td class="px-2 py-2">{{ entry.supplier_name }}/{{ entry.supplier_lane }}</td>
-              <td class="px-2 py-2">{{ entry.discount_band }}</td>
+              <td class="px-2 py-2" :data-test="`preview-mode-${entry.source_id}-${entry.discount_priority}`">
+                <template v-if="entry.single_account_mode">
+                  {{ t('admin.supplierSources.singleAccountDynamicMode') }} (+{{ entry.discount_priority }})
+                </template>
+                <template v-else>
+                  {{ t('admin.supplierSources.discountBand') }} {{ entry.discount_band }}
+                </template>
+              </td>
               <td class="px-2 py-2">{{ entry.priority }}</td>
               <td class="px-2 py-2">{{ entry.client_model_ids.join(', ') }}</td>
             </tr>
@@ -276,7 +286,7 @@
               />
               <div class="text-xs text-gray-500">
                 <div :data-test="`model-band-${index}`">
-                  {{ t('admin.supplierSources.discountBand') }} {{ discountBand(model.purchase_ratio) }}
+                  {{ t('admin.supplierSources.singleAccountDynamicMode') }}
                 </div>
                 <div :data-test="`model-priority-${index}`">
                   {{ t('admin.supplierSources.accountPriority') }} {{ modelPriority(model.purchase_ratio) }}
@@ -538,7 +548,11 @@
             </p>
             <ul v-else class="mt-2 space-y-2 text-sm">
               <li v-for="change in syncResult.changes" :key="`${change.account_id}-${change.discount_band}-${change.action}`" class="rounded-lg bg-gray-50 p-3 dark:bg-dark-900">
-                <div class="font-medium">#{{ change.account_id }} · {{ change.action }} · band {{ change.discount_band }}</div>
+                <div class="font-medium">
+                  #{{ change.account_id }} · {{ change.action }} ·
+                  <template v-if="change.single_account_mode">{{ t('admin.supplierSources.singleAccountDynamicShort') }}</template>
+                  <template v-else>band {{ change.discount_band }}</template>
+                </div>
                 <div>priority {{ change.priority_before ?? '—' }} → {{ change.priority_after }}</div>
                 <div v-if="change.added_models.length">{{ t('admin.supplierSources.addedModels') }}: {{ change.added_models.join(', ') }}</div>
                 <div v-if="change.removed_models.length">{{ t('admin.supplierSources.removedModels') }}: {{ change.removed_models.join(', ') }}</div>
@@ -568,7 +582,6 @@ import {
 } from '@/api/admin'
 import { useNewApiChannelTypes } from '@/composables/useNewApiChannelTypes'
 import { isNewApiUpstreamFetchableChannelType } from '@/constants/newApiUpstreamFetchableChannelTypes'
-import { SUPPLIER_DISCOUNT_PRIORITY_STEP } from '@/constants/supplierSource.tk'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -841,19 +854,12 @@ function removeModel(index: number): void {
   form.models.splice(index, 1)
 }
 
-function discountBand(rawRatio: number | null): number {
-  const ratio = typeof rawRatio === 'number' && Number.isFinite(rawRatio) ? rawRatio : null
-  if (ratio === null || ratio === 1) return 6
-  if (ratio < 0.2) return 1
-  if (ratio < 0.4) return 2
-  if (ratio < 0.6) return 3
-  if (ratio < 0.8) return 4
-  return 5
-}
-
-function modelPriority(ratio: number | null): number {
+function modelPriority(rawRatio: number | null): number {
   const basePriority = Number.isFinite(Number(form.base_priority)) ? Number(form.base_priority) : 100
-  return basePriority + discountBand(ratio) * SUPPLIER_DISCOUNT_PRIORITY_STEP
+  const ratio = typeof rawRatio === 'number' && Number.isFinite(rawRatio) && rawRatio > 0 && rawRatio <= 1
+    ? rawRatio
+    : 1
+  return basePriority + Math.round(ratio * 100)
 }
 
 function buildInput(): SupplierSourceInput {

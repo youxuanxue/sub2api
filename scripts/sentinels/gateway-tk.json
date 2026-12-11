@@ -2885,7 +2885,7 @@
         "selectCandidateBillingOrigin(ctx, r.key.UserID, account, preferredOrigins",
         "pool = recoverCandidateWindowPool(pool)",
         "failureCounts := r.failureCounts(ctx, pool)",
-        "candidateSelectionEffectivePriority(a.account, counts, failureCounts)",
+        "candidateSelectionEffectivePriority(a.account, counts, failureCounts, a.model)",
         "gw.tryAcquireAccountSlot(ctx, path.account.ID, path.account.Concurrency)",
         "r.recheck(path, options)",
         "gw.candidateSaturationState().counts(ctx, accounts, r.model)",
@@ -3909,7 +3909,7 @@
       "must_contain": [
         "s.gatewayCandidates(ctx, accounts, platform, useMixed, requestedModel, excludedIDs)",
         "s.gatewayAccountEligible(ctx, account, platform, useMixed, requestedModel, true)",
-        "candidateEffectivePriority(acc, saturationCounts)"
+        "candidateEffectivePriority(acc, saturationCounts, requestedModel)"
       ],
       "rationale": "Generic direct, sticky and legacy paths consume shared gates and bounded preference."
     },
@@ -13422,7 +13422,7 @@
         "type supplierManagedAccountReader interface",
         "reader.GetSupplierAccount(ctx, input.AccountID)",
         "resolveSupplierManagedTransport(input.Endpoint, input.ChannelType)",
-        "ChannelType: transport.ChannelType",
+        "ChannelType:          transport.ChannelType",
         "account.ChannelType = transport.ChannelType",
         "SkipDefaultGroupBind: true",
         "GroupIDs:             routingGroupIDs,",

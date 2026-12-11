@@ -834,10 +834,17 @@ func (r *accountRepository) UpdateSupplierProjection(ctx context.Context, accoun
 	if !sourceOK || !bandOK {
 		return service.ErrSupplierSourceInvalidInput
 	}
-	managedExtra, err := json.Marshal(map[string]any{
+	managedExtraMap := map[string]any{
 		service.SupplierSourceIDExtraKey:     sourceID,
 		service.SupplierDiscountBandExtraKey: discountBand,
-	})
+	}
+	if singleMode, ok := account.Extra[service.SupplierSingleAccountModeExtraKey]; ok {
+		managedExtraMap[service.SupplierSingleAccountModeExtraKey] = singleMode
+	}
+	if ratios, ok := account.Extra[service.SupplierModelRatiosExtraKey]; ok {
+		managedExtraMap[service.SupplierModelRatiosExtraKey] = ratios
+	}
+	managedExtra, err := json.Marshal(managedExtraMap)
 	if err != nil {
 		return err
 	}

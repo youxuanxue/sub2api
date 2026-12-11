@@ -49,7 +49,7 @@ func (s *GatewayService) computeAnthropicSaturationPenalties(ctx context.Context
 func (a accountWithLoad) effectivePriority() int {
 	p := 0
 	if a.account != nil {
-		p = a.account.Priority
+		p = a.account.EffectivePriorityForModel(a.requestedModel)
 	}
 	return p + a.saturationPenalty
 }

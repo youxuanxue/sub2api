@@ -10,13 +10,14 @@ import (
 )
 
 type SupplierPriorityPreviewEntry struct {
-	SourceID         int64    `json:"source_id"`
-	SupplierName     string   `json:"supplier_name"`
-	SupplierLane     string   `json:"supplier_lane"`
-	DiscountBand     int      `json:"discount_band"`
-	DiscountPriority int      `json:"discount_priority"`
-	Priority         int      `json:"priority"`
-	ClientModelIDs   []string `json:"client_model_ids"`
+	SourceID          int64    `json:"source_id"`
+	SupplierName      string   `json:"supplier_name"`
+	SupplierLane      string   `json:"supplier_lane"`
+	SingleAccountMode bool     `json:"single_account_mode,omitempty"`
+	DiscountBand      int      `json:"discount_band"`
+	DiscountPriority  int      `json:"discount_priority"`
+	Priority          int      `json:"priority"`
+	ClientModelIDs    []string `json:"client_model_ids"`
 }
 
 type SupplierPriorityPreviewWarning struct {
@@ -38,6 +39,7 @@ type SupplierProbeInput struct {
 
 type SupplierSourceAccountChange struct {
 	AccountID         int64    `json:"account_id"`
+	SingleAccountMode bool     `json:"single_account_mode,omitempty"`
 	DiscountBand      int      `json:"discount_band"`
 	Action            string   `json:"action"`
 	AddedModels       []string `json:"added_models"`
@@ -257,6 +259,20 @@ func (s *SupplierSourceService) PriorityPreview(ctx context.Context) (*SupplierP
 		Entries: make([]SupplierPriorityPreviewEntry, 0), Warnings: make([]SupplierPriorityPreviewWarning, 0),
 	}
 	for _, source := range sources {
+		singleAccount := true
+		if s.accounts != nil {
+			if managed, listErr := s.accounts.ListManagedAccounts(ctx, source.ID); listErr == nil && len(managed) >= 2 {
+				singleAccount = false
+			}
+		}
+		if singleAccount {
+			entries, entryErr := supplierSingleAccountPriorityPreviewEntries(&source)
+			if entryErr != nil {
+				return nil, entryErr
+			}
+			preview.Entries = append(preview.Entries, entries...)
+			continue
+		}
 		targets, targetErr := supplierTargetBands(&source)
 		if targetErr != nil {
 			return nil, targetErr
@@ -281,7 +297,10 @@ func (s *SupplierSourceService) PriorityPreview(ctx context.Context) (*SupplierP
 		if preview.Entries[i].SourceID != preview.Entries[j].SourceID {
 			return preview.Entries[i].SourceID < preview.Entries[j].SourceID
 		}
-		return preview.Entries[i].DiscountBand < preview.Entries[j].DiscountBand
+		if preview.Entries[i].DiscountBand != preview.Entries[j].DiscountBand {
+			return preview.Entries[i].DiscountBand < preview.Entries[j].DiscountBand
+		}
+		return preview.Entries[i].DiscountPriority < preview.Entries[j].DiscountPriority
 	})
 	preview.Warnings = supplierPriorityOverlapWarnings(preview.Entries)
 	return preview, nil
@@ -305,14 +324,17 @@ func (s *SupplierSourceService) Sync(ctx context.Context, sourceID int64) (*Supp
 		result.FailedStep = "load_credential"
 		return result, err
 	}
-	targets, err := supplierTargetBands(source)
-	if err != nil {
-		result.FailedStep = "build_targets"
-		return result, err
-	}
 	managed, err := s.accounts.ListManagedAccounts(ctx, source.ID)
 	if err != nil {
 		result.FailedStep = "load_managed_accounts"
+		return result, err
+	}
+	if len(managed) <= 1 {
+		return s.syncSingleAccountMode(ctx, source, credential, managed, result)
+	}
+	targets, err := supplierTargetBands(source)
+	if err != nil {
+		result.FailedStep = "build_targets"
 		return result, err
 	}
 	managedByBand, err := supplierAccountsByBand(managed)
