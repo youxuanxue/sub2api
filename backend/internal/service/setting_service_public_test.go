@@ -273,6 +273,33 @@ func TestSettingService_GetPublicSettings_ExposesAllowUserViewErrorRequests(t *t
 	require.True(t, settings.AllowUserViewErrorRequests)
 }
 
+func TestSettingService_GetPublicSettings_ExposesTrustReportPublicEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values map[string]string
+		want   bool
+	}{
+		{name: "missing defaults to false", values: map[string]string{}, want: false},
+		{name: "explicit false", values: map[string]string{SettingKeyTrustReportPublicEnabled: "false"}, want: false},
+		{name: "explicit true", values: map[string]string{SettingKeyTrustReportPublicEnabled: "true"}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewSettingService(&settingPublicRepoStub{values: tc.values}, &config.Config{})
+
+			settings, err := svc.GetPublicSettings(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, settings.TrustReportPublicEnabled)
+			require.Equal(t, tc.want, svc.IsTrustReportPublicEnabled(context.Background()))
+
+			raw, err := svc.GetPublicSettingsForInjection(context.Background())
+			require.NoError(t, err)
+			payload, ok := raw.(*PublicSettingsInjectionPayload)
+			require.True(t, ok)
+			require.Equal(t, tc.want, payload.TrustReportPublicEnabled)
+		})
+	}
+}
+
 func TestSettingService_GetPublicSettings_ExposesWeChatOAuthModeCapabilities(t *testing.T) {
 	svc := NewSettingService(&settingPublicRepoStub{
 		values: map[string]string{

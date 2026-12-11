@@ -217,6 +217,7 @@ export default {
     contentModeration: 'Content Moderation',
     promptAudit: 'Prompt Audit',
     auditLogs: 'Audit Logs',
+    trustReport: 'Trust & Eval',
   },
 
   // Auth
@@ -458,6 +459,25 @@ export default {
     verifyFailed: 'Verification failed, please try again',
     notEnabled: 'This operation requires two-factor authentication. Please enable TOTP in your profile first.',
     adminApiKeyForbidden: 'Admin API keys cannot perform this operation. Use a two-factor verified admin session.'
+  },
+
+  trustReport: {
+    title: 'Trust & Eval Report',
+    subtitle: 'View the published gateway quality evaluation and trust verification report',
+    adminSubtitle: 'Admin preview & customer visibility switch (/trust returns 404 to customers and visitors when off)',
+    statusPublic: 'Public to Customers',
+    statusHidden: 'Admin Preview Only · Hidden from Customers',
+    showToCustomers: 'Show to Customers',
+    openPublicPage: 'Open in New Tab (/trust)',
+    refreshPreview: 'Refresh Preview',
+    updatedAt: 'Last updated',
+    size: 'Size',
+    emptyTitle: 'No Trust & Eval Report Uploaded Yet',
+    emptyDesc: 'Upload a self-contained HTML report via PUT /api/v1/admin/trust-report before enabling customer visibility.',
+    publicEnabledToast: 'Trust & Eval report is now visible to customers (/trust enabled)',
+    publicDisabledToast: 'Trust & Eval report is now hidden from customers (admin preview only)',
+    loadFailed: 'Failed to load Trust & Eval report',
+    toggleFailed: 'Failed to update customer visibility switch'
   },
 
   // Dashboard

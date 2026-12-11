@@ -227,6 +227,15 @@ export const adminRoutes: RouteRecordRaw[] = [
           descriptionKey: 'admin.usage.description'
         }
       },
+      {
+        path: 'trust-report',
+        name: 'AdminTrustReport',
+        component: () => import('@/views/admin/TrustReportView.vue'),
+        meta: {
+          title: 'Trust & Eval',
+          titleKey: 'nav.trustReport'
+        }
+      },
       { path: 'affiliates', redirect: { name: 'AdminAffiliateInvites' } },
       {
         path: 'affiliates/invites',
@@ -264,8 +273,7 @@ export const adminRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/orders/AdminPaymentDashboardView.vue'),
         meta: {
           title: 'Payment Dashboard',
-          titleKey: 'nav.paymentDashboard',
-          requiresPayment: true
+          titleKey: 'nav.paymentDashboard'
         }
       },
       {
@@ -274,8 +282,7 @@ export const adminRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/orders/AdminOrdersView.vue'),
         meta: {
           title: 'Order Management',
-          titleKey: 'nav.orderManagement',
-          requiresPayment: true
+          titleKey: 'nav.orderManagement'
         }
       },
       {
@@ -284,8 +291,7 @@ export const adminRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/orders/AdminPaymentPlansView.vue'),
         meta: {
           title: 'Subscription Plans',
-          titleKey: 'nav.paymentPlans',
-          requiresPayment: true
+          titleKey: 'nav.paymentPlans'
         }
       }
     ]

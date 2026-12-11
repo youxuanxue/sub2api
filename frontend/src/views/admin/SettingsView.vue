@@ -766,6 +766,7 @@ const form = reactive<SettingsForm>({
   model_plaza_description: "",
   affiliate_enabled: false,
   allow_user_view_error_requests: false,
+  trust_report_public_enabled: false,
 });
 
 // ── Provide shared state to panel components ──
@@ -1458,6 +1459,7 @@ async function saveSettings() {
 
       affiliate_enabled: form.affiliate_enabled,
       allow_user_view_error_requests: form.allow_user_view_error_requests,
+      trust_report_public_enabled: form.trust_report_public_enabled,
     };
 
     if (gw?.openaiFastPolicyLoaded) {

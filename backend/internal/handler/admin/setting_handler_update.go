@@ -401,6 +401,7 @@ type UpdateSettingsRequest struct {
 	AuthSourceDingTalkPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_dingtalk_platform_quotas"`
 
 	AllowUserViewErrorRequests *bool `json:"allow_user_view_error_requests"`
+	TrustReportPublicEnabled   *bool `json:"trust_report_public_enabled"`
 }
 
 // UpdateSettings 更新系统设置

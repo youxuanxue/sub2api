@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,6 +16,8 @@ const (
 	SettingKeyTKTrustReportHTML = "tk_trust_report_html"
 	// SettingKeyTKTrustReportMeta stores JSON metadata for the published trust report.
 	SettingKeyTKTrustReportMeta = "tk_trust_report_meta"
+	// SettingKeyTrustReportPublicEnabled controls whether /trust and customer sidebar entry are publicly visible (default false).
+	SettingKeyTrustReportPublicEnabled = "trust_report_public_enabled"
 	// MaxTrustReportHTMLBytes caps the published HTML payload at 2 MiB.
 	MaxTrustReportHTMLBytes = 2 * 1024 * 1024
 )
@@ -97,4 +100,36 @@ func (s *SettingService) SaveTrustReport(ctx context.Context, html, title string
 		return nil, err
 	}
 	return meta, nil
+}
+
+// IsTrustReportPublicEnabled reports whether the trust & eval report is exposed
+// to customers and unauthenticated visitors at GET/HEAD /trust.
+// Fail-closed: nil receiver, missing setting, read error, or any non-"true" value returns false.
+func (s *SettingService) IsTrustReportPublicEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return false
+	}
+	val, err := s.settingRepo.GetValue(ctx, SettingKeyTrustReportPublicEnabled)
+	if err != nil {
+		return false
+	}
+	return val == "true"
+}
+
+func tkMergeDefaultTrustReportSettings(defaults map[string]string) {
+	defaults[SettingKeyTrustReportPublicEnabled] = "false"
+}
+
+func tkApplyTrustReportParsed(settings map[string]string, result *SystemSettings) {
+	if result == nil {
+		return
+	}
+	result.TrustReportPublicEnabled = settings[SettingKeyTrustReportPublicEnabled] == "true"
+}
+
+func (s *SettingService) tkAppendTrustReportSettingUpdates(updates map[string]string, settings *SystemSettings) {
+	if updates == nil || settings == nil {
+		return
+	}
+	updates[SettingKeyTrustReportPublicEnabled] = strconv.FormatBool(settings.TrustReportPublicEnabled)
 }

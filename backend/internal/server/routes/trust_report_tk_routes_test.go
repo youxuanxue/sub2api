@@ -28,17 +28,25 @@ func TestRegisterTKTrustReportRoutes(t *testing.T) {
 	for _, want := range []string{
 		http.MethodGet + " /trust",
 		http.MethodGet + " /trust/",
+		http.MethodHead + " /trust",
+		http.MethodHead + " /trust/",
 		http.MethodGet + " /api/v1/admin/trust-report",
 		http.MethodPut + " /api/v1/admin/trust-report",
 	} {
 		require.True(t, registered[want], "route %s should be registered", want)
 	}
 
-	// Verify /trust/ serves directly without 301 redirect.
+	// Verify GET & HEAD /trust/ serve directly without 301 redirect.
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/trust/", nil))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Equal(t, "SAMEORIGIN", w.Header().Get("X-Frame-Options"))
+
+	wHead := httptest.NewRecorder()
+	r.ServeHTTP(wHead, httptest.NewRequest(http.MethodHead, "/trust", nil))
+	require.Equal(t, http.StatusNotFound, wHead.Code)
+	require.Equal(t, "SAMEORIGIN", wHead.Header().Get("X-Frame-Options"))
+	require.Empty(t, wHead.Body.String())
 }
 
 func TestRegisterTKTrustReportRoutes_NilSafe(t *testing.T) {

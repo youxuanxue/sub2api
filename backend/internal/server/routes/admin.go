@@ -851,10 +851,10 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, settingService *service.SettingService) {
-	guard := channelMonitorAdminFeatureGuard(settingService)
+func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, _ *service.SettingService) {
+	// Admin console management & template CRUD stay accessible even when
+	// channel_monitor_enabled=false (which hides the customer-facing /monitor entry).
 	monitors := admin.Group("/channel-monitors")
-	monitors.Use(guard)
 	{
 		monitors.GET("", h.Admin.ChannelMonitor.List)
 		monitors.POST("", h.Admin.ChannelMonitor.Create)
@@ -867,7 +867,6 @@ func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, s
 	}
 
 	templates := admin.Group("/channel-monitor-templates")
-	templates.Use(guard)
 	{
 		templates.GET("", h.Admin.ChannelMonitorTemplate.List)
 		templates.POST("", h.Admin.ChannelMonitorTemplate.Create)
@@ -901,15 +900,15 @@ func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers, settingService *service.SettingService) {
-	// Config GET/PUT: feature enabled only (operators can prepare V2 before flipping mode).
-	// Read/matrix endpoints: require mode=v2 so V1 deployments do not serve passive data.
-	featureGuard := channelMonitorAdminFeatureGuard(settingService)
-	modeV2Guard := channelMonitorModeV2Guard(settingService)
+	// Config GET/PUT: always reachable for admins regardless of customer channel_monitor_enabled.
+	// Read/matrix endpoints: require mode=v2 (even when channel_monitor_enabled=false) so V1
+	// deployments do not serve passive data while admins can still inspect V2 metrics when
+	// customer visibility is turned off.
+	modeV2Guard := channelMonitorAdminModeV2Guard(settingService)
 
 	monitor := admin.Group("/channel-monitor-v2")
 	{
 		config := monitor.Group("")
-		config.Use(featureGuard)
 		{
 			config.GET("/config", h.ChannelMonitorV2.GetConfig)
 			config.PUT("/config", h.ChannelMonitorV2.UpdateConfig)
@@ -927,18 +926,26 @@ func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers,
 	}
 }
 
-func channelMonitorAdminFeatureGuard(settingService *service.SettingService) gin.HandlerFunc {
+// channelMonitorAdminModeV2Guard gates admin V2 read routes by mode=v2 without blocking
+// admins when channel_monitor_enabled=false (which hides /monitor from customers).
+func channelMonitorAdminModeV2Guard(settingService *service.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if settingService != nil && settingService.GetChannelMonitorRuntime(c.Request.Context()).Enabled {
-			c.Next()
+		if settingService == nil {
+			response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
+			c.Abort()
 			return
 		}
-		response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
-		c.Abort()
+		rt := settingService.GetChannelMonitorRuntime(c.Request.Context())
+		if rt.Mode != service.ChannelMonitorModeV2 {
+			response.ErrorFrom(c, service.ErrChannelMonitorModeMismatch)
+			c.Abort()
+			return
+		}
+		c.Next()
 	}
 }
 
-// channelMonitorModeV2Guard requires feature enabled and channel_monitor_mode=v2.
+// channelMonitorModeV2Guard requires feature enabled and channel_monitor_mode=v2 (user-facing routes).
 func channelMonitorModeV2Guard(settingService *service.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService == nil {

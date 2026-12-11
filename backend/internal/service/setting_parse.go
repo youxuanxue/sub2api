@@ -259,6 +259,7 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyAllowUserViewErrorRequests: "false",
 	}
 	tkMergeDefaultColdStartSettings(defaults)
+	tkMergeDefaultTrustReportSettings(defaults)
 	tkMergeDefaultAntifraudSettings(defaults)
 	tkMergeDefaultAnthropicNormalizeSettings(defaults)
 	tkMergeDefaultTokenKeyBridgeSettings(defaults)
@@ -986,6 +987,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 
 	result.AllowUserViewErrorRequests = settings[SettingKeyAllowUserViewErrorRequests] == "true" // default false
 	tkApplyColdStartParsed(settings, result)
+	tkApplyTrustReportParsed(settings, result)
 	tkApplyAntifraudParsed(settings, result)
 	tkApplyAnthropicNormalizeParsed(settings, result)
 	tkApplyTokenKeyBridgeParsed(settings, result)

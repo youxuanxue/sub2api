@@ -7,7 +7,7 @@ import (
 )
 
 // RegisterTKTrustReportPublicRoutes registers the unauthenticated public trust & eval
-// report HTML page at GET /trust and GET /trust/. Kept in a companion file so
+// report HTML page at GET/HEAD /trust and GET/HEAD /trust/. Kept in a companion file so
 // router.go stays close to upstream shape.
 func RegisterTKTrustReportPublicRoutes(r *gin.Engine, settingService *service.SettingService) {
 	if r == nil {
@@ -20,4 +20,6 @@ func RegisterTKTrustReportPublicRoutes(r *gin.Engine, settingService *service.Se
 	h := handler.NewTrustReportHandler(store)
 	r.GET("/trust", h.ServePublic)
 	r.GET("/trust/", h.ServePublic)
+	r.HEAD("/trust", h.ServePublic)
+	r.HEAD("/trust/", h.ServePublic)
 }

@@ -304,6 +304,8 @@ export interface PublicSettings {
   allow_user_view_error_requests?: boolean
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean
+  /** Controls public /trust and customer /trust-center visibility (default false). */
+  trust_report_public_enabled?: boolean
 }
 
 export interface AuthResponse {

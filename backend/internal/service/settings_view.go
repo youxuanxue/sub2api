@@ -348,6 +348,9 @@ type SystemSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool
+
+	// 允许客户侧与公开访客查看评测与可信报告（默认 false，仅总台预览）
+	TrustReportPublicEnabled bool `json:"trust_report_public_enabled"`
 }
 
 type DefaultSubscriptionSetting struct {
@@ -458,6 +461,9 @@ type PublicSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	// 允许客户侧与公开访客查看评测与可信报告（默认 false）
+	TrustReportPublicEnabled bool `json:"trust_report_public_enabled"`
 }
 
 type LoginAgreementDocument struct {

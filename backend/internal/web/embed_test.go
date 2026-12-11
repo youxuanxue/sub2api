@@ -1004,6 +1004,43 @@ func TestEmbeddedFrontendBypassesTrustReportPublicPage(t *testing.T) {
 		require.True(t, shouldBypassEmbeddedFrontend("/trust", host), "host=%s", host)
 		require.True(t, shouldBypassEmbeddedFrontend("/trust/", host), "host=%s", host)
 		require.False(t, shouldBypassEmbeddedFrontend("/custom/trust", host), "host=%s", host)
+		require.False(t, shouldBypassEmbeddedFrontend("/trust-center", host), "host=%s", host)
+	}
+
+	// Verify both GET and HEAD on /trust and /trust/ bypass FrontendServer.Middleware()
+	// to the registered Gin handlers instead of falling through to SPA index.html.
+	cache := NewHTMLCache()
+	baseHTML := []byte("<!doctype html><html><head></head><body>spa</body></html>")
+	cache.SetBaseHTML(baseHTML)
+	server := &FrontendServer{
+		baseHTML: baseHTML,
+		cache:    cache,
+		settings: &mockSettingsProvider{settings: map[string]string{}},
+	}
+
+	r := gin.New()
+	r.Use(server.Middleware())
+	for _, p := range []string{"/trust", "/trust/"} {
+		r.GET(p, func(c *gin.Context) {
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte("<!doctype html><html><body>trust</body></html>"))
+		})
+		r.HEAD(p, func(c *gin.Context) {
+			c.Header("Content-Type", "text/html; charset=utf-8")
+			c.Status(http.StatusOK)
+		})
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		for _, p := range []string{"/trust", "/trust/"} {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(method, p, nil))
+			require.Equal(t, http.StatusOK, w.Code, "%s %s", method, p)
+			if method == http.MethodHead {
+				require.Empty(t, w.Body.String(), "HEAD %s", p)
+			} else {
+				require.Contains(t, w.Body.String(), "<body>trust</body>", "GET %s", p)
+			}
+		}
 	}
 }
 
