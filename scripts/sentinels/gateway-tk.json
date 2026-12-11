@@ -21564,7 +21564,12 @@
         "func settleKimiCacheWriteOnChatPayload(",
         "func kimiCacheTTLValid(",
         "func applyKimiMessagesCacheTTL(",
-        "func carryKimiResponsesCacheOptions("
+        "func carryKimiResponsesCacheOptions(",
+        "func kimiEstimatedCacheWrite(",
+        "func (m *kimiCacheWriteMeter) anthropicCacheCreation(",
+        "func (m *kimiCacheWriteMeter) officialResponsesUsage(",
+        "func (m *kimiCacheWriteMeter) officialResponsesJSON(",
+        "func (m *kimiCacheWriteMeter) officialResponsesEventSSE("
       ],
       "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers, settlement on the shared Chat Completions path (native CC and Messages/Responses→Chat), and the single TTL-validity owner plus Messages/Responses TTL carry. See docs/approved/kimi-cache-write-metering.md."
     },
@@ -21597,7 +21602,12 @@
         "func TestKimiCacheWriteSettlement_ResponsesChatFallback(",
         "func TestKimiCacheWriteSettlement_MessagesSkipsNonVolcAccount(",
         "func TestKimiCacheWriteSettlement_MessagesStreamHoldsHeaders(",
-        "func TestKimiCacheWriteSettlement_ResponsesStreamHoldsHeaders("
+        "func TestKimiCacheWriteSettlement_ResponsesStreamHoldsHeaders(",
+        "func TestKimiCacheWriteSettlement_UserOnlyPromptWholeInputBlocks(",
+        "func TestKimiEstimatedCacheWrite(",
+        "func TestKimiCacheWriteSettlement_MessagesOmitsBreakdownWithoutBasis(",
+        "func TestKimiCacheWriteSettlement_ResponsesOfficialUsageFields(",
+        "func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField("
       ],
       "rationale": "Preserve Kimi cache write metering regressions for native Chat and Messages/Responses→Chat settlement (stream header hold + non-Volc skip)."
     },

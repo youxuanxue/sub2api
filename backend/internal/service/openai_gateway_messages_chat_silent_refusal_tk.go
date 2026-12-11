@@ -41,6 +41,13 @@ func (s *messagesChatAnthropicOutputStage) Finalize(
 	requestID string,
 ) *UpstreamFailoverError {
 	finalEvents := apicompat.FinalizeChatCompletionsAnthropicStream(state)
+	if cc := s.cacheMeter.anthropicCacheCreation(); cc != nil {
+		for i := range finalEvents {
+			if finalEvents[i].Type == "message_delta" && finalEvents[i].Usage != nil {
+				finalEvents[i].Usage.CacheCreation = cc
+			}
+		}
+	}
 	finalHasSemanticOutput := messagesChatAnthropicEventsHaveSemanticOutput(finalEvents)
 	if !s.semanticOutputReleased && !finalHasSemanticOutput &&
 		!openAIUsageHasTokens(&usage) && messagesChatEmptyFinishIsSilentRefusal(state.FinishReason) {

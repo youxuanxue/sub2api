@@ -72,13 +72,26 @@ func carryKimiResponsesCacheOptions(account *Account, model string, req *apicomp
 	chat.PromptCacheOptions = req.PromptCacheOptions
 }
 
+// kimiCacheBlockTokens is Kimi's cache block size. Moonshot caches whole
+// blocks only, and read + write + uncached = prompt_tokens.
+const kimiCacheBlockTokens = 256
+
+// kimiCacheWriteEstimateVersion labels the estimate formula in ops logs so
+// records before and after a formula change stay distinguishable.
+const kimiCacheWriteEstimateVersion = "whole-input-blocks-v2"
+
+// kimiEstimatedCacheWrite is the single owner of the write estimate used when
+// upstream reports cache reads but not writes: every whole block of the prompt
+// not served from cache is written (read + write + uncached = prompt_tokens).
+func kimiEstimatedCacheWrite(promptTokens, cachedTokens int) int {
+	return max(0, promptTokens/kimiCacheBlockTokens*kimiCacheBlockTokens-cachedTokens)
+}
+
 type kimiCacheWriteMeter struct {
-	prefix           string
-	blocks           int
-	counted          bool
 	ttl              string
 	write            int
 	ready            bool
+	settled          bool // true only when apply metered a write figure
 	header           http.Header
 	accountID        int64
 	model, requestID string
@@ -94,13 +107,7 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 	if ttl == "" {
 		ttl = kimiCacheTTL5m
 	}
-	msg := gjson.GetBytes(body, "messages.0")
-	prefix := ""
-	if msg.Get("role").String() == "system" && msg.Get("content").Type == gjson.String {
-		prefix = msg.Get("content").String()
-	}
 	return &kimiCacheWriteMeter{
-		prefix:    prefix,
 		ttl:       ttl,
 		header:    c.Writer.Header(),
 		accountID: account.ID,
@@ -134,14 +141,10 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 		}
 	}
 	if !reported {
-		if wire.Get("prompt_tokens_details.cached_tokens").Type != gjson.Number || m.prefix == "" {
+		if wire.Get("prompt_tokens_details.cached_tokens").Type != gjson.Number {
 			return payload
 		}
-		if !m.counted {
-			m.blocks = countUsageEstimateText(m.prefix) / 256
-			m.counted = true
-		}
-		write = max(0, min(m.blocks, u.InputTokens/256)*256-u.CacheReadInputTokens)
+		write = kimiEstimatedCacheWrite(u.InputTokens, u.CacheReadInputTokens)
 		source = "estimated"
 	}
 	if !kimiCacheTTLValid(m.ttl) {
@@ -159,9 +162,80 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 	} else {
 		u.CacheCreation1hTokens = write
 	}
+	m.settled = true
 	m.settle(write)
-	logger.L().Info("kimi cache write metering", zap.String("request_id", m.requestID), zap.Int64("account_id", m.accountID), zap.String("model", m.model), zap.String("source", source), zap.String("billing_ttl", m.ttl), zap.Int("cache_write_tokens", write), zap.Int("cached_tokens", u.CacheReadInputTokens))
+	logger.L().Info("kimi cache write metering", zap.String("request_id", m.requestID), zap.Int64("account_id", m.accountID), zap.String("model", m.model), zap.String("source", source), zap.String("estimate_version", kimiCacheWriteEstimateVersion), zap.Int("prompt_tokens", u.InputTokens), zap.String("billing_ttl", m.ttl), zap.Int("cache_write_tokens", write), zap.Int("cached_tokens", u.CacheReadInputTokens))
 	return updated
+}
+
+// anthropicCacheCreation returns the metered write as Anthropic's per-TTL
+// usage.cache_creation breakdown, or nil when no write was metered (headers
+// may still have been settled to 0; the body field stays absent then).
+func (m *kimiCacheWriteMeter) anthropicCacheCreation() *apicompat.AnthropicCacheCreation {
+	if m == nil || !m.settled {
+		return nil
+	}
+	five, one := 0, 0
+	if m.ttl == kimiCacheTTL1h {
+		one = m.write
+	} else {
+		five = m.write
+	}
+	return &apicompat.AnthropicCacheCreation{Ephemeral5mInputTokens: &five, Ephemeral1hInputTokens: &one}
+}
+
+// officialResponsesUsage keeps only Moonshot's Responses cache fields
+// (input_tokens_details.cached_tokens / cache_write_tokens) on a converted
+// Responses usage: the shared converter's top-level cache_creation_input_tokens
+// and cache_creation_tokens alias are not part of Kimi's response contract.
+func (m *kimiCacheWriteMeter) officialResponsesUsage(u *apicompat.ResponsesUsage) {
+	if m == nil || u == nil {
+		return
+	}
+	u.CacheCreationInputTokens = 0
+	if u.InputTokensDetails != nil {
+		u.InputTokensDetails.CacheCreationTokens = 0
+	}
+}
+
+// officialResponsesJSON returns the Responses body with Moonshot's
+// input_tokens_details.cached_tokens / cache_write_tokens always present once a
+// write was metered (the shared struct omits zeros, e.g. a full cache hit).
+// ok=false means the caller keeps its normal writer.
+func (m *kimiCacheWriteMeter) officialResponsesJSON(resp *apicompat.ResponsesResponse) ([]byte, bool) {
+	if m == nil || !m.settled || resp == nil || resp.Usage == nil {
+		return nil, false
+	}
+	body, err := json.Marshal(resp)
+	if err != nil {
+		return nil, false
+	}
+	return m.patchResponsesUsage(body, "usage"), true
+}
+
+// officialResponsesEventSSE applies the same field guarantee to a Responses
+// stream event that carries the final response usage.
+func (m *kimiCacheWriteMeter) officialResponsesEventSSE(event apicompat.ResponsesStreamEvent, sse string) string {
+	if m == nil || !m.settled || event.Response == nil || event.Response.Usage == nil {
+		return sse
+	}
+	body, err := json.Marshal(event)
+	if err != nil {
+		return sse
+	}
+	return "event: " + event.Type + "\ndata: " + string(m.patchResponsesUsage(body, "response.usage")) + "\n\n"
+}
+
+func (m *kimiCacheWriteMeter) patchResponsesUsage(body []byte, usagePath string) []byte {
+	cached := gjson.GetBytes(body, usagePath+".input_tokens_details.cached_tokens").Int()
+	out, err := sjson.SetBytes(body, usagePath+".input_tokens_details.cached_tokens", cached)
+	if err != nil {
+		return body
+	}
+	if out, err = sjson.SetBytes(out, usagePath+".input_tokens_details.cache_write_tokens", m.write); err != nil {
+		return body
+	}
+	return out
 }
 
 // ensureHeaders emits request-TTL bucket headers once. Call after apply or at
