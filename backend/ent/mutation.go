@@ -60899,6 +60899,7 @@ type UserMutation struct {
 	addrpm_limit                  *int
 	traj_export_enabled           *bool
 	qa_capture_enabled            *bool
+	trust_report_enabled          *bool
 	clearedFields                 map[string]struct{}
 	api_keys                      map[int64]struct{}
 	removedapi_keys               map[int64]struct{}
@@ -62262,6 +62263,42 @@ func (m *UserMutation) ResetQaCaptureEnabled() {
 	m.qa_capture_enabled = nil
 }
 
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (m *UserMutation) SetTrustReportEnabled(b bool) {
+	m.trust_report_enabled = &b
+}
+
+// TrustReportEnabled returns the value of the "trust_report_enabled" field in the mutation.
+func (m *UserMutation) TrustReportEnabled() (r bool, exists bool) {
+	v := m.trust_report_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTrustReportEnabled returns the old "trust_report_enabled" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldTrustReportEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTrustReportEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTrustReportEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTrustReportEnabled: %w", err)
+	}
+	return oldValue.TrustReportEnabled, nil
+}
+
+// ResetTrustReportEnabled resets all changes to the "trust_report_enabled" field.
+func (m *UserMutation) ResetTrustReportEnabled() {
+	m.trust_report_enabled = nil
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *UserMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -62998,7 +63035,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 28)
+	fields := make([]string, 0, 29)
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
@@ -63083,6 +63120,9 @@ func (m *UserMutation) Fields() []string {
 	if m.qa_capture_enabled != nil {
 		fields = append(fields, user.FieldQaCaptureEnabled)
 	}
+	if m.trust_report_enabled != nil {
+		fields = append(fields, user.FieldTrustReportEnabled)
+	}
 	return fields
 }
 
@@ -63147,6 +63187,8 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.TrajExportEnabled()
 	case user.FieldQaCaptureEnabled:
 		return m.QaCaptureEnabled()
+	case user.FieldTrustReportEnabled:
+		return m.TrustReportEnabled()
 	}
 	return nil, false
 }
@@ -63212,6 +63254,8 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldTrajExportEnabled(ctx)
 	case user.FieldQaCaptureEnabled:
 		return m.OldQaCaptureEnabled(ctx)
+	case user.FieldTrustReportEnabled:
+		return m.OldTrustReportEnabled(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -63416,6 +63460,13 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetQaCaptureEnabled(v)
+		return nil
+	case user.FieldTrustReportEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTrustReportEnabled(v)
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
@@ -63669,6 +63720,9 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldQaCaptureEnabled:
 		m.ResetQaCaptureEnabled()
+		return nil
+	case user.FieldTrustReportEnabled:
+		m.ResetTrustReportEnabled()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)

@@ -1,15 +1,16 @@
 <template>
-  <div v-if="isPublicEnabled" class="space-y-3">
+  <div v-if="hasAccess" class="space-y-3">
     <div class="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="min-w-0">
         <h1 class="text-base font-semibold text-gray-900 dark:text-white">
-          {{ t('trustReport.title') }}
+          {{ reportTitle || t('trustReport.title') }}
         </h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
           {{ t('trustReport.subtitle') }}
         </p>
       </div>
       <a
+        v-if="publicEnabled"
         href="/trust"
         target="_blank"
         rel="noopener noreferrer"
@@ -24,55 +25,105 @@
     </div>
 
     <div class="card overflow-hidden p-0">
+      <div v-if="loading && !reportHtml" class="flex items-center justify-center py-24">
+        <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
+      </div>
+
       <iframe
-        src="/trust"
-        :title="t('trustReport.title')"
+        v-else-if="configured && reportHtml"
+        :srcdoc="reportHtml"
+        :title="reportTitle || t('trustReport.title')"
         data-testid="trust-center-iframe"
-        class="w-full border-0 rounded-xl"
+        class="w-full border-0 rounded-xl bg-slate-950"
         style="height: calc(100vh - 130px); min-height: 640px;"
       />
+
+      <div
+        v-else
+        data-testid="trust-center-empty-state"
+        class="flex flex-col items-center justify-center px-6 py-24 text-center"
+      >
+        <h3 class="text-base font-semibold text-gray-900 dark:text-white">
+          {{ t('trustReport.emptyTitle') }}
+        </h3>
+        <p class="mt-2 max-w-lg text-sm text-gray-500 dark:text-gray-400">
+          {{ t('trustReport.subtitle') }}
+        </p>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
-import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
+import { apiClient } from '@/api/client'
+import { useAppStore, useAuthStore } from '@/stores'
+import { extractApiErrorMessage } from '@/utils/apiError'
+
+interface UserTrustReportPayload {
+  configured: boolean
+  public_enabled: boolean
+  title: string
+  updated_at: string
+  html?: string
+}
 
 const { t } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
-const flagTrustReportPublic = makeSidebarFlag(FeatureFlags.trustReportPublic)
+const authStore = useAuthStore()
 
-const isPublicEnabled = computed(() => flagTrustReportPublic())
+const loading = ref(false)
+const configured = ref(false)
+const publicEnabled = ref(false)
+const reportTitle = ref('')
+const reportHtml = ref('')
 
-function redirectIfDisabled() {
-  if (!flagTrustReportPublic()) {
+const hasAccess = computed(
+  () => authStore.isAdmin || authStore.user?.trust_report_enabled === true,
+)
+
+async function fetchUserReport() {
+  if (!hasAccess.value) {
     void router.replace('/dashboard')
+    return
+  }
+  loading.value = true
+  try {
+    const { data } = await apiClient.get<UserTrustReportPayload>('/user/trust-report')
+    configured.value = Boolean(data?.configured)
+    publicEnabled.value = Boolean(data?.public_enabled)
+    reportTitle.value = data?.title || ''
+    reportHtml.value = data?.html || ''
+  } catch (err: any) {
+    const status = err?.response?.status ?? err?.status
+    if (status === 401 || status === 403) {
+      void router.replace('/dashboard')
+      return
+    }
+    appStore.showError?.(extractApiErrorMessage(err, t('trustReport.loadFailed')))
+  } finally {
+    loading.value = false
   }
 }
 
 watch(
-  () => [appStore.publicSettingsLoaded, appStore.cachedPublicSettings?.trust_report_public_enabled] as const,
-  ([loaded]) => {
-    if (loaded && !flagTrustReportPublic()) {
+  () => [authStore.isAdmin, authStore.user?.trust_report_enabled] as const,
+  () => {
+    if (!hasAccess.value) {
       void router.replace('/dashboard')
     }
   },
   { immediate: true },
 )
 
-onMounted(async () => {
-  if (!appStore.publicSettingsLoaded) {
-    try {
-      await appStore.fetchPublicSettings()
-    } catch {
-      // Fall through to opt-in check below (default false -> redirect).
-    }
+onMounted(() => {
+  if (!hasAccess.value) {
+    void router.replace('/dashboard')
+    return
   }
-  redirectIfDisabled()
+  void fetchUserReport()
 })
 </script>

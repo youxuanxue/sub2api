@@ -105,6 +105,7 @@ type UserUpdateFields struct {
 	Concurrency          bool
 	RPMLimit             bool
 	QACaptureEnabled     bool
+	TrustReportEnabled   bool
 	SignupSource         bool
 	LastLoginAt          bool
 	LastActiveAt         bool

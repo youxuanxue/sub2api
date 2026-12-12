@@ -494,6 +494,20 @@ func (_u *UserUpdate) SetNillableQaCaptureEnabled(v *bool) *UserUpdate {
 	return _u
 }
 
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (_u *UserUpdate) SetTrustReportEnabled(v bool) *UserUpdate {
+	_u.mutation.SetTrustReportEnabled(v)
+	return _u
+}
+
+// SetNillableTrustReportEnabled sets the "trust_report_enabled" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableTrustReportEnabled(v *bool) *UserUpdate {
+	if v != nil {
+		_u.SetTrustReportEnabled(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdate) AddAPIKeyIDs(ids ...int64) *UserUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1175,6 +1189,9 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.QaCaptureEnabled(); ok {
 		_spec.SetField(user.FieldQaCaptureEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.TrustReportEnabled(); ok {
+		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -2247,6 +2264,20 @@ func (_u *UserUpdateOne) SetNillableQaCaptureEnabled(v *bool) *UserUpdateOne {
 	return _u
 }
 
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (_u *UserUpdateOne) SetTrustReportEnabled(v bool) *UserUpdateOne {
+	_u.mutation.SetTrustReportEnabled(v)
+	return _u
+}
+
+// SetNillableTrustReportEnabled sets the "trust_report_enabled" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableTrustReportEnabled(v *bool) *UserUpdateOne {
+	if v != nil {
+		_u.SetTrustReportEnabled(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdateOne) AddAPIKeyIDs(ids ...int64) *UserUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -2958,6 +2989,9 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if value, ok := _u.mutation.QaCaptureEnabled(); ok {
 		_spec.SetField(user.FieldQaCaptureEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.TrustReportEnabled(); ok {
+		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

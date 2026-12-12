@@ -316,6 +316,11 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.QACaptureEnabled = true
 	}
 
+	if input.TrustReportEnabled != nil {
+		user.TrustReportEnabled = *input.TrustReportEnabled
+		fields.TrustReportEnabled = true
+	}
+
 	if input.AllowedGroups != nil {
 		user.AllowedGroups = *input.AllowedGroups
 		fields.AllowedGroups = true

@@ -2124,6 +2124,7 @@ var (
 		{Name: "rpm_limit", Type: field.TypeInt, Default: 0},
 		{Name: "traj_export_enabled", Type: field.TypeBool, Default: false},
 		{Name: "qa_capture_enabled", Type: field.TypeBool, Default: true},
+		{Name: "trust_report_enabled", Type: field.TypeBool, Default: false},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{

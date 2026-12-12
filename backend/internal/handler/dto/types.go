@@ -35,6 +35,8 @@ type User struct {
 	OnboardingTourSeenAt *time.Time `json:"onboarding_tour_seen_at"`
 	// RPMLimit 用户级每分钟请求数上限（0 = 不限制），仅在所用分组未设置 rpm_limit 时作为兜底生效。
 	RPMLimit int `json:"rpm_limit"`
+	// TrustReportEnabled 控制该客户控制台内是否展示「评测与可信」报告（默认 false 白名单制）。
+	TrustReportEnabled bool `json:"trust_report_enabled"`
 
 	APIKeys       []APIKey           `json:"api_keys,omitempty"`
 	Subscriptions []UserSubscription `json:"subscriptions,omitempty"`

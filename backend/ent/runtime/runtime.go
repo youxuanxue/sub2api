@@ -2695,6 +2695,10 @@ func init() {
 	userDescQaCaptureEnabled := userFields[24].Descriptor()
 	// user.DefaultQaCaptureEnabled holds the default value on creation for the qa_capture_enabled field.
 	user.DefaultQaCaptureEnabled = userDescQaCaptureEnabled.Default.(bool)
+	// userDescTrustReportEnabled is the schema descriptor for trust_report_enabled field.
+	userDescTrustReportEnabled := userFields[25].Descriptor()
+	// user.DefaultTrustReportEnabled holds the default value on creation for the trust_report_enabled field.
+	user.DefaultTrustReportEnabled = userDescTrustReportEnabled.Default.(bool)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()
 	_ = userallowedgroupFields
 	// userallowedgroupDescCreatedAt is the schema descriptor for created_at field.

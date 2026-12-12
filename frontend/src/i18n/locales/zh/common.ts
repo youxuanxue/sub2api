@@ -463,20 +463,20 @@ export default {
   trustReport: {
     title: '评测与可信报告',
     subtitle: '查看已发布的网关质量评测与可信验证报告',
-    adminSubtitle: '总台独立预览与客户可见性一键开关（关闭时 /trust 对客户与外部访客返回 404）',
-    statusPublic: '已对客户公开',
-    statusHidden: '仅总台预览 · 客户侧已隐藏',
-    showToCustomers: '对客户公开展示',
+    adminSubtitle: '总台独立预览与免登录公开链接 (/trust) 开关（客户后台菜单由「用户管理 → 编辑用户」按客户白名单独立控制）',
+    statusPublic: '免登录链接 (/trust) 已公开',
+    statusHidden: '免登录链接已关闭 · 仅授权客户与总台可见',
+    showToCustomers: '开放免登录公开链接 (/trust)',
     openPublicPage: '新窗口打开 (/trust)',
     refreshPreview: '刷新预览',
     updatedAt: '最近更新',
     size: '大小',
     emptyTitle: '尚未上传评测与可信报告',
-    emptyDesc: '请通过管理接口 PUT /api/v1/admin/trust-report 上传自包含 HTML 报告后再开启客户侧展示。',
-    publicEnabledToast: '已开启客户侧公开展示（/trust 与客户侧菜单已生效）',
-    publicDisabledToast: '已关闭客户侧公开展示（仅总台可预览）',
+    emptyDesc: '请通过管理接口 PUT /api/v1/admin/trust-report 上传自包含 HTML 报告后再开启展示。',
+    publicEnabledToast: '已开启免登录公开链接 (/trust)',
+    publicDisabledToast: '已关闭免登录公开链接（已授权终端客户仍可在后台查看）',
     loadFailed: '加载评测与可信报告失败',
-    toggleFailed: '更新客户侧展示开关失败'
+    toggleFailed: '更新免登录公开开关失败'
   },
 
   // Dashboard

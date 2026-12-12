@@ -508,6 +508,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/users/batch-concurrency` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/batch-disable` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/batch-limits` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/users/batch-trust-report` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/blacklist-matches` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/invite-trial` from `backend/internal/server/routes/admin_tk_invite_trial_routes.go`
 - `GET /api/v1/admin/users/trial-presets` from `backend/internal/server/routes/admin_tk_invite_trial_routes.go`
@@ -676,6 +677,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/user/totp/status` from `backend/internal/server/routes/user.go`
 - `POST /api/v1/user/totp/step-up` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/user/totp/verification-method` from `backend/internal/server/routes/user.go`
+- `GET /api/v1/user/trust-report` from `backend/internal/server/routes/user_tk_trust_report_routes.go`
 - `POST /api/v3/contents/generations/tasks` from `backend/internal/server/routes/gateway.go`
 - `DELETE /api/v3/contents/generations/tasks/:task_id` from `backend/internal/server/routes/gateway.go`
 - `GET /api/v3/contents/generations/tasks/:task_id` from `backend/internal/server/routes/gateway.go`

@@ -47,10 +47,10 @@ export default {
         },
         trustReport: {
           title: 'Trust & Eval Report',
-          description: 'Controls whether the customer sidebar Trust & Eval entry and public /trust page are visible. Disabled by default; admins can always preview in the admin console.',
+          description: 'Controls whether the unauthenticated public /trust link is accessible (logged-in customer console access is controlled per-user via User Management whitelist).',
           configureLink: 'Preview report in Trust & Eval',
-          enabled: 'Show Trust & Eval Report to Customers',
-          enabledHint: 'When off, /trust returns 404 to customers and anonymous visitors and the customer menu entry is hidden; admin preview remains available.',
+          enabled: 'Enable Public Link (/trust)',
+          enabledHint: 'When off, unauthenticated requests to /trust return 404; whitelisted end-customers can still view the report inside their logged-in console.',
         },
         siteBillingMode: {
           title: 'Site Billing Mode',

@@ -56,6 +56,15 @@ export interface BatchUpdateUserLimitsResponse {
   affected: number
 }
 
+export interface BatchUpdateUserTrustReportRequest {
+  user_ids: number[]
+  trust_report_enabled: boolean
+}
+
+export interface BatchUpdateUserTrustReportResponse {
+  affected: number
+}
+
 /**
  * List all users with pagination
  * @param page - Page number (default: 1)
@@ -442,6 +451,19 @@ export async function resetPlatformQuotaWindow(
   return data
 }
 
+/**
+ * Batch update per-user Trust & Eval report customer console whitelist switch
+ */
+export async function batchUpdateTrustReport(
+  request: BatchUpdateUserTrustReportRequest
+): Promise<BatchUpdateUserTrustReportResponse> {
+  const { data } = await apiClient.post<BatchUpdateUserTrustReportResponse>(
+    '/admin/users/batch-trust-report',
+    request
+  )
+  return data
+}
+
 export const usersAPI = {
   list,
   getById,
@@ -451,6 +473,7 @@ export const usersAPI = {
   updateBalance,
   updateConcurrency,
   batchUpdateLimits,
+  batchUpdateTrustReport,
   findBlacklistedEmailUsers,
   batchDisable,
   toggleStatus,

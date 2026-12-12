@@ -410,6 +410,20 @@ func (_c *UserCreate) SetNillableQaCaptureEnabled(v *bool) *UserCreate {
 	return _c
 }
 
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (_c *UserCreate) SetTrustReportEnabled(v bool) *UserCreate {
+	_c.mutation.SetTrustReportEnabled(v)
+	return _c
+}
+
+// SetNillableTrustReportEnabled sets the "trust_report_enabled" field if the given value is not nil.
+func (_c *UserCreate) SetNillableTrustReportEnabled(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetTrustReportEnabled(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *UserCreate) AddAPIKeyIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -724,6 +738,10 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultQaCaptureEnabled
 		_c.mutation.SetQaCaptureEnabled(v)
 	}
+	if _, ok := _c.mutation.TrustReportEnabled(); !ok {
+		v := user.DefaultTrustReportEnabled
+		_c.mutation.SetTrustReportEnabled(v)
+	}
 	return nil
 }
 
@@ -821,6 +839,9 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.QaCaptureEnabled(); !ok {
 		return &ValidationError{Name: "qa_capture_enabled", err: errors.New(`ent: missing required field "User.qa_capture_enabled"`)}
+	}
+	if _, ok := _c.mutation.TrustReportEnabled(); !ok {
+		return &ValidationError{Name: "trust_report_enabled", err: errors.New(`ent: missing required field "User.trust_report_enabled"`)}
 	}
 	return nil
 }
@@ -960,6 +981,10 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.QaCaptureEnabled(); ok {
 		_spec.SetField(user.FieldQaCaptureEnabled, field.TypeBool, value)
 		_node.QaCaptureEnabled = value
+	}
+	if value, ok := _c.mutation.TrustReportEnabled(); ok {
+		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
+		_node.TrustReportEnabled = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1627,6 +1652,18 @@ func (u *UserUpsert) UpdateQaCaptureEnabled() *UserUpsert {
 	return u
 }
 
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (u *UserUpsert) SetTrustReportEnabled(v bool) *UserUpsert {
+	u.Set(user.FieldTrustReportEnabled, v)
+	return u
+}
+
+// UpdateTrustReportEnabled sets the "trust_report_enabled" field to the value that was provided on create.
+func (u *UserUpsert) UpdateTrustReportEnabled() *UserUpsert {
+	u.SetExcluded(user.FieldTrustReportEnabled)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2138,6 +2175,20 @@ func (u *UserUpsertOne) SetQaCaptureEnabled(v bool) *UserUpsertOne {
 func (u *UserUpsertOne) UpdateQaCaptureEnabled() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateQaCaptureEnabled()
+	})
+}
+
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (u *UserUpsertOne) SetTrustReportEnabled(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetTrustReportEnabled(v)
+	})
+}
+
+// UpdateTrustReportEnabled sets the "trust_report_enabled" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateTrustReportEnabled() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateTrustReportEnabled()
 	})
 }
 
@@ -2818,6 +2869,20 @@ func (u *UserUpsertBulk) SetQaCaptureEnabled(v bool) *UserUpsertBulk {
 func (u *UserUpsertBulk) UpdateQaCaptureEnabled() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateQaCaptureEnabled()
+	})
+}
+
+// SetTrustReportEnabled sets the "trust_report_enabled" field.
+func (u *UserUpsertBulk) SetTrustReportEnabled(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetTrustReportEnabled(v)
+	})
+}
+
+// UpdateTrustReportEnabled sets the "trust_report_enabled" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateTrustReportEnabled() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateTrustReportEnabled()
 	})
 }
 

@@ -73,6 +73,8 @@ type User struct {
 	TrajExportEnabled bool `json:"traj_export_enabled,omitempty"`
 	// QaCaptureEnabled holds the value of the "qa_capture_enabled" field.
 	QaCaptureEnabled bool `json:"qa_capture_enabled,omitempty"`
+	// TrustReportEnabled holds the value of the "trust_report_enabled" field.
+	TrustReportEnabled bool `json:"trust_report_enabled,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UserQuery when eager-loading is set.
 	Edges        UserEdges `json:"edges"`
@@ -245,7 +247,7 @@ func (*User) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled:
+		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled, user.FieldTrustReportEnabled:
 			values[i] = new(sql.NullBool)
 		case user.FieldBalance, user.FieldFrozenBalance, user.FieldBalanceNotifyThreshold, user.FieldTotalRecharged:
 			values[i] = new(sql.NullFloat64)
@@ -451,6 +453,12 @@ func (_m *User) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.QaCaptureEnabled = value.Bool
 			}
+		case user.FieldTrustReportEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field trust_report_enabled", values[i])
+			} else if value.Valid {
+				_m.TrustReportEnabled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -654,6 +662,9 @@ func (_m *User) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("qa_capture_enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.QaCaptureEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("trust_report_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TrustReportEnabled))
 	builder.WriteByte(')')
 	return builder.String()
 }

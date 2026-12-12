@@ -2,28 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import TrustReportView from '../TrustReportView.vue'
 
-const { replace, fetchPublicSettings, appStoreState, mockUseAppStore } = vi.hoisted(() => {
+const { replace, apiGet, showError, authState } = vi.hoisted(() => {
   const replaceFn = vi.fn()
-  const fetchFn = vi.fn()
+  const getFn = vi.fn()
+  const errorFn = vi.fn()
   const state = {
-    publicSettingsLoaded: true,
-    cachedPublicSettings: {
-      trust_report_public_enabled: false,
-    } as { trust_report_public_enabled?: boolean } | null,
+    isAdmin: false,
+    user: {
+      id: 10,
+      role: 'user',
+      trust_report_enabled: false,
+    } as { id: number; role: string; trust_report_enabled?: boolean } | null,
   }
   return {
     replace: replaceFn,
-    fetchPublicSettings: fetchFn,
-    appStoreState: state,
-    mockUseAppStore: () => ({
-      get publicSettingsLoaded() {
-        return state.publicSettingsLoaded
-      },
-      get cachedPublicSettings() {
-        return state.cachedPublicSettings
-      },
-      fetchPublicSettings: fetchFn,
-    }),
+    apiGet: getFn,
+    showError: errorFn,
+    authState: state,
   }
 })
 
@@ -37,40 +32,85 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-vi.mock('@/stores/app', () => ({
-  useAppStore: mockUseAppStore,
+vi.mock('@/api/client', () => ({
+  apiClient: {
+    get: apiGet,
+  },
 }))
 
 vi.mock('@/stores', () => ({
-  useAppStore: mockUseAppStore,
+  useAppStore: () => ({
+    showError,
+  }),
+  useAuthStore: () => ({
+    get isAdmin() {
+      return authState.isAdmin
+    },
+    get user() {
+      return authState.user
+    },
+  }),
 }))
 
 describe('customer TrustReportView (/trust-center)', () => {
   beforeEach(() => {
     replace.mockReset()
-    fetchPublicSettings.mockReset()
-    appStoreState.publicSettingsLoaded = true
-    appStoreState.cachedPublicSettings = { trust_report_public_enabled: false }
+    apiGet.mockReset()
+    showError.mockReset()
+    authState.isAdmin = false
+    authState.user = { id: 10, role: 'user', trust_report_enabled: false }
   })
 
-  it('redirects back to /dashboard when trust_report_public_enabled is false', async () => {
+  it('redirects non-whitelisted users (e.g. relay resellers) to /dashboard without fetching report', async () => {
     const wrapper = mount(TrustReportView)
     await flushPromises()
 
     expect(replace).toHaveBeenCalledWith('/dashboard')
+    expect(apiGet).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
   })
 
-  it('renders embedded /trust iframe and new-tab link when trust_report_public_enabled is true', async () => {
-    appStoreState.cachedPublicSettings = { trust_report_public_enabled: true }
+  it('renders embedded srcdoc report for whitelisted end-customers even when public /trust is disabled', async () => {
+    const sampleHtml = '<!doctype html><html><body><h1>Whitelisted Report</h1></body></html>'
+    authState.user = { id: 11, role: 'user', trust_report_enabled: true }
+    apiGet.mockResolvedValue({
+      data: {
+        configured: true,
+        public_enabled: false,
+        title: 'TokenKey Eval Report',
+        updated_at: '2026-12-12T06:00:00Z',
+        html: sampleHtml,
+      },
+    })
 
     const wrapper = mount(TrustReportView)
     await flushPromises()
 
     expect(replace).not.toHaveBeenCalled()
+    expect(apiGet).toHaveBeenCalledWith('/user/trust-report')
     const iframe = wrapper.find('[data-testid="trust-center-iframe"]')
     expect(iframe.exists()).toBe(true)
-    expect(iframe.attributes('src')).toBe('/trust')
+    expect(iframe.attributes('srcdoc')).toBe(sampleHtml)
+    // Unauthenticated /trust link stays hidden while public_enabled is false
+    expect(wrapper.find('[data-testid="trust-center-open-link"]').exists()).toBe(false)
+  })
+
+  it('shows external /trust link for whitelisted end-customers when public_enabled is also true', async () => {
+    const sampleHtml = '<!doctype html><html><body><h1>Public Report</h1></body></html>'
+    authState.user = { id: 11, role: 'user', trust_report_enabled: true }
+    apiGet.mockResolvedValue({
+      data: {
+        configured: true,
+        public_enabled: true,
+        title: 'TokenKey Eval Report',
+        updated_at: '2026-12-12T06:00:00Z',
+        html: sampleHtml,
+      },
+    })
+
+    const wrapper = mount(TrustReportView)
+    await flushPromises()
+
     expect(wrapper.find('[data-testid="trust-center-open-link"]').attributes('href')).toBe('/trust')
   })
 })

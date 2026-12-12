@@ -161,6 +161,7 @@ func (r *userRepository) createUser(ctx context.Context, txClient *dbent.Client,
 		SetNillableLastLoginAt(userIn.LastLoginAt).
 		SetNillableLastActiveAt(userIn.LastActiveAt).
 		SetRpmLimit(userIn.RPMLimit).
+		SetTrustReportEnabled(userIn.TrustReportEnabled).
 		Save(ctx)
 	if err != nil {
 		return translatePersistenceError(err, nil, service.ErrEmailExists)
@@ -317,6 +318,9 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	}
 	if fields.QACaptureEnabled {
 		updateOp = updateOp.SetQaCaptureEnabled(userIn.QACaptureEnabled)
+	}
+	if fields.TrustReportEnabled {
+		updateOp = updateOp.SetTrustReportEnabled(userIn.TrustReportEnabled)
 	}
 	if fields.Status {
 		updateOp = updateOp.SetStatus(userIn.Status)
@@ -1708,6 +1712,7 @@ func applyUserEntityToService(dst *service.User, src *dbent.User) {
 	// Ent defaults (e.g. qa_capture_enabled=true) must surface on the in-memory
 	// create result so admin Create responses match the persisted row.
 	dst.QACaptureEnabled = src.QaCaptureEnabled
+	dst.TrustReportEnabled = src.TrustReportEnabled
 }
 
 func userSignupSourceOrDefault(signupSource string) string {
