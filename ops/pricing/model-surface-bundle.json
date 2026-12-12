@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "db17b56a7102731c0459c4bb051fdcf91d80ba384239dd07dc24f4f4fe10d65c",
+  "floor_sha256": "983d31866649ea096817c76b6859a476dc014321a4c7b2ea4a16145e88dff089",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -131,6 +131,7 @@
         "gpt-6.1-terra": "gpt-6.1-terra",
         "gpt-6.2-astra": "gpt-6.2-astra",
         "gpt-6.2-sol": "gpt-6.2-sol",
+        "gpt-6.3-astra": "gpt-6.3-astra",
         "gpt-image-2": "gpt-image-2",
         "gpt-image-2.5": "gpt-image-2.5-flare",
         "gpt-image-2.5-flare": "gpt-image-2.5-flare",

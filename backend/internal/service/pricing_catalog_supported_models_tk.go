@@ -81,6 +81,7 @@ var supportedOpenAICatalogModels = map[string]struct{}{
 	// 2026-11-18; self-mapped floor + public catalog owners.
 	"gpt-6.2-astra": {},
 	"gpt-6.2-sol":   {},
+	"gpt-6.3-astra": {},
 	// GPT Image 2 remains the default Images model id and an official OpenAI
 	// SKU; keep identity so floor-applied OAuth accounts do not lose it when
 	// empty-mapping fail-open is replaced by the compiled floor.
