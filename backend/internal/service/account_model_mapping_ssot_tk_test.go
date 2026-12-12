@@ -69,6 +69,16 @@ func TestOpenAICanonicalFloorUsesServableOpenAIAllowlist(t *testing.T) {
 	requireOpenAITextCompatibilityAliases(t, mapping)
 }
 
+func TestGPT63AstraIdentityAndSettlement(t *testing.T) {
+	t.Parallel()
+	const model = "gpt-6.3-astra"
+	mapping := openAICanonicalAccountModelMappingFloor(context.Background(), nil, nil)
+	require.Equal(t, model, mapping[model])
+	require.Equal(t, model, normalizeKnownOpenAICodexModel(model))
+	require.Equal(t, model, settleOpenAIBillingFromUpstream("gpt-6", model))
+	require.NotContains(t, mapping, "gpt-6.3-sol")
+}
+
 func TestOpenAICanonicalFloorAcceptsKnownRoutingAliases(t *testing.T) {
 	t.Parallel()
 	mapping := openAICanonicalAccountModelMappingFloor(context.Background(), nil, nil)

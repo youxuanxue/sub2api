@@ -13,6 +13,7 @@ import (
 )
 
 var codexModelMap = map[string]string{
+	"gpt-6.3-astra": "gpt-6.3-astra",
 	"gpt-6.2-sol":   "gpt-6.2-sol",
 	"gpt-6.2-astra": "gpt-6.2-astra",
 	// Bare gpt-5.6 and chat-latest fold to Sol (flagship GPT-5.6 tier).

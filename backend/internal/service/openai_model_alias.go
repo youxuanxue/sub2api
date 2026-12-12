@@ -183,8 +183,8 @@ func normalizeOpenAIBillingModel(model string) string {
 		return "gpt-5.3-codex-spark"
 	case normalized == "gpt-5.3":
 		return "gpt-5.3-codex-spark"
-	case normalized == "codex-auto-review":
-		return "codex-auto-review"
+	case normalized == "codex-auto-review", normalized == "gpt-6.3-astra":
+		return normalized
 	case strings.Contains(normalized, "codex"):
 		return "gpt-5.3-codex-spark"
 	case strings.Contains(normalized, "gpt-5-chat"):
