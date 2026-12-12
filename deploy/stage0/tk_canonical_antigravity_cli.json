@@ -74,6 +74,7 @@
   ],
   "observed": {
     "source": "real-cli-mitm-clienthello",
+    "captured_at": "2026-09-18",
     "agy_cli_version": "1.2.2",
     "sample_count": 5,
     "ja3_raw": "771,49195-49199-49196-49200-52393-52392-49161-49171-49162-49172-4865-4866-4867,0-11-65281-23-18-5-10-13-50-16-43-51,4588-4587-4589-29-23-24-25,0",
@@ -84,6 +85,6 @@
       "playwright-akamai.azureedge.net",
       "playwright-verizon.azureedge.net"
     ],
-    "note": "Captured while agy was not logged in; ClientHello semantics are host-independent. cloudcode-pa SNI not required for TLS identity."
+    "note": "agy_cli_version identifies the TLS seed, not the current HTTP User-Agent pin. Captured while agy was not logged in; ClientHello semantics are host-independent. cloudcode-pa SNI not required for TLS identity."
   }
 }

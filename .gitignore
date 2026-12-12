@@ -227,6 +227,9 @@ __pycache__/
 frontend/e2e/artifacts/
 frontend/e2e/report/
 ssm-params.json
+/ssm-params-running-tag.json
+/stdout-running-tag.txt
+/log-dump-remote.sh
 stderr.txt
 stdout.txt
 tokenkey-competitor-research/

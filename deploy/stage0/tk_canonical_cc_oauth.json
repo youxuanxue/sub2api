@@ -1,6 +1,6 @@
 {
   "name": "tk_canonical_cc_oauth",
-  "description": "TokenKey canonical Claude Code OAuth TLS profile. Stable id is independent of the CLI patch version. Captured from Claude Code 2.1.327 on 2026-11-18 (Node v26.12.1 darwin/arm64): X25519MLKEM768 and X25519 key shares, no padding extension. HTTP observed.user_agent remains a compile-time snapshot; live UA uses SettingService.GetClaudeCodeUserAgentVersion.",
+  "description": "TokenKey canonical Claude Code OAuth TLS profile. Stable id is independent of the CLI patch version. X25519MLKEM768 and X25519 key shares, no padding extension. The collector UA in observed is capture evidence only; live UA uses SettingService.GetClaudeCodeUserAgentVersion.",
   "enable_grease": false,
   "cipher_suites": [
     4865,
@@ -74,7 +74,7 @@
   ],
   "observed": {
     "model": "claude-haiku-4-5-20251001",
-    "user_agent": "claude-cli/2.1.346 (external, cli)",
+    "user_agent": "claude-cli/2.1.346 (external, sdk-cli)",
     "stainless_os": "MacOS",
     "stainless_arch": "arm64",
     "stainless_runtime": "node",
@@ -85,6 +85,6 @@
     "ja3_hash": "1523504b38f0fae0d881d4b6554aac1b",
     "ja4": "t13d1713h1_5b57614c22b0_7f527383e249",
     "source": "https://tls.sub2api.org:8090",
-    "captured_at": "2026-11-18T04:35:17.29084498Z"
+    "captured_at": "2026-12-12T02:30:21.315712057Z"
   }
 }
