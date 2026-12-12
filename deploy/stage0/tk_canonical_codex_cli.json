@@ -69,8 +69,8 @@
   ],
   "observed": {
     "source": "real-cli-local-connect-capture",
-    "codex_cli_version": "0.174.0",
-    "captured_at": "2026-12-04",
+    "codex_cli_version": "0.177.3",
+    "captured_at": "2026-12-12",
     "sample_count": 12,
     "server_names": [
       "chatgpt.com"
