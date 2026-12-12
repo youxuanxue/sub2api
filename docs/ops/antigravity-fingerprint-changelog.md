@@ -85,4 +85,4 @@ Drift-fix recipe (see the `tokenkey-antigravity-fingerprint-alignment` skill):
 
 - 2026-12-07: bump `DefaultUserAgentVersion` 1.5.24 → 1.5.25 after `agy --version` reported 1.5.25. Version-only static alignment; MITM again captured no `v1internal`, so HTTP body and non-version fields remain unverified.
 
-- 2026-12-12: bump `DefaultUserAgentVersion` 1.5.25 → 1.5.29 after `agy --version` reported 1.5.29. Version-only static alignment; MITM wire capture not run this round, so HTTP body and non-version fields remain unverified.
+- 2026-12-12: bump `DefaultUserAgentVersion` 1.5.25 → 1.5.29 after `agy --version` reported 1.5.29. MITM bundle `20261212T023329Z` contains no HTTP or TLS observations. The TLS seed remains the 2026-09-18 capture of 1.2.2.

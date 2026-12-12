@@ -62,7 +62,7 @@
     ],
     "tls_profile": {
       "name": "tk_canonical_cc_oauth",
-      "description": "TokenKey canonical Claude Code OAuth TLS profile. Stable id is independent of the CLI patch version. Captured from Claude Code 2.1.327 on 2026-11-18 (Node v26.12.1 darwin/arm64): X25519MLKEM768 and X25519 key shares, no padding extension. HTTP observed.user_agent remains a compile-time snapshot; live UA uses SettingService.GetClaudeCodeUserAgentVersion.",
+      "description": "TokenKey canonical Claude Code OAuth TLS profile. Stable id is independent of the CLI patch version. X25519MLKEM768 and X25519 key shares, no padding extension. The collector UA in observed is capture evidence only; live UA uses SettingService.GetClaudeCodeUserAgentVersion.",
       "enable_grease": false,
       "cipher_suites": [
         4865,
