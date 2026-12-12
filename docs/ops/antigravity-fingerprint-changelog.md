@@ -84,3 +84,5 @@ Drift-fix recipe (see the `tokenkey-antigravity-fingerprint-alignment` skill):
 - 2026-12-05: bump `DefaultUserAgentVersion` 1.5.23 → 1.5.24 after `agy --version` reported 1.5.24. The static UA owner changed only its version; the MITM run captured no `v1internal` request, so HTTP body and non-version fields remain unverified.
 
 - 2026-12-07: bump `DefaultUserAgentVersion` 1.5.24 → 1.5.25 after `agy --version` reported 1.5.25. Version-only static alignment; MITM again captured no `v1internal`, so HTTP body and non-version fields remain unverified.
+
+- 2026-12-12: bump `DefaultUserAgentVersion` 1.5.25 → 1.5.29 after `agy --version` reported 1.5.29. Version-only static alignment; MITM wire capture not run this round, so HTTP body and non-version fields remain unverified.

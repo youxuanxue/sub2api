@@ -223,6 +223,7 @@ __pycache__/
 .tls_list/
 .kiro_tls/
 .codex_tls/
+.antigravity_fp/
 frontend/e2e/artifacts/
 frontend/e2e/report/
 ssm-params.json
