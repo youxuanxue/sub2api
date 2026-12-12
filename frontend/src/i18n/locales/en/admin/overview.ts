@@ -514,6 +514,11 @@ export default {
         selectUser: 'Select {email}',
         enableConcurrency: 'Update concurrency',
         enableRPMLimit: 'Update RPM limit',
+        enableTrustReport: 'Update Trust & Eval visibility',
+        trustReportOn: 'Enable for customer',
+        trustReportOff: 'Hide (off)',
+        trustReportEnabledValue: 'Trust & Eval: Enabled',
+        trustReportDisabledValue: 'Trust & Eval: Hidden',
         unlimited: 'Unlimited',
         nonNegativeInteger: 'Enter a non-negative whole number.',
         apply: 'Apply limits',
@@ -589,7 +594,9 @@ export default {
         rpmLimitPlaceholder: '0 = unlimited',
         rpmLimitHint: 'Max requests per minute for this user; 0 = unlimited. Acts as a fallback only when the group has no rpm_limit set.',
         qaCaptureEnabled: 'QA Capture',
-        qaCaptureEnabledHint: 'When off, gateway QA middleware will not persist request/response bodies or QA blobs for this user even if site-wide capture is enabled.'
+        qaCaptureEnabledHint: 'When off, gateway QA middleware will not persist request/response bodies or QA blobs for this user even if site-wide capture is enabled.',
+        trustReportEnabled: 'Enable Trust & Eval Report',
+        trustReportEnabledHint: 'Disabled by default (whitelist); when enabled, this user sees Trust & Eval in their logged-in console sidebar. Keep off for downstream relay resellers.'
       },
       columns: {
         user: 'User',

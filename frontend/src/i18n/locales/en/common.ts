@@ -464,20 +464,20 @@ export default {
   trustReport: {
     title: 'Trust & Eval Report',
     subtitle: 'View the published gateway quality evaluation and trust verification report',
-    adminSubtitle: 'Admin preview & customer visibility switch (/trust returns 404 to customers and visitors when off)',
-    statusPublic: 'Public to Customers',
-    statusHidden: 'Admin Preview Only · Hidden from Customers',
-    showToCustomers: 'Show to Customers',
+    adminSubtitle: 'Admin preview & unauthenticated public link (/trust) switch (logged-in customer console sidebar is controlled per-user in User Management)',
+    statusPublic: 'Public Link (/trust) Enabled',
+    statusHidden: 'Public Link Disabled · Authorized Customers & Admin Only',
+    showToCustomers: 'Enable Public Link (/trust)',
     openPublicPage: 'Open in New Tab (/trust)',
     refreshPreview: 'Refresh Preview',
     updatedAt: 'Last updated',
     size: 'Size',
     emptyTitle: 'No Trust & Eval Report Uploaded Yet',
-    emptyDesc: 'Upload a self-contained HTML report via PUT /api/v1/admin/trust-report before enabling customer visibility.',
-    publicEnabledToast: 'Trust & Eval report is now visible to customers (/trust enabled)',
-    publicDisabledToast: 'Trust & Eval report is now hidden from customers (admin preview only)',
+    emptyDesc: 'Upload a self-contained HTML report via PUT /api/v1/admin/trust-report before enabling visibility.',
+    publicEnabledToast: 'Public link (/trust) is now enabled',
+    publicDisabledToast: 'Public link (/trust) disabled (whitelisted customers can still view in console)',
     loadFailed: 'Failed to load Trust & Eval report',
-    toggleFailed: 'Failed to update customer visibility switch'
+    toggleFailed: 'Failed to update public link switch'
   },
 
   // Dashboard

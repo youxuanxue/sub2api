@@ -3,8 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import BulkEditUserModal from '../BulkEditUserModal.vue'
 
-const { batchUpdateLimits, showSuccess, showError } = vi.hoisted(() => ({
+const { batchUpdateLimits, batchUpdateTrustReport, showSuccess, showError } = vi.hoisted(() => ({
   batchUpdateLimits: vi.fn(),
+  batchUpdateTrustReport: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn()
 }))
@@ -12,7 +13,8 @@ const { batchUpdateLimits, showSuccess, showError } = vi.hoisted(() => ({
 vi.mock('@/api/admin', () => ({
   adminAPI: {
     users: {
-      batchUpdateLimits
+      batchUpdateLimits,
+      batchUpdateTrustReport
     }
   }
 }))
@@ -50,9 +52,11 @@ const mountModal = () => mount(BulkEditUserModal, {
 describe('BulkEditUserModal', () => {
   beforeEach(() => {
     batchUpdateLimits.mockReset()
+    batchUpdateTrustReport.mockReset()
     showSuccess.mockReset()
     showError.mockReset()
     batchUpdateLimits.mockResolvedValue({ affected: 2 })
+    batchUpdateTrustReport.mockResolvedValue({ affected: 2 })
   })
 
   afterEach(() => {
@@ -149,5 +153,22 @@ describe('BulkEditUserModal', () => {
     await flushPromises()
 
     expect(batchUpdateLimits).not.toHaveBeenCalled()
+  })
+
+  it('supports batch enabling and disabling per-user trust_report_enabled whitelist without touching limits', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = mountModal()
+
+    await wrapper.get('[data-test="enable-trust-report"]').trigger('click')
+    await wrapper.get('[data-test="trust-report-off"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(batchUpdateLimits).not.toHaveBeenCalled()
+    expect(batchUpdateTrustReport).toHaveBeenCalledWith({
+      user_ids: [4, 7],
+      trust_report_enabled: false
+    })
+    expect(wrapper.emitted('success')).toEqual([[2]])
   })
 })

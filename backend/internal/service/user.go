@@ -69,6 +69,10 @@ type User struct {
 	// Owner: internal/observability/qa CaptureFromContext.
 	QACaptureEnabled bool
 
+	// TrustReportEnabled is the per-user Trust & Eval report console gate (users.trust_report_enabled).
+	// Default false (whitelist for end customers; hidden from downstream B2B relay resellers).
+	TrustReportEnabled bool
+
 	// UserGroupRPMOverride 来自 auth cache snapshot 的 (user, group) RPM 覆盖值。
 	// nil = 该 API Key 对应的 (user, group) 无 override；非 nil 时 checkRPM 直接使用，
 	// 避免每请求查 DB。字段不持久化到数据库。

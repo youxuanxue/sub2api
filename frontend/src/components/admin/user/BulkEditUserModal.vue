@@ -60,6 +60,44 @@
             </p>
           </div>
         </div>
+
+        <div class="space-y-3 py-4">
+          <div class="flex items-center justify-between gap-4">
+            <label class="input-label mb-0">
+              {{ t('admin.users.form.trustReportEnabled') }}
+            </label>
+            <Toggle
+              v-model="enableTrustReport"
+              :aria-label="t('admin.users.bulkLimits.enableTrustReport')"
+              data-test="enable-trust-report"
+            />
+          </div>
+          <div v-if="enableTrustReport" class="space-y-1.5">
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="trustReportValue ? 'btn-primary' : 'btn-secondary'"
+                data-test="trust-report-on"
+                @click="trustReportValue = true"
+              >
+                {{ t('admin.users.bulkLimits.trustReportOn') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="!trustReportValue ? 'btn-primary' : 'btn-secondary'"
+                data-test="trust-report-off"
+                @click="trustReportValue = false"
+              >
+                {{ t('admin.users.bulkLimits.trustReportOff') }}
+              </button>
+            </div>
+            <p class="input-hint">
+              {{ t('admin.users.form.trustReportEnabledHint') }}
+            </p>
+          </div>
+        </div>
       </div>
 
       <p v-if="hasInvalidValue" class="text-sm text-red-600 dark:text-red-400">
@@ -113,8 +151,10 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const enableConcurrency = ref(false)
 const enableRPMLimit = ref(false)
+const enableTrustReport = ref(false)
 const concurrencyValue = ref<string | number>('')
 const rpmLimitValue = ref<string | number>('')
+const trustReportValue = ref(true)
 const submitting = ref(false)
 const MAX_BATCH_USER_IDS = 500
 
@@ -135,9 +175,12 @@ const parsedRPMLimit = computed(() =>
 const hasInvalidValue = computed(() =>
   parsedConcurrency.value === null || parsedRPMLimit.value === null
 )
-const hasUpdate = computed(() =>
+const hasLimitsUpdate = computed(() =>
   (parsedConcurrency.value !== undefined && parsedConcurrency.value !== null)
   || (parsedRPMLimit.value !== undefined && parsedRPMLimit.value !== null)
+)
+const hasUpdate = computed(() =>
+  hasLimitsUpdate.value || enableTrustReport.value
 )
 const selectionTooLarge = computed(() => props.selectedIds.length > MAX_BATCH_USER_IDS)
 const canSubmit = computed(() =>
@@ -151,8 +194,10 @@ const canSubmit = computed(() =>
 const reset = () => {
   enableConcurrency.value = false
   enableRPMLimit.value = false
+  enableTrustReport.value = false
   concurrencyValue.value = ''
   rpmLimitValue.value = ''
+  trustReportValue.value = true
   submitting.value = false
 }
 
@@ -185,6 +230,13 @@ const handleSubmit = async () => {
         : t('admin.users.bulkLimits.rpmValue', { value: parsedRPMLimit.value })
     )
   }
+  if (enableTrustReport.value) {
+    fields.push(
+      trustReportValue.value
+        ? t('admin.users.bulkLimits.trustReportEnabledValue')
+        : t('admin.users.bulkLimits.trustReportDisabledValue')
+    )
+  }
 
   const confirmed = window.confirm(
     t('admin.users.bulkLimits.confirm', {
@@ -196,11 +248,22 @@ const handleSubmit = async () => {
 
   submitting.value = true
   try {
-    const result = await adminAPI.users.batchUpdateLimits(request)
+    let affected = 0
+    if (hasLimitsUpdate.value) {
+      const result = await adminAPI.users.batchUpdateLimits(request)
+      affected = Math.max(affected, result.affected)
+    }
+    if (enableTrustReport.value) {
+      const trustResult = await adminAPI.users.batchUpdateTrustReport({
+        user_ids: [...props.selectedIds],
+        trust_report_enabled: trustReportValue.value
+      })
+      affected = Math.max(affected, trustResult.affected)
+    }
     appStore.showSuccess(
-      t('admin.users.bulkLimits.success', { count: result.affected })
+      t('admin.users.bulkLimits.success', { count: affected })
     )
-    emit('success', result.affected)
+    emit('success', affected)
     emit('close')
   } catch (error: any) {
     appStore.showError(

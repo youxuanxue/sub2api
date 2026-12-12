@@ -987,6 +987,7 @@ func userEntityToService(u *dbent.User) *service.User {
 		OnboardingTourSeenAt:       u.OnboardingTourSeenAt,
 		RPMLimit:                   u.RpmLimit,
 		QACaptureEnabled:           u.QaCaptureEnabled,
+		TrustReportEnabled:         u.TrustReportEnabled,
 		CreatedAt:                  u.CreatedAt,
 		UpdatedAt:                  u.UpdatedAt,
 		DeletedAt:                  u.DeletedAt,

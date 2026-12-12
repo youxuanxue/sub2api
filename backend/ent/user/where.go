@@ -195,6 +195,11 @@ func QaCaptureEnabled(v bool) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldQaCaptureEnabled, v))
 }
 
+// TrustReportEnabled applies equality check predicate on the "trust_report_enabled" field. It's identical to TrustReportEnabledEQ.
+func TrustReportEnabled(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldTrustReportEnabled, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreatedAt, v))
@@ -1483,6 +1488,16 @@ func QaCaptureEnabledEQ(v bool) predicate.User {
 // QaCaptureEnabledNEQ applies the NEQ predicate on the "qa_capture_enabled" field.
 func QaCaptureEnabledNEQ(v bool) predicate.User {
 	return predicate.User(sql.FieldNEQ(FieldQaCaptureEnabled, v))
+}
+
+// TrustReportEnabledEQ applies the EQ predicate on the "trust_report_enabled" field.
+func TrustReportEnabledEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldTrustReportEnabled, v))
+}
+
+// TrustReportEnabledNEQ applies the NEQ predicate on the "trust_report_enabled" field.
+func TrustReportEnabledNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldTrustReportEnabled, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

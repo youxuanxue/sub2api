@@ -49,6 +49,7 @@ func RegisterUserRoutes(
 			user.GET("/platform-quotas", h.User.GetMyPlatformQuotas)
 
 			registerTKUserRoutes(authenticated, user, h)
+			registerTKUserTrustReportRoutes(user, h, settingService)
 
 			// 通知邮箱管理
 			notifyEmail := user.Group("/notify-email")

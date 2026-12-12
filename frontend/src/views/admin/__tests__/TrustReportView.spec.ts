@@ -19,6 +19,14 @@ const hoisted = vi.hoisted(() => ({
       trust_report_public_enabled: false,
     } as Record<string, unknown> | null,
   },
+  authStoreState: {
+    isAdmin: false,
+    user: {
+      id: 1,
+      role: 'user',
+      trust_report_enabled: false,
+    } as { id: number; role: string; trust_report_enabled?: boolean } | null,
+  },
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -76,6 +84,14 @@ vi.mock('@/stores', () => ({
   }),
   useAdminSettingsStore: () => ({
     fetch: hoisted.adminSettingsFetchMock,
+  }),
+  useAuthStore: () => ({
+    get isAdmin() {
+      return hoisted.authStoreState.isAdmin
+    },
+    get user() {
+      return hoisted.authStoreState.user
+    },
   }),
 }))
 
@@ -165,33 +181,47 @@ describe('Admin TrustReportView', () => {
 describe('User TrustReportView (/trust-center)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    hoisted.apiGetMock.mockReset()
     hoisted.routerReplaceMock.mockReset()
     hoisted.fetchPublicSettingsMock.mockReset().mockResolvedValue(null)
+    hoisted.authStoreState.isAdmin = false
+    hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: false }
   })
 
-  it('redirects back to /dashboard without embedding /trust when trust_report_public_enabled is false', async () => {
-    hoisted.appStoreState.publicSettingsLoaded = true
-    hoisted.appStoreState.cachedPublicSettings = { trust_report_public_enabled: false }
-
-    const wrapper = mount(UserTrustReportView)
-    await flushPromises()
-
-    expect(hoisted.routerReplaceMock).toHaveBeenCalledWith('/dashboard')
-    expect(wrapper.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
-  })
-
-  it('embeds /trust iframe and open-in-new-tab link when trust_report_public_enabled is true', async () => {
+  it('redirects back to /dashboard when per-user trust_report_enabled is false even if public link is enabled', async () => {
     hoisted.appStoreState.publicSettingsLoaded = true
     hoisted.appStoreState.cachedPublicSettings = { trust_report_public_enabled: true }
 
     const wrapper = mount(UserTrustReportView)
     await flushPromises()
 
+    expect(hoisted.routerReplaceMock).toHaveBeenCalledWith('/dashboard')
+    expect(hoisted.apiGetMock).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
+  })
+
+  it('embeds authenticated srcdoc report for whitelisted customer even when public /trust is disabled', async () => {
+    const sampleHtml = '<!doctype html><html><body><h1>Customer Report</h1></body></html>'
+    hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: true }
+    hoisted.apiGetMock.mockResolvedValue({
+      data: {
+        configured: true,
+        public_enabled: false,
+        title: 'TokenKey Eval Report',
+        updated_at: '2026-12-12T06:00:00Z',
+        html: sampleHtml,
+      },
+    })
+
+    const wrapper = mount(UserTrustReportView)
+    await flushPromises()
+
     expect(hoisted.routerReplaceMock).not.toHaveBeenCalled()
+    expect(hoisted.apiGetMock).toHaveBeenCalledWith('/user/trust-report')
     const iframe = wrapper.find('[data-testid="trust-center-iframe"]')
     expect(iframe.exists()).toBe(true)
-    expect(iframe.attributes('src')).toBe('/trust')
-    expect(wrapper.find('[data-testid="trust-center-open-link"]').attributes('href')).toBe('/trust')
+    expect(iframe.attributes('srcdoc')).toBe(sampleHtml)
+    expect(wrapper.find('[data-testid="trust-center-open-link"]').exists()).toBe(false)
   })
 })
 

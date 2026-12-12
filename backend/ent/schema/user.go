@@ -138,6 +138,11 @@ func (User) Fields() []ent.Field {
 		// Owner: internal/observability/qa CaptureFromContext.
 		field.Bool("qa_capture_enabled").
 			Default(true),
+
+		// TK: per-user Trust & Eval report console visibility gate. Default false (whitelist
+		// for end customers; hidden from B2B relay resellers). Independent of public /trust toggle.
+		field.Bool("trust_report_enabled").
+			Default(false),
 	}
 }
 

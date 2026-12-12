@@ -514,6 +514,11 @@ export default {
         selectUser: '选择 {email}',
         enableConcurrency: '修改并发数',
         enableRPMLimit: '修改 RPM 限制',
+        enableTrustReport: '修改「评测与可信」可见性',
+        trustReportOn: '对客户开放',
+        trustReportOff: '关闭隐藏',
+        trustReportEnabledValue: '评测与可信：开放',
+        trustReportDisabledValue: '评测与可信：关闭',
         unlimited: '不限制',
         nonNegativeInteger: '请输入非负整数。',
         apply: '应用限制',
@@ -653,7 +658,9 @@ export default {
         rpmLimitPlaceholder: '0 表示不限制',
         rpmLimitHint: '该用户每分钟最大请求数，0 = 不限制；仅在所用分组未设置 rpm_limit 时作为兜底生效',
         qaCaptureEnabled: 'QA 采集',
-        qaCaptureEnabledHint: '关闭后，即使站点级 QA 采集开启，也不会持久化该用户网关流量的请求/响应正文与 QA blob'
+        qaCaptureEnabledHint: '关闭后，即使站点级 QA 采集开启，也不会持久化该用户网关流量的请求/响应正文与 QA blob',
+        trustReportEnabled: '开放「评测与可信」报告',
+        trustReportEnabledHint: '默认关闭（白名单制）；开启后该客户登录后台可在左侧菜单查看五维质检报告，建议仅对终端客户开放，对下游中转客户保持关闭'
       },
       adjustBalance: '调整余额',
       adjustConcurrency: '调整并发数',

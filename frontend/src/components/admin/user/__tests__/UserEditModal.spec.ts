@@ -1,8 +1,16 @@
-import { shallowMount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Select from '@/components/common/Select.vue'
 import UserEditModal from '../UserEditModal.vue'
+
+const { updateUser, stepUpRun } = vi.hoisted(() => {
+  const updateFn = vi.fn()
+  return {
+    updateUser: updateFn,
+    stepUpRun: vi.fn((fn: () => Promise<unknown>) => fn()),
+  }
+})
 
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-i18n')>()),
@@ -10,7 +18,10 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 }))
 
 vi.mock('@/api/admin', () => ({
-  adminAPI: { users: { update: vi.fn() } }
+  adminAPI: {
+    users: { update: updateUser },
+    userAttributes: { updateUserAttributeValues: vi.fn() },
+  }
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -22,13 +33,18 @@ vi.mock('@/composables/useClipboard', () => ({
 }))
 
 vi.mock('@/composables/useStepUp', () => ({
-  useStepUp: () => ({ run: vi.fn() }),
+  useStepUp: () => ({ run: stepUpRun }),
   isStepUpBlocked: vi.fn(() => false),
   isStepUpCancelled: vi.fn(() => false),
   stepUpBlockReason: vi.fn()
 }))
 
 describe('UserEditModal', () => {
+  beforeEach(() => {
+    updateUser.mockReset().mockResolvedValue({})
+    stepUpRun.mockClear()
+  })
+
   it('uses the shared Select component for role selection', () => {
     const wrapper = shallowMount(UserEditModal, {
       props: {
@@ -56,5 +72,46 @@ describe('UserEditModal', () => {
     expect(roleSelect.exists()).toBe(true)
     expect(roleSelect.props('modelValue')).toBe('admin')
     expect(roleSelect.props('searchable')).toBe(false)
+  })
+
+  it('defaults trust_report_enabled to false (whitelist) and submits toggled value on save', async () => {
+    const wrapper = mount(UserEditModal, {
+      props: {
+        show: true,
+        user: {
+          id: 42,
+          email: 'customer@example.com',
+          username: 'customer',
+          role: 'user',
+          concurrency: 5,
+          rpm_limit: 0,
+        } as any
+      },
+      global: {
+        stubs: {
+          BaseDialog: {
+            props: ['show'],
+            template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+          },
+          UserAttributeForm: true,
+          TotpStepUpDialog: true,
+        }
+      }
+    })
+
+    const checkbox = wrapper.get('[data-test="trust-report-enabled"]')
+    expect((checkbox.element as HTMLInputElement).checked).toBe(false)
+
+    await checkbox.setValue(true)
+    await wrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+
+    expect(updateUser).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        email: 'customer@example.com',
+        trust_report_enabled: true,
+      })
+    )
   })
 })

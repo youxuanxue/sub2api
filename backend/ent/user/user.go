@@ -71,6 +71,8 @@ const (
 	FieldTrajExportEnabled = "traj_export_enabled"
 	// FieldQaCaptureEnabled holds the string denoting the qa_capture_enabled field in the database.
 	FieldQaCaptureEnabled = "qa_capture_enabled"
+	// FieldTrustReportEnabled holds the string denoting the trust_report_enabled field in the database.
+	FieldTrustReportEnabled = "trust_report_enabled"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -230,6 +232,7 @@ var Columns = []string{
 	FieldRpmLimit,
 	FieldTrajExportEnabled,
 	FieldQaCaptureEnabled,
+	FieldTrustReportEnabled,
 }
 
 var (
@@ -308,6 +311,8 @@ var (
 	DefaultTrajExportEnabled bool
 	// DefaultQaCaptureEnabled holds the default value on creation for the "qa_capture_enabled" field.
 	DefaultQaCaptureEnabled bool
+	// DefaultTrustReportEnabled holds the default value on creation for the "trust_report_enabled" field.
+	DefaultTrustReportEnabled bool
 )
 
 // OrderOption defines the ordering options for the User queries.
@@ -456,6 +461,11 @@ func ByTrajExportEnabled(opts ...sql.OrderTermOption) OrderOption {
 // ByQaCaptureEnabled orders the results by the qa_capture_enabled field.
 func ByQaCaptureEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldQaCaptureEnabled, opts...).ToFunc()
+}
+
+// ByTrustReportEnabled orders the results by the trust_report_enabled field.
+func ByTrustReportEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTrustReportEnabled, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

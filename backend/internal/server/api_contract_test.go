@@ -66,6 +66,7 @@ func TestAPIContracts(t *testing.T) {
 					"balance_notify_threshold": null,
 					"balance_notify_extra_emails": null,
 					"total_recharged": 0,
+					"trust_report_enabled": false,
 					"onboarding_tour_seen_at": null,
 					"linuxdo_bound": false,
 					"oidc_bound": false,
