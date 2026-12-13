@@ -1,5 +1,9 @@
 <template>
-  <div v-if="hasAccess" class="space-y-3">
+  <div
+    v-if="hasAccess"
+    data-testid="trust-center-page"
+    class="trust-report-page flex flex-1 flex-col gap-3"
+  >
     <div class="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="min-w-0">
         <h1 class="text-base font-semibold text-gray-900 dark:text-white">
@@ -24,24 +28,29 @@
       </a>
     </div>
 
-    <div class="card overflow-hidden p-0">
-      <div v-if="loading && !reportHtml" class="flex items-center justify-center py-24">
+    <div
+      data-testid="trust-center-card"
+      class="card flex flex-1 flex-col overflow-hidden p-0"
+    >
+      <div v-if="loading && !reportHtml" class="flex flex-1 items-center justify-center py-24">
         <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
       </div>
 
       <iframe
         v-else-if="configured && reportHtml"
+        ref="iframeRef"
         :srcdoc="reportHtml"
         :title="reportTitle || t('trustReport.title')"
         data-testid="trust-center-iframe"
-        class="w-full border-0 rounded-xl bg-slate-950"
-        style="height: calc(100vh - 130px); min-height: 640px;"
+        class="trust-report-iframe block w-full flex-1 border-0 rounded-xl bg-slate-50 dark:bg-slate-950"
+        :style="iframeStyle"
+        @load="handleIframeLoad"
       />
 
       <div
         v-else
         data-testid="trust-center-empty-state"
-        class="flex flex-col items-center justify-center px-6 py-24 text-center"
+        class="flex flex-1 flex-col items-center justify-center px-6 py-24 text-center"
       >
         <h3 class="text-base font-semibold text-gray-900 dark:text-white">
           {{ t('trustReport.emptyTitle') }}
@@ -59,6 +68,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { apiClient } from '@/api/client'
+import { useTkTrustReportIframe } from '@/composables/useTkTrustReportIframe'
 import { useAppStore, useAuthStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -81,6 +91,15 @@ const publicEnabled = ref(false)
 const reportTitle = ref('')
 const reportHtml = ref('')
 
+const {
+  iframeRef,
+  iframeStyle,
+  handleIframeLoad,
+  resetIframeHeight,
+} = useTkTrustReportIframe({
+  minHeightCss: 'max(640px, calc(100dvh - 135px))',
+})
+
 const hasAccess = computed(
   () => authStore.isAdmin || authStore.user?.trust_report_enabled === true,
 )
@@ -96,6 +115,7 @@ async function fetchUserReport() {
     configured.value = Boolean(data?.configured)
     publicEnabled.value = Boolean(data?.public_enabled)
     reportTitle.value = data?.title || ''
+    resetIframeHeight()
     reportHtml.value = data?.html || ''
   } catch (err: any) {
     const status = err?.response?.status ?? err?.status
@@ -127,3 +147,11 @@ onMounted(() => {
   void fetchUserReport()
 })
 </script>
+
+<style scoped>
+.trust-report-iframe {
+  flex: 1 1 auto;
+  min-height: 640px;
+  min-height: max(640px, calc(100dvh - 135px));
+}
+</style>

@@ -134,9 +134,26 @@ describe('Admin TrustReportView', () => {
     expect(hoisted.apiGetMock).toHaveBeenCalledWith('/admin/trust-report', {
       params: { include_html: '1' },
     })
+    const page = wrapper.get('[data-testid="trust-report-admin-page"]')
+    expect(page.classes()).toEqual(
+      expect.arrayContaining(['trust-report-page', 'flex', 'flex-1', 'flex-col']),
+    )
+    const previewCard = wrapper.get('[data-testid="trust-report-admin-card"]')
+    expect(previewCard.classes()).toEqual(
+      expect.arrayContaining(['card', 'flex', 'flex-1', 'flex-col']),
+    )
+
     const iframe = wrapper.find('[data-testid="trust-report-admin-iframe"]')
     expect(iframe.exists()).toBe(true)
     expect(iframe.attributes('srcdoc')).toBe(sampleHtml)
+    expect(iframe.classes()).toEqual(
+      expect.arrayContaining(['flex-1', 'bg-slate-50', 'dark:bg-slate-950']),
+    )
+    expect(iframe.attributes('style')).toContain('flex: 1 1 auto')
+    expect(iframe.attributes('style')).toContain(
+      'min-height: max(640px, calc(100dvh / var(--tk-admin-ui-zoom, 1) - 180px))',
+    )
+    expect(iframe.attributes('style')).not.toContain('100vh - 175px')
     expect(wrapper.find('[data-testid="trust-report-status-badge"]').text()).toBe(
       'trustReport.statusHidden',
     )
@@ -175,6 +192,74 @@ describe('Admin TrustReportView', () => {
 
     expect(wrapper.find('[data-testid="trust-report-admin-iframe"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="trust-report-empty-state"]').exists()).toBe(true)
+  })
+
+  it('auto-expands iframe height from contentDocument scrollHeight via load + ResizeObserver and cleans up on refresh/unmount', async () => {
+    const sampleHtml = '<!doctype html><html><body><h1>Auto Height</h1></body></html>'
+    hoisted.apiGetMock.mockResolvedValue({
+      data: {
+        configured: true,
+        public_enabled: true,
+        bytes: sampleHtml.length,
+        sha256: 'abc123',
+        updated_at: '2026-12-11T12:00:00Z',
+        title: 'TokenKey Eval Report',
+        html: sampleHtml,
+      },
+    })
+
+    let observerCallback: (() => void) | null = null
+    const observeMock = vi.fn()
+    const disconnectMock = vi.fn()
+    class ResizeObserverMock {
+      constructor(cb: () => void) {
+        observerCallback = cb
+      }
+      observe = observeMock
+      disconnect = disconnectMock
+      unobserve = vi.fn()
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+
+    try {
+      const wrapper = mount(AdminTrustReportView)
+      await flushPromises()
+
+      const iframe = wrapper.get('[data-testid="trust-report-admin-iframe"]')
+      let mockedScrollHeight = 2480
+      const mockDocEl = {}
+      Object.defineProperty(mockDocEl, 'scrollHeight', {
+        get: () => mockedScrollHeight,
+        configurable: true,
+      })
+      Object.defineProperty(iframe.element, 'contentDocument', {
+        value: { documentElement: mockDocEl },
+        configurable: true,
+      })
+
+      await iframe.trigger('load')
+      await flushPromises()
+
+      expect(observeMock).toHaveBeenCalledWith(mockDocEl)
+      expect(iframe.attributes('style')).toContain('height: 2480px')
+
+      mockedScrollHeight = 3120
+      expect(observerCallback).not.toBeNull()
+      observerCallback!()
+      await flushPromises()
+      expect(iframe.attributes('style')).toContain('height: 3120px')
+
+      // Refreshing resets height back to zoom-compensated flex fallback and disconnects prior observer
+      await wrapper.get('[data-testid="trust-report-refresh"]').trigger('click')
+      await flushPromises()
+      expect(disconnectMock).toHaveBeenCalledTimes(1)
+      const refreshedIframe = wrapper.get('[data-testid="trust-report-admin-iframe"]')
+      expect(refreshedIframe.attributes('style')).not.toContain('height: 3120px')
+
+      wrapper.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -229,6 +314,10 @@ describe('SettingsView & FeaturesPanel trust_report_public_enabled wiring', () =
   const here = dirname(fileURLToPath(import.meta.url))
   const settingsViewSource = readFileSync(resolve(here, '../SettingsView.vue'), 'utf8')
   const featuresPanelSource = readFileSync(resolve(here, '../settings/FeaturesPanel.vue'), 'utf8')
+  const adminZoomCssSource = readFileSync(
+    resolve(here, '../../../styles/admin-ui-zoom.tk.css'),
+    'utf8',
+  )
 
   it('wires trust_report_public_enabled through SettingsView save payload and FeaturesPanel toggle', () => {
     expect(settingsViewSource).toContain('trust_report_public_enabled: false')
@@ -237,5 +326,9 @@ describe('SettingsView & FeaturesPanel trust_report_public_enabled wiring', () =
     )
     expect(featuresPanelSource).toContain('v-model="form.trust_report_public_enabled"')
     expect(featuresPanelSource).toContain('to="/admin/trust-report"')
+  })
+
+  it('registers .trust-report-page flex-fill under html.tk-admin-ui-zoom so zoomed-out admin shell leaves no bottom dead band', () => {
+    expect(adminZoomCssSource).toContain('html.tk-admin-ui-zoom .trust-report-page')
   })
 })
