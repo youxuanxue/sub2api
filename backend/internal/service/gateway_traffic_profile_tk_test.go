@@ -383,6 +383,25 @@ func TestTKTrafficProfile_DirectEnforceSkipsKiroAndFailOpenRescues(t *testing.T)
 		FailOpenNoExternal: false,
 	})
 	require.Empty(t, tkFilterCandidatesByTrafficProfile(strictCtx, []*Account{kiro}))
+
+	// Kiro content-filter failover bypass excludes all Kiro accounts even when
+	// traffic-profile is off or FailOpenNoExternal=true, and never fails open.
+	cfBypassCtx := WithKiroContentFilterBypass(context.Background())
+	require.True(t, IsKiroContentFilterBypassed(cfBypassCtx))
+	require.True(t, tkTrafficProfileBlocksAccount(cfBypassCtx, kiro))
+	require.False(t, tkTrafficProfileBlocksAccount(cfBypassCtx, ext))
+	require.True(t, tkShouldClearStickyForTrafficProfile(cfBypassCtx, kiro))
+	gotCF := tkFilterCandidatesByTrafficProfile(cfBypassCtx, []*Account{kiro, ext})
+	require.Len(t, gotCF, 1)
+	require.Equal(t, int64(20), gotCF[0].ID)
+	require.Empty(t, tkFilterCandidatesByTrafficProfile(cfBypassCtx, []*Account{kiro}))
+	require.Empty(t, tkFilterCandidatesByTrafficProfile(WithKiroContentFilterBypass(ctx), []*Account{kiro}))
+
+	paths := []*candidateExecutionPath{{account: kiro}, {account: ext}}
+	gotCFPaths := tkFilterCandidatePathsByTrafficProfile(cfBypassCtx, paths)
+	require.Len(t, gotCFPaths, 1)
+	require.Equal(t, int64(20), gotCFPaths[0].account.ID)
+	require.Empty(t, tkFilterCandidatePathsByTrafficProfile(cfBypassCtx, []*candidateExecutionPath{{account: kiro}}))
 }
 
 func TestTKTrafficProfile_DirectPreferKiroAndSaturationOverflow(t *testing.T) {

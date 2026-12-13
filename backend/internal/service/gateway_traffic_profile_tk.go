@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -880,12 +881,60 @@ func (s *GatewayService) ClassifyAndAttachTrafficProfile(
 
 // --- Scheduler Helpers ---
 
+type kiroContentFilterBypassContextKey struct{}
+
+const kiroContentFilteredFailoverReason = "kiro_content_filtered"
+
+// NewKiroContentFilterFailoverError constructs a request-compatibility failover
+// error so gateway handlers can immediately switch from Kiro to a non-Kiro
+// account in hybrid groups without penalizing Kiro account health. When no
+// non-Kiro fallback exists, its ClientStatusCode / ClientErrorType /
+// ClientMessage preserve the exact 400 content-filter wire contract.
+func NewKiroContentFilterFailoverError() *UpstreamFailoverError {
+	err := &UpstreamFailoverError{
+		StatusCode:               http.StatusBadRequest,
+		ResponseBody:             []byte((&KiroContentFilteredError{}).Error()),
+		RetryableOnSameAccount:   false,
+		SafeToFailoverAfterWrite: true,
+		Stage:                    GatewayFailureStageRequestCompatibility,
+		Scope:                    GatewayFailureScopeRequest,
+		Reason:                   kiroContentFilteredFailoverReason,
+		ClientStatusCode:         http.StatusBadRequest,
+		ClientErrorType:          "invalid_request_error",
+		ClientMessage:            KiroContentFilteredClientMessage(),
+	}
+	return applyGatewayFailoverSemantic(err, gatewayFailoverProfileGeneric, gatewayFailureSemanticAccountIncompatible)
+}
+
+// WithKiroContentFilterBypass marks ctx so all Kiro accounts are excluded for
+// the remainder of the current request's failover attempts (never fail-open
+// back to Kiro).
+func WithKiroContentFilterBypass(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, kiroContentFilterBypassContextKey{}, true)
+}
+
+// IsKiroContentFilterBypassed reports whether Kiro accounts have been excluded
+// for the current request after an upstream Kiro content-filter rejection.
+func IsKiroContentFilterBypassed(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, ok := ctx.Value(kiroContentFilterBypassContextKey{}).(bool)
+	return ok && v
+}
+
 // tkTrafficProfileBlocksAccount reports whether the active traffic-profile
-// decision blocks scheduling onto account. Only returns true in enforce mode
-// when EnforceBypassKiro is active and account is a Kiro account.
+// decision or a Kiro content-filter failover bypass blocks scheduling onto
+// account.
 func tkTrafficProfileBlocksAccount(ctx context.Context, account *Account) bool {
 	if account == nil || !account.IsKiro() {
 		return false
+	}
+	if IsKiroContentFilterBypassed(ctx) {
+		return true
 	}
 	decision, ok := TrafficProfileDecisionFromContext(ctx)
 	if !ok || decision == nil {
@@ -901,11 +950,22 @@ func tkShouldClearStickyForTrafficProfile(ctx context.Context, account *Account)
 	return tkTrafficProfileBlocksAccount(ctx, account)
 }
 
-// tkFilterCandidatesByTrafficProfile applies EnforceBypassKiro with the
+// tkFilterCandidatesByTrafficProfile applies Kiro content-filter bypass
+// (never fail-open back to Kiro) and EnforceBypassKiro with the
 // fail_open_no_external safety valve for Direct scheduling candidates.
 func tkFilterCandidatesByTrafficProfile(ctx context.Context, candidates []*Account) []*Account {
 	if len(candidates) == 0 {
 		return candidates
+	}
+	if IsKiroContentFilterBypassed(ctx) {
+		nonKiro := make([]*Account, 0, len(candidates))
+		for _, acc := range candidates {
+			if acc != nil && acc.IsKiro() {
+				continue
+			}
+			nonKiro = append(nonKiro, acc)
+		}
+		return nonKiro
 	}
 	decision, ok := TrafficProfileDecisionFromContext(ctx)
 	if !ok || decision == nil || decision.Mode != TrafficProfileModeEnforce || !decision.EnforceBypassKiro {
@@ -933,11 +993,22 @@ func tkFilterCandidatesByTrafficProfile(ctx context.Context, candidates []*Accou
 	return nil
 }
 
-// tkFilterCandidatePathsByTrafficProfile applies EnforceBypassKiro with the
+// tkFilterCandidatePathsByTrafficProfile applies Kiro content-filter bypass
+// (never fail-open back to Kiro) and EnforceBypassKiro with the
 // fail_open_no_external safety valve for Candidate scheduling paths.
 func tkFilterCandidatePathsByTrafficProfile(ctx context.Context, paths []*candidateExecutionPath) []*candidateExecutionPath {
 	if len(paths) == 0 {
 		return paths
+	}
+	if IsKiroContentFilterBypassed(ctx) {
+		nonKiro := make([]*candidateExecutionPath, 0, len(paths))
+		for _, p := range paths {
+			if p != nil && p.account != nil && p.account.IsKiro() {
+				continue
+			}
+			nonKiro = append(nonKiro, p)
+		}
+		return nonKiro
 	}
 	decision, ok := TrafficProfileDecisionFromContext(ctx)
 	if !ok || decision == nil || decision.Mode != TrafficProfileModeEnforce || !decision.EnforceBypassKiro {

@@ -943,6 +943,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					}
 					return
 				}
+				if cfFailoverErr, ok := h.tkPrepareKiroContentFilterFailover(c, reqLog, account.ID, err); ok {
+					err = cfFailoverErr
+				}
 				var failoverErr *service.UpstreamFailoverError
 				if errors.As(err, &failoverErr) {
 					// 流式语义内容已写入客户端则禁止 failover；仅 keepalive 且带

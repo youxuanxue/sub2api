@@ -12,7 +12,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"github.com/tidwall/gjson"
 )
 
 func TestForwardAsChatCompletions_KiroContentFilteredReturns400(t *testing.T) {
@@ -35,8 +34,10 @@ func TestForwardAsChatCompletions_KiroContentFilteredReturns400(t *testing.T) {
 	require.ErrorAs(t, err, &contentFilteredErr)
 	var failoverErr *UpstreamFailoverError
 	require.NotErrorAs(t, err, &failoverErr)
-	require.Equal(t, http.StatusBadRequest, rec.Code)
-	require.Equal(t, "content_filter_error", gjson.GetBytes(rec.Body.Bytes(), "error.type").String())
-	require.Equal(t, KiroContentFilteredClientMessage(), gjson.GetBytes(rec.Body.Bytes(), "error.message").String())
+	// Response must remain uncommitted so the Chat Completions handler can fail
+	// over in 1 hop to a non-Kiro account in hybrid groups, or write 400
+	// content_filter_error via handleCCFailoverExhausted in pure-Kiro groups.
+	require.Empty(t, rec.Body.String())
+	require.False(t, IsResponseCommitted(c))
 	require.True(t, HasOpsClientContentFiltered(c))
 }

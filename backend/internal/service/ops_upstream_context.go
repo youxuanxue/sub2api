@@ -316,6 +316,13 @@ func MarkOpsClientContentFiltered(c *gin.Context) {
 	c.Set(OpsClientContentFilteredKey, true)
 }
 
+func ClearOpsClientContentFiltered(c *gin.Context) {
+	if c == nil {
+		return
+	}
+	c.Set(OpsClientContentFilteredKey, false)
+}
+
 func HasOpsClientContentFiltered(c *gin.Context) bool {
 	if c == nil {
 		return false

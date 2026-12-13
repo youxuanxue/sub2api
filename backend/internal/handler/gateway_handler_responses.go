@@ -572,6 +572,10 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			// BindStickySessionAfterProfitAdmission uses sessionHash (not the
 			// Gemini-prefixed selection key); clear the same binding on CF.
 			h.tkReleaseStickyAfterKiroContentFilter(c, reqLog, apiKey.GroupID, sessionHash, account.ID, err)
+			if cfFailoverErr, ok := h.tkPrepareKiroContentFilterFailover(c, reqLog, account.ID, err); ok {
+				requestCtx = service.WithKiroContentFilterBypass(requestCtx)
+				err = cfFailoverErr
+			}
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if !gatewayForwardMayFailover(c, writerSizeBeforeForward, failoverErr) {
@@ -663,6 +667,9 @@ func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastEr
 		}
 		if lastErr.ClientMessage != "" {
 			message = lastErr.ClientMessage
+		}
+		if statusCode == http.StatusBadRequest && message == service.KiroContentFilteredClientMessage() {
+			service.MarkOpsClientContentFiltered(c)
 		}
 	} else {
 		statusCode = status
