@@ -1,5 +1,8 @@
 <template>
-  <div class="space-y-4">
+  <div
+    data-testid="trust-report-admin-page"
+    class="trust-report-page flex flex-1 flex-col gap-4"
+  >
     <!-- Top Control Bar -->
     <div class="card px-5 py-4">
       <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -92,25 +95,30 @@
     </div>
 
     <!-- Report Preview Body -->
-    <div class="card overflow-hidden p-0">
-      <div v-if="loading && !reportHtml" class="flex items-center justify-center py-24">
+    <div
+      data-testid="trust-report-admin-card"
+      class="card flex flex-1 flex-col overflow-hidden p-0"
+    >
+      <div v-if="loading && !reportHtml" class="flex flex-1 items-center justify-center py-24">
         <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
       </div>
 
       <iframe
         v-else-if="configured && reportHtml"
         :key="previewVersion"
+        ref="iframeRef"
         :srcdoc="reportHtml"
         :title="reportTitle || t('trustReport.title')"
         data-testid="trust-report-admin-iframe"
-        class="w-full border-0 rounded-xl bg-slate-950"
-        style="height: calc(100vh - 175px); min-height: 640px;"
+        class="trust-report-iframe block w-full flex-1 border-0 rounded-xl bg-slate-50 dark:bg-slate-950"
+        :style="iframeStyle"
+        @load="handleIframeLoad"
       />
 
       <div
         v-else
         data-testid="trust-report-empty-state"
-        class="flex flex-col items-center justify-center px-6 py-24 text-center"
+        class="flex flex-1 flex-col items-center justify-center px-6 py-24 text-center"
       >
         <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-dark-800 dark:text-gray-400">
           <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -134,6 +142,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api'
 import { apiClient } from '@/api/client'
 import Toggle from '@/components/common/Toggle.vue'
+import { useTkTrustReportIframe } from '@/composables/useTkTrustReportIframe'
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
@@ -161,6 +170,15 @@ const reportUpdatedAt = ref('')
 const reportTitle = ref('')
 const reportHtml = ref('')
 const previewVersion = ref(0)
+
+const {
+  iframeRef,
+  iframeStyle,
+  handleIframeLoad,
+  resetIframeHeight,
+} = useTkTrustReportIframe({
+  minHeightCss: 'max(640px, calc(100dvh / var(--tk-admin-ui-zoom, 1) - 180px))',
+})
 
 const formattedUpdatedAt = computed(() => {
   if (!reportUpdatedAt.value) return ''
@@ -190,6 +208,7 @@ async function fetchReport() {
     reportBytes.value = data?.bytes ?? 0
     reportUpdatedAt.value = data?.updated_at ?? ''
     reportTitle.value = data?.title ?? ''
+    resetIframeHeight()
     reportHtml.value = data?.html ?? ''
     previewVersion.value++
   } catch (err) {
@@ -230,3 +249,11 @@ onMounted(() => {
   void fetchReport()
 })
 </script>
+
+<style scoped>
+.trust-report-iframe {
+  flex: 1 1 auto;
+  min-height: 640px;
+  min-height: max(640px, calc(100dvh / var(--tk-admin-ui-zoom, 1) - 180px));
+}
+</style>

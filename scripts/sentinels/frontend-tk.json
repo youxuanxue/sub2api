@@ -474,11 +474,42 @@
         "html.tk-admin-ui-zoom .min-h-screen",
         "html.tk-admin-ui-zoom .table-page-layout:not(.mobile-mode)",
         "html.tk-admin-ui-zoom .supplier-sources-page",
+        "html.tk-admin-ui-zoom .trust-report-page",
         "flex: 1 1 auto",
         "height: auto !important",
         "var(--tk-admin-ui-zoom)"
       ],
-      "rationale": "Viewport layout for AdminShellView document zoom. min-h-screen compensation removes page-level bottom whitespace; the AppLayout flex stack + TablePageLayout / Supplier Sources flex-fill removes the residual dead band below pagination or vh-fill page shells under zoom (/admin/accounts, /admin/supplier-sources)."
+      "rationale": "Viewport layout for AdminShellView document zoom. min-h-screen compensation removes page-level bottom whitespace; the AppLayout flex stack + TablePageLayout / Supplier Sources / Trust Report flex-fill removes the residual dead band below pagination or vh-fill page shells under zoom (/admin/accounts, /admin/supplier-sources, /admin/trust-report)."
+    },
+    {
+      "path": "frontend/src/composables/useTkTrustReportIframe.ts",
+      "must_contain": [
+        "export function useTkTrustReportIframe",
+        "ResizeObserver",
+        "scrollHeight",
+        "flex: '1 1 auto'"
+      ],
+      "rationale": "Shared auto-height + zoom-compensated fallback composable for the same-origin srcdoc Trust & Eval Report iframe (/admin/trust-report and /trust-center). Keeps report height synced to contentDocument scrollHeight while falling back cleanly to viewport flex-fill in JSDOM or when zoomed out."
+    },
+    {
+      "path": "frontend/src/views/admin/TrustReportView.vue",
+      "must_contain": [
+        "trust-report-page flex flex-1 flex-col",
+        "useTkTrustReportIframe",
+        "calc(100dvh / var(--tk-admin-ui-zoom, 1) - 180px)",
+        "bg-slate-50 dark:bg-slate-950"
+      ],
+      "rationale": "Admin Trust & Eval Report preview must flex-fill AdminShellView main under 0.8 document zoom and browser zoom-out without leaving a bottom dead band or flashing dark slate behind light-theme reports."
+    },
+    {
+      "path": "frontend/src/views/user/TrustReportView.vue",
+      "must_contain": [
+        "trust-report-page flex flex-1 flex-col",
+        "useTkTrustReportIframe",
+        "calc(100dvh - 135px)",
+        "bg-slate-50 dark:bg-slate-950"
+      ],
+      "rationale": "Customer /trust-center report preview must flex-fill and auto-size via useTkTrustReportIframe with light/dark surface parity so zooming out never leaves cramped scrollbars or bottom dead space."
     },
     {
       "path": "frontend/src/views/user/studio/BakeOff.vue",
