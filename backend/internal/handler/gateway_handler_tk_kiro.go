@@ -86,6 +86,12 @@ func (h *GatewayHandler) tkPrepareKiroContentFilterFailover(
 // tkPrepareKiroContentFilterFailover so hybrid groups can fail over in 1 hop to
 // a non-Kiro account while pure-Kiro groups still return 400 content-filtered.
 func (h *GatewayHandler) tkHandleMessagesNonFailoverForwardError(c *gin.Context, err error) bool {
+	if c != nil && c.Request != nil && service.IsKiroContentFilterBypassed(c.Request.Context()) {
+		if h.handleKiroContentFilteredError(c, err) {
+			return true
+		}
+	}
+
 	// Kiro upstream rejected the model (HTTP 400 INVALID_MODEL_ID):
 	// return 400 immediately with a clear message, no failover (every
 	// Kiro account rejects the same unknown model identically).
