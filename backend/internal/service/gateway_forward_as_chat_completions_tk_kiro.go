@@ -76,10 +76,12 @@ func (s *GatewayService) forwardAsChatCompletionsViaKiro(
 	if err != nil {
 		var contentFilteredErr *KiroContentFilteredError
 		if errors.As(err, &contentFilteredErr) {
-			// Do not write the 400 response eagerly: leave c.Writer untouched so
-			// gateway_handler_chat_completions can immediately fail over to a
-			// non-Kiro account in hybrid groups, or write 400 content_filter_error
-			// via handleCCFailoverExhausted when no non-Kiro fallback exists.
+			// Mark provisional ops content-filter state (cleared on hybrid failover
+			// by tkPrepareKiroContentFilterFailover) while leaving c.Writer
+			// untouched so gateway_handler_chat_completions can fail over in 1 hop
+			// to a non-Kiro account, or write 400 content_filter_error via
+			// handleCCFailoverExhausted in pure-Kiro groups.
+			MarkOpsClientContentFiltered(c)
 			return nil, contentFilteredErr
 		}
 		var invalidRequestErr *KiroInvalidRequestError
