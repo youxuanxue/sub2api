@@ -52,12 +52,44 @@ func (h *GatewayHandler) tkReleaseStickyAfterKiroContentFilter(c *gin.Context, r
 	)
 }
 
+// tkPrepareKiroContentFilterFailover converts a Kiro content-filter rejection
+// into a 1-hop non-Kiro failover error, attaches WithKiroContentFilterBypass
+// onto c.Request so all remaining Kiro accounts are skipped, and clears the
+// provisional ops client-content-filter marker until failover is exhausted.
+func (h *GatewayHandler) tkPrepareKiroContentFilterFailover(
+	c *gin.Context,
+	reqLog *zap.Logger,
+	accountID int64,
+	err error,
+) (*service.UpstreamFailoverError, bool) {
+	var contentFilteredErr *service.KiroContentFilteredError
+	if !errors.As(err, &contentFilteredErr) {
+		return nil, false
+	}
+	if c != nil {
+		service.ClearOpsClientContentFiltered(c)
+		if c.Request != nil {
+			c.Request = c.Request.WithContext(service.WithKiroContentFilterBypass(c.Request.Context()))
+		}
+	}
+	if reqLog != nil {
+		reqLog.Warn("gateway.kiro_content_filter_failover_bypass",
+			zap.Int64("account_id", accountID),
+		)
+	}
+	return service.NewKiroContentFilterFailoverError(), true
+}
+
 // tkHandleMessagesNonFailoverForwardError handles Messages-path forward errors that
-// must return immediately without failover (Kiro content-filter / invalid model /
-// invalid request + TK canonical ingress UA reject).
+// must return immediately without failover (Kiro invalid model / invalid request
+// + TK canonical ingress UA reject). KiroContentFilteredError is handled via
+// tkPrepareKiroContentFilterFailover so hybrid groups can fail over in 1 hop to
+// a non-Kiro account while pure-Kiro groups still return 400 content-filtered.
 func (h *GatewayHandler) tkHandleMessagesNonFailoverForwardError(c *gin.Context, err error) bool {
-	if h.handleKiroContentFilteredError(c, err) {
-		return true
+	if c != nil && c.Request != nil && service.IsKiroContentFilterBypassed(c.Request.Context()) {
+		if h.handleKiroContentFilteredError(c, err) {
+			return true
+		}
 	}
 
 	// Kiro upstream rejected the model (HTTP 400 INVALID_MODEL_ID):

@@ -59,12 +59,11 @@ func TestTkHandleMessagesNonFailoverForwardError_Matrix(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := &GatewayHandler{}
 
-	t.Run("content_filtered", func(t *testing.T) {
+	t.Run("content_filtered_enters_failover_path", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		require.True(t, h.tkHandleMessagesNonFailoverForwardError(c, &service.KiroContentFilteredError{}))
-		require.Equal(t, http.StatusBadRequest, rec.Code)
-		require.Equal(t, "invalid_request_error", gjson.GetBytes(rec.Body.Bytes(), "error.type").String())
+		require.False(t, h.tkHandleMessagesNonFailoverForwardError(c, &service.KiroContentFilteredError{}))
+		require.Empty(t, rec.Body.String())
 	})
 
 	t.Run("invalid_model", func(t *testing.T) {

@@ -342,6 +342,9 @@ func (s *FailoverState) HandleSelectionExhausted(ctx context.Context, thinPoolEx
 	if ctx != nil && ctx.Err() != nil {
 		return FailoverCanceled
 	}
+	if service.IsKiroContentFilterBypassed(ctx) {
+		return FailoverExhausted
+	}
 
 	retryable := thinPoolExcluded || (s.LastFailoverErr != nil && s.LastFailoverErr.StatusCode == http.StatusServiceUnavailable)
 	if retryable && s.SwitchCount <= s.MaxSwitches {

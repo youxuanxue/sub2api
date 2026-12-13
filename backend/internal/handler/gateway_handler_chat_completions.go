@@ -492,6 +492,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 		if err != nil {
 			h.tkReleaseStickyAfterKiroContentFilter(c, reqLog, apiKey.GroupID, selectionSessionHash, account.ID, err)
+			if cfFailoverErr, ok := h.tkPrepareKiroContentFilterFailover(c, reqLog, account.ID, err); ok {
+				err = cfFailoverErr
+			}
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if !gatewayForwardMayFailover(c, writerSizeBeforeForward, failoverErr) {
