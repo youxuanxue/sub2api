@@ -37,6 +37,8 @@ type User struct {
 	RPMLimit int `json:"rpm_limit"`
 	// TrustReportEnabled 控制该客户控制台内是否展示「评测与可信」报告（默认 false 白名单制）。
 	TrustReportEnabled bool `json:"trust_report_enabled"`
+	// AffiliateEnabled 控制该客户控制台内是否展示「邀请返利」菜单与页面（默认 true，企业/ToB 客户可单独关闭）。
+	AffiliateEnabled bool `json:"affiliate_enabled"`
 
 	APIKeys       []APIKey           `json:"api_keys,omitempty"`
 	Subscriptions []UserSubscription `json:"subscriptions,omitempty"`

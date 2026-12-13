@@ -424,6 +424,20 @@ func (_c *UserCreate) SetNillableTrustReportEnabled(v *bool) *UserCreate {
 	return _c
 }
 
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (_c *UserCreate) SetAffiliateEnabled(v bool) *UserCreate {
+	_c.mutation.SetAffiliateEnabled(v)
+	return _c
+}
+
+// SetNillableAffiliateEnabled sets the "affiliate_enabled" field if the given value is not nil.
+func (_c *UserCreate) SetNillableAffiliateEnabled(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetAffiliateEnabled(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *UserCreate) AddAPIKeyIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -742,6 +756,10 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultTrustReportEnabled
 		_c.mutation.SetTrustReportEnabled(v)
 	}
+	if _, ok := _c.mutation.AffiliateEnabled(); !ok {
+		v := user.DefaultAffiliateEnabled
+		_c.mutation.SetAffiliateEnabled(v)
+	}
 	return nil
 }
 
@@ -842,6 +860,9 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.TrustReportEnabled(); !ok {
 		return &ValidationError{Name: "trust_report_enabled", err: errors.New(`ent: missing required field "User.trust_report_enabled"`)}
+	}
+	if _, ok := _c.mutation.AffiliateEnabled(); !ok {
+		return &ValidationError{Name: "affiliate_enabled", err: errors.New(`ent: missing required field "User.affiliate_enabled"`)}
 	}
 	return nil
 }
@@ -985,6 +1006,10 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.TrustReportEnabled(); ok {
 		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
 		_node.TrustReportEnabled = value
+	}
+	if value, ok := _c.mutation.AffiliateEnabled(); ok {
+		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
+		_node.AffiliateEnabled = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1664,6 +1689,18 @@ func (u *UserUpsert) UpdateTrustReportEnabled() *UserUpsert {
 	return u
 }
 
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (u *UserUpsert) SetAffiliateEnabled(v bool) *UserUpsert {
+	u.Set(user.FieldAffiliateEnabled, v)
+	return u
+}
+
+// UpdateAffiliateEnabled sets the "affiliate_enabled" field to the value that was provided on create.
+func (u *UserUpsert) UpdateAffiliateEnabled() *UserUpsert {
+	u.SetExcluded(user.FieldAffiliateEnabled)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2189,6 +2226,20 @@ func (u *UserUpsertOne) SetTrustReportEnabled(v bool) *UserUpsertOne {
 func (u *UserUpsertOne) UpdateTrustReportEnabled() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateTrustReportEnabled()
+	})
+}
+
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (u *UserUpsertOne) SetAffiliateEnabled(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetAffiliateEnabled(v)
+	})
+}
+
+// UpdateAffiliateEnabled sets the "affiliate_enabled" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateAffiliateEnabled() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateAffiliateEnabled()
 	})
 }
 
@@ -2883,6 +2934,20 @@ func (u *UserUpsertBulk) SetTrustReportEnabled(v bool) *UserUpsertBulk {
 func (u *UserUpsertBulk) UpdateTrustReportEnabled() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateTrustReportEnabled()
+	})
+}
+
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (u *UserUpsertBulk) SetAffiliateEnabled(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetAffiliateEnabled(v)
+	})
+}
+
+// UpdateAffiliateEnabled sets the "affiliate_enabled" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateAffiliateEnabled() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateAffiliateEnabled()
 	})
 }
 

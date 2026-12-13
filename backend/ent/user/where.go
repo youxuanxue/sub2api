@@ -200,6 +200,11 @@ func TrustReportEnabled(v bool) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldTrustReportEnabled, v))
 }
 
+// AffiliateEnabled applies equality check predicate on the "affiliate_enabled" field. It's identical to AffiliateEnabledEQ.
+func AffiliateEnabled(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldAffiliateEnabled, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreatedAt, v))
@@ -1498,6 +1503,16 @@ func TrustReportEnabledEQ(v bool) predicate.User {
 // TrustReportEnabledNEQ applies the NEQ predicate on the "trust_report_enabled" field.
 func TrustReportEnabledNEQ(v bool) predicate.User {
 	return predicate.User(sql.FieldNEQ(FieldTrustReportEnabled, v))
+}
+
+// AffiliateEnabledEQ applies the EQ predicate on the "affiliate_enabled" field.
+func AffiliateEnabledEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldAffiliateEnabled, v))
+}
+
+// AffiliateEnabledNEQ applies the NEQ predicate on the "affiliate_enabled" field.
+func AffiliateEnabledNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldAffiliateEnabled, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

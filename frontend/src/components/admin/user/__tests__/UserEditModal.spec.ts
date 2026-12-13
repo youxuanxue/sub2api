@@ -111,6 +111,48 @@ describe('UserEditModal', () => {
       expect.objectContaining({
         email: 'customer@example.com',
         trust_report_enabled: true,
+        affiliate_enabled: true,
+      })
+    )
+  })
+
+  it('defaults affiliate_enabled to true and submits false when unchecked for enterprise ToB accounts', async () => {
+    const wrapper = mount(UserEditModal, {
+      props: {
+        show: true,
+        user: {
+          id: 88,
+          email: 'ict@example.com',
+          username: 'ict',
+          role: 'user',
+          concurrency: 10,
+          rpm_limit: 0,
+        } as any
+      },
+      global: {
+        stubs: {
+          BaseDialog: {
+            props: ['show'],
+            template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+          },
+          UserAttributeForm: true,
+          TotpStepUpDialog: true,
+        }
+      }
+    })
+
+    const checkbox = wrapper.get('[data-test="affiliate-enabled"]')
+    expect((checkbox.element as HTMLInputElement).checked).toBe(true)
+
+    await checkbox.setValue(false)
+    await wrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+
+    expect(updateUser).toHaveBeenCalledWith(
+      88,
+      expect.objectContaining({
+        email: 'ict@example.com',
+        affiliate_enabled: false,
       })
     )
   })

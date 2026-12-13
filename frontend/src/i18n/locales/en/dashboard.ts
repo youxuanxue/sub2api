@@ -2,6 +2,7 @@ export default {
   dashboard: {
     title: 'Dashboard',
     welcomeMessage: "Welcome back! Here's an overview of your account.",
+    statsLoadFailed: 'Failed to load dashboard summary statistics',
     balance: 'Balance',
     apiKeys: 'API Keys',
     todayRequests: 'Today Requests',

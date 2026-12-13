@@ -106,6 +106,7 @@ type UserUpdateFields struct {
 	RPMLimit             bool
 	QACaptureEnabled     bool
 	TrustReportEnabled   bool
+	AffiliateEnabled     bool
 	SignupSource         bool
 	LastLoginAt          bool
 	LastActiveAt         bool

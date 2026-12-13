@@ -3,9 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import BulkEditUserModal from '../BulkEditUserModal.vue'
 
-const { batchUpdateLimits, batchUpdateTrustReport, showSuccess, showError } = vi.hoisted(() => ({
+const { batchUpdateLimits, batchUpdateTrustReport, batchUpdateAffiliate, showSuccess, showError } = vi.hoisted(() => ({
   batchUpdateLimits: vi.fn(),
   batchUpdateTrustReport: vi.fn(),
+  batchUpdateAffiliate: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn()
 }))
@@ -14,7 +15,8 @@ vi.mock('@/api/admin', () => ({
   adminAPI: {
     users: {
       batchUpdateLimits,
-      batchUpdateTrustReport
+      batchUpdateTrustReport,
+      batchUpdateAffiliate
     }
   }
 }))
@@ -53,10 +55,12 @@ describe('BulkEditUserModal', () => {
   beforeEach(() => {
     batchUpdateLimits.mockReset()
     batchUpdateTrustReport.mockReset()
+    batchUpdateAffiliate.mockReset()
     showSuccess.mockReset()
     showError.mockReset()
     batchUpdateLimits.mockResolvedValue({ affected: 2 })
     batchUpdateTrustReport.mockResolvedValue({ affected: 2 })
+    batchUpdateAffiliate.mockResolvedValue({ affected: 2 })
   })
 
   afterEach(() => {
@@ -168,6 +172,24 @@ describe('BulkEditUserModal', () => {
     expect(batchUpdateTrustReport).toHaveBeenCalledWith({
       user_ids: [4, 7],
       trust_report_enabled: false
+    })
+    expect(wrapper.emitted('success')).toEqual([[2]])
+  })
+
+  it('supports batch hiding and showing per-user affiliate_enabled entry without touching limits', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = mountModal()
+
+    await wrapper.get('[data-test="enable-affiliate"]').trigger('click')
+    await wrapper.get('[data-test="affiliate-off"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(batchUpdateLimits).not.toHaveBeenCalled()
+    expect(batchUpdateTrustReport).not.toHaveBeenCalled()
+    expect(batchUpdateAffiliate).toHaveBeenCalledWith({
+      user_ids: [4, 7],
+      affiliate_enabled: false
     })
     expect(wrapper.emitted('success')).toEqual([[2]])
   })

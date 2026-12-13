@@ -321,6 +321,11 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.TrustReportEnabled = true
 	}
 
+	if input.AffiliateEnabled != nil {
+		user.AffiliateEnabled = *input.AffiliateEnabled
+		fields.AffiliateEnabled = true
+	}
+
 	if input.AllowedGroups != nil {
 		user.AllowedGroups = *input.AllowedGroups
 		fields.AllowedGroups = true

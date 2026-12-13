@@ -758,7 +758,8 @@ const purchaseNavLabel = computed(() => {
       return t('nav.buySubscription')
   }
 })
-const flagAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
+const flagGlobalAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
+const flagAffiliate = () => flagGlobalAffiliate() && authStore.user?.affiliate_enabled !== false
 const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)

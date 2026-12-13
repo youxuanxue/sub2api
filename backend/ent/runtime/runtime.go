@@ -2699,6 +2699,10 @@ func init() {
 	userDescTrustReportEnabled := userFields[25].Descriptor()
 	// user.DefaultTrustReportEnabled holds the default value on creation for the trust_report_enabled field.
 	user.DefaultTrustReportEnabled = userDescTrustReportEnabled.Default.(bool)
+	// userDescAffiliateEnabled is the schema descriptor for affiliate_enabled field.
+	userDescAffiliateEnabled := userFields[26].Descriptor()
+	// user.DefaultAffiliateEnabled holds the default value on creation for the affiliate_enabled field.
+	user.DefaultAffiliateEnabled = userDescAffiliateEnabled.Default.(bool)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()
 	_ = userallowedgroupFields
 	// userallowedgroupDescCreatedAt is the schema descriptor for created_at field.

@@ -988,6 +988,7 @@ func userEntityToService(u *dbent.User) *service.User {
 		RPMLimit:                   u.RpmLimit,
 		QACaptureEnabled:           u.QaCaptureEnabled,
 		TrustReportEnabled:         u.TrustReportEnabled,
+		AffiliateEnabled:           u.AffiliateEnabled,
 		CreatedAt:                  u.CreatedAt,
 		UpdatedAt:                  u.UpdatedAt,
 		DeletedAt:                  u.DeletedAt,

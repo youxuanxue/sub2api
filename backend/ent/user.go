@@ -75,6 +75,8 @@ type User struct {
 	QaCaptureEnabled bool `json:"qa_capture_enabled,omitempty"`
 	// TrustReportEnabled holds the value of the "trust_report_enabled" field.
 	TrustReportEnabled bool `json:"trust_report_enabled,omitempty"`
+	// AffiliateEnabled holds the value of the "affiliate_enabled" field.
+	AffiliateEnabled bool `json:"affiliate_enabled,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UserQuery when eager-loading is set.
 	Edges        UserEdges `json:"edges"`
@@ -247,7 +249,7 @@ func (*User) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled, user.FieldTrustReportEnabled:
+		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled, user.FieldTrustReportEnabled, user.FieldAffiliateEnabled:
 			values[i] = new(sql.NullBool)
 		case user.FieldBalance, user.FieldFrozenBalance, user.FieldBalanceNotifyThreshold, user.FieldTotalRecharged:
 			values[i] = new(sql.NullFloat64)
@@ -459,6 +461,12 @@ func (_m *User) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.TrustReportEnabled = value.Bool
 			}
+		case user.FieldAffiliateEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field affiliate_enabled", values[i])
+			} else if value.Valid {
+				_m.AffiliateEnabled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -665,6 +673,9 @@ func (_m *User) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("trust_report_enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TrustReportEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("affiliate_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.AffiliateEnabled))
 	builder.WriteByte(')')
 	return builder.String()
 }

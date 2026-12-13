@@ -73,6 +73,10 @@ type User struct {
 	// Default false (whitelist for end customers; hidden from downstream B2B relay resellers).
 	TrustReportEnabled bool
 
+	// AffiliateEnabled is the per-user Affiliate (邀请返利) console gate (users.affiliate_enabled).
+	// Default true (visible whenever global affiliate_enabled is on; toggle off for enterprise ToB accounts).
+	AffiliateEnabled bool
+
 	// UserGroupRPMOverride 来自 auth cache snapshot 的 (user, group) RPM 覆盖值。
 	// nil = 该 API Key 对应的 (user, group) 无 override；非 nil 时 checkRPM 直接使用，
 	// 避免每请求查 DB。字段不持久化到数据库。

@@ -505,6 +505,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/admin/users/:id/rpm-status` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/users/:id/subscriptions` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/users/:id/usage` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/users/batch-affiliate` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/batch-concurrency` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/batch-disable` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/batch-limits` from `backend/internal/server/routes/admin.go`
