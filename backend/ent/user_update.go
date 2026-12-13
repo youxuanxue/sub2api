@@ -508,6 +508,20 @@ func (_u *UserUpdate) SetNillableTrustReportEnabled(v *bool) *UserUpdate {
 	return _u
 }
 
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (_u *UserUpdate) SetAffiliateEnabled(v bool) *UserUpdate {
+	_u.mutation.SetAffiliateEnabled(v)
+	return _u
+}
+
+// SetNillableAffiliateEnabled sets the "affiliate_enabled" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableAffiliateEnabled(v *bool) *UserUpdate {
+	if v != nil {
+		_u.SetAffiliateEnabled(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdate) AddAPIKeyIDs(ids ...int64) *UserUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1192,6 +1206,9 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.TrustReportEnabled(); ok {
 		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AffiliateEnabled(); ok {
+		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -2278,6 +2295,20 @@ func (_u *UserUpdateOne) SetNillableTrustReportEnabled(v *bool) *UserUpdateOne {
 	return _u
 }
 
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (_u *UserUpdateOne) SetAffiliateEnabled(v bool) *UserUpdateOne {
+	_u.mutation.SetAffiliateEnabled(v)
+	return _u
+}
+
+// SetNillableAffiliateEnabled sets the "affiliate_enabled" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableAffiliateEnabled(v *bool) *UserUpdateOne {
+	if v != nil {
+		_u.SetAffiliateEnabled(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdateOne) AddAPIKeyIDs(ids ...int64) *UserUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -2992,6 +3023,9 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if value, ok := _u.mutation.TrustReportEnabled(); ok {
 		_spec.SetField(user.FieldTrustReportEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AffiliateEnabled(); ok {
+		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

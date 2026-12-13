@@ -22,6 +22,7 @@ func NewTestUser(opts ...func(*service.User)) *service.User {
 		// The Go zero value is false, which would mean "opted out" and make
 		// fixtures silently diverge from how production loads a user.
 		QACaptureEnabled: true,
+		AffiliateEnabled: true,
 		CreatedAt:        time.Now(),
 		UpdatedAt:        time.Now(),
 	}

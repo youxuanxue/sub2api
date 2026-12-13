@@ -255,12 +255,16 @@ export async function getById(id: number): Promise<UsageLog> {
 
 // ==================== Dashboard API ====================
 
+export const USER_DASHBOARD_STATS_TIMEOUT_MS = 60_000
+
 /**
  * Get user dashboard statistics
  * @returns Dashboard statistics for current user
  */
 export async function getDashboardStats(): Promise<UserDashboardStats> {
-  const { data } = await apiClient.get<UserDashboardStats>('/usage/dashboard/stats')
+  const { data } = await apiClient.get<UserDashboardStats>('/usage/dashboard/stats', {
+    timeout: USER_DASHBOARD_STATS_TIMEOUT_MS
+  })
   return data
 }
 

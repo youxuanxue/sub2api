@@ -96,6 +96,8 @@ export interface User {
   balance_notify_extra_emails: NotifyEmailEntry[]
   // Per-user customer console Trust & Eval report whitelist gate (default false).
   trust_report_enabled?: boolean
+  // Per-user customer console Affiliate (邀请返利) visibility gate (default true).
+  affiliate_enabled?: boolean
   subscriptions?: UserSubscription[] // User's active subscriptions
   // US-031: ISO8601 timestamp of first onboarding-tour completion (null = never seen → auto-launch).
   onboarding_tour_seen_at?: string | null
@@ -2382,6 +2384,7 @@ export interface UpdateUserRequest {
   rpm_limit?: number
   qa_capture_enabled?: boolean
   trust_report_enabled?: boolean
+  affiliate_enabled?: boolean
   status?: 'active' | 'disabled'
   allowed_groups?: number[] | null
   restrict_public_groups?: boolean

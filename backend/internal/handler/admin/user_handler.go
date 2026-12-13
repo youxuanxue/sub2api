@@ -85,6 +85,7 @@ type UpdateUserRequest struct {
 	RPMLimit           *int     `json:"rpm_limit"`
 	QACaptureEnabled   *bool    `json:"qa_capture_enabled"`
 	TrustReportEnabled *bool    `json:"trust_report_enabled"`
+	AffiliateEnabled   *bool    `json:"affiliate_enabled"`
 	Status             string   `json:"status" binding:"omitempty,oneof=active disabled"`
 	AllowedGroups      *[]int64 `json:"allowed_groups"`
 	// GroupRates 用户专属分组倍率配置
@@ -371,6 +372,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 		RPMLimit:           req.RPMLimit,
 		QACaptureEnabled:   req.QACaptureEnabled,
 		TrustReportEnabled: req.TrustReportEnabled,
+		AffiliateEnabled:   req.AffiliateEnabled,
 		Status:             req.Status,
 		AllowedGroups:      req.AllowedGroups,
 		GroupRates:         req.GroupRates,

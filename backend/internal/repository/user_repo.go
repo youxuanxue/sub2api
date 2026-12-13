@@ -322,6 +322,9 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	if fields.TrustReportEnabled {
 		updateOp = updateOp.SetTrustReportEnabled(userIn.TrustReportEnabled)
 	}
+	if fields.AffiliateEnabled {
+		updateOp = updateOp.SetAffiliateEnabled(userIn.AffiliateEnabled)
+	}
 	if fields.Status {
 		updateOp = updateOp.SetStatus(userIn.Status)
 	}
@@ -1713,6 +1716,7 @@ func applyUserEntityToService(dst *service.User, src *dbent.User) {
 	// create result so admin Create responses match the persisted row.
 	dst.QACaptureEnabled = src.QaCaptureEnabled
 	dst.TrustReportEnabled = src.TrustReportEnabled
+	dst.AffiliateEnabled = src.AffiliateEnabled
 }
 
 func userSignupSourceOrDefault(signupSource string) string {

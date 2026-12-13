@@ -3,9 +3,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AffiliateView from '../AffiliateView.vue'
 
-const { copyToClipboard, getAffiliateDetail } = vi.hoisted(() => ({
+const { copyToClipboard, getAffiliateDetail, replace, authState, appState } = vi.hoisted(() => ({
   copyToClipboard: vi.fn(),
   getAffiliateDetail: vi.fn(),
+  replace: vi.fn(),
+  authState: {
+    isAdmin: false,
+    user: { id: 1, role: 'user', affiliate_enabled: true } as { id: number; role: string; affiliate_enabled?: boolean } | null,
+  },
+  appState: {
+    publicSettingsLoaded: true,
+    cachedPublicSettings: { affiliate_enabled: true } as { affiliate_enabled?: boolean } | null,
+  },
+}))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({
+    replace,
+  }),
 }))
 
 vi.mock('@/api/user', () => ({
@@ -17,6 +32,12 @@ vi.mock('@/api/user', () => ({
 
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
+    get publicSettingsLoaded() {
+      return appState.publicSettingsLoaded
+    },
+    get cachedPublicSettings() {
+      return appState.cachedPublicSettings
+    },
     showError: vi.fn(),
     showSuccess: vi.fn(),
   }),
@@ -24,6 +45,12 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
+    get isAdmin() {
+      return authState.isAdmin
+    },
+    get user() {
+      return authState.user
+    },
     refreshUser: vi.fn(),
   }),
 }))
@@ -47,6 +74,10 @@ describe('AffiliateView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    authState.isAdmin = false
+    authState.user = { id: 1, role: 'user', affiliate_enabled: true }
+    appState.publicSettingsLoaded = true
+    appState.cachedPublicSettings = { affiliate_enabled: true }
     copyToClipboard.mockResolvedValue(true)
     getAffiliateDetail.mockResolvedValue({
       user_id: 1,
@@ -112,5 +143,23 @@ describe('AffiliateView', () => {
       `${window.location.origin}/register?aff=${encodeURIComponent(affiliateCode)}`,
       'affiliate.linkCopied',
     )
+  })
+
+  it('redirects to /dashboard without fetching affiliate details when per-user affiliate_enabled is false', async () => {
+    authState.user = { id: 88, role: 'user', affiliate_enabled: false }
+
+    mount(AffiliateView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<main><slot /></main>' },
+          Icon: true,
+        },
+      },
+    })
+
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith('/dashboard')
+    expect(getAffiliateDetail).not.toHaveBeenCalled()
   })
 })

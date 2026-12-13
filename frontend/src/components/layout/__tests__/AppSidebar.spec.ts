@@ -95,6 +95,14 @@ describe('AppSidebar subscription feature flag', () => {
     expect(componentSource).toContain("new Set(['trust', 'admin-trust'])")
   })
 
+  it('gates /affiliate behind both global FeatureFlags.affiliate and per-user affiliate_enabled !== false', () => {
+    expect(componentSource).toContain('const flagGlobalAffiliate = makeSidebarFlag(FeatureFlags.affiliate)')
+    expect(componentSource).toContain(
+      'const flagAffiliate = () => flagGlobalAffiliate() && authStore.user?.affiliate_enabled !== false',
+    )
+    expect(componentSource).toMatch(/path: '\/affiliate'[^\n]*featureFlag: flagAffiliate/)
+  })
+
   it('derives the purchase entry label from the site billing mode', () => {
     expect(componentSource).toContain("import { resolveSiteBillingMode } from '@/utils/siteBillingMode'")
     expect(componentSource).toMatch(/case 'recharge_only':\s*return t\('nav\.recharge'\)/)

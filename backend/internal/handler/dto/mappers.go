@@ -34,6 +34,7 @@ func UserFromServiceShallow(u *service.User) *User {
 		OnboardingTourSeenAt:       u.OnboardingTourSeenAt,
 		RPMLimit:                   u.RPMLimit,
 		TrustReportEnabled:         u.TrustReportEnabled,
+		AffiliateEnabled:           u.AffiliateEnabled,
 		DeletedAt:                  u.DeletedAt,
 	}
 }

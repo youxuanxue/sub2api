@@ -98,6 +98,44 @@
             </p>
           </div>
         </div>
+
+        <div class="space-y-3 py-4">
+          <div class="flex items-center justify-between gap-4">
+            <label class="input-label mb-0">
+              {{ t('admin.users.form.affiliateEnabled') }}
+            </label>
+            <Toggle
+              v-model="enableAffiliate"
+              :aria-label="t('admin.users.bulkLimits.enableAffiliate')"
+              data-test="enable-affiliate"
+            />
+          </div>
+          <div v-if="enableAffiliate" class="space-y-1.5">
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="affiliateValue ? 'btn-primary' : 'btn-secondary'"
+                data-test="affiliate-on"
+                @click="affiliateValue = true"
+              >
+                {{ t('admin.users.bulkLimits.affiliateOn') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="!affiliateValue ? 'btn-primary' : 'btn-secondary'"
+                data-test="affiliate-off"
+                @click="affiliateValue = false"
+              >
+                {{ t('admin.users.bulkLimits.affiliateOff') }}
+              </button>
+            </div>
+            <p class="input-hint">
+              {{ t('admin.users.form.affiliateEnabledHint') }}
+            </p>
+          </div>
+        </div>
       </div>
 
       <p v-if="hasInvalidValue" class="text-sm text-red-600 dark:text-red-400">
@@ -152,9 +190,11 @@ const appStore = useAppStore()
 const enableConcurrency = ref(false)
 const enableRPMLimit = ref(false)
 const enableTrustReport = ref(false)
+const enableAffiliate = ref(false)
 const concurrencyValue = ref<string | number>('')
 const rpmLimitValue = ref<string | number>('')
 const trustReportValue = ref(true)
+const affiliateValue = ref(true)
 const submitting = ref(false)
 const MAX_BATCH_USER_IDS = 500
 
@@ -180,7 +220,7 @@ const hasLimitsUpdate = computed(() =>
   || (parsedRPMLimit.value !== undefined && parsedRPMLimit.value !== null)
 )
 const hasUpdate = computed(() =>
-  hasLimitsUpdate.value || enableTrustReport.value
+  hasLimitsUpdate.value || enableTrustReport.value || enableAffiliate.value
 )
 const selectionTooLarge = computed(() => props.selectedIds.length > MAX_BATCH_USER_IDS)
 const canSubmit = computed(() =>
@@ -195,9 +235,11 @@ const reset = () => {
   enableConcurrency.value = false
   enableRPMLimit.value = false
   enableTrustReport.value = false
+  enableAffiliate.value = false
   concurrencyValue.value = ''
   rpmLimitValue.value = ''
   trustReportValue.value = true
+  affiliateValue.value = true
   submitting.value = false
 }
 
@@ -237,6 +279,13 @@ const handleSubmit = async () => {
         : t('admin.users.bulkLimits.trustReportDisabledValue')
     )
   }
+  if (enableAffiliate.value) {
+    fields.push(
+      affiliateValue.value
+        ? t('admin.users.bulkLimits.affiliateEnabledValue')
+        : t('admin.users.bulkLimits.affiliateDisabledValue')
+    )
+  }
 
   const confirmed = window.confirm(
     t('admin.users.bulkLimits.confirm', {
@@ -259,6 +308,13 @@ const handleSubmit = async () => {
         trust_report_enabled: trustReportValue.value
       })
       affected = Math.max(affected, trustResult.affected)
+    }
+    if (enableAffiliate.value) {
+      const affiliateResult = await adminAPI.users.batchUpdateAffiliate({
+        user_ids: [...props.selectedIds],
+        affiliate_enabled: affiliateValue.value
+      })
+      affected = Math.max(affected, affiliateResult.affected)
     }
     appStore.showSuccess(
       t('admin.users.bulkLimits.success', { count: affected })

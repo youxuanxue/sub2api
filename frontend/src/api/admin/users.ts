@@ -65,6 +65,15 @@ export interface BatchUpdateUserTrustReportResponse {
   affected: number
 }
 
+export interface BatchUpdateUserAffiliateRequest {
+  user_ids: number[]
+  affiliate_enabled: boolean
+}
+
+export interface BatchUpdateUserAffiliateResponse {
+  affected: number
+}
+
 /**
  * List all users with pagination
  * @param page - Page number (default: 1)
@@ -464,6 +473,19 @@ export async function batchUpdateTrustReport(
   return data
 }
 
+/**
+ * Batch update per-user Affiliate customer console visibility switch
+ */
+export async function batchUpdateAffiliate(
+  request: BatchUpdateUserAffiliateRequest
+): Promise<BatchUpdateUserAffiliateResponse> {
+  const { data } = await apiClient.post<BatchUpdateUserAffiliateResponse>(
+    '/admin/users/batch-affiliate',
+    request
+  )
+  return data
+}
+
 export const usersAPI = {
   list,
   getById,
@@ -474,6 +496,7 @@ export const usersAPI = {
   updateConcurrency,
   batchUpdateLimits,
   batchUpdateTrustReport,
+  batchUpdateAffiliate,
   findBlacklistedEmailUsers,
   batchDisable,
   toggleStatus,

@@ -199,6 +199,9 @@ func (h *UserHandler) GetAffiliate(c *gin.Context) {
 		response.Unauthorized(c, "User not authenticated")
 		return
 	}
+	if !h.ensureUserAffiliateConsoleAccess(c, subject.UserID) {
+		return
+	}
 
 	detail, err := h.affiliateService.GetAffiliateDetail(c.Request.Context(), subject.UserID)
 	if err != nil {
@@ -214,6 +217,9 @@ func (h *UserHandler) TransferAffiliateQuota(c *gin.Context) {
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if !h.ensureUserAffiliateConsoleAccess(c, subject.UserID) {
 		return
 	}
 

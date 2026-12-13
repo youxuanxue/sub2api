@@ -60900,6 +60900,7 @@ type UserMutation struct {
 	traj_export_enabled           *bool
 	qa_capture_enabled            *bool
 	trust_report_enabled          *bool
+	affiliate_enabled             *bool
 	clearedFields                 map[string]struct{}
 	api_keys                      map[int64]struct{}
 	removedapi_keys               map[int64]struct{}
@@ -62299,6 +62300,42 @@ func (m *UserMutation) ResetTrustReportEnabled() {
 	m.trust_report_enabled = nil
 }
 
+// SetAffiliateEnabled sets the "affiliate_enabled" field.
+func (m *UserMutation) SetAffiliateEnabled(b bool) {
+	m.affiliate_enabled = &b
+}
+
+// AffiliateEnabled returns the value of the "affiliate_enabled" field in the mutation.
+func (m *UserMutation) AffiliateEnabled() (r bool, exists bool) {
+	v := m.affiliate_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAffiliateEnabled returns the old "affiliate_enabled" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldAffiliateEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAffiliateEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAffiliateEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAffiliateEnabled: %w", err)
+	}
+	return oldValue.AffiliateEnabled, nil
+}
+
+// ResetAffiliateEnabled resets all changes to the "affiliate_enabled" field.
+func (m *UserMutation) ResetAffiliateEnabled() {
+	m.affiliate_enabled = nil
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *UserMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -63035,7 +63072,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 29)
+	fields := make([]string, 0, 30)
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
@@ -63123,6 +63160,9 @@ func (m *UserMutation) Fields() []string {
 	if m.trust_report_enabled != nil {
 		fields = append(fields, user.FieldTrustReportEnabled)
 	}
+	if m.affiliate_enabled != nil {
+		fields = append(fields, user.FieldAffiliateEnabled)
+	}
 	return fields
 }
 
@@ -63189,6 +63229,8 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.QaCaptureEnabled()
 	case user.FieldTrustReportEnabled:
 		return m.TrustReportEnabled()
+	case user.FieldAffiliateEnabled:
+		return m.AffiliateEnabled()
 	}
 	return nil, false
 }
@@ -63256,6 +63298,8 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldQaCaptureEnabled(ctx)
 	case user.FieldTrustReportEnabled:
 		return m.OldTrustReportEnabled(ctx)
+	case user.FieldAffiliateEnabled:
+		return m.OldAffiliateEnabled(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -63467,6 +63511,13 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTrustReportEnabled(v)
+		return nil
+	case user.FieldAffiliateEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAffiliateEnabled(v)
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
@@ -63723,6 +63774,9 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldTrustReportEnabled:
 		m.ResetTrustReportEnabled()
+		return nil
+	case user.FieldAffiliateEnabled:
+		m.ResetAffiliateEnabled()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)

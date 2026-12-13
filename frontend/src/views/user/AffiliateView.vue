@@ -1,5 +1,5 @@
 <template>
-    <div class="space-y-6">
+    <div v-if="hasAffiliateAccess" class="space-y-6">
       <div v-if="loading" class="flex justify-center py-12">
         <div
           class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
@@ -138,7 +138,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import userAPI from '@/api/user'
@@ -150,6 +151,7 @@ import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
 const { t } = useI18n()
+const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const { copyToClipboard } = useClipboard()
@@ -157,6 +159,16 @@ const { copyToClipboard } = useClipboard()
 const loading = ref(true)
 const transferring = ref(false)
 const detail = ref<UserAffiliateDetail | null>(null)
+
+const hasAffiliateAccess = computed(() => {
+  if (!authStore.isAdmin && authStore.user?.affiliate_enabled === false) {
+    return false
+  }
+  if (appStore.publicSettingsLoaded && appStore.cachedPublicSettings?.affiliate_enabled === false) {
+    return false
+  }
+  return true
+})
 
 const inviteLink = computed(() => {
   if (!detail.value) return ''
@@ -177,12 +189,21 @@ function formatCount(value: number): string {
 }
 
 async function loadAffiliateDetail(silent = false): Promise<void> {
+  if (!hasAffiliateAccess.value) {
+    void router?.replace('/dashboard')
+    return
+  }
   if (!silent) {
     loading.value = true
   }
   try {
     detail.value = await userAPI.getAffiliateDetail()
-  } catch (error) {
+  } catch (error: any) {
+    const status = error?.response?.status ?? error?.status
+    if (status === 401 || status === 403) {
+      void router?.replace('/dashboard')
+      return
+    }
     appStore.showError(extractApiErrorMessage(error, t('affiliate.loadFailed')))
   } finally {
     if (!silent) {
@@ -218,7 +239,21 @@ async function transferQuota(): Promise<void> {
   }
 }
 
+watch(
+  () => [authStore.isAdmin, authStore.user?.affiliate_enabled, appStore.publicSettingsLoaded, appStore.cachedPublicSettings?.affiliate_enabled] as const,
+  () => {
+    if (!hasAffiliateAccess.value) {
+      void router?.replace('/dashboard')
+    }
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
+  if (!hasAffiliateAccess.value) {
+    void router?.replace('/dashboard')
+    return
+  }
   void loadAffiliateDetail()
 })
 </script>

@@ -519,6 +519,11 @@ export default {
         trustReportOff: '关闭隐藏',
         trustReportEnabledValue: '评测与可信：开放',
         trustReportDisabledValue: '评测与可信：关闭',
+        enableAffiliate: '修改「邀请返利」入口可见性',
+        affiliateOn: '开启展示',
+        affiliateOff: '关闭隐藏',
+        affiliateEnabledValue: '邀请返利入口：开启',
+        affiliateDisabledValue: '邀请返利入口：关闭',
         unlimited: '不限制',
         nonNegativeInteger: '请输入非负整数。',
         apply: '应用限制',
@@ -660,7 +665,9 @@ export default {
         qaCaptureEnabled: 'QA 采集',
         qaCaptureEnabledHint: '关闭后，即使站点级 QA 采集开启，也不会持久化该用户网关流量的请求/响应正文与 QA blob',
         trustReportEnabled: '开放「评测与可信」报告',
-        trustReportEnabledHint: '默认关闭（白名单制）；开启后该客户登录后台可在左侧菜单查看五维质检报告，建议仅对终端客户开放，对下游中转客户保持关闭'
+        trustReportEnabledHint: '默认关闭（白名单制）；开启后该客户登录后台可在左侧菜单查看五维质检报告，建议仅对终端客户开放，对下游中转客户保持关闭',
+        affiliateEnabled: '邀请返利入口',
+        affiliateEnabledHint: '默认开启（仅在站点级「邀请返利」总开关开启时生效）；关闭后该用户控制台隐藏「邀请返利」菜单与页面，适合企业/ToB 客户'
       },
       adjustBalance: '调整余额',
       adjustConcurrency: '调整并发数',

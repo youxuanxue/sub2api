@@ -489,6 +489,25 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
+  // 邀请返利入口同时受站点级 affiliate_enabled 与用户级 affiliate_enabled 控制（默认 true）。
+  if (to.path === '/affiliate') {
+    if (!authStore.isAdmin && authStore.user?.affiliate_enabled === false) {
+      next('/dashboard')
+      return
+    }
+    if (!appStore.publicSettingsLoaded) {
+      try {
+        await appStore.fetchPublicSettings()
+      } catch (error) {
+        console.warn('Failed to load public settings in route guard', error)
+      }
+    }
+    if (appStore.publicSettingsLoaded && appStore.cachedPublicSettings?.affiliate_enabled === false) {
+      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      return
+    }
+  }
+
   // 简易模式下限制访问某些页面
   if (authStore.isSimpleMode) {
     const restrictedPaths = [

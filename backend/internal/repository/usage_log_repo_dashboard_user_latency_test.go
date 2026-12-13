@@ -25,21 +25,25 @@ func TestGetUserDashboardStats_UsesTodayGatewayLatencyForLatencyCard(t *testing.
 		WithArgs(userID, service.StatusActive).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(int64(1)))
 
-	mock.ExpectQuery("avg_gateway_latency_ms").
+	mock.ExpectQuery("hist_requests").
 		WithArgs(userID, today).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"total_requests", "total_input_tokens", "total_output_tokens",
-			"total_cache_creation_tokens", "total_cache_read_tokens", "total_cost",
-			"total_actual_cost", "avg_duration_ms", "avg_gateway_latency_ms",
-		}).AddRow(int64(2), int64(10), int64(20), int64(0), int64(0), 1.0, 1.0, 13680.0, 42.0))
+			"hist_requests", "hist_input_tokens", "hist_output_tokens",
+			"hist_cache_creation_tokens", "hist_cache_read_tokens", "hist_cost",
+			"hist_actual_cost", "hist_duration_sum_ms", "hist_duration_count",
+		}).AddRow(int64(1), int64(5), int64(10), int64(0), int64(0), 0.5, 0.5, int64(20000), int64(1)))
+
+	mock.ExpectQuery("FROM usage_logs ul LEFT JOIN groups g ON g.id = ul.group_id").
+		WithArgs(userID, today).
+		WillReturnRows(sqlmock.NewRows([]string{"platform", "requests", "tokens", "actual_cost"}))
 
 	mock.ExpectQuery("today_requests").
 		WithArgs(userID, today).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"today_requests", "today_input_tokens", "today_output_tokens",
 			"today_cache_creation_tokens", "today_cache_read_tokens", "today_cost",
-			"today_actual_cost",
-		}).AddRow(int64(1), int64(5), int64(10), int64(0), int64(0), 0.5, 0.5))
+			"today_actual_cost", "today_duration_sum_ms", "today_duration_count", "avg_gateway_latency_ms",
+		}).AddRow(int64(1), int64(5), int64(10), int64(0), int64(0), 0.5, 0.5, int64(7360), int64(1), 42.0))
 
 	mock.ExpectQuery("request_count").
 		WithArgs(sqlmock.AnyArg(), userID).
@@ -47,13 +51,12 @@ func TestGetUserDashboardStats_UsesTodayGatewayLatencyForLatencyCard(t *testing.
 
 	mock.ExpectQuery("FROM usage_logs ul LEFT JOIN groups g ON g.id = ul.group_id").
 		WithArgs(userID, today).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"platform", "total_requests", "total_tokens", "total_actual_cost",
-			"today_requests", "today_tokens", "today_actual_cost",
-		}))
+		WillReturnRows(sqlmock.NewRows([]string{"platform", "requests", "tokens", "actual_cost"}))
 
 	stats, err := repo.GetUserDashboardStats(context.Background(), userID)
 	require.NoError(t, err)
+	require.Equal(t, int64(2), stats.TotalRequests)
+	require.Equal(t, int64(1), stats.TodayRequests)
 	require.InDelta(t, 13680.0, stats.AverageDurationMs, 1e-9)
 	require.InDelta(t, 42.0, stats.AverageGatewayLatencyMs, 1e-9)
 	require.NoError(t, mock.ExpectationsWereMet())

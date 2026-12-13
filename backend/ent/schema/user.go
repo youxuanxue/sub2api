@@ -143,6 +143,11 @@ func (User) Fields() []ent.Field {
 		// for end customers; hidden from B2B relay resellers). Independent of public /trust toggle.
 		field.Bool("trust_report_enabled").
 			Default(false),
+
+		// TK: per-user Affiliate (邀请返利) customer console visibility gate. Default true
+		// (visible whenever global affiliate_enabled is on; toggle off for enterprise ToB accounts).
+		field.Bool("affiliate_enabled").
+			Default(true),
 	}
 }
 
