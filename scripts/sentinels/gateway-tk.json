@@ -17858,6 +17858,50 @@
     {
       "path": "backend/internal/service/antigravity_oauth_service.go",
       "must_contain": [
+        "result.refreshSubscriptionAfterOAuth(ctx, client.LoadCodeAssist)",
+        "tokenInfo.refreshSubscriptionAfterOAuth(ctx, client.LoadCodeAssist)",
+        "info.PlanType = NormalizeAntigravitySubscription(resp).PlanType"
+      ],
+      "rationale": "Both OAuth entry points must recheck the subscription using the existing proxied client after onboarding."
+    },
+    {
+      "path": "backend/internal/service/antigravity_oauth_service_test.go",
+      "must_contain": ["func TestAntigravityRefreshSubscriptionAfterOAuth("],
+      "rationale": "Preserve regression coverage for late project discovery, failures and project mismatch."
+    },
+    {
+      "path": "backend/internal/service/account.go",
+      "must_contain": [
+        "accountModelMappingRuntimeServingPlatform(accountModelMappingPlatformAntigravityOAuth)",
+        "return AntigravityOAuthModelMapping()"
+      ],
+      "rationale": "OAuth defaults must not reintroduce legacy Antigravity wires into the account mapping."
+    },
+    {
+      "path": "backend/internal/handler/admin/account_handler_tk_available_models.go",
+      "must_contain": [
+        "account.Type == service.AccountTypeOAuth && !wildcardOnly",
+        "service.MapAntigravityModel(account, id)"
+      ],
+      "rationale": "Admin account tests use actual OAuth mapping keys independently of the public catalog."
+    },
+    {
+      "path": "backend/internal/service/account_model_mapping_floor_test.go",
+      "must_contain": ["func TestAntigravityOAuthMappingForAccountTests("],
+      "rationale": "Keep bundle and gateway resolution in agreement for all OAuth subscription tiers."
+    },
+    {
+      "path": "ops/pricing/manage-account-model-mapping-runtime.py",
+      "must_contain": [
+        "scope = \"antigravity_oauth\"",
+        "if not account_ids or label != \"prod\":",
+        "raise ValueError(\"ineligible Antigravity OAuth account\")"
+      ],
+      "rationale": "Access to non-active accounts must stay restricted to explicit eligible production OAuth targets."
+    },
+    {
+      "path": "backend/internal/service/antigravity_oauth_service.go",
+      "must_contain": [
         "resolveOAuthAccountProxyURL(ctx, account, s.proxyRepo)"
       ],
       "rationale": "OAuth refresh must use the shared pinned proxy readiness gate before any credential-bearing request."

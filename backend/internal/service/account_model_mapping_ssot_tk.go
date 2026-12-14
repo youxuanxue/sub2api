@@ -383,6 +383,10 @@ func normalizeAccountModelMappingOverrideBaseURL(raw string) string {
 }
 
 func accountModelMappingForbiddenKeysByScope() map[string][]string {
+	antigravityKeys := append(
+		append(domain.AntigravityStructuralDeadModelMappingKeys(), domain.GeminiProImageModelIDs()...),
+		domain.AntigravityUnpricedModelMappingKeys()...,
+	)
 	return map[string][]string{
 		"account_override:" + normalizeAccountModelMappingOverrideScope(
 			PlatformNewAPI, newapiconstant.ChannelTypeOpenAI, newapiintegration.NVIDIABuildBaseURL,
@@ -396,17 +400,17 @@ func accountModelMappingForbiddenKeysByScope() map[string][]string {
 		"account_override:" + normalizeAccountModelMappingOverrideScope(
 			PlatformNewAPI, newapiconstant.ChannelTypeBaiduV2, newapiintegration.QianfanTokenPlanBaseURL,
 		): append([]string(nil), qianfanTokenPlanForbiddenModelMappingKeys...),
-		PlatformAnthropic: kiroExclusiveModelIDs(),
-		PlatformAntigravity: append(
-			append(domain.AntigravityStructuralDeadModelMappingKeys(), domain.GeminiProImageModelIDs()...),
-			domain.AntigravityUnpricedModelMappingKeys()...,
-		),
+		PlatformAnthropic:                           kiroExclusiveModelIDs(),
+		PlatformAntigravity:                         antigravityKeys,
+		accountModelMappingPlatformAntigravityOAuth: slices.Clone(antigravityKeys),
 	}
 }
 
 func accountModelMappingForbiddenPrefixesByScope() map[string][]string {
+	antigravityPrefixes := []string{"gpt-oss-"}
 	return map[string][]string{
-		PlatformAntigravity: {"gpt-oss-"},
+		PlatformAntigravity:                         antigravityPrefixes,
+		accountModelMappingPlatformAntigravityOAuth: slices.Clone(antigravityPrefixes),
 		// Google image surface converged to gemini-*-image; Vertex ch41 floors
 		// no longer list imagen-*. The prefix rejects a runtime replacement that
 		// would put imagen-* back after account convergence deleted it.

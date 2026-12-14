@@ -185,6 +185,8 @@ func TestAccountModelMappingFloorForOps_ExportsPolicyMetadata(t *testing.T) {
 	require.Contains(t, doc.ForbiddenModelMappingKeys[PlatformAnthropic], "claude-opus-5-5")
 	require.Contains(t, doc.ForbiddenModelMappingKeys[PlatformAnthropic], "claude-sonnet-5-5")
 	require.Contains(t, doc.ForbiddenModelMappingPrefixes[PlatformAntigravity], "gpt-oss-")
+	require.Equal(t, doc.ForbiddenModelMappingKeys[PlatformAntigravity], doc.ForbiddenModelMappingKeys[accountModelMappingPlatformAntigravityOAuth])
+	require.Equal(t, doc.ForbiddenModelMappingPrefixes[PlatformAntigravity], doc.ForbiddenModelMappingPrefixes[accountModelMappingPlatformAntigravityOAuth])
 	require.Contains(t, doc.ForbiddenModelMappingPrefixes[PlatformNewAPI], "imagen-")
 	_, hasTokenseaForbidden := doc.ForbiddenModelMappingKeys["openai_tokensea_relay"]
 	require.False(t, hasTokenseaForbidden)

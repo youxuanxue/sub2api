@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "474646f3494efc5804b39e871248a8cb3ffa19d5a73a9db94293d968d2852213",
+  "floor_sha256": "51958a15552fccc2261086562520cc44d308be7f4547804ba94b927660ea8d6b",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -537,10 +537,37 @@
         "nano-banana-pro-preview",
         "nano-pro",
         "tab_flash_lite_preview"
+      ],
+      "antigravity_oauth": [
+        "gemini-2.5-flash-image-preview",
+        "gemini-3-flash-preview",
+        "gemini-3-pro-high",
+        "gemini-3-pro-image",
+        "gemini-3-pro-image-preview",
+        "gemini-3-pro-low",
+        "gemini-3-pro-preview",
+        "gemini-3.1-flash-image-preview",
+        "gemini-3.1-pro-high",
+        "gemini-3.1-pro-preview",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.6-flash-tiered",
+        "gemini-3.7-flash",
+        "gemini-3.7-flash-high",
+        "gemini-3.7-flash-low",
+        "gemini-3.7-flash-medium",
+        "gemini-web-nano-banana-pro",
+        "nano-banana-pro",
+        "nano-banana-pro-preview",
+        "nano-pro",
+        "tab_flash_lite_preview"
       ]
     },
     "forbidden_model_mapping_prefixes": {
       "antigravity": [
+        "gpt-oss-"
+      ],
+      "antigravity_oauth": [
         "gpt-oss-"
       ],
       "newapi": [
