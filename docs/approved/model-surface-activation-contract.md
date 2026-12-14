@@ -151,3 +151,12 @@ Activation binds the observed runtime fingerprint into the reviewed plan and
 rechecks it under the same settings-table lock inside the transaction. A runtime
 replacement that changes a selected account's mapping still blocks activation;
 untargeted activation retains the no-runtime-replacement guard.
+
+Only targeted prod activation with explicit `--account-ids` and
+`--include-nonactive-antigravity-oauth` may include `inactive` or `error`
+accounts. Every selected ID must resolve to a non-deleted, non-supplier-managed
+Antigravity OAuth account in `active`, `inactive`, or `error` status. Bind the
+opt-in and account statuses to the reviewed plan and recheck eligibility and
+status under lock. Apply and rollback change only `credentials.model_mapping`,
+never account status, schedulability, or groups. Routine checks, global apply,
+and release gates remain active-only.
