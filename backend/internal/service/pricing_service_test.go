@@ -724,6 +724,20 @@ func TestBillingService_Gemini4ArgonBillsStableStandardRate(t *testing.T) {
 	}
 }
 
+func TestAntigravityOAuthIdentifiedPricing(t *testing.T) {
+	svc := &PricingService{useActiveRegistry: true}
+	for model, target := range AntigravityOAuthModelMapping() {
+		price := svc.GetIdentifiedModelPricing(model)
+		require.NotNil(t, price, model)
+		require.Equal(t, price, svc.GetIdentifiedModelPricing(target), target)
+	}
+	base := svc.GetIdentifiedModelPricing("gemini-4-hydrogen")
+	for _, suffix := range []string{"sonar", "tiered-high", "tiered-xhigh"} {
+		require.Equal(t, base, svc.GetIdentifiedModelPricing("models/gemini-4-hydrogen-"+suffix))
+	}
+	require.Nil(t, svc.GetIdentifiedModelPricing("gemini-4-hydrogen-tiered-unknown"))
+}
+
 func TestBillingService_Gemini4HydrogenBillsStandardRate(t *testing.T) {
 	svc := NewBillingService(&config.Config{}, nil)
 	tokens := UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}
