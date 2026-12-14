@@ -558,6 +558,8 @@ def _account_platform_allows_scope(account_platform: str, account_scope: str) ->
         return True
     if account_platform == "anthropic":
         return account_scope in {"kiro", "bedrock"}
+    if account_platform == "antigravity":
+        return account_scope == "antigravity_oauth"
     if account_platform == "openai":
         return account_scope in {"openai_ainzy_relay", "openai_cloudwise_relay"}
     if account_platform == "newapi":
@@ -845,6 +847,7 @@ def _mapping_manager_command(
     prod_instance_id: str | None = None,
     activation_floor_sha256: str | None = None,
     account_ids: str | None = None,
+    include_nonactive_antigravity_oauth: bool = False,
     expected_plan_sha256: str | None = None,
 ) -> list[str]:
     command = ["python3", str(MAPPING_MANAGER_PATH.relative_to(REPO_ROOT)), action]
@@ -868,6 +871,8 @@ def _mapping_manager_command(
         if action not in {"apply-accounts-dry-run", "apply-accounts"}:
             raise ValueError("account selection is only valid for account apply")
         command.extend(["--account-ids", account_ids])
+        if include_nonactive_antigravity_oauth:
+            command.append("--include-nonactive-antigravity-oauth")
     if expected_plan_sha256:
         command.extend(["--expected-plan-sha256", expected_plan_sha256])
     command.extend(["--bundle", str(bundle_path.expanduser().resolve())])
@@ -933,6 +938,8 @@ def _activation_confirm_command(args: argparse.Namespace, plan_sha256: str | Non
         command.extend(["--prod-instance-id", args.prod_instance_id])
     if getattr(args, "account_ids", None) is not None:
         command.extend(["--account-ids", args.account_ids])
+        if getattr(args, "include_nonactive_antigravity_oauth", False):
+            command.append("--include-nonactive-antigravity-oauth")
         if plan_sha256:
             command.extend(["--expected-plan-sha256", plan_sha256])
     command.extend(["--confirm", ACTIVATION_CONFIRM])
@@ -965,6 +972,9 @@ def cmd_activate(args: argparse.Namespace) -> int:
         return 2
     try:
         account_ids = getattr(args, "account_ids", None)
+        include_nonactive = getattr(args, "include_nonactive_antigravity_oauth", False)
+        if include_nonactive and not account_ids:
+            raise ActivationError("--include-nonactive-antigravity-oauth requires --account-ids")
         expected_plan_sha256 = getattr(args, "expected_plan_sha256", None)
         if expected_plan_sha256 and account_ids is None:
             raise ActivationError("--expected-plan-sha256 requires --account-ids")
@@ -994,6 +1004,7 @@ def cmd_activate(args: argparse.Namespace) -> int:
                 prod_instance_id=prod_instance_id,
                 activation_floor_sha256=context["target_floor_sha256"],
                 account_ids=account_ids,
+                include_nonactive_antigravity_oauth=include_nonactive,
             ),
             {0},
         )
@@ -1015,6 +1026,7 @@ def cmd_activate(args: argparse.Namespace) -> int:
                     prod_instance_id=prod_instance_id,
                     activation_floor_sha256=context["target_floor_sha256"],
                     account_ids=account_ids,
+                    include_nonactive_antigravity_oauth=include_nonactive,
                     expected_plan_sha256=expected_plan_sha256,
                 ),
                 {0},
@@ -1034,6 +1046,7 @@ def cmd_activate(args: argparse.Namespace) -> int:
                         prod_instance_id=prod_instance_id,
                         activation_floor_sha256=context["target_floor_sha256"],
                         account_ids=account_ids,
+                        include_nonactive_antigravity_oauth=include_nonactive,
                     ),
                     {0},
                 )
@@ -1280,6 +1293,8 @@ def build_parser() -> argparse.ArgumentParser:
     activate.add_argument("--prod-instance-id",
                           help="pin the full prod activation chain to this EC2 instance id")
     activate.add_argument("--account-ids", help="limit activation to these comma-separated prod account IDs; groups are untouched")
+    activate.add_argument("--include-nonactive-antigravity-oauth", action="store_true",
+                          help="restrict prod IDs to unmanaged Antigravity OAuth, including error and inactive")
     activate.add_argument("--expected-plan-sha256", help="required for confirmed targeted activation; digest from its dry-run")
     activate.add_argument("--confirm", help=f"write confirmation phrase: {ACTIVATION_CONFIRM}")
     activate.add_argument("--format", choices=("text", "json"), default="text")

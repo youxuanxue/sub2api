@@ -627,11 +627,8 @@ func TestAccountHandlerGetAvailableModels_GrokUsesGrokCatalog(t *testing.T) {
 	require.False(t, ids["claude-sonnet-4-6"], "grok must not fall through to Claude catalog")
 }
 
-func TestAccountHandlerGetAvailableModels_AntigravityUsesLiveCatalog(t *testing.T) {
-	floor, err := service.AccountModelMappingFloorForOps(context.Background(), "")
-	require.NoError(t, err)
-	mapping, ok := floor.Platforms[service.PlatformAntigravity]
-	require.True(t, ok, "antigravity floor must be exported by the model_mapping SSOT")
+func TestAccountHandlerGetAvailableModels_AntigravityUsesOAuthMapping(t *testing.T) {
+	mapping := service.AntigravityOAuthModelMapping()
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
@@ -663,10 +660,7 @@ func TestAccountHandlerGetAvailableModels_AntigravityUsesLiveCatalog(t *testing.
 	require.Equal(t, service.AntigravityDefaultTestModelID, resp.Data[0].ID,
 		"antigravity chat probe default must be first")
 	ids := modelIDSet(resp.Data)
-	require.ElementsMatch(t,
-		service.ServableClientFacingIDs(context.Background(), service.PlatformAntigravity, nil, nil),
-		availableModelIDs(resp.Data),
-		"antigravity admin test must expose the current live catalog SSOT")
+	require.ElementsMatch(t, sortedModelMappingKeys(mapping), availableModelIDs(resp.Data))
 	require.False(t, ids["gpt-oss-120b-medium"], "antigravity admin test must not offer gpt-oss")
 }
 
@@ -820,6 +814,14 @@ func TestAccountHandlerGetAvailableModels_Antigravity(t *testing.T) {
 					got := make([]string, 0, len(resp.Data))
 					for _, model := range resp.Data {
 						got = append(got, model.ID)
+					}
+					if accountType == service.AccountTypeOAuth && tc.forbidCustom {
+						require.Equal(t, []string{customID}, got)
+						return
+					}
+					if accountType == service.AccountTypeOAuth && !antigravityMappingIsWildcardOnly(&svc.account) {
+						require.ElementsMatch(t, sortedModelMappingKeys(service.AntigravityOAuthModelMapping()), got)
+						return
 					}
 					if tc.wantCatalog {
 						require.ElementsMatch(t, defaults, got)

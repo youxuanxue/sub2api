@@ -32,7 +32,7 @@ func TestAntigravityQuotaExhaustedSwitch(t *testing.T) {
 			cache.entries["session"] = account.ID
 			if tc.preInjected {
 				account.Extra[modelRateLimitsKey] = map[string]any{
-					"gemini-3.8-flash-high": map[string]any{"rate_limit_reset_at": time.Now().Add(time.Minute).UTC().Format(time.RFC3339)},
+					"gemini-3.8-flash-tiered": map[string]any{"rate_limit_reset_at": time.Now().Add(time.Minute).UTC().Format(time.RFC3339)},
 				}
 			}
 			upstream := &queuedHTTPUpstreamStub{}

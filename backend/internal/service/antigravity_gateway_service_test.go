@@ -676,7 +676,7 @@ func TestAntigravityGatewayService_ForwardGemini_ModelRateLimitTriggersFailover(
 		},
 		Extra: map[string]any{
 			modelRateLimitsKey: map[string]any{
-				"gemini-3.8-flash-high": map[string]any{
+				AntigravityOAuthModelMapping()["gemini-3.8-flash"]: map[string]any{
 					"rate_limit_reset_at": futureResetAt,
 				},
 			},
@@ -788,7 +788,7 @@ func TestAntigravityGatewayService_ForwardGemini_StickySessionForceCacheBilling(
 		},
 		Extra: map[string]any{
 			modelRateLimitsKey: map[string]any{
-				"gemini-3.8-flash-high": map[string]any{
+				AntigravityOAuthModelMapping()["gemini-3.8-flash"]: map[string]any{
 					"rate_limit_reset_at": futureResetAt,
 				},
 			},

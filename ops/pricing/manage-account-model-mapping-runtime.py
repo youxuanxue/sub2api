@@ -105,6 +105,8 @@ BUNDLE_SCHEMA_VERSION = _BUNDLE.SCHEMA_VERSION
 DEFAULT_RUNTIME_TARGET = "prod"
 
 _ACCOUNT_MAPPING_PROPERTIES_SQL = {
+    "status": "a.status",
+    "schedulable": "a.schedulable",
     "name": "a.name",
     "platform": "a.platform",
     "type": "a.type",
@@ -128,8 +130,6 @@ SELECT jsonb_build_object(
     SELECT jsonb_agg(jsonb_build_object(
       'id', a.id,
       {_ACCOUNT_MAPPING_PROPERTIES_PAIRS_SQL},
-      'status', a.status,
-      'schedulable', a.schedulable,
       'model_mapping', a.credentials->'model_mapping'
     ) ORDER BY a.platform, a.id)
     FROM accounts a
@@ -284,8 +284,16 @@ def _load_ssm_execution():
     spec.loader.exec_module(mod)
     return mod
 
-def _run_check_sql_json(region: str, instance_id: str, label: str) -> dict[str, Any]:
-    sql_b64 = base64.b64encode(ACCOUNT_MODEL_MAPPING_CHECK_SQL.encode("utf-8")).decode("ascii")
+def _run_check_sql_json(region: str, instance_id: str, label: str, oauth_ids: list[int] | None = None) -> dict[str, Any]:
+    sql = ACCOUNT_MODEL_MAPPING_CHECK_SQL
+    if oauth_ids:
+        ids = ",".join(str(int(i)) for i in oauth_ids)
+        sql = sql.replace("a.status = 'active'", (
+            f"a.id IN ({ids}) AND a.platform = 'antigravity' AND a.type = 'oauth' "
+            "AND a.status IN ('active', 'inactive', 'error') "
+            "AND NOT COALESCE(a.extra ? 'supplier_source_id', false)"
+        ))
+    sql_b64 = base64.b64encode(sql.encode("utf-8")).decode("ascii")
     shell = (
         "set -euo pipefail\n"
         f"PSQL=\"{PSQL}\"\n"
@@ -591,6 +599,9 @@ def _desired_mapping_for_account(
             return mapping, _BUNDLE.account_override_scope(override)
 
     scope = _account_scope(row)
+    if (scope == "antigravity" and row.get("type") == "oauth"
+            and "antigravity_oauth" in floor.get("platforms", {})):
+        scope = "antigravity_oauth"
     if scope == "newapi":
         ct = str(row.get("channel_type") or "").strip()
         if ct == "41":
@@ -889,8 +900,19 @@ def _collect_apply_plan(
     instance_id: str,
     activation_floor_sha256: str | None = None,
     account_ids: list[int] | None = None,
+    include_nonactive_antigravity_oauth: bool = False,
 ) -> dict[str, Any]:
-    bundle = _run_check_sql_json(region, instance_id, label)
+    if include_nonactive_antigravity_oauth:
+        if not account_ids or label != "prod":
+            raise ValueError("non-active Antigravity OAuth requires explicit prod account IDs")
+        bundle = _run_check_sql_json(region, instance_id, label, account_ids)
+        for row in bundle.get("accounts") or []:
+            if (row.get("platform") != "antigravity" or row.get("type") != "oauth"
+                    or row.get("status") not in ("active", "inactive", "error")
+                    or row.get("supplier_source_id_present") is not False):
+                raise ValueError("ineligible Antigravity OAuth account")
+    else:
+        bundle = _run_check_sql_json(region, instance_id, label)
     runtime_raw = bundle.get("runtime_setting")
     runtime_present = runtime_raw is not None and str(runtime_raw).strip() != ""
     if activation_floor_sha256 and runtime_present and account_ids is None:
@@ -988,6 +1010,8 @@ def _collect_apply_plan(
     if account_ids is not None:
         result["targeted"] = True
         result["requested_ids"] = account_ids
+        if include_nonactive_antigravity_oauth:
+            result["include_nonactive_antigravity_oauth"] = True
         result["found_ids"] = found_ids
         result["missing_ids"] = missing_ids
         result["already_compliant_ids"] = sorted(already_compliant_ids)
@@ -1065,6 +1089,8 @@ def _compute_plan_sha256(plan: dict[str, Any]) -> str:
         ],
         "group_changes": [],
     }
+    if plan.get("include_nonactive_antigravity_oauth"):
+        digest_input["include_nonactive_antigravity_oauth"] = True
     if plan.get("activation_runtime_md5"):
         digest_input["activation_runtime_md5"] = plan["activation_runtime_md5"]
     raw = canonical_json(digest_input)
@@ -1098,12 +1124,17 @@ def _render_targeted_apply_sql(plan: dict[str, Any]) -> str:
         if set(properties) != set(_ACCOUNT_MAPPING_PROPERTIES_SQL):
             raise ValueError("targeted apply requires all observed account mapping properties")
         properties_b64 = _json_b64(properties)
+        status_guard = "status = 'active'"
+        if plan.get("include_nonactive_antigravity_oauth"):
+            status_guard = ("a.platform = 'antigravity' AND a.type = 'oauth' "
+                            "AND a.status IN ('active','inactive','error') "
+                            "AND NOT COALESCE(a.extra ? 'supplier_source_id', false)")
         lines.extend([
             f"DO $tk_targeted_{account_id}$ DECLARE changed bigint; BEGIN ",
             "UPDATE accounts a SET credentials = COALESCE(credentials, '{}'::jsonb) "
             f"|| convert_from(decode('{payload_b64}', 'base64'), 'UTF8')::jsonb, "
             "updated_at = NOW() "
-            f"WHERE id = {account_id} AND deleted_at IS NULL AND status = 'active' "
+            f"WHERE id = {account_id} AND deleted_at IS NULL AND {status_guard} "
             f"AND jsonb_build_object({_ACCOUNT_MAPPING_PROPERTIES_PAIRS_SQL}) = "
             f"convert_from(decode('{properties_b64}', 'base64'), 'UTF8')::jsonb "
             f"AND COALESCE(credentials->'model_mapping','null'::jsonb) = "
@@ -1727,6 +1758,9 @@ def cmd_apply_accounts(args) -> int:
         if args.target.strip().lower() in {"all", "all-deployable-and-prod"}:
             fail("--account-ids requires a single explicit target (prod), not all-deployable-and-prod")
 
+    include_nonactive = getattr(args, "include_nonactive_antigravity_oauth", False)
+    if include_nonactive and (not account_ids or args.target != "prod"):
+        fail("--include-nonactive-antigravity-oauth requires --target prod and --account-ids")
     targets = _resolve_apply_targets(
         args.target,
         prod_instance_id=getattr(args, "prod_instance_id", None),
@@ -1740,7 +1774,7 @@ def cmd_apply_accounts(args) -> int:
     errors: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=max(1, args.parallel)) as ex:
         futs = {
-            ex.submit(_collect_apply_plan, *t, activation_floor_sha256, account_ids): t
+            ex.submit(_collect_apply_plan, *t, activation_floor_sha256, account_ids, include_nonactive): t
             for t in targets
         }
         for fut in as_completed(futs):
@@ -1777,7 +1811,7 @@ def cmd_apply_accounts(args) -> int:
         if missing:
             report["errors"].append({
                 "target": plan.get("target"),
-                "error": f"active accounts not found: {','.join(str(i) for i in missing)}",
+                "error": f"{'eligible OAuth' if include_nonactive else 'active'} accounts not found: {','.join(str(i) for i in missing)}",
                 "missing_ids": missing,
             })
             print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -2878,6 +2912,35 @@ def cmd_selftest(_args) -> int:
     else:
         raise AssertionError("non-integer --account-ids accepted")
 
+    # Non-active rows are only eligible for the explicit OAuth operation.
+    original_reader = globals()["_run_check_sql_json"]
+    oauth = {"id": 20, "platform": "antigravity", "type": "oauth", "status": "error",
+             "supplier_source_id_present": False, "schedulable": False, "model_mapping": {}}
+    globals()["_run_check_sql_json"] = lambda *args: {"accounts": [oauth]}
+    try:
+        def oauth_plan():
+            return _collect_apply_plan("prod", "test-region", "i-test", account_ids=[20],
+                                       include_nonactive_antigravity_oauth=True)
+
+        error_plan = oauth_plan()
+        assert error_plan["changed_ids"] == [20] and not error_plan["group_changes"]
+        sql = _render_targeted_apply_sql(error_plan)
+        assert "a.status IN ('active','inactive','error')" in sql and "a.type = 'oauth'" in sql
+        oauth["status"] = "inactive"
+        assert _compute_plan_sha256(error_plan) != _compute_plan_sha256(oauth_plan())
+        for key, value in (("type", "apikey"), ("platform", "gemini"),
+                           ("supplier_source_id_present", True), ("status", "unknown")):
+            previous, oauth[key] = oauth[key], value
+            try:
+                oauth_plan()
+            except ValueError as exc:
+                assert "ineligible" in str(exc)
+            else:
+                raise AssertionError(f"accepted ineligible {key}")
+            oauth[key] = previous
+    finally:
+        globals()["_run_check_sql_json"] = original_reader
+
     # --- Targeted apply: selection, no-op, unrelated/group exclusion ---
     targeted_accounts = [
         {"id": 10, "name": "acc-10", "platform": "openai", "type": "oauth",
@@ -3322,6 +3385,8 @@ def _build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("apply-accounts", help="explicitly apply reviewed SSOT diffs to live accounts")
     sp.add_argument("--target", required=True, help="prod, cn-prod, or all")
     sp.add_argument("--account-ids", help="comma-separated positive account IDs for targeted apply (single explicit target only)")
+    sp.add_argument("--include-nonactive-antigravity-oauth", action="store_true",
+                    help="restrict prod IDs to unmanaged Antigravity OAuth, including error and inactive")
     sp.add_argument("--expected-plan-sha256", help="required in targeted mode for non-dry-run; must match recomputed plan digest")
     sp.add_argument("--confirm", help=f"required for writes: {APPLY_CONFIRM}")
     sp.add_argument("--dry-run", action="store_true", help="print the planned account/group changes without writing")

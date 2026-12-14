@@ -50,6 +50,9 @@ func TestCompositeAnthropicWithMixedAntigravityStaysSingleTarget(t *testing.T) {
 	ctx := WithCompositeRouteDecision(context.Background(), decision)
 	require.Equal(t, CompositeRouteSourceAccount, ctx.Value(ctxkey.CompositeRouteSource))
 	svc := &GatewayService{}
+	require.False(t, svc.isModelSupportedByAccountWithContext(ctx, &antigravity, model),
+		"OAuth defaults do not supply Claude even when mixed scheduling is enabled")
+	antigravity.Credentials = map[string]any{"model_mapping": map[string]any{model: model}}
 	require.True(t, svc.isModelSupportedByAccountWithContext(ctx, &antigravity, model),
 		"混合调度展开的 antigravity 账号按映射判定可服务，不被归属层级否决")
 

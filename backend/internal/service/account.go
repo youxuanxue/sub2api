@@ -784,6 +784,21 @@ func (a *Account) SharedSnapshotCurrent() bool {
 }
 
 func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]string {
+	if a.Platform == PlatformAntigravity && a.Type == AccountTypeOAuth {
+		explicit := stringMappingFromRaw(a.Credentials["model_mapping"])
+		for key, value := range explicit {
+			if strings.TrimSpace(key) == "" || strings.TrimSpace(value) == "" {
+				delete(explicit, key)
+			}
+		}
+		if len(explicit) > 0 {
+			return explicit
+		}
+		if runtime := accountModelMappingRuntimeServingPlatform(accountModelMappingPlatformAntigravityOAuth); len(runtime) > 0 {
+			return cloneStringMap(runtime)
+		}
+		return AntigravityOAuthModelMapping()
+	}
 	if a.Credentials == nil {
 		// Antigravity 平台使用默认映射
 		if a.Platform == domain.PlatformAntigravity {

@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "983d31866649ea096817c76b6859a476dc014321a4c7b2ea4a16145e88dff089",
+  "floor_sha256": "474646f3494efc5804b39e871248a8cb3ffa19d5a73a9db94293d968d2852213",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -44,6 +44,29 @@
         "gemini-4-neon-xhigh": "gemini-4-neon-xhigh",
         "nano-2": "gemini-3.1-flash-image",
         "nano-banana-2": "gemini-3.1-flash-image"
+      },
+      "antigravity_oauth": {
+        "gemini-3-flash": "gemini-3-flash",
+        "gemini-3.1-flash-image": "gemini-3.1-flash-image",
+        "gemini-3.8-flash": "gemini-3.8-flash-tiered",
+        "gemini-4-carbon": "gemini-4-carbon-medium",
+        "gemini-4-carbon-high": "gemini-4-carbon-high",
+        "gemini-4-carbon-low": "gemini-4-carbon-low",
+        "gemini-4-carbon-medium": "gemini-4-carbon-medium",
+        "gemini-4-hydrogen": "gemini-4-hydrogen-medium",
+        "gemini-4-hydrogen-high": "gemini-4-hydrogen-high",
+        "gemini-4-hydrogen-low": "gemini-4-hydrogen-low",
+        "gemini-4-hydrogen-medium": "gemini-4-hydrogen-medium",
+        "gemini-4-hydrogen-sonar": "gemini-4-hydrogen-sonar",
+        "gemini-4-hydrogen-tiered-high": "gemini-4-hydrogen-tiered-high",
+        "gemini-4-hydrogen-tiered-xhigh": "gemini-4-hydrogen-tiered-xhigh",
+        "gemini-4-hydrogen-xhigh": "gemini-4-hydrogen-xhigh",
+        "gemini-4-neon": "gemini-4-neon-medium",
+        "gemini-4-neon-high": "gemini-4-neon-high",
+        "gemini-4-neon-low": "gemini-4-neon-low",
+        "gemini-4-neon-medium": "gemini-4-neon-medium",
+        "gemini-4-neon-xhigh": "gemini-4-neon-xhigh",
+        "gemini-nano-banana-3": "gemini-nano-banana-3"
       },
       "bedrock": {
         "claude-fable-5": "anthropic.claude-fable-5",

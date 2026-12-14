@@ -21,6 +21,7 @@ const (
 	accountModelMappingPlatformOpenAIAinzyRelay     = "openai_ainzy_relay"
 	accountModelMappingPlatformOpenAICloudwiseRelay = "openai_cloudwise_relay"
 	accountModelMappingPlatformGeminiWeb            = "gemini_web"
+	accountModelMappingPlatformAntigravityOAuth     = "antigravity_oauth"
 )
 
 // accountModelMappingRuntime is the hot runtime replacement layer for the
@@ -246,6 +247,8 @@ func accountModelMappingForAccount(ctx context.Context, account *Account, pricin
 		return identityModelMapping(ids), true
 	case accountModelMappingPlatformGeminiWeb:
 		return geminiWebAccountModelMappingFloor(), true
+	case accountModelMappingPlatformAntigravityOAuth:
+		return AntigravityOAuthModelMapping(), true
 	case PlatformGemini:
 		return geminiAccountModelMappingFloor(ctx, pricing, availability), true
 	case PlatformAntigravity:
@@ -288,6 +291,10 @@ func AccountModelMappingFloorForOps(ctx context.Context, runtimeRaw string) (*Ac
 			out.Platforms[platform] = cloneStringMap(mapping)
 		}
 	}
+	oauthMapping, _ := accountModelMappingForAccount(ctx, &Account{
+		Platform: PlatformAntigravity, Type: AccountTypeOAuth,
+	}, nil, nil, runtime)
+	out.Platforms[accountModelMappingPlatformAntigravityOAuth] = oauthMapping
 	relayMapping, ok := accountModelMappingForAccount(ctx, &Account{
 		Platform: PlatformOpenAI,
 		Type:     AccountTypeAPIKey,
@@ -453,6 +460,9 @@ func canonicalModelSurfaceFloorJSON(floor *AccountModelMappingFloorDoc) ([]byte,
 }
 
 func accountModelMappingScopeForAccount(account *Account) string {
+	if account != nil && account.Platform == PlatformAntigravity && account.Type == AccountTypeOAuth {
+		return accountModelMappingPlatformAntigravityOAuth
+	}
 	if account == nil {
 		return ""
 	}
@@ -631,6 +641,21 @@ func geminiWebAccountModelMappingFloor() map[string]string {
 			out[from] = to
 		}
 	}
+	return out
+}
+
+// AntigravityOAuthModelMapping is the account test and provisioning surface,
+// independent of the public catalog and non-OAuth platform defaults.
+func AntigravityOAuthModelMapping() map[string]string {
+	out := identityModelMapping([]string{
+		"gemini-3-flash", "gemini-3.1-flash-image", "gemini-nano-banana-3",
+		"gemini-4-hydrogen-sonar", "gemini-4-hydrogen-tiered-high", "gemini-4-hydrogen-tiered-xhigh",
+	})
+	for _, family := range []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"} {
+		out[family] = family + "-medium"
+	}
+	mergeAntigravityThinkingWireFloor(out, nil)
+	out["gemini-3.8-flash"] = "gemini-3.8-flash-tiered"
 	return out
 }
 
