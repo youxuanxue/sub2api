@@ -164,6 +164,7 @@ func (s *AntigravityOAuthService) ExchangeCode(ctx context.Context, input *Antig
 
 	// 令牌刚获取，立即设置隐私（不依赖后续账号创建流程）
 	result.PrivacyMode = setAntigravityPrivacy(ctx, result.AccessToken, result.ProjectID, proxyURL)
+	result.refreshSubscriptionAfterOAuth(ctx, client.LoadCodeAssist)
 
 	return result, nil
 }
@@ -258,8 +259,31 @@ func (s *AntigravityOAuthService) ValidateRefreshToken(ctx context.Context, refr
 
 	// 令牌刚获取，立即设置隐私
 	tokenInfo.PrivacyMode = setAntigravityPrivacy(ctx, tokenInfo.AccessToken, tokenInfo.ProjectID, proxyURL)
+	tokenInfo.refreshSubscriptionAfterOAuth(ctx, client.LoadCodeAssist)
 
 	return tokenInfo, nil
+}
+
+// The first lookup can precede project onboarding. Recheck with the same
+// proxied client, without repeating onboarding or rotating credentials.
+func (info *AntigravityTokenInfo) refreshSubscriptionAfterOAuth(ctx context.Context, load func(context.Context, string) (*antigravity.LoadCodeAssistResponse, map[string]any, error)) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resp, _, err := load(ctx, info.AccessToken)
+	if err != nil || resp == nil {
+		return
+	}
+	if project := strings.TrimSpace(resp.CloudAICompanionProject); project != "" {
+		if info.ProjectID != "" && info.ProjectID != project {
+			return
+		}
+		info.ProjectID = project
+		info.ProjectIDMissing = false
+	}
+	if strings.TrimSpace(resp.GetTier()) == "" && len(resp.IneligibleTiers) == 0 {
+		return
+	}
+	info.PlanType = NormalizeAntigravitySubscription(resp).PlanType
 }
 
 func isNonRetryableAntigravityOAuthError(err error) bool {

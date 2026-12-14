@@ -1,9 +1,47 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 )
+
+func TestAntigravityRefreshSubscriptionAfterOAuth(t *testing.T) {
+	paid := &antigravity.LoadCodeAssistResponse{
+		CloudAICompanionProject: "project",
+		PaidTier:                &antigravity.PaidTierInfo{ID: "g1-pro-tier"},
+	}
+	for _, tc := range []struct {
+		name, initial, project string
+		resp                   *antigravity.LoadCodeAssistResponse
+		err                    error
+		wantPlan, wantProject  string
+	}{
+		{"recovered", "Abnormal", "project", paid, nil, "Pro", "project"},
+		{"late onboarding", "", "", paid, nil, "Pro", "project"},
+		{"timeout", "Pro", "project", nil, context.DeadlineExceeded, "Pro", "project"},
+		{"empty response", "Pro", "project", &antigravity.LoadCodeAssistResponse{}, nil, "Pro", "project"},
+		{"different project", "Free", "other", paid, nil, "Free", "other"},
+		{"ineligible", "Free", "project", &antigravity.LoadCodeAssistResponse{IneligibleTiers: []*antigravity.IneligibleTier{{}}}, nil, "Abnormal", "project"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := AntigravityTokenInfo{AccessToken: "test", PlanType: tc.initial, ProjectID: tc.project, ProjectIDMissing: tc.project == ""}
+			calls := 0
+			info.refreshSubscriptionAfterOAuth(t.Context(), func(ctx context.Context, token string) (*antigravity.LoadCodeAssistResponse, map[string]any, error) {
+				calls++
+				if _, ok := ctx.Deadline(); !ok || token != info.AccessToken {
+					t.Fatal("expected bounded lookup with the exchanged token")
+				}
+				return tc.resp, nil, tc.err
+			})
+			if calls != 1 || info.PlanType != tc.wantPlan || info.ProjectID != tc.wantProject || info.ProjectIDMissing {
+				t.Fatalf("calls=%d plan=%s project=%s missing=%v", calls, info.PlanType, info.ProjectID, info.ProjectIDMissing)
+			}
+		})
+	}
+}
 
 func TestResolveDefaultTierID(t *testing.T) {
 	t.Parallel()

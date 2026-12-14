@@ -60,6 +60,7 @@ func antigravityTestAccount(id int64, plan string) *Account {
 		"model_mapping": map[string]any{
 			"gemini-3.8-flash":    "gemini-3.8-flash",
 			"gemini-4-argon-high": "gemini-4-argon-high",
+			"gemini-4-argon-low":  "gemini-4-argon-low",
 		},
 	}
 	if plan != "" {

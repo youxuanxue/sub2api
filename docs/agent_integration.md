@@ -856,6 +856,7 @@ validate independent evidence, plan prod mapping, and explicitly activate a mode
 - `--pricing-evidence` (required): fresh independent model_activation_pricing JSON
 - `--prod-instance-id`: pin the full prod activation chain to this EC2 instance id
 - `--account-ids`: limit activation to these comma-separated prod account IDs; groups are untouched
+- `--include-nonactive-antigravity-oauth`: restrict prod IDs to unmanaged Antigravity OAuth, including error and inactive
 - `--expected-plan-sha256`: required for confirmed targeted activation; digest from its dry-run
 - `--confirm`: write confirmation phrase: yes-activate-model-surface
 - `--format` (choices: `text`, `json`; default: `text`):
@@ -906,6 +907,7 @@ explicitly apply reviewed SSOT diffs to live accounts
 
 - `--target` (required): prod, cn-prod, or all
 - `--account-ids`: comma-separated positive account IDs for targeted apply (single explicit target only)
+- `--include-nonactive-antigravity-oauth`: restrict prod IDs to unmanaged Antigravity OAuth, including error and inactive
 - `--expected-plan-sha256`: required in targeted mode for non-dry-run; must match recomputed plan digest
 - `--confirm`: required for writes: yes-apply-account-model-mapping
 - `--dry-run`: print the planned account/group changes without writing

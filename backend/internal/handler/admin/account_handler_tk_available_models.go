@@ -198,9 +198,7 @@ func tkGeminiAdminModelsForMapping(ctx context.Context, mapping map[string]strin
 	return tkGeminiAdminModelsForIDs(ids)
 }
 
-// tkAntigravityAdminDefaultModels returns admin account-test models from the unified
-// antigravity servable set, intersected with the account whitelist (mapAntigravityModel).
-// Matches gateway tkAntigravityDefaultModels; ModelMetadata supplies display names.
+// Operators can test explicit OAuth wires without publishing them in the catalog.
 func tkAntigravityAdminDefaultModels(ctx context.Context, account *service.Account) []dto.AccountModelOption {
 	defaults := antigravity.ModelMetadata()
 	byID := make(map[string]antigravity.ClaudeModel, len(defaults))
@@ -208,6 +206,16 @@ func tkAntigravityAdminDefaultModels(ctx context.Context, account *service.Accou
 		byID[m.ID] = m
 	}
 	ids := service.ServableClientFacingIDs(ctx, service.PlatformAntigravity, nil, nil)
+	wildcardOnly := antigravityMappingIsWildcardOnly(account)
+	if account != nil && account.Type == service.AccountTypeOAuth && !wildcardOnly {
+		mapping := account.GetModelMapping()
+		ids = make([]string, 0, len(mapping))
+		for id := range mapping {
+			if !strings.Contains(id, "*") {
+				ids = append(ids, id)
+			}
+		}
+	}
 	sort.SliceStable(ids, func(i, j int) bool {
 		if ids[i] == service.AntigravityDefaultTestModelID {
 			return true
@@ -220,7 +228,6 @@ func tkAntigravityAdminDefaultModels(ctx context.Context, account *service.Accou
 	out := make([]dto.AccountModelOption, 0, len(ids))
 	// 只有通配符的映射不能当作白名单：gemini-3* 盖不住 nano-2 这类目录别名，
 	// 管理端应回退到完整可服务目录。
-	wildcardOnly := antigravityMappingIsWildcardOnly(account)
 	for _, id := range ids {
 		if account != nil && !wildcardOnly && service.MapAntigravityModel(account, id) == "" {
 			continue
@@ -289,7 +296,7 @@ func (h *AccountHandler) tkRespondAvailableModels(c *gin.Context, account *servi
 		return
 	}
 
-	// Handle Antigravity accounts: live servable set (same SSOT as /antigravity/models).
+	// Antigravity operator test options.
 	if account.Platform == service.PlatformAntigravity {
 		response.Success(c, tkAntigravityAdminDefaultModels(c.Request.Context(), account))
 		return

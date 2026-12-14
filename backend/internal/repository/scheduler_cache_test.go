@@ -62,6 +62,10 @@ func TestSchedulerMetadataAccountKeepsProArgonQuotaIsolation(t *testing.T) {
 		Status: service.StatusActive, Schedulable: true,
 		Credentials: map[string]any{
 			"plan_type": "Pro", "access_token": "secret-access-token", "refresh_token": "secret-refresh-token",
+			"model_mapping": map[string]any{
+				"gemini-4-argon-low": "gemini-4-argon-low",
+				"gemini-3.8-flash":   service.AntigravityOAuthModelMapping()["gemini-3.8-flash"],
+			},
 		},
 		Extra: map[string]any{
 			"model_rate_limits": map[string]any{
@@ -78,6 +82,8 @@ func TestSchedulerMetadataAccountKeepsProArgonQuotaIsolation(t *testing.T) {
 	require.Equal(t, "Pro", metadata.GetCredential("plan_type"))
 	require.Empty(t, metadata.GetCredential("access_token"))
 	require.Empty(t, metadata.GetCredential("refresh_token"))
+	require.True(t, metadata.IsModelSupported("gemini-4-argon-low"))
+	require.True(t, metadata.IsModelSupported("gemini-3.8-flash"))
 	require.False(t, metadata.IsSchedulableForModel("gemini-4-argon-low"))
 	require.Positive(t, metadata.GetRateLimitRemainingTime("gemini-4-argon-low"))
 	require.True(t, metadata.IsSchedulableForModel("gemini-3.8-flash"))
