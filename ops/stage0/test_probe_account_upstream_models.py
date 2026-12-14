@@ -253,8 +253,9 @@ class ProbeAccountUpstreamModelsTest(unittest.TestCase):
     def test_direct_account_test_parses_successful_sse(self):
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
+                model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model_id"]
                 body = (
-                    'data: {"type":"test_start","model":"claude-opus-5"}\n\n'
+                    f'data: {json.dumps({"type": "test_start", "model": model})}\n\n'
                     'data: {"type":"content","text":"OK"}\n\n'
                     'data: {"type":"test_complete","success":true}\n\n'
                 ).encode()
@@ -268,12 +269,22 @@ class ProbeAccountUpstreamModelsTest(unittest.TestCase):
                 pass
 
         with _Server(Handler) as server:
-            got = self.run_probe(base_url=server.base_url, model="claude-opus-5")
-        self.assertEqual(got["verdict"], "servable")
-        self.assertEqual(got["probe"], "account_test")
-        self.assertEqual(got["account_platform"], "kiro")
-        self.assertEqual(got["account_scope"], "kiro")
-        self.assertEqual(got["content_excerpt"], "OK")
+            for platform, kind, model, scope in (
+                ("kiro", "oauth", "claude-opus-5", "kiro"),
+                ("antigravity", "oauth", "gemini-3-flash", "antigravity_oauth"),
+                ("antigravity", "apikey", "gemini-3-flash", "antigravity"),
+            ):
+                with self.subTest(platform=platform, account_type=kind):
+                    got = self.run_probe(
+                        base_url=server.base_url,
+                        model=model,
+                        account={"platform": platform, "type": kind},
+                    )
+                    self.assertEqual(got["verdict"], "servable")
+                    self.assertEqual(got["probe"], "account_test")
+                    self.assertEqual(got["account_platform"], platform)
+                    self.assertEqual(got["account_scope"], scope)
+                    self.assertEqual(got["content_excerpt"], "OK")
 
     def test_follows_same_netloc_redirect(self):
         class Handler(BaseHTTPRequestHandler):

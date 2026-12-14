@@ -181,6 +181,8 @@ def derive_account_scope(row):
     account_base_url = str(row.get("base_url") or "").strip().lower().rstrip("/")
     if platform == "kiro":
         return "kiro"
+    if platform == "antigravity" and account_type == "oauth":
+        return "antigravity_oauth"
     if platform == "anthropic" and account_type == "bedrock":
         return "bedrock"
     if platform == "openai" and account_type == "apikey" and account_base_url in {
