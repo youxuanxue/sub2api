@@ -465,13 +465,27 @@ def agent_vitals(args) -> dict:
     return _vitals(_inspect("container", CONTAINER))
 
 
+def _signal_app(sig: str) -> None:
+    # Docker's kill API can mark even a handled USR signal as a manual stop,
+    # suppressing unless-stopped recovery on a later OOM. Signal inside the PID namespace.
+    if sig not in ("USR1", "USR2"):
+        raise RollingError("unsupported rolling signal")
+    container = _inspect("container", CONTAINER) or {}
+    host = container.get("HostConfig") or {}
+    if (not container.get("Id") or not (container.get("State") or {}).get("Running")
+            or host.get("PidMode") not in ("", "private") or host.get("Init")):
+        raise RollingError("rolling signals require a running container with private PID 1 and no init")
+    _docker("exec", container["Id"], "sh", "-c",
+            'read -r app < /proc/1/comm && [ "$app" = sub2api ] && kill -"$1" 1', "sh", sig)
+
+
 def agent_signal(args) -> dict:
-    _docker("kill", "-s", args.signal, CONTAINER)
+    _signal_app(args.signal)
     return {"signal": args.signal}
 
 
 def agent_drain(args) -> dict:
-    _docker("kill", "-s", "USR1", CONTAINER)
+    _signal_app("USR1")
     time.sleep(args.settle)
     health = _health()
     deadline = time.monotonic() + args.max_wait
@@ -567,7 +581,7 @@ def agent_smoke(args) -> dict:
 
 def agent_release(args) -> dict:
     at = int(time.time())  # host clock, so the traffic window ignores operator clock skew
-    _docker("kill", "-s", "USR2", CONTAINER)
+    _signal_app("USR2")
     deadline = time.monotonic() + args.wait
     while True:
         health = _health()
@@ -1256,7 +1270,7 @@ class Roller:
                   "rerun the deploy in a quieter window; nothing was changed on this node"]
         if rel.get("health") != 200:
             manual.insert(0, f"{node.name} still answers /health={rel.get('health')}: "
-                             f"send `docker kill -s USR2 {CONTAINER}` by hand")
+                             f"run `python3 {AGENT_PATH} agent release` by hand")
         raise Stop(f"drain not complete within {self.drain_max_wait}s (in_flight={d.get('in_flight')}); "
                    "node left on the old image", EXIT_FAIL, manual)
 
@@ -1267,7 +1281,7 @@ class Roller:
                        f"restore by hand: cp {ROOT}/{backup_name(self.tag, self.revision)} {ROOT}/.env "
                        f"(keep 0600); touch {MARKER}; docker compose -p {project} --project-directory {ROOT} "
                        + " ".join(f"-f {n}" for n in COMPOSE_FILES)
-                       + f" up -d --no-deps {CONTAINER}; smoke; docker kill -s USR2 {CONTAINER}"]
+                       + f" up -d --no-deps {CONTAINER}; smoke; python3 {AGENT_PATH} agent release"]
         try:
             if not old.get("ref") or not old.get("id") or not REV_RE.match(old.get("revision") or ""):
                 raise _Failed("old image reference or revision label unknown")

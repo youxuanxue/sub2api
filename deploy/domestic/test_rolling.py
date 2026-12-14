@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from collections import namedtuple
 from pathlib import Path
+from unittest.mock import patch
 
 from deploy.domestic import rolling
 
@@ -722,6 +723,39 @@ class PureHelperTest(unittest.TestCase):
 
 
 class AgentHostTest(unittest.TestCase):
+    def test_signals_require_private_pid_one(self):
+        for host in ({}, {"PidMode": "host"}, {"PidMode": "container:other"},
+                     {"PidMode": "", "Init": True}):
+            container = {"Id": "abc", "State": {"Running": True}, "HostConfig": host}
+            with self.subTest(host=host), patch.object(rolling, "_inspect", return_value=container), \
+                    patch.object(rolling, "_docker") as docker:
+                with self.assertRaises(rolling.RollingError):
+                    rolling._signal_app("USR1")
+                docker.assert_not_called()
+
+    def test_signal_errors_stop_without_fallback(self):
+        container = {"Id": "abc", "State": {"Running": True}, "HostConfig": {"PidMode": ""}}
+        with patch.object(rolling, "_inspect", return_value=container), \
+                patch.object(rolling, "_docker", side_effect=rolling.RollingError("exec failed")) as docker:
+            with self.assertRaises(rolling.RollingError):
+                rolling._signal_app("TERM")
+            docker.assert_not_called()
+            with self.assertRaisesRegex(rolling.RollingError, "exec failed"):
+                rolling._signal_app("USR2")
+            docker.assert_called_once()
+            self.assertEqual(docker.call_args.args[:2], ("exec", "abc"))
+
+    def test_drain_and_release_use_app_signals(self):
+        parser = rolling.build_agent_parser()
+        with patch.object(rolling, "_signal_app") as send, \
+                patch.object(rolling, "_health", side_effect=[503, 200]), \
+                patch.object(rolling, "_inflight", return_value={"draining": True, "in_flight": 0}):
+            self.assertTrue(rolling.agent_drain(parser.parse_args(["drain", "--settle", "0"]))["drained"])
+            send.assert_called_once_with("USR1")
+            send.reset_mock()
+            self.assertEqual(rolling.agent_release(parser.parse_args(["release"]))["health"], 200)
+            send.assert_called_once_with("USR2")
+
     """Host-side .env rewrite keeps 0600 and only touches TOKENKEY_IMAGE."""
 
     def test_repin_and_restore_keep_mode_and_bytes(self):
