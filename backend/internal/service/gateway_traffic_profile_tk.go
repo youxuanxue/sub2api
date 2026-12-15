@@ -965,6 +965,7 @@ func tkFilterCandidatesByTrafficProfile(ctx context.Context, candidates []*Accou
 			}
 			nonKiro = append(nonKiro, acc)
 		}
+		noteKiroRefusalFilter(ctx, len(nonKiro))
 		return nonKiro
 	}
 	decision, ok := TrafficProfileDecisionFromContext(ctx)
@@ -1008,6 +1009,7 @@ func tkFilterCandidatePathsByTrafficProfile(ctx context.Context, paths []*candid
 			}
 			nonKiro = append(nonKiro, p)
 		}
+		noteKiroRefusalFilter(ctx, len(nonKiro))
 		return nonKiro
 	}
 	decision, ok := TrafficProfileDecisionFromContext(ctx)

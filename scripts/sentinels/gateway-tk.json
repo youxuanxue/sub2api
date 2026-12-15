@@ -3,6 +3,26 @@
   "rationale": "Load-bearing TokenKey gateway/service injections that intentionally live in upstream-shaped hotspot files. These touches are small and compile-clean if dropped, so upstream merges can silently revert them unless preflight and upstream-merge PR shape check their literal hooks.",
   "sentinels": [
     {
+      "path": "backend/internal/handler/gateway_handler.go",
+      "must_contain": ["CheckKiroRefusals(", "guard.Record(", "guard.Limited(err)"],
+      "rationale": "Messages must check Kiro cooldown before selection and count before fallback."
+    },
+    {
+      "path": "backend/internal/handler/gateway_handler_chat_completions.go",
+      "must_contain": ["CheckKiroRefusals(", "guard.Record(", "guard.Limited(err)"],
+      "rationale": "Chat Completions must share Kiro refusal protection with Messages."
+    },
+    {
+      "path": "backend/internal/handler/gateway_handler_responses.go",
+      "must_contain": ["CheckKiroRefusals(", "guard.Record(", "guard.Limited(err)"],
+      "rationale": "Responses must share Kiro refusal protection with Messages."
+    },
+    {
+      "path": "backend/internal/handler/gateway_handler_kiro_content_filter_failover_tk_test.go",
+      "must_contain": ["func TestKiroRefusalGuardEndpoints("],
+      "rationale": "Preserve pure and mixed group routing regression coverage."
+    },
+    {
       "path": "backend/internal/handler/openai_page_context.go",
       "must_contain": [
         "return validCodexPageContext(name, output)",

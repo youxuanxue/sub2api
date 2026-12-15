@@ -14,6 +14,7 @@ revised_at: 2026-10-28
 
 - [NewAPI 生图图片 token 计费](newapi-image-token-billing.md)：new-api `dto.Usage` 丢 `output_tokens_details`，bridge 从响应补回图片 token，修复 token 计价生图白送。
 
+- [Kiro 内容拒绝保护](kiro-refusal-guard.md)：会话和 Key 两级冷却及告警。
 - [Kiro 文件工具分块兼容方案](kiro-file-tool-chunking.md)：已确认的按账号分块提示；实测缓解长静默断流，明确轮数、成本和非保证边界。
 
 - [cn-prod 镜像分发（北京 COS）](design-cn-image-cos.md)：目的地 + 预下载/rolling 边界。

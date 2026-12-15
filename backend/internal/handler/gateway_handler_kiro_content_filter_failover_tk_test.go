@@ -22,6 +22,7 @@ import (
 )
 
 type kiroCFHybridUpstream struct {
+	stream     bool
 	accountIDs []int64
 	kiroIDs    map[int64]bool
 }
@@ -41,6 +42,9 @@ func (u *kiroCFHybridUpstream) DoWithTLS(_ *http.Request, _ string, accountID in
 			Body:       io.NopCloser(bytes.NewReader(body)),
 		}, nil
 	}
+	if u.stream {
+		return anthropicMessagesSSEStreamResponse(), nil
+	}
 	headers := make(http.Header)
 	headers.Set("Content-Type", "application/json")
 	headers.Set("x-request-id", "req_ext_ok")
@@ -56,7 +60,7 @@ func newHybridKiroFailoverHandler(
 	t *testing.T,
 	group *service.Group,
 	accounts []*service.Account,
-	cache *gatewayHandlerKiroRecoveryCache,
+	cache service.GatewayCache,
 	upstream service.HTTPUpstream,
 ) (*GatewayHandler, func()) {
 	t.Helper()
@@ -171,10 +175,14 @@ func TestGatewayHandlerMessages_KiroContentFilterFailsOverDirectlyToNonKiroInHyb
 }
 
 func runGatewayHandlerChatCompletionsTest(t *testing.T, h *GatewayHandler, group *service.Group, body []byte) (*gin.Context, *httptest.ResponseRecorder) {
+	return runKiroGuardRequest(t, group, body, "/v1/chat/completions", h.ChatCompletions)
+}
+
+func runKiroGuardRequest(t *testing.T, group *service.Group, body []byte, path string, serve gin.HandlerFunc) (*gin.Context, *httptest.ResponseRecorder) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req = req.WithContext(context.WithValue(req.Context(), ctxkey.Group, group))
 	c.Request = req
@@ -192,15 +200,66 @@ func runGatewayHandlerChatCompletionsTest(t *testing.T, h *GatewayHandler, group
 	}
 	c.Set(string(middleware.ContextKeyAPIKey), apiKey)
 	c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: apiKey.UserID, Concurrency: 10})
-	h.ChatCompletions(c)
+	serve(c)
 	return c, rec
+}
+
+type guardHandlerCache struct {
+	*gatewayHandlerKiroRecoveryCache
+	blocked  bool
+	outcomes []string
+}
+
+func (s *guardHandlerCache) KiroRefusalGuard(_ context.Context, _, _, _, outcome string) (string, error) {
+	s.outcomes = append(s.outcomes, outcome)
+	if s.blocked {
+		return "key-blocked", nil
+	}
+	return "allow", nil
+}
+
+func TestKiroRefusalGuardEndpoints(t *testing.T) {
+	for _, hybrid := range []bool{true, false} {
+		group := &service.Group{ID: 1813, Hydrated: true, Platform: service.PlatformKiro, Status: service.StatusActive}
+		a, b, ext := newTestHybridKiroAccounts(group.ID)
+		accounts := []*service.Account{a, b}
+		if hybrid {
+			group.Platform = service.PlatformAnthropic
+			accounts = append(accounts, ext)
+		}
+		cache := &guardHandlerCache{gatewayHandlerKiroRecoveryCache: newGatewayHandlerKiroRecoveryCache(), blocked: true}
+		up := &kiroCFHybridUpstream{kiroIDs: map[int64]bool{a.ID: true, b.ID: true}}
+		h, cleanup := newHybridKiroFailoverHandler(t, group, accounts, cache, up)
+		t.Cleanup(cleanup)
+		for path, serve := range map[string]gin.HandlerFunc{"/v1/messages": h.Messages, "/v1/chat/completions": h.ChatCompletions, "/v1/responses": h.Responses} {
+			t.Run(group.Platform+path, func(t *testing.T) {
+				body := []byte(`{"model":"claude-sonnet-4-5","max_tokens":256,"messages":[{"role":"user","content":"hello"}]}`)
+				if path == "/v1/responses" {
+					body = []byte(`{"model":"claude-sonnet-4-5","input":"hello"}`)
+				}
+				up.accountIDs = nil
+				up.stream = path == "/v1/responses"
+				cache.outcomes = nil
+				_, rec := runKiroGuardRequest(t, group, body, path, serve)
+				require.Equal(t, []string{"check"}, cache.outcomes)
+				if hybrid {
+					require.Equal(t, []int64{ext.ID}, up.accountIDs)
+					require.Equal(t, 200, rec.Code, rec.Body.String())
+				} else {
+					require.Empty(t, up.accountIDs)
+					require.Equal(t, 400, rec.Code, rec.Body.String())
+					require.Contains(t, rec.Body.String(), service.KiroRefusalCooldownMessage)
+				}
+			})
+		}
+	}
 }
 
 func TestGatewayHandlerChatCompletions_KiroContentFilterFailsOverInHybridGroup(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	group := &service.Group{ID: 1813, Hydrated: true, Platform: service.PlatformAnthropic, Status: service.StatusActive}
 	kiro1, kiro2, ext := newTestHybridKiroAccounts(group.ID)
-	cache := newGatewayHandlerKiroRecoveryCache()
+	cache := &guardHandlerCache{gatewayHandlerKiroRecoveryCache: newGatewayHandlerKiroRecoveryCache()}
 	upstream := &kiroCFHybridUpstream{kiroIDs: map[int64]bool{kiro1.ID: true, kiro2.ID: true}}
 
 	h, cleanup := newHybridKiroFailoverHandler(t, group, []*service.Account{kiro1, kiro2, ext}, cache, upstream)
@@ -211,6 +270,7 @@ func TestGatewayHandlerChatCompletions_KiroContentFilterFailsOverInHybridGroup(t
 
 	require.Equal(t, http.StatusOK, rec.Code, "CC hybrid group must fail over to non-Kiro: %s", rec.Body.String())
 	require.Contains(t, rec.Body.String(), "fallback ok")
+	require.Equal(t, []string{"check", "refusal"}, cache.outcomes)
 	require.Len(t, upstream.accountIDs, 2)
 	require.True(t, upstream.kiroIDs[upstream.accountIDs[0]])
 	require.Equal(t, ext.ID, upstream.accountIDs[1])

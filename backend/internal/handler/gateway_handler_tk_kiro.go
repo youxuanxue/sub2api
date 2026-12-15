@@ -136,7 +136,7 @@ func (h *GatewayHandler) tkConsumeKiroSessionRecovery(ctx context.Context, reqLo
 	// Do not gate on the billing-group platform: mixed Claude groups still schedule
 	// Kiro accounts and must consume the one-shot exclusion.
 	_ = platform
-	if sessionKey == "" || h == nil || h.gatewayService == nil {
+	if sessionKey == "" || h == nil || h.gatewayService == nil || service.IsKiroContentFilterBypassed(ctx) {
 		return 0
 	}
 	recoveryExcludedAccountID, recoveryErr := h.gatewayService.ConsumeKiroSessionRecovery(ctx, groupID, sessionKey)

@@ -217,6 +217,8 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupUsesGeminiCompat {
 		fs = NewFailoverState(h.maxAccountSwitchesGemini, false)
 	}
+	guardCtx, guard := h.gatewayService.CheckKiroRefusals(c.Request.Context(), apiKey.ID, reqModel, parsedReq)
+	c.Request = c.Request.WithContext(guardCtx)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, "", apiKey.GroupID, selectionSessionHash)
 	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
@@ -246,6 +248,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				return
 			}
 			if len(fs.FailedAccountIDs) == 0 {
+				if guard.Limited(err) {
+					h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.KiroRefusalCooldownMessage)
+					return
+				}
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				tkStatus, tkType, tkMsg := tkSelectFailureStatusMessage(c, err, reqModel)
 				h.chatCompletionsErrorResponse(c, tkStatus, tkType, tkMsg)
@@ -421,6 +427,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		setActualUpstreamEndpoint(c, "")
 		// TK: ProtocolExecutors wiring — see gateway_handler_tk_chat_completions_execute.go
 		result, err = h.executeChatCompletionsSelectedProtocol(c, attemptPolicy.AttemptCtx, selection, account, schedAPIKey, attemptPolicy.Mapping, reqModel, parsedReq)
+		guard.Record(c.Request.Context(), account, result != nil, err)
 		stampForwardRequestedReasoningEffort(result, service.RequestedReasoningEffortFromContext(c.Request.Context()))
 		tkRecordForwardResponseTail(c, forwardStart)
 

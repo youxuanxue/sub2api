@@ -385,6 +385,8 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 判断是否真的绑定了粘性会话：有 sessionKey 且已经绑定到某个账号
 	hasBoundSession := sessionKey != "" && sessionBoundAccountID > 0
 	tkAttachTrafficProfile(c, h.gatewayService, apiKey, subject.UserID, "/v1/messages", reqModel, parsedReq, body, isClaudeCodeClient, hasBoundSession)
+	guardCtx, guard := h.gatewayService.CheckKiroRefusals(c.Request.Context(), apiKey.ID, reqModel, parsedReq)
+	c.Request = c.Request.WithContext(guardCtx)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, platform, apiKey.GroupID, sessionKey)
 
 	if platform == service.PlatformAnthropic {
@@ -486,6 +488,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					return
 				}
 				if len(fs.FailedAccountIDs) == 0 {
+					if guard.Limited(err) {
+						h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", service.KiroRefusalCooldownMessage, streamStarted)
+						return
+					}
 					if h.tkWriteDeprecatedAnthropicModelIfApplicable(c, err, reqModel, reqLog) {
 						return
 					}
@@ -793,6 +799,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			writerSizeBeforeForward := c.Writer.Size()
 			forwardStart := time.Now()
 			result, err = h.executeMessagesSelectedProtocol(c, requestCtx, selection, account, schedAPIKey, attemptParsedReq, attemptChannelMapping, hasBoundSession)
+			guard.Record(requestCtx, account, result != nil, err)
 			tkRecordForwardResponseTail(c, forwardStart)
 
 			// 兜底释放串行锁（正常情况已通过回调提前释放）

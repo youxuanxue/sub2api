@@ -251,6 +251,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 	// CF sticky release uses sessionHash; consume the same key so the next
 	// Responses turn skips the filtered account even when Gemini prefixes selection.
+	requestCtx, guard := h.gatewayService.CheckKiroRefusals(requestCtx, apiKey.ID, reqModel, parsedReq)
+	c.Request = c.Request.WithContext(requestCtx)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(requestCtx, reqLog, "", apiKey.GroupID, sessionHash)
 	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 
@@ -288,6 +290,10 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 			if len(fs.FailedAccountIDs) == 0 {
+				if guard.Limited(err) {
+					h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.KiroRefusalCooldownMessage)
+					return
+				}
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				tkStatus, tkType, tkMsg := tkSelectFailureStatusMessage(c, err, reqModel)
 				h.responsesErrorResponse(c, tkStatus, tkType, tkMsg)
@@ -499,6 +505,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		setActualUpstreamEndpoint(c, "")
 		// TK: ProtocolExecutors wiring — see gateway_handler_tk_responses_execute.go
 		result, err = h.executeResponsesSelectedProtocol(c, attemptPolicy.AttemptCtx, selection, account, schedAPIKey, attemptPolicy.Mapping, reqModel, parsedReq)
+		guard.Record(requestCtx, account, result != nil, err)
 		stampForwardRequestedReasoningEffort(result, service.RequestedReasoningEffortFromContext(c.Request.Context()))
 		tkRecordForwardResponseTail(c, forwardStart)
 
