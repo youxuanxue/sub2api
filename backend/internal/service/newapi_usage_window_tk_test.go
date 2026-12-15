@@ -661,3 +661,50 @@ func TestNewAPIQianfanMonthlyQuotaWithModel(t *testing.T) {
 	require.Equal(t, "newapi_monthly:deepseek-v4-pro", usage.UpstreamQuota.Dimensions[0].Key)
 	require.Equal(t, "1mo", usage.UpstreamQuota.Dimensions[0].Window)
 }
+
+func TestHandle429_AliTokenPlanQuotaWithModelCoolsWholeAccountImmediately(t *testing.T) {
+	reset := time.Now().Add(10 * 24 * time.Hour).UTC().Truncate(time.Second)
+	shortReset := reset.Format("01-02 15:04:05")
+	chatBody, err := json.Marshal(map[string]any{
+		"error": map[string]any{
+			"code":    "insufficient_quota",
+			"type":    "insufficient_quota",
+			"message": "Your token-plan 1-month quota has been exhausted. The quota will reset at " + shortReset + " UTC.",
+		},
+	})
+	require.NoError(t, err)
+
+	account := &Account{
+		ID:          645,
+		Name:        "ali-token-plan-18",
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeAli,
+		Status:      StatusActive,
+		Schedulable: true,
+		Credentials: map[string]any{"base_url": newapiintegration.AliTokenPlanBaseURL},
+		Extra:       map[string]any{},
+	}
+	repo := &rateLimitAccountRepoStub{accountOnGet: account}
+	svc := NewRateLimitService(repo, nil, nil, nil, nil)
+
+	svc.HandleUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{"Retry-After": {"5"}}, chatBody, "qwen3.6-flash")
+	require.Equal(t, 1, repo.setRateLimitedCalls, "Ali Token Plan shares one account-wide quota pool across all models")
+	require.Empty(t, repo.modelRateLimitCalls)
+	require.Zero(t, repo.setErrorCalls)
+	require.Equal(t, reset, repo.lastRateLimitedResetAt.UTC())
+	require.Equal(t, 1.0, account.Extra[NewAPIAccountWindowLockExtraKey])
+	require.Equal(t, 1.0, account.Extra[newAPIMonthlyUtilExtraKey])
+	require.Equal(t, float64(reset.Unix()), account.Extra[newAPIMonthlyResetExtraKey])
+
+	account.RateLimitResetAt = &repo.lastRateLimitedResetAt
+	require.False(t, account.IsSchedulable(), "first 429 must immediately block all sibling Chat/Video/TTS models")
+	require.False(t, account.IsSchedulableForModelWithContext(context.Background(), "happyhorse-1.1-t2v"))
+
+	// Shorter 5h window hit must not shorten an active 1-month account-wide lock.
+	fiveHourReset := time.Now().Add(3 * time.Hour).UTC().Truncate(time.Second)
+	fiveHourBody := []byte(`{"code":"Throttling.AllocationQuota","message":"Your token-plan 5-hour quota has been exhausted. The quota will reset at ` + fiveHourReset.Format("01-02 15:04:05") + ` UTC."}`)
+	svc.HandleUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{"Retry-After": {"5"}}, fiveHourBody, "happyhorse-1.1-t2v")
+	require.Equal(t, 2, repo.setRateLimitedCalls)
+	require.Equal(t, reset, repo.lastRateLimitedResetAt.UTC(), "shorter 5h reset must not shorten active 1-month lock")
+}

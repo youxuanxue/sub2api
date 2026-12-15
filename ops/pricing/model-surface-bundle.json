@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "51958a15552fccc2261086562520cc44d308be7f4547804ba94b927660ea8d6b",
+  "floor_sha256": "9757bfd323282e31bc603e8ee840e502c24e5c6fab26e84eb2b2694e777abd4f",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -317,12 +317,13 @@
         "base_url": "https://ark.cn-beijing.volces.com/api/plan/v3",
         "model_mapping": {
           "ark-code-latest": "ark-code-latest",
-          "deepseek-chat": "deepseek-v4.1-flash",
-          "deepseek-flash": "deepseek-v4.1-flash",
+          "deepseek-chat": "deepseek-v4.1-flash-1214",
+          "deepseek-flash": "deepseek-v4.1-flash-1214",
           "deepseek-v4-flash": "deepseek-v4-flash",
           "deepseek-v4-pro": "deepseek-v4-pro",
-          "deepseek-v4.1-flash": "deepseek-v4.1-flash",
+          "deepseek-v4.1-flash": "deepseek-v4.1-flash-1214",
           "deepseek-v4.1-flash-1017": "deepseek-v4.1-flash",
+          "deepseek-v4.1-flash-1214": "deepseek-v4.1-flash-1214",
           "doubao-embedding-vision": "doubao-embedding-vision",
           "doubao-seed-2.0-mini": "doubao-seed-2.0-mini",
           "doubao-seed-2.1-lite": "doubao-seed-2.1-lite",
@@ -450,6 +451,7 @@
         "deepseek-v4-pro-0813",
         "deepseek-v4.1-flash",
         "deepseek-v4.1-flash-1017",
+        "deepseek-v4.1-flash-1214",
         "glm-4.5",
         "glm-4.5-air",
         "glm-4.6",

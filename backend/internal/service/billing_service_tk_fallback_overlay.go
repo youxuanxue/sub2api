@@ -15,7 +15,10 @@ func (s *BillingService) tkResolveFallbackOverlayPricing(modelLower string) *Mod
 	}
 
 	// All Flash versions share the current selling price, including fixed snapshots.
-	if strings.Contains(modelLower, "deepseek-v4-flash") || modelLower == "deepseek-flash" {
+	if strings.Contains(modelLower, "deepseek-v4-flash") ||
+		strings.Contains(modelLower, "deepseek-v4.1-flash") ||
+		strings.Contains(modelLower, "deepseek-v4-1-flash") ||
+		modelLower == "deepseek-flash" {
 		return tkOverlayModelPricing("deepseek-v4-flash")
 	}
 	if strings.Contains(modelLower, "deepseek-v4-pro") {
