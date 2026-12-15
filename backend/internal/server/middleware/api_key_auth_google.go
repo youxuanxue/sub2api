@@ -130,8 +130,10 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 		if !skipsBillingEnforcement(c.Request.Method, c.Request.URL.Path) &&
 			cfg.RunMode != config.RunModeSimple &&
 			apiKeyQuotaRejected(apiKey) {
+			apiKeyService.NotifyQuotaExhaustedOnReject(apiKey, service.APIKeyQuotaDimTotal, apiKey.QuotaUsed, apiKey.Quota, nil)
+			quotaErr := service.NewAPIKeyQuotaExhaustedError(apiKey)
 			setAPIKeyQuotaRetryAfter(c)
-			abortWithGoogleError(c, infraerrors.Code(service.ErrAPIKeyQuotaExhausted), clientFacingAppErrorMessage(service.ErrAPIKeyQuotaExhausted))
+			abortWithGoogleError(c, infraerrors.Code(quotaErr), clientFacingAppErrorMessage(quotaErr))
 			return
 		}
 
@@ -185,7 +187,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			var keyErr error
 			switch apiKey.Status {
 			case service.StatusAPIKeyQuotaExhausted:
-				keyErr = service.ErrAPIKeyQuotaExhausted
+				keyErr = service.NewAPIKeyQuotaExhaustedError(apiKey)
 			case service.StatusAPIKeyExpired:
 				keyErr = service.ErrAPIKeyExpired
 			default:
@@ -193,6 +195,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			}
 			if keyErr != nil {
 				if errors.Is(keyErr, service.ErrAPIKeyQuotaExhausted) {
+					apiKeyService.NotifyQuotaExhaustedOnReject(apiKey, service.APIKeyQuotaDimTotal, apiKey.QuotaUsed, apiKey.Quota, nil)
 					setAPIKeyQuotaRetryAfter(c)
 				}
 				abortWithGoogleError(c, infraerrors.Code(keyErr), clientFacingAppErrorMessage(keyErr))

@@ -45,6 +45,51 @@
               </button>
             </div>
             <div class="flex items-center gap-1"><span>{{ t('admin.users.columns.created') }}: {{ formatDateTime(key.created_at) }}</span></div>
+            <button
+              type="button"
+              @click="toggleQuotaNotifyEditor(key)"
+              class="ml-auto text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
+            >
+              {{ t('keys.quotaNotifySection') }}: {{ key.quota_notify_enabled ? `${key.quota_notify_threshold_pct || 80}%` : t('admin.users.none') }}
+            </button>
+          </div>
+          <div v-if="editingNotifyKeyId === key.id" class="mt-3 space-y-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-dark-600 dark:bg-dark-700/60">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('keys.quotaNotifySection') }}</label>
+              <button
+                type="button"
+                @click="notifyForm.enabled = !notifyForm.enabled"
+                :class="[
+                  'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                  notifyForm.enabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+                ]"
+              >
+                <span
+                  :class="[
+                    'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                    notifyForm.enabled ? 'translate-x-4' : 'translate-x-0'
+                  ]"
+                />
+              </button>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label class="mb-1 block text-xs text-gray-500">{{ t('keys.quotaNotifyThreshold') }}</label>
+                <input v-model.number="notifyForm.thresholdPct" type="number" min="1" max="99" step="1" class="input py-1.5 text-xs" placeholder="80" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="mb-1 block text-xs text-gray-500">{{ t('keys.quotaNotifyEmail') }}</label>
+                <input v-model.trim="notifyForm.email" type="email" maxlength="255" class="input py-1.5 text-xs" :placeholder="t('keys.quotaNotifyEmailPlaceholder')" />
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-gray-500">{{ t('keys.quotaNotifyWebhook') }}</label>
+              <input v-model.trim="notifyForm.webhookUrl" type="url" maxlength="2048" class="input py-1.5 font-mono text-xs" :placeholder="t('keys.quotaNotifyWebhookPlaceholder')" />
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" @click="editingNotifyKeyId = null" class="btn btn-secondary px-2.5 py-1 text-xs">{{ t('common.cancel') }}</button>
+              <button type="button" @click="saveQuotaNotify(key)" :disabled="updatingKeyIds.has(key.id)" class="btn btn-primary px-2.5 py-1 text-xs">{{ t('common.save') }}</button>
+            </div>
           </div>
         </div>
       </div>
@@ -130,6 +175,13 @@ const allGroups = ref<AdminGroup[]>([])
 const loading = ref(false)
 let requestVersion = 0
 const updatingKeyIds = ref(new Set<number>())
+const editingNotifyKeyId = ref<number | null>(null)
+const notifyForm = ref({
+  enabled: false,
+  email: '',
+  webhookUrl: '',
+  thresholdPct: 80
+})
 const groupSelectorKeyId = ref<number | null>(null)
 const dropdownPosition = ref<{ top: number; left: number } | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
@@ -222,6 +274,44 @@ const openGroupSelector = (key: ApiKey) => {
 const closeGroupSelector = () => {
   groupSelectorKeyId.value = null
   dropdownPosition.value = null
+}
+
+const toggleQuotaNotifyEditor = (key: ApiKey) => {
+  if (editingNotifyKeyId.value === key.id) {
+    editingNotifyKeyId.value = null
+    return
+  }
+  editingNotifyKeyId.value = key.id
+  notifyForm.value = {
+    enabled: !!key.quota_notify_enabled,
+    email: key.quota_notify_email || '',
+    webhookUrl: key.quota_notify_webhook_url || '',
+    thresholdPct: key.quota_notify_threshold_pct && key.quota_notify_threshold_pct >= 1 && key.quota_notify_threshold_pct <= 99 ? key.quota_notify_threshold_pct : 80
+  }
+}
+
+const saveQuotaNotify = async (key: ApiKey) => {
+  const rawPct = Number(notifyForm.value.thresholdPct)
+  const thresholdPct = Number.isFinite(rawPct) && rawPct >= 1 && rawPct <= 99 ? Math.round(rawPct) : 80
+  updatingKeyIds.value.add(key.id)
+  try {
+    const result = await adminAPI.apiKeys.updateApiKey(key.id, {
+      quota_notify_enabled: notifyForm.value.enabled,
+      quota_notify_email: notifyForm.value.email.trim(),
+      quota_notify_webhook_url: notifyForm.value.webhookUrl.trim(),
+      quota_notify_threshold_pct: thresholdPct
+    })
+    const idx = apiKeys.value.findIndex((k) => k.id === key.id)
+    if (idx !== -1 && result.api_key) {
+      apiKeys.value[idx] = result.api_key
+    }
+    editingNotifyKeyId.value = null
+    appStore.showSuccess(t('keys.quotaNotifySaved'))
+  } catch (error: any) {
+    appStore.showError(error?.message || t('keys.failedToSave'))
+  } finally {
+    updatingKeyIds.value.delete(key.id)
+  }
 }
 
 const changeGroup = async (key: ApiKey, newGroupId: number | null) => {

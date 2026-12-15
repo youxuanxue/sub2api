@@ -195,16 +195,41 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 
 	// Key 已不存在时跳过其自身的额度/限速计数，其余结算项不受影响。
 	if cmd.APIKeyQuotaCost > 0 {
-		exhausted, err := incrementUsageBillingAPIKeyQuota(ctx, tx, cmd.APIKeyID, cmd.APIKeyQuotaCost)
+		exhausted, quotaLimit, quotaUsed, err := incrementUsageBillingAPIKeyQuota(ctx, tx, cmd.APIKeyID, cmd.APIKeyQuotaCost)
 		if err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
 			return err
 		}
 		result.APIKeyQuotaExhausted = exhausted
+		if err == nil {
+			if result.APIKeyQuotaState == nil {
+				result.APIKeyQuotaState = &service.APIKeyQuotaNotifyState{}
+			}
+			result.APIKeyQuotaState.HasQuota = true
+			result.APIKeyQuotaState.QuotaLimit = quotaLimit
+			result.APIKeyQuotaState.QuotaUsed = quotaUsed
+		}
 	}
 
 	if cmd.APIKeyRateLimitCost > 0 {
-		if err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, cmd.APIKeyID, cmd.APIKeyRateLimitCost); err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
+		rlState, err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, cmd.APIKeyID, cmd.APIKeyRateLimitCost)
+		if err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
 			return err
+		}
+		if err == nil && rlState != nil {
+			if result.APIKeyQuotaState == nil {
+				result.APIKeyQuotaState = rlState
+			} else {
+				result.APIKeyQuotaState.HasRateLimits = true
+				result.APIKeyQuotaState.RateLimit5h = rlState.RateLimit5h
+				result.APIKeyQuotaState.Usage5h = rlState.Usage5h
+				result.APIKeyQuotaState.Window5hStart = rlState.Window5hStart
+				result.APIKeyQuotaState.RateLimit1d = rlState.RateLimit1d
+				result.APIKeyQuotaState.Usage1d = rlState.Usage1d
+				result.APIKeyQuotaState.Window1dStart = rlState.Window1dStart
+				result.APIKeyQuotaState.RateLimit7d = rlState.RateLimit7d
+				result.APIKeyQuotaState.Usage7d = rlState.Usage7d
+				result.APIKeyQuotaState.Window7dStart = rlState.Window7dStart
+			}
 		}
 	}
 
@@ -437,22 +462,25 @@ const usageBillingAPIKeyQuotaUpdate = `
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL`
 
-func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID int64, amount float64) (bool, error) {
+func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID int64, amount float64) (bool, float64, float64, error) {
 	var exhausted bool
+	var quotaLimit, quotaUsed float64
 	err := tx.QueryRowContext(ctx, usageBillingAPIKeyQuotaUpdate+`
-		RETURNING quota > 0 AND quota_used >= quota AND quota_used - $1 < quota
-	`, amount, apiKeyID, service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).Scan(&exhausted)
+		RETURNING quota > 0 AND quota_used >= quota AND quota_used - $1 < quota, quota, quota_used
+	`, amount, apiKeyID, service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).Scan(&exhausted, &quotaLimit, &quotaUsed)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, service.ErrAPIKeyNotFound
+		return false, 0, 0, service.ErrAPIKeyNotFound
 	}
 	if err != nil {
-		return false, err
+		return false, 0, 0, err
 	}
-	return exhausted, nil
+	return exhausted, quotaLimit, quotaUsed, nil
 }
 
-func incrementUsageBillingAPIKeyRateLimit(ctx context.Context, tx *sql.Tx, apiKeyID int64, cost float64) error {
-	res, err := tx.ExecContext(ctx, `
+func incrementUsageBillingAPIKeyRateLimit(ctx context.Context, tx *sql.Tx, apiKeyID int64, cost float64) (*service.APIKeyQuotaNotifyState, error) {
+	state := &service.APIKeyQuotaNotifyState{HasRateLimits: true}
+	var w5h, w1d, w7d sql.NullTime
+	err := tx.QueryRowContext(ctx, `
 		UPDATE api_keys SET
 			usage_5h = CASE WHEN window_5h_start IS NOT NULL AND window_5h_start + INTERVAL '5 hours' <= NOW() THEN $1 ELSE usage_5h + $1 END,
 			usage_1d = CASE WHEN window_1d_start IS NOT NULL AND window_1d_start + INTERVAL '24 hours' <= NOW() THEN $1 ELSE usage_1d + $1 END,
@@ -462,18 +490,31 @@ func incrementUsageBillingAPIKeyRateLimit(ctx context.Context, tx *sql.Tx, apiKe
 			window_7d_start = CASE WHEN window_7d_start IS NULL OR window_7d_start + INTERVAL '7 days' <= NOW() THEN date_trunc('day', NOW()) ELSE window_7d_start END,
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL
-	`, cost, apiKeyID)
+		RETURNING rate_limit_5h, usage_5h, window_5h_start, rate_limit_1d, usage_1d, window_1d_start, rate_limit_7d, usage_7d, window_7d_start
+	`, cost, apiKeyID).Scan(
+		&state.RateLimit5h, &state.Usage5h, &w5h,
+		&state.RateLimit1d, &state.Usage1d, &w1d,
+		&state.RateLimit7d, &state.Usage7d, &w7d,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, service.ErrAPIKeyNotFound
+	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return err
+	if w5h.Valid {
+		t := w5h.Time
+		state.Window5hStart = &t
 	}
-	if affected == 0 {
-		return service.ErrAPIKeyNotFound
+	if w1d.Valid {
+		t := w1d.Time
+		state.Window1dStart = &t
 	}
-	return nil
+	if w7d.Valid {
+		t := w7d.Time
+		state.Window7dStart = &t
+	}
+	return state, nil
 }
 
 // accountQuotaTotalIncrementExpr 累加总额度已用量。

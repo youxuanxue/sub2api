@@ -85,6 +85,12 @@ type APIKey struct {
 	Window5hStart *time.Time // Start of current 5h window
 	Window1dStart *time.Time // Start of current 1d window
 	Window7dStart *time.Time // Start of current 7d window
+
+	// Quota notification fields (TokenKey)
+	QuotaNotifyEnabled      bool   // Enable 80% warning + 100% exhausted notifications
+	QuotaNotifyEmail        string // Optional notification email recipient
+	QuotaNotifyWebhookURL   string // Optional HTTPS webhook URL (Feishu / WeCom / DingTalk / generic)
+	QuotaNotifyThresholdPct int    // Warning threshold percentage (1-99, 0 = default 80)
 }
 
 func (k *APIKey) IsActive() bool {

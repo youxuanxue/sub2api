@@ -127,6 +127,21 @@ func (APIKey) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("Start time of the current 7d rate limit window"),
+
+		// ========== Quota notification fields (TokenKey) ==========
+		field.Bool("quota_notify_enabled").
+			Default(false).
+			Comment("Enable per-API-key quota warning & exhaustion notifications"),
+		field.String("quota_notify_email").
+			MaxLen(255).
+			Default("").
+			Comment("Optional email recipient for per-API-key quota notifications"),
+		field.Text("quota_notify_webhook_url").
+			Default("").
+			Comment("Optional HTTPS webhook URL (Feishu/WeCom/DingTalk/generic) for per-API-key quota notifications"),
+		field.Int("quota_notify_threshold_pct").
+			Default(80).
+			Comment("Warning threshold percentage (1-99, default 80) for per-API-key quota notifications"),
 	}
 }
 

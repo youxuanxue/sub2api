@@ -151,6 +151,24 @@ func init() {
 	apikeyDescUsage7d := apikeyFields[18].Descriptor()
 	// apikey.DefaultUsage7d holds the default value on creation for the usage_7d field.
 	apikey.DefaultUsage7d = apikeyDescUsage7d.Default.(float64)
+	// apikeyDescQuotaNotifyEnabled is the schema descriptor for quota_notify_enabled field.
+	apikeyDescQuotaNotifyEnabled := apikeyFields[22].Descriptor()
+	// apikey.DefaultQuotaNotifyEnabled holds the default value on creation for the quota_notify_enabled field.
+	apikey.DefaultQuotaNotifyEnabled = apikeyDescQuotaNotifyEnabled.Default.(bool)
+	// apikeyDescQuotaNotifyEmail is the schema descriptor for quota_notify_email field.
+	apikeyDescQuotaNotifyEmail := apikeyFields[23].Descriptor()
+	// apikey.DefaultQuotaNotifyEmail holds the default value on creation for the quota_notify_email field.
+	apikey.DefaultQuotaNotifyEmail = apikeyDescQuotaNotifyEmail.Default.(string)
+	// apikey.QuotaNotifyEmailValidator is a validator for the "quota_notify_email" field. It is called by the builders before save.
+	apikey.QuotaNotifyEmailValidator = apikeyDescQuotaNotifyEmail.Validators[0].(func(string) error)
+	// apikeyDescQuotaNotifyWebhookURL is the schema descriptor for quota_notify_webhook_url field.
+	apikeyDescQuotaNotifyWebhookURL := apikeyFields[24].Descriptor()
+	// apikey.DefaultQuotaNotifyWebhookURL holds the default value on creation for the quota_notify_webhook_url field.
+	apikey.DefaultQuotaNotifyWebhookURL = apikeyDescQuotaNotifyWebhookURL.Default.(string)
+	// apikeyDescQuotaNotifyThresholdPct is the schema descriptor for quota_notify_threshold_pct field.
+	apikeyDescQuotaNotifyThresholdPct := apikeyFields[25].Descriptor()
+	// apikey.DefaultQuotaNotifyThresholdPct holds the default value on creation for the quota_notify_threshold_pct field.
+	apikey.DefaultQuotaNotifyThresholdPct = apikeyDescQuotaNotifyThresholdPct.Default.(int)
 	accountMixin := schema.Account{}.Mixin()
 	accountMixinHooks1 := accountMixin[1].Hooks()
 	account.Hooks[0] = accountMixinHooks1[0]

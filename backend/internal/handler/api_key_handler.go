@@ -47,6 +47,12 @@ type CreateAPIKeyRequest struct {
 	RateLimit5h *float64 `json:"rate_limit_5h"`
 	RateLimit1d *float64 `json:"rate_limit_1d"`
 	RateLimit7d *float64 `json:"rate_limit_7d"`
+
+	// Quota notification settings (TokenKey)
+	QuotaNotifyEnabled      *bool   `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -66,6 +72,12 @@ type UpdateAPIKeyRequest struct {
 	RateLimit1d         *float64 `json:"rate_limit_1d"`
 	RateLimit7d         *float64 `json:"rate_limit_7d"`
 	ResetRateLimitUsage *bool    `json:"reset_rate_limit_usage"` // 重置限速用量
+
+	// Quota notification settings (TokenKey; nil = no change)
+	QuotaNotifyEnabled      *bool   `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
 }
 
 func validAPIKeyLimit(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -201,13 +213,17 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	svcReq := service.CreateAPIKeyRequest{
-		Name:          req.Name,
-		GroupID:       req.GroupID,
-		RoutingMode:   req.RoutingMode,
-		CustomKey:     req.CustomKey,
-		IPWhitelist:   req.IPWhitelist,
-		IPBlacklist:   req.IPBlacklist,
-		ExpiresInDays: req.ExpiresInDays,
+		Name:                    req.Name,
+		GroupID:                 req.GroupID,
+		RoutingMode:             req.RoutingMode,
+		CustomKey:               req.CustomKey,
+		IPWhitelist:             req.IPWhitelist,
+		IPBlacklist:             req.IPBlacklist,
+		ExpiresInDays:           req.ExpiresInDays,
+		QuotaNotifyEnabled:      req.QuotaNotifyEnabled,
+		QuotaNotifyEmail:        req.QuotaNotifyEmail,
+		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
+		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -257,15 +273,19 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 	}
 
 	svcReq := service.UpdateAPIKeyRequest{
-		RoutingMode:         req.RoutingMode,
-		IPWhitelist:         req.IPWhitelist,
-		IPBlacklist:         req.IPBlacklist,
-		Quota:               req.Quota,
-		ResetQuota:          req.ResetQuota,
-		RateLimit5h:         req.RateLimit5h,
-		RateLimit1d:         req.RateLimit1d,
-		RateLimit7d:         req.RateLimit7d,
-		ResetRateLimitUsage: req.ResetRateLimitUsage,
+		RoutingMode:             req.RoutingMode,
+		IPWhitelist:             req.IPWhitelist,
+		IPBlacklist:             req.IPBlacklist,
+		Quota:                   req.Quota,
+		ResetQuota:              req.ResetQuota,
+		RateLimit5h:             req.RateLimit5h,
+		RateLimit1d:             req.RateLimit1d,
+		RateLimit7d:             req.RateLimit7d,
+		ResetRateLimitUsage:     req.ResetRateLimitUsage,
+		QuotaNotifyEnabled:      req.QuotaNotifyEnabled,
+		QuotaNotifyEmail:        req.QuotaNotifyEmail,
+		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
+		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 	}
 	if req.Name != "" {
 		svcReq.Name = &req.Name

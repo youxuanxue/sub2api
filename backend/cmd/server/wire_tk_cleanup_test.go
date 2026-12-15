@@ -27,6 +27,7 @@ func TestProvideTKCleanupHooks_StopNilSafe(t *testing.T) {
 		service.TKKiroCacheBillingReady{},
 		service.TKTrafficProfileRoutingReady{},
 		service.TKAutoRoutingReady{},
+		service.TKAPIKeyQuotaNotifyReady{},
 	)
 	require.NotPanics(t, func() {
 		hooks.stopSchedulerRateLimitReaper()

@@ -120,53 +120,58 @@ const (
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
 type APIKeyMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *int64
-	created_at         *time.Time
-	updated_at         *time.Time
-	deleted_at         *time.Time
-	key                *string
-	name               *string
-	status             *string
-	routing_mode       *apikey.RoutingMode
-	routing_preference *apikey.RoutingPreference
-	last_used_at       *time.Time
-	ip_whitelist       *[]string
-	appendip_whitelist []string
-	ip_blacklist       *[]string
-	appendip_blacklist []string
-	quota              *float64
-	addquota           *float64
-	quota_used         *float64
-	addquota_used      *float64
-	expires_at         *time.Time
-	rate_limit_5h      *float64
-	addrate_limit_5h   *float64
-	rate_limit_1d      *float64
-	addrate_limit_1d   *float64
-	rate_limit_7d      *float64
-	addrate_limit_7d   *float64
-	usage_5h           *float64
-	addusage_5h        *float64
-	usage_1d           *float64
-	addusage_1d        *float64
-	usage_7d           *float64
-	addusage_7d        *float64
-	window_5h_start    *time.Time
-	window_1d_start    *time.Time
-	window_7d_start    *time.Time
-	clearedFields      map[string]struct{}
-	user               *int64
-	cleareduser        bool
-	group              *int64
-	clearedgroup       bool
-	usage_logs         map[int64]struct{}
-	removedusage_logs  map[int64]struct{}
-	clearedusage_logs  bool
-	done               bool
-	oldValue           func(context.Context) (*APIKey, error)
-	predicates         []predicate.APIKey
+	op                            Op
+	typ                           string
+	id                            *int64
+	created_at                    *time.Time
+	updated_at                    *time.Time
+	deleted_at                    *time.Time
+	key                           *string
+	name                          *string
+	status                        *string
+	routing_mode                  *apikey.RoutingMode
+	routing_preference            *apikey.RoutingPreference
+	last_used_at                  *time.Time
+	ip_whitelist                  *[]string
+	appendip_whitelist            []string
+	ip_blacklist                  *[]string
+	appendip_blacklist            []string
+	quota                         *float64
+	addquota                      *float64
+	quota_used                    *float64
+	addquota_used                 *float64
+	expires_at                    *time.Time
+	rate_limit_5h                 *float64
+	addrate_limit_5h              *float64
+	rate_limit_1d                 *float64
+	addrate_limit_1d              *float64
+	rate_limit_7d                 *float64
+	addrate_limit_7d              *float64
+	usage_5h                      *float64
+	addusage_5h                   *float64
+	usage_1d                      *float64
+	addusage_1d                   *float64
+	usage_7d                      *float64
+	addusage_7d                   *float64
+	window_5h_start               *time.Time
+	window_1d_start               *time.Time
+	window_7d_start               *time.Time
+	quota_notify_enabled          *bool
+	quota_notify_email            *string
+	quota_notify_webhook_url      *string
+	quota_notify_threshold_pct    *int
+	addquota_notify_threshold_pct *int
+	clearedFields                 map[string]struct{}
+	user                          *int64
+	cleareduser                   bool
+	group                         *int64
+	clearedgroup                  bool
+	usage_logs                    map[int64]struct{}
+	removedusage_logs             map[int64]struct{}
+	clearedusage_logs             bool
+	done                          bool
+	oldValue                      func(context.Context) (*APIKey, error)
+	predicates                    []predicate.APIKey
 }
 
 var _ ent.Mutation = (*APIKeyMutation)(nil)
@@ -1476,6 +1481,170 @@ func (m *APIKeyMutation) ResetWindow7dStart() {
 	delete(m.clearedFields, apikey.FieldWindow7dStart)
 }
 
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (m *APIKeyMutation) SetQuotaNotifyEnabled(b bool) {
+	m.quota_notify_enabled = &b
+}
+
+// QuotaNotifyEnabled returns the value of the "quota_notify_enabled" field in the mutation.
+func (m *APIKeyMutation) QuotaNotifyEnabled() (r bool, exists bool) {
+	v := m.quota_notify_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuotaNotifyEnabled returns the old "quota_notify_enabled" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldQuotaNotifyEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuotaNotifyEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuotaNotifyEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuotaNotifyEnabled: %w", err)
+	}
+	return oldValue.QuotaNotifyEnabled, nil
+}
+
+// ResetQuotaNotifyEnabled resets all changes to the "quota_notify_enabled" field.
+func (m *APIKeyMutation) ResetQuotaNotifyEnabled() {
+	m.quota_notify_enabled = nil
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (m *APIKeyMutation) SetQuotaNotifyEmail(s string) {
+	m.quota_notify_email = &s
+}
+
+// QuotaNotifyEmail returns the value of the "quota_notify_email" field in the mutation.
+func (m *APIKeyMutation) QuotaNotifyEmail() (r string, exists bool) {
+	v := m.quota_notify_email
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuotaNotifyEmail returns the old "quota_notify_email" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldQuotaNotifyEmail(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuotaNotifyEmail is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuotaNotifyEmail requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuotaNotifyEmail: %w", err)
+	}
+	return oldValue.QuotaNotifyEmail, nil
+}
+
+// ResetQuotaNotifyEmail resets all changes to the "quota_notify_email" field.
+func (m *APIKeyMutation) ResetQuotaNotifyEmail() {
+	m.quota_notify_email = nil
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (m *APIKeyMutation) SetQuotaNotifyWebhookURL(s string) {
+	m.quota_notify_webhook_url = &s
+}
+
+// QuotaNotifyWebhookURL returns the value of the "quota_notify_webhook_url" field in the mutation.
+func (m *APIKeyMutation) QuotaNotifyWebhookURL() (r string, exists bool) {
+	v := m.quota_notify_webhook_url
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuotaNotifyWebhookURL returns the old "quota_notify_webhook_url" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldQuotaNotifyWebhookURL(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuotaNotifyWebhookURL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuotaNotifyWebhookURL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuotaNotifyWebhookURL: %w", err)
+	}
+	return oldValue.QuotaNotifyWebhookURL, nil
+}
+
+// ResetQuotaNotifyWebhookURL resets all changes to the "quota_notify_webhook_url" field.
+func (m *APIKeyMutation) ResetQuotaNotifyWebhookURL() {
+	m.quota_notify_webhook_url = nil
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (m *APIKeyMutation) SetQuotaNotifyThresholdPct(i int) {
+	m.quota_notify_threshold_pct = &i
+	m.addquota_notify_threshold_pct = nil
+}
+
+// QuotaNotifyThresholdPct returns the value of the "quota_notify_threshold_pct" field in the mutation.
+func (m *APIKeyMutation) QuotaNotifyThresholdPct() (r int, exists bool) {
+	v := m.quota_notify_threshold_pct
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuotaNotifyThresholdPct returns the old "quota_notify_threshold_pct" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldQuotaNotifyThresholdPct(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuotaNotifyThresholdPct is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuotaNotifyThresholdPct requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuotaNotifyThresholdPct: %w", err)
+	}
+	return oldValue.QuotaNotifyThresholdPct, nil
+}
+
+// AddQuotaNotifyThresholdPct adds i to the "quota_notify_threshold_pct" field.
+func (m *APIKeyMutation) AddQuotaNotifyThresholdPct(i int) {
+	if m.addquota_notify_threshold_pct != nil {
+		*m.addquota_notify_threshold_pct += i
+	} else {
+		m.addquota_notify_threshold_pct = &i
+	}
+}
+
+// AddedQuotaNotifyThresholdPct returns the value that was added to the "quota_notify_threshold_pct" field in this mutation.
+func (m *APIKeyMutation) AddedQuotaNotifyThresholdPct() (r int, exists bool) {
+	v := m.addquota_notify_threshold_pct
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetQuotaNotifyThresholdPct resets all changes to the "quota_notify_threshold_pct" field.
+func (m *APIKeyMutation) ResetQuotaNotifyThresholdPct() {
+	m.quota_notify_threshold_pct = nil
+	m.addquota_notify_threshold_pct = nil
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1618,7 +1787,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 29)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1694,6 +1863,18 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.window_7d_start != nil {
 		fields = append(fields, apikey.FieldWindow7dStart)
 	}
+	if m.quota_notify_enabled != nil {
+		fields = append(fields, apikey.FieldQuotaNotifyEnabled)
+	}
+	if m.quota_notify_email != nil {
+		fields = append(fields, apikey.FieldQuotaNotifyEmail)
+	}
+	if m.quota_notify_webhook_url != nil {
+		fields = append(fields, apikey.FieldQuotaNotifyWebhookURL)
+	}
+	if m.quota_notify_threshold_pct != nil {
+		fields = append(fields, apikey.FieldQuotaNotifyThresholdPct)
+	}
 	return fields
 }
 
@@ -1752,6 +1933,14 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.Window1dStart()
 	case apikey.FieldWindow7dStart:
 		return m.Window7dStart()
+	case apikey.FieldQuotaNotifyEnabled:
+		return m.QuotaNotifyEnabled()
+	case apikey.FieldQuotaNotifyEmail:
+		return m.QuotaNotifyEmail()
+	case apikey.FieldQuotaNotifyWebhookURL:
+		return m.QuotaNotifyWebhookURL()
+	case apikey.FieldQuotaNotifyThresholdPct:
+		return m.QuotaNotifyThresholdPct()
 	}
 	return nil, false
 }
@@ -1811,6 +2000,14 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldWindow1dStart(ctx)
 	case apikey.FieldWindow7dStart:
 		return m.OldWindow7dStart(ctx)
+	case apikey.FieldQuotaNotifyEnabled:
+		return m.OldQuotaNotifyEnabled(ctx)
+	case apikey.FieldQuotaNotifyEmail:
+		return m.OldQuotaNotifyEmail(ctx)
+	case apikey.FieldQuotaNotifyWebhookURL:
+		return m.OldQuotaNotifyWebhookURL(ctx)
+	case apikey.FieldQuotaNotifyThresholdPct:
+		return m.OldQuotaNotifyThresholdPct(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -1995,6 +2192,34 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetWindow7dStart(v)
 		return nil
+	case apikey.FieldQuotaNotifyEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuotaNotifyEnabled(v)
+		return nil
+	case apikey.FieldQuotaNotifyEmail:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuotaNotifyEmail(v)
+		return nil
+	case apikey.FieldQuotaNotifyWebhookURL:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuotaNotifyWebhookURL(v)
+		return nil
+	case apikey.FieldQuotaNotifyThresholdPct:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuotaNotifyThresholdPct(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2027,6 +2252,9 @@ func (m *APIKeyMutation) AddedFields() []string {
 	if m.addusage_7d != nil {
 		fields = append(fields, apikey.FieldUsage7d)
 	}
+	if m.addquota_notify_threshold_pct != nil {
+		fields = append(fields, apikey.FieldQuotaNotifyThresholdPct)
+	}
 	return fields
 }
 
@@ -2051,6 +2279,8 @@ func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedUsage1d()
 	case apikey.FieldUsage7d:
 		return m.AddedUsage7d()
+	case apikey.FieldQuotaNotifyThresholdPct:
+		return m.AddedQuotaNotifyThresholdPct()
 	}
 	return nil, false
 }
@@ -2115,6 +2345,13 @@ func (m *APIKeyMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddUsage7d(v)
+		return nil
+	case apikey.FieldQuotaNotifyThresholdPct:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddQuotaNotifyThresholdPct(v)
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey numeric field %s", name)
@@ -2274,6 +2511,18 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldWindow7dStart:
 		m.ResetWindow7dStart()
+		return nil
+	case apikey.FieldQuotaNotifyEnabled:
+		m.ResetQuotaNotifyEnabled()
+		return nil
+	case apikey.FieldQuotaNotifyEmail:
+		m.ResetQuotaNotifyEmail()
+		return nil
+	case apikey.FieldQuotaNotifyWebhookURL:
+		m.ResetQuotaNotifyWebhookURL()
+		return nil
+	case apikey.FieldQuotaNotifyThresholdPct:
+		m.ResetQuotaNotifyThresholdPct()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)

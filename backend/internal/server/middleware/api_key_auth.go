@@ -205,7 +205,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		// admitted request. A key stuck in a client retry storm otherwise pays the
 		// full routing cost per rejection.
 		if billingEnforced && apiKeyQuotaRejected(apiKey) {
-			abortWithAPIKeyQuotaError(c)
+			abortWithAPIKeyQuotaError(c, apiKey, apiKeyService)
 			return
 		}
 
@@ -288,7 +288,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			// Key 状态检查
 			switch apiKey.Status {
 			case service.StatusAPIKeyQuotaExhausted:
-				abortWithAPIKeyQuotaError(c)
+				abortWithAPIKeyQuotaError(c, apiKey, apiKeyService)
 				return
 			case service.StatusAPIKeyExpired:
 				AbortWithError(c, 403, "API_KEY_EXPIRED", "API key 已过期")
@@ -301,7 +301,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				return
 			}
 			if apiKey.IsQuotaExhausted() {
-				abortWithAPIKeyQuotaError(c)
+				abortWithAPIKeyQuotaError(c, apiKey, apiKeyService)
 				return
 			}
 
@@ -386,8 +386,11 @@ func apiKeyQuotaRejected(apiKey *service.APIKey) bool {
 	return apiKey.IsQuotaExhausted()
 }
 
-func abortWithAPIKeyQuotaError(c *gin.Context) {
-	const message = "API key 额度已用完"
+func abortWithAPIKeyQuotaError(c *gin.Context, apiKey *service.APIKey, apiKeyService *service.APIKeyService) {
+	if apiKeyService != nil && apiKey != nil {
+		apiKeyService.NotifyQuotaExhaustedOnReject(apiKey, service.APIKeyQuotaDimTotal, apiKey.QuotaUsed, apiKey.Quota, nil)
+	}
+	message := service.FormatAPIKeyQuotaExhaustedMessage(apiKey)
 	// A self-inflicted quota ceiling is not transient, so name a retry delay the
 	// client can honour. Without it, urllib-shaped clients hot-loop the reject
 	// path at full request rate (same precedent as ingress_reject /

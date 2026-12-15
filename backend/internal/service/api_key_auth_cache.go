@@ -34,6 +34,12 @@ type APIKeyAuthSnapshot struct {
 	RateLimit5h float64 `json:"rate_limit_5h"`
 	RateLimit1d float64 `json:"rate_limit_1d"`
 	RateLimit7d float64 `json:"rate_limit_7d"`
+
+	// Quota notification settings (TokenKey)
+	QuotaNotifyEnabled      bool   `json:"quota_notify_enabled,omitempty"`
+	QuotaNotifyEmail        string `json:"quota_notify_email,omitempty"`
+	QuotaNotifyWebhookURL   string `json:"quota_notify_webhook_url,omitempty"`
+	QuotaNotifyThresholdPct int    `json:"quota_notify_threshold_pct,omitempty"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照
