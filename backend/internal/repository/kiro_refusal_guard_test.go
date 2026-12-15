@@ -42,10 +42,27 @@ func TestKiroRefusalGuard(t *testing.T) {
 	run(scope, "a", "6", "refusal")
 	require.Equal(t, "session-blocked", check("a"))
 	require.Equal(t, "allow", check("b"))
-	advance(299 * time.Second)
-	require.Equal(t, "session-blocked", run(scope, "a", "7", "success"))
+	advance(time.Second)
+	require.Equal(t, "recorded", run(scope, "a", "7", "refusal"))
+	require.Equal(t, "recorded", run(scope, "a", "8", "success"))
+	advance(298 * time.Second)
+	require.Equal(t, "session-blocked", check("a"))
 	advance(time.Second)
 	require.Equal(t, "allow", check("a"))
+
+	// The first three refusals pause the session; the remaining requests
+	// were already dispatched and must still count toward the key threshold.
+	for i := range 20 {
+		outcome := "refusal"
+		if i >= 3 && i < 7 {
+			outcome = "success"
+		}
+		result := run("burst", "a", fmt.Sprint(i), outcome)
+		if i == 19 {
+			require.Equal(t, "alert:16/20", result)
+		}
+	}
+	require.Equal(t, "key-blocked", run("burst", "b", "", "check"))
 
 	run(scope, "", "old", "success")
 	advance(30 * time.Second)

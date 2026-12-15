@@ -10,8 +10,12 @@ import (
 var kiroRefusalGuard = redis.NewScript(`
 local all, refused, blocked, streak, paused = unpack(KEYS)
 if redis.call('EXISTS', blocked) == 1 then return 'key-blocked' end
-if paused and redis.call('EXISTS', paused) == 1 then return 'session-blocked' end
 local id, outcome = unpack(ARGV)
+if paused and redis.call('EXISTS', paused) == 1 then
+  if outcome == 'check' then return 'session-blocked' end
+  -- In-flight results still count toward the key without renewing the session.
+  streak = nil
+end
 if outcome == 'check' then return 'allow' end
 local clock = redis.call('TIME')
 local now = tonumber(clock[1])*1000 + math.floor(tonumber(clock[2])/1000)
