@@ -2,7 +2,47 @@
     <TablePageLayout>
       <!-- Single Row: Search, Filters, and Actions -->
       <template #filters>
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-col gap-3">
+          <!-- TK: 3-Tier Partition + All Segmented Tabs -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div
+              data-testid="user-tier-tabs"
+              role="tablist"
+              class="inline-flex w-full flex-wrap items-center gap-1 rounded-xl border border-gray-200 bg-gray-100/80 p-1 dark:border-dark-700 dark:bg-dark-800/80 sm:w-auto"
+            >
+              <button
+                v-for="tab in userTierTabs"
+                :key="tab.key"
+                type="button"
+                role="tab"
+                :aria-selected="activeTier === tab.key"
+                :data-testid="`user-tier-tab-${tab.key}`"
+                :title="tab.tooltip"
+                @click="switchTier(tab.key)"
+                :class="[
+                  'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-all sm:flex-initial',
+                  activeTier === tab.key
+                    ? 'bg-white text-primary-600 shadow-sm dark:bg-dark-700 dark:text-primary-400'
+                    : 'text-gray-600 hover:bg-white/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-700/60 dark:hover:text-gray-200'
+                ]"
+              >
+                <span class="whitespace-nowrap">{{ tab.label }}</span>
+                <span
+                  :data-testid="`user-tier-count-${tab.key}`"
+                  :class="[
+                    'inline-flex min-w-[1.35rem] items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+                    activeTier === tab.key
+                      ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300'
+                      : 'bg-gray-200/80 text-gray-600 dark:bg-dark-600 dark:text-gray-300'
+                  ]"
+                >
+                  {{ tierCountsLoaded ? tierCounts[tab.key] : '—' }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Active Filters -->
           <div class="flex min-w-0 basis-full flex-wrap items-center gap-3 md:basis-auto md:flex-1">
             <!-- Search Box -->
@@ -257,6 +297,30 @@
             </button>
 
             <button
+              v-if="showBulkDisableButton"
+              type="button"
+              class="btn btn-secondary flex-1 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700/60 dark:text-amber-300 dark:hover:bg-amber-900/20 md:flex-initial"
+              data-testid="bulk-disable-users"
+              :disabled="bulkUpdatingStatus"
+              @click="promptBulkUpdateStatus('disabled')"
+            >
+              <Icon name="ban" size="md" class="mr-2" />
+              {{ t('admin.users.bulkStatus.disableAction', { count: selectedCount }) }}
+            </button>
+
+            <button
+              v-if="showBulkEnableButton"
+              type="button"
+              class="btn btn-secondary flex-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700/60 dark:text-emerald-300 dark:hover:bg-emerald-900/20 md:flex-initial"
+              data-testid="bulk-enable-users"
+              :disabled="bulkUpdatingStatus"
+              @click="promptBulkUpdateStatus('active')"
+            >
+              <Icon name="checkCircle" size="md" class="mr-2" />
+              {{ t('admin.users.bulkStatus.enableAction', { count: selectedCount }) }}
+            </button>
+
+            <button
               v-if="selectedCount > 0"
               class="btn btn-danger flex-1 md:flex-initial"
               data-test="bulk-delete-users"
@@ -271,6 +335,27 @@
             <button data-testid="user-create-btn" @click="showCreateModal = true" class="btn btn-primary flex-1 whitespace-nowrap md:flex-initial">
               <Icon name="plus" size="md" class="mr-2 shrink-0" />
               {{ t('admin.users.createUser') }}
+            </button>
+          </div>
+          </div>
+
+          <!-- Zero-Dead-End Cross-Tier Search Callout -->
+          <div
+            v-if="showCrossTierSearchHint"
+            data-testid="user-tier-switch-all-hint"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            <div class="flex items-center gap-2">
+              <Icon name="search" size="sm" class="shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{{ t('admin.users.tiers.crossTierMatchHint', { count: otherTierMatchCount }) }}</span>
+            </div>
+            <button
+              type="button"
+              data-testid="user-tier-switch-all-btn"
+              class="btn btn-primary btn-sm whitespace-nowrap"
+              @click="switchTier('all')"
+            >
+              {{ t('admin.users.tiers.viewAllMatching', { count: tierCounts.all }) }}
             </button>
           </div>
         </div>
@@ -698,7 +783,15 @@
 
           <template #empty>
             <EmptyState
-              :title="t('admin.users.noUsersYet')"
+              v-if="showCrossTierSearchHint"
+              :title="t('admin.users.tiers.emptyTierTitle')"
+              :description="t('admin.users.tiers.crossTierMatchHint', { count: otherTierMatchCount })"
+              :action-text="t('admin.users.tiers.viewAllMatching', { count: tierCounts.all })"
+              @action="switchTier('all')"
+            />
+            <EmptyState
+              v-else
+              :title="activeTier === 'all' ? t('admin.users.noUsersYet') : t('admin.users.tiers.emptyTierTitle')"
               :description="t('admin.users.createFirstUser')"
               :action-text="t('admin.users.createUser')"
               @action="showCreateModal = true"
@@ -836,6 +929,20 @@
       @confirm="confirmBulkDelete"
       @cancel="bulkDeleteIds = []"
     />
+    <ConfirmDialog
+      v-if="bulkStatusIds.length > 0 && bulkStatusTarget !== null"
+      :show="bulkStatusIds.length > 0 && bulkStatusTarget !== null"
+      :title="bulkStatusTarget === 'disabled' ? t('admin.users.bulkStatus.disableTitle') : t('admin.users.bulkStatus.enableTitle')"
+      :message="bulkStatusTarget === 'disabled'
+        ? t('admin.users.bulkStatus.disableConfirm', { count: bulkStatusIds.length })
+        : t('admin.users.bulkStatus.enableConfirm', { count: bulkStatusIds.length })"
+      :confirm-text="bulkStatusTarget === 'disabled'
+        ? t('admin.users.bulkStatus.disableConfirmBtn')
+        : t('admin.users.bulkStatus.enableConfirmBtn')"
+      :danger="bulkStatusTarget === 'disabled'"
+      @confirm="confirmBulkUpdateStatus"
+      @cancel="cancelBulkUpdateStatus"
+    />
     <UserCreateModal v-if="lazyMount('create', showCreateModal)" :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <InviteTrialModal v-if="lazyMount('invite', showInviteTrialModal)" :show="showInviteTrialModal" :seed="inviteSeed" @close="showInviteTrialModal = false" @success="loadUsers" />
     <UserEditModal v-if="lazyMount('edit', showEditModal)" :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
@@ -884,7 +991,7 @@ const { t } = useI18n()
 import { adminAPI } from '@/api/admin'
 import type { AdminUser, AdminGroup, UserAttributeDefinition } from '@/types'
 import type { BatchUserUsageStats } from '@/api/admin/dashboard'
-import type { PlatformQuotaItem } from '@/api/admin/users'
+import type { AdminUserTier, AdminUserTierCounts, PlatformQuotaItem } from '@/api/admin/users'
 import type { Column } from '@/components/common/types'
 import type { SelectOption } from '@/components/common/Select.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
@@ -1117,6 +1224,57 @@ const columns = computed<Column[]>(() =>
 const users = shallowRef<AdminUser[]>([])
 const loading = ref(false)
 const searchQuery = ref('')
+
+// TK: 3-tier partition + all segmented tabs (default: active_paid)
+const activeTier = ref<AdminUserTier>('active_paid')
+const tierCounts = reactive<AdminUserTierCounts>({
+  all: 0,
+  active_paid: 0,
+  trial_watch: 0,
+  dormant: 0
+})
+const tierCountsLoaded = ref(false)
+
+const userTierTabs = computed<Array<{ key: AdminUserTier; label: string; tooltip: string }>>(() => [
+  {
+    key: 'active_paid',
+    label: t('admin.users.tiers.activePaid'),
+    tooltip: t('admin.users.tiers.activePaidTooltip')
+  },
+  {
+    key: 'trial_watch',
+    label: t('admin.users.tiers.trialWatch'),
+    tooltip: t('admin.users.tiers.trialWatchTooltip')
+  },
+  {
+    key: 'dormant',
+    label: t('admin.users.tiers.dormant'),
+    tooltip: t('admin.users.tiers.dormantTooltip')
+  },
+  {
+    key: 'all',
+    label: t('admin.users.tiers.all'),
+    tooltip: t('admin.users.tiers.allTooltip')
+  }
+])
+
+const otherTierMatchCount = computed(() => {
+  if (activeTier.value === 'all') return 0
+  const diff = tierCounts.all - tierCounts[activeTier.value]
+  return diff > 0 ? diff : tierCounts.all
+})
+
+const showCrossTierSearchHint = computed(
+  () => users.value.length === 0 && !loading.value && activeTier.value !== 'all' && tierCounts.all > 0
+)
+
+const switchTier = (tier: AdminUserTier) => {
+  if (activeTier.value === tier) return
+  activeTier.value = tier
+  pagination.page = 1
+  clearSelection()
+  void loadUsers()
+}
 const USER_SORT_STORAGE_KEY = 'admin-users-table-sort'
 const loadInitialSortState = (): { sort_by: string; sort_order: 'asc' | 'desc' } => {
   const fallback = { sort_by: 'created_at', sort_order: 'desc' as 'asc' | 'desc' }
@@ -1433,6 +1591,71 @@ const showBulkEditModal = ref(false)
 const showDeleteDialog = ref(false)
 const bulkDeleteIds = ref<number[]>([])
 const bulkDeleting = ref(false)
+const bulkStatusIds = ref<number[]>([])
+const bulkStatusTarget = ref<'active' | 'disabled' | null>(null)
+const bulkUpdatingStatus = ref(false)
+
+const selectedVisibleUsers = computed(() => {
+  if (selectedIds.value.length === 0) return []
+  const idSet = new Set(selectedIds.value)
+  return users.value.filter((u) => idSet.has(u.id))
+})
+
+const allSelectedVisibleDisabled = computed(
+  () =>
+    selectedVisibleUsers.value.length > 0 &&
+    selectedVisibleUsers.value.every((u) => u.status === STATUS_DISABLED)
+)
+
+const anySelectedVisibleDisabled = computed(() =>
+  selectedVisibleUsers.value.some((u) => u.status === STATUS_DISABLED)
+)
+
+const showBulkDisableButton = computed(
+  () => selectedCount.value > 0 && !allSelectedVisibleDisabled.value
+)
+
+const showBulkEnableButton = computed(
+  () =>
+    selectedCount.value > 0 &&
+    (activeTier.value === 'dormant' || allSelectedVisibleDisabled.value || anySelectedVisibleDisabled.value)
+)
+
+const promptBulkUpdateStatus = (target: 'active' | 'disabled') => {
+  if (selectedIds.value.length === 0) return
+  bulkStatusIds.value = [...selectedIds.value]
+  bulkStatusTarget.value = target
+}
+
+const cancelBulkUpdateStatus = () => {
+  bulkStatusIds.value = []
+  bulkStatusTarget.value = null
+}
+
+const confirmBulkUpdateStatus = async () => {
+  const ids = [...bulkStatusIds.value]
+  const target = bulkStatusTarget.value
+  cancelBulkUpdateStatus()
+  if (ids.length === 0 || !target) return
+  bulkUpdatingStatus.value = true
+  try {
+    const res = await adminAPI.users.bulkUpdateStatus(ids, target)
+    const affectedCount = typeof res?.affected === 'number' ? res.affected : ids.length
+    appStore.showSuccess(
+      target === STATUS_DISABLED
+        ? t('admin.users.bulkStatus.disableSuccess', { count: affectedCount })
+        : t('admin.users.bulkStatus.enableSuccess', { count: affectedCount })
+    )
+    clearSelection()
+    pagination.page = 1
+    await loadUsers()
+  } catch (error: any) {
+    appStore.showError(error.response?.data?.detail || t('admin.users.bulkStatus.failed'))
+    console.error('Error bulk updating user status:', error)
+  } finally {
+    bulkUpdatingStatus.value = false
+  }
+}
 const showApiKeysModal = ref(false)
 const showAttributesModal = ref(false)
 const showPlatformQuotaModal = ref(false)
@@ -1671,20 +1894,56 @@ const handleAttributesModalClose = async () => {
   loadUsers()
 }
 
+const buildActiveAttrFilters = (): Record<number, string> => {
+  const attrFilters: Record<number, string> = {}
+  for (const [attrId, value] of Object.entries(activeAttributeFilters)) {
+    if (value) {
+      attrFilters[Number(attrId)] = value
+    }
+  }
+  return attrFilters
+}
+
+const loadTierCounts = async (signal?: AbortSignal) => {
+  if (typeof adminAPI.users.getTierCounts !== 'function') return
+  try {
+    const attrFilters = buildActiveAttrFilters()
+    const counts = await adminAPI.users.getTierCounts(
+      {
+        role: (filters.role || undefined) as any,
+        status: (filters.status || undefined) as any,
+        search: searchQuery.value || undefined,
+        group_name: filters.group || undefined,
+        api_key_group_id: filters.apiKeyGroup ?? undefined,
+        attributes: Object.keys(attrFilters).length > 0 ? attrFilters : undefined
+      },
+      { signal }
+    )
+    if (signal?.aborted || !counts) return
+    tierCounts.all = counts.all ?? 0
+    tierCounts.active_paid = counts.active_paid ?? 0
+    tierCounts.trial_watch = counts.trial_watch ?? 0
+    tierCounts.dormant = counts.dormant ?? 0
+    tierCountsLoaded.value = true
+  } catch (error: any) {
+    const errorInfo = error as { name?: string; code?: string }
+    if (errorInfo?.name === 'AbortError' || errorInfo?.name === 'CanceledError' || errorInfo?.code === 'ERR_CANCELED') {
+      return
+    }
+    console.error('Failed to load user tier counts:', error)
+  }
+}
+
 const loadUsers = async () => {
   abortController?.abort()
   const currentAbortController = new AbortController()
   abortController = currentAbortController
   const { signal } = currentAbortController
   loading.value = true
+  void loadTierCounts(signal)
   try {
     // Build attribute filters from active filters
-    const attrFilters: Record<number, string> = {}
-    for (const [attrId, value] of Object.entries(activeAttributeFilters)) {
-      if (value) {
-        attrFilters[Number(attrId)] = value
-      }
-    }
+    const attrFilters = buildActiveAttrFilters()
 
     const response = await adminAPI.users.list(
       pagination.page,
@@ -1695,6 +1954,7 @@ const loadUsers = async () => {
         search: searchQuery.value || undefined,
         group_name: filters.group || undefined,
         api_key_group_id: filters.apiKeyGroup ?? undefined,
+        tier: activeTier.value,
         attributes: Object.keys(attrFilters).length > 0 ? attrFilters : undefined,
         // 始终请求 subscriptions：列隐藏时仍需用于 UserPlatformQuotaModal 的 active-subscription 警示 banner
         include_subscriptions: true,
@@ -1847,6 +2107,7 @@ const handleToggleStatus = async (user: AdminUser) => {
     users.value = users.value.map((row) => row.id === user.id
       ? { ...row, status: updated.status, updated_at: updated.updated_at }
       : row)
+    void loadTierCounts()
   } catch (error: any) {
     appStore.showError(error.response?.data?.detail || t('admin.users.failedToToggle'))
     console.error('Error toggling user status:', error)

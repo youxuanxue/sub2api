@@ -3110,6 +3110,27 @@
         "export function autopilotModeBadgeClass("
       ],
       "rationale": "Shared SSOT mode/tier normalization and badge styling across API Keys, Usage Logs, and Autopilot Savings Receipt UI."
+    },
+    {
+      "path": "frontend/src/views/admin/UsersView.vue",
+      "must_contain": [
+        "data-testid=\"user-tier-tabs\"",
+        "data-testid=\"user-tier-switch-all-hint\"",
+        "data-testid=\"bulk-disable-users\"",
+        "data-testid=\"bulk-enable-users\"",
+        "const activeTier = ref<AdminUserTier>('active_paid')"
+      ],
+      "rationale": "Admin UsersView must default to the active_paid tier tab, expose the 4-tier segmented bar with live badge counts, render the cross-tier zero-dead-end search callout, and provide 1-click bulk disable/enable actions."
+    },
+    {
+      "path": "frontend/src/api/admin/users.ts",
+      "must_contain": [
+        "export async function getTierCounts(",
+        "export async function bulkUpdateStatus(",
+        "'/admin/users/tier-counts'",
+        "'/admin/users/bulk-status'"
+      ],
+      "rationale": "Admin users API client must expose tier-counts and bulk-status helpers for UsersView segmented tabs and 1-click bulk disable/enable."
     }
   ]
 }
