@@ -10681,6 +10681,22 @@
     "supports_reasoning": true,
     "source": "BigModel official pricing https://bigmodel.cn/pricing, captured 2026-09-01: GLM-5.3-Flash standard list input ¥0.8/Mtok, output ¥2.8/Mtok, cache-hit ¥0.23/Mtok, 1M context; CNY/USD=6.7 (promo 50% row ignored — matches glm-5.3 BigModel list-price basis, not Z.AI USD). Overlay stores pre-tax official list rates; official_list_base_tax zhipu multiplier applies at resolution."
   },
+  "glm-5.4": {
+    "litellm_provider": "zhipu",
+    "mode": "chat",
+    "input_cost_per_token": 1.1940298507462686e-06,
+    "output_cost_per_token": 4.17910447761194e-06,
+    "cache_read_input_token_cost": 2.9850746268656716e-07,
+    "source": "BigModel official pricing https://bigmodel.cn/pricing, captured 2026-12-16: GLM-5.4 maintains GLM-5.3 flagship list pricing — input ¥8/Mtok, output ¥28/Mtok, cache-hit ¥2/Mtok, 1M context, no input-tier split; CNY/USD=6.7. Cross-checked Z.AI international https://docs.z.ai/guides/overview/pricing ($1.4/$0.26/$4.4 per 1M tokens; TokenKey GLM owner remains BigModel CNY÷6.7, matching glm-5.2/5.3). Live upstream /v1/chat/completions probe verified HTTP 200 on VolcEngine Agent Plan (#357) and Aliyun MaaS Token Plan (#669) on 2026-12-16. Overlay stores pre-tax official list rates; TokenKey applies the official_list_base_tax zhipu multiplier at resolution/catalog time.",
+    "max_input_tokens": 1048576,
+    "max_output_tokens": 131072,
+    "max_tokens": 131072,
+    "supports_prompt_caching": true,
+    "supports_function_calling": true,
+    "supports_tool_choice": true,
+    "supports_vision": true,
+    "supports_reasoning": true
+  },
   "hy3": {
     "litellm_provider": "tencent",
     "mode": "chat",

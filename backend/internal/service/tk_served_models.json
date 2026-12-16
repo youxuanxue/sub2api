@@ -550,6 +550,19 @@
         }
       ]
     },
+    "glm-5.4": {
+      "display": true,
+      "scopes": [
+        {
+          "channel_type": 45,
+          "base_url": "https://ark.cn-beijing.volces.com/api/plan/v3"
+        },
+        {
+          "channel_type": 17,
+          "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com"
+        }
+      ]
+    },
     "doubao-seed-2.1-pro": {
       "display": true,
       "scopes": [

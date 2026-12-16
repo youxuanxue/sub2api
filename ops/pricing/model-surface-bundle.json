@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "9757bfd323282e31bc603e8ee840e502c24e5c6fab26e84eb2b2694e777abd4f",
+  "floor_sha256": "f01a843ba852d02e3d2b22d0b6c8acf3b7aed431077857595d1eb40f30d2089d",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -292,6 +292,7 @@
         "model_mapping": {
           "glm-5.2": "glm-5.2",
           "glm-5.3": "glm-5.3",
+          "glm-5.4": "glm-5.4",
           "happyhorse-1.1-i2v": "happyhorse-1.1-i2v",
           "happyhorse-1.1-r2v": "happyhorse-1.1-r2v",
           "happyhorse-1.1-t2v": "happyhorse-1.1-t2v",
@@ -339,6 +340,7 @@
           "doubao-seedream-5.0-pro": "doubao-seedream-5-0-pro",
           "glm-5.3": "glm-5.3",
           "glm-5.3-flash": "glm-5.3-flash",
+          "glm-5.4": "glm-5.4",
           "kimi-k2.8": "kimi-k2.8-preview",
           "kimi-k2.8-preview": "kimi-k2.8-preview",
           "kimi-k3": "kimi-k3",
