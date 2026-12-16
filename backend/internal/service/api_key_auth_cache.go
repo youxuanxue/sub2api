@@ -40,6 +40,9 @@ type APIKeyAuthSnapshot struct {
 	QuotaNotifyEmail        string `json:"quota_notify_email,omitempty"`
 	QuotaNotifyWebhookURL   string `json:"quota_notify_webhook_url,omitempty"`
 	QuotaNotifyThresholdPct int    `json:"quota_notify_threshold_pct,omitempty"`
+
+	// Autopilot smart routing mode (TokenKey)
+	AutoRouteMode string `json:"auto_route_mode,omitempty"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照

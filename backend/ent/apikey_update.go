@@ -529,6 +529,20 @@ func (_u *APIKeyUpdate) AddQuotaNotifyThresholdPct(v int) *APIKeyUpdate {
 	return _u
 }
 
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (_u *APIKeyUpdate) SetAutoRouteMode(v string) *APIKeyUpdate {
+	_u.mutation.SetAutoRouteMode(v)
+	return _u
+}
+
+// SetNillableAutoRouteMode sets the "auto_route_mode" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableAutoRouteMode(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetAutoRouteMode(*v)
+	}
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -664,6 +678,11 @@ func (_u *APIKeyUpdate) check() error {
 	if v, ok := _u.mutation.QuotaNotifyEmail(); ok {
 		if err := apikey.QuotaNotifyEmailValidator(v); err != nil {
 			return &ValidationError{Name: "quota_notify_email", err: fmt.Errorf(`ent: validator failed for field "APIKey.quota_notify_email": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.AutoRouteMode(); ok {
+		if err := apikey.AutoRouteModeValidator(v); err != nil {
+			return &ValidationError{Name: "auto_route_mode", err: fmt.Errorf(`ent: validator failed for field "APIKey.auto_route_mode": %w`, err)}
 		}
 	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
@@ -822,6 +841,9 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedQuotaNotifyThresholdPct(); ok {
 		_spec.AddField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AutoRouteMode(); ok {
+		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1443,6 +1465,20 @@ func (_u *APIKeyUpdateOne) AddQuotaNotifyThresholdPct(v int) *APIKeyUpdateOne {
 	return _u
 }
 
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (_u *APIKeyUpdateOne) SetAutoRouteMode(v string) *APIKeyUpdateOne {
+	_u.mutation.SetAutoRouteMode(v)
+	return _u
+}
+
+// SetNillableAutoRouteMode sets the "auto_route_mode" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableAutoRouteMode(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetAutoRouteMode(*v)
+	}
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1591,6 +1627,11 @@ func (_u *APIKeyUpdateOne) check() error {
 	if v, ok := _u.mutation.QuotaNotifyEmail(); ok {
 		if err := apikey.QuotaNotifyEmailValidator(v); err != nil {
 			return &ValidationError{Name: "quota_notify_email", err: fmt.Errorf(`ent: validator failed for field "APIKey.quota_notify_email": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.AutoRouteMode(); ok {
+		if err := apikey.AutoRouteModeValidator(v); err != nil {
+			return &ValidationError{Name: "auto_route_mode", err: fmt.Errorf(`ent: validator failed for field "APIKey.auto_route_mode": %w`, err)}
 		}
 	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
@@ -1766,6 +1807,9 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if value, ok := _u.mutation.AddedQuotaNotifyThresholdPct(); ok {
 		_spec.AddField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AutoRouteMode(); ok {
+		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

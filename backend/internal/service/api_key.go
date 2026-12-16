@@ -91,6 +91,9 @@ type APIKey struct {
 	QuotaNotifyEmail        string // Optional notification email recipient
 	QuotaNotifyWebhookURL   string // Optional HTTPS webhook URL (Feishu / WeCom / DingTalk / generic)
 	QuotaNotifyThresholdPct int    // Warning threshold percentage (1-99, 0 = default 80)
+
+	// Autopilot smart routing mode (TokenKey: "" | "auto" | "auto-code" | "auto-quality" | "auto-eco")
+	AutoRouteMode string
 }
 
 func (k *APIKey) IsActive() bool {

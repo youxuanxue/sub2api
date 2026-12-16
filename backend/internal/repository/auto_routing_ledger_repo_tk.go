@@ -205,6 +205,7 @@ func (r *autoRoutingLedgerRepository) ListRecentUserDecisions(
 	ctx context.Context,
 	userID int64,
 	apiKeyID *int64,
+	startTime, endTime time.Time,
 	limit int,
 ) ([]service.TKAutoRoutingLedgerEntry, error) {
 	if r == nil || r.db == nil || userID <= 0 {
@@ -216,7 +217,7 @@ func (r *autoRoutingLedgerRepository) ListRecentUserDecisions(
 	if limit > 100 {
 		limit = 100
 	}
-	whereClause, args := buildAutoRoutingLedgerFilter(userID, apiKeyID, time.Time{}, time.Time{})
+	whereClause, args := buildAutoRoutingLedgerFilter(userID, apiKeyID, startTime, endTime)
 	args = append(args, limit)
 	query := fmt.Sprintf(`
 SELECT
@@ -258,6 +259,79 @@ LIMIT $%d
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return nil, fmt.Errorf("iterate tk_auto_routing_ledger recent: %w", rowsErr)
+	}
+	return out, nil
+}
+
+func (r *autoRoutingLedgerRepository) GetUserDecisionsByRequestIDs(
+	ctx context.Context,
+	userID int64,
+	requestIDs []string,
+) (map[string]service.TKAutoRoutingLedgerEntry, error) {
+	if r == nil || r.db == nil || userID <= 0 || len(requestIDs) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{}, len(requestIDs))
+	args := make([]any, 0, len(requestIDs)+1)
+	args = append(args, userID)
+	placeholders := make([]string, 0, len(requestIDs))
+	for _, raw := range requestIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		args = append(args, id)
+		placeholders = append(placeholders, fmt.Sprintf("$%d", len(args)))
+		if len(placeholders) >= 100 {
+			break
+		}
+	}
+	if len(placeholders) == 0 {
+		return nil, nil
+	}
+
+	query := fmt.Sprintf(`
+SELECT
+	id, request_id, user_id, api_key_id, group_id, session_key,
+	requested_model, actual_routed_model, baseline_model, route_mode, route_tier, route_reason,
+	classifier_source, complexity_score, sticky_hit, escalated, health_avoided,
+	input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens,
+	rate_multiplier, actual_cost, baseline_cost, saved_cost, routing_fee_mode, routing_fee_cost, created_at
+FROM tk_auto_routing_ledger
+WHERE user_id = $1 AND request_id IN (%s)
+`, strings.Join(placeholders, ", "))
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query tk_auto_routing_ledger by request_ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]service.TKAutoRoutingLedgerEntry, len(placeholders))
+	for rows.Next() {
+		var e service.TKAutoRoutingLedgerEntry
+		var gid sql.NullInt64
+		if scanErr := rows.Scan(
+			&e.ID, &e.RequestID, &e.UserID, &e.APIKeyID, &gid, &e.SessionKey,
+			&e.RequestedModel, &e.ActualRoutedModel, &e.BaselineModel, &e.RouteMode, &e.RouteTier, &e.RouteReason,
+			&e.ClassifierSource, &e.ComplexityScore, &e.StickyHit, &e.Escalated, &e.HealthAvoided,
+			&e.InputTokens, &e.OutputTokens, &e.CacheCreationTokens, &e.CacheReadTokens,
+			&e.RateMultiplier, &e.ActualCost, &e.BaselineCost, &e.SavedCost, &e.RoutingFeeMode, &e.RoutingFeeCost, &e.CreatedAt,
+		); scanErr != nil {
+			return nil, fmt.Errorf("scan tk_auto_routing_ledger by request_ids: %w", scanErr)
+		}
+		if gid.Valid {
+			val := gid.Int64
+			e.GroupID = &val
+		}
+		out[e.RequestID] = e
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, fmt.Errorf("iterate tk_auto_routing_ledger by request_ids: %w", rowsErr)
 	}
 	return out, nil
 }

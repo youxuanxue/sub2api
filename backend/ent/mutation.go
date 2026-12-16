@@ -161,6 +161,7 @@ type APIKeyMutation struct {
 	quota_notify_webhook_url      *string
 	quota_notify_threshold_pct    *int
 	addquota_notify_threshold_pct *int
+	auto_route_mode               *string
 	clearedFields                 map[string]struct{}
 	user                          *int64
 	cleareduser                   bool
@@ -1645,6 +1646,42 @@ func (m *APIKeyMutation) ResetQuotaNotifyThresholdPct() {
 	m.addquota_notify_threshold_pct = nil
 }
 
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (m *APIKeyMutation) SetAutoRouteMode(s string) {
+	m.auto_route_mode = &s
+}
+
+// AutoRouteMode returns the value of the "auto_route_mode" field in the mutation.
+func (m *APIKeyMutation) AutoRouteMode() (r string, exists bool) {
+	v := m.auto_route_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAutoRouteMode returns the old "auto_route_mode" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldAutoRouteMode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAutoRouteMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAutoRouteMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAutoRouteMode: %w", err)
+	}
+	return oldValue.AutoRouteMode, nil
+}
+
+// ResetAutoRouteMode resets all changes to the "auto_route_mode" field.
+func (m *APIKeyMutation) ResetAutoRouteMode() {
+	m.auto_route_mode = nil
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1787,7 +1824,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 29)
+	fields := make([]string, 0, 30)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1875,6 +1912,9 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.quota_notify_threshold_pct != nil {
 		fields = append(fields, apikey.FieldQuotaNotifyThresholdPct)
 	}
+	if m.auto_route_mode != nil {
+		fields = append(fields, apikey.FieldAutoRouteMode)
+	}
 	return fields
 }
 
@@ -1941,6 +1981,8 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.QuotaNotifyWebhookURL()
 	case apikey.FieldQuotaNotifyThresholdPct:
 		return m.QuotaNotifyThresholdPct()
+	case apikey.FieldAutoRouteMode:
+		return m.AutoRouteMode()
 	}
 	return nil, false
 }
@@ -2008,6 +2050,8 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldQuotaNotifyWebhookURL(ctx)
 	case apikey.FieldQuotaNotifyThresholdPct:
 		return m.OldQuotaNotifyThresholdPct(ctx)
+	case apikey.FieldAutoRouteMode:
+		return m.OldAutoRouteMode(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2219,6 +2263,13 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetQuotaNotifyThresholdPct(v)
+		return nil
+	case apikey.FieldAutoRouteMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAutoRouteMode(v)
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
@@ -2523,6 +2574,9 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldQuotaNotifyThresholdPct:
 		m.ResetQuotaNotifyThresholdPct()
+		return nil
+	case apikey.FieldAutoRouteMode:
+		m.ResetAutoRouteMode()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)

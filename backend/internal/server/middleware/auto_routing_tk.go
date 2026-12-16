@@ -68,7 +68,7 @@ func maybeApplyTKAutoRoute(
 		IsClaudeCode:   service.IsClaudeCodeClient(ctx),
 		SessionKey:     resolver.AutoRouteSessionHash(c, apiKey, shape, body),
 		Body:           body,
-		ModelAdmitted:  resolver.AutoRouteModelAdmitter(ctx, apiKey, shape, forcedPlatform),
+		ModelAdmitted:  resolver.AutoRouteModelAdmitterForRequest(ctx, apiKey, shape, requestPath, body, forcedPlatform),
 	}
 
 	decision, err := resolver.ResolveAutoRoute(ctx, input)
@@ -101,6 +101,116 @@ func maybeApplyTKAutoRoute(
 	emitTKAutoRouteDecisionLog(logger.FromContext(nextCtx), c, apiKey, userID, requestPath, decision)
 
 	return rewritten, decision.ResolvedModel, false
+}
+
+// isTKImplicitAutoRouteEligible reports whether a non-virtual-model request on an
+// API key configured with auto_route_mode ("auto", "auto-code", "auto-quality", "auto-eco")
+// should be routed through Autopilot. Non-text shapes, non-text/media models riding
+// /v1/chat/completions (e.g. gemini-*-image, nano-banana, gpt-image-1, embeddings),
+// specialized /responses subpaths (/compact, /input_tokens), inline compaction triggers,
+// and stateful previous_response_id continuations always pass through untouched.
+func isTKImplicitAutoRouteEligible(shape service.UniversalShape, requestPath string, originalModel string, body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	if shape != service.ShapeOpenAIChat && shape != service.ShapeAnthropicMessages && shape != service.ShapeAnthropicCountTokens {
+		return false
+	}
+	if service.IsTKNonTextOrMediaModel(originalModel) {
+		return false
+	}
+	trimmedPath := strings.TrimRight(strings.ToLower(strings.TrimSpace(requestPath)), "/")
+	return !isTKResponsesExcludedRequest(trimmedPath, body)
+}
+
+func isTKResponsesExcludedRequest(trimmedPath string, body []byte) bool {
+	const marker = "/responses"
+	idx := strings.Index(trimmedPath, marker)
+	if idx < 0 {
+		return false
+	}
+	if trimmedPath[idx+len(marker):] != "" {
+		return true
+	}
+	if service.HasCompactionTriggerInInput(body) {
+		return true
+	}
+	return strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != ""
+}
+
+// maybeApplyTKKeyAutoRoute applies per-API-key default Autopilot routing when
+// apiKey.AutoRouteMode is configured (e.g., for Codeg / Claude Code / Codex clients
+// that send a static default concrete model). Unlike explicit "tokenkey/auto*" model
+// requests, implicit key-bound routing is strictly FAIL-OPEN: if Autopilot is
+// disabled, not allowlisted for this caller, or cannot resolve/rewrite a model,
+// the request transparently continues with the client's original model and body.
+func maybeApplyTKKeyAutoRoute(
+	c *gin.Context,
+	apiKey *service.APIKey,
+	resolver *service.UniversalRoutingResolver,
+	shape service.UniversalShape,
+	requestPath string,
+	virtualModel string,
+	originalModel string,
+	body []byte,
+) ([]byte, string) {
+	if c == nil || c.Request == nil || apiKey == nil || resolver == nil || !service.IsTKAutoRouteModel(virtualModel) {
+		return body, originalModel
+	}
+	if !isTKImplicitAutoRouteEligible(shape, requestPath, originalModel, body) {
+		return body, originalModel
+	}
+
+	userID := apiKey.UserID
+	if userID == 0 && apiKey.User != nil {
+		userID = apiKey.User.ID
+	}
+
+	ctx := c.Request.Context()
+	forcedPlatform := ""
+	if v, ok := ctx.Value(ctxkey.ForcePlatform).(string); ok {
+		forcedPlatform = strings.TrimSpace(v)
+	}
+	input := service.TKAutoRouteInput{
+		UserID:         userID,
+		APIKeyID:       apiKey.ID,
+		GroupID:        apiKey.GroupID,
+		Endpoint:       requestPath,
+		RequestedModel: virtualModel,
+		UserAgent:      c.GetHeader("User-Agent"),
+		IsClaudeCode:   service.IsClaudeCodeClient(ctx),
+		SessionKey:     resolver.AutoRouteSessionHash(c, apiKey, shape, body),
+		Body:           body,
+		ModelAdmitted:  resolver.AutoRouteModelAdmitterForRequest(ctx, apiKey, shape, requestPath, body, forcedPlatform),
+	}
+
+	decision, err := resolver.ResolveAutoRoute(ctx, input)
+	if err != nil || decision == nil || strings.TrimSpace(decision.ResolvedModel) == "" {
+		return body, originalModel
+	}
+
+	rewritten, setErr := rewriteTKAutoRouteJSONModel(body, decision.ResolvedModel)
+	if setErr != nil {
+		return body, originalModel
+	}
+
+	decision.Signals = append(decision.Signals, "key_auto_route_mode:"+strings.TrimSpace(apiKey.AutoRouteMode))
+	if trimmedOrig := strings.TrimSpace(originalModel); trimmedOrig != "" {
+		decision.Signals = append(decision.Signals, "client_model:"+trimmedOrig)
+	}
+
+	c.Request.Body = io.NopCloser(bytes.NewReader(rewritten))
+	c.Request.ContentLength = int64(len(rewritten))
+	c.Request.Header.Del("Content-Encoding")
+	c.Request.Header.Del("Content-Length")
+
+	nextCtx := service.WithTKAutoRouteDecision(ctx, decision)
+	c.Request = c.Request.WithContext(nextCtx)
+
+	applyTKAutoRouteHeaders(c, decision)
+	emitTKAutoRouteDecisionLog(logger.FromContext(nextCtx), c, apiKey, userID, requestPath, decision)
+
+	return rewritten, decision.ResolvedModel
 }
 
 func rewriteTKAutoRouteJSONModel(body []byte, resolvedModel string) ([]byte, error) {

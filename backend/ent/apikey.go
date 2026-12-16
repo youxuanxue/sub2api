@@ -78,6 +78,8 @@ type APIKey struct {
 	QuotaNotifyWebhookURL string `json:"quota_notify_webhook_url,omitempty"`
 	// Warning threshold percentage (1-99, default 80) for per-API-key quota notifications
 	QuotaNotifyThresholdPct int `json:"quota_notify_threshold_pct,omitempty"`
+	// Optional per-API-key default TokenKey Autopilot smart routing mode ('', 'auto', 'auto-code', 'auto-quality', 'auto-eco')
+	AutoRouteMode string `json:"auto_route_mode,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the APIKeyQuery when eager-loading is set.
 	Edges        APIKeyEdges `json:"edges"`
@@ -141,7 +143,7 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldQuotaNotifyThresholdPct:
 			values[i] = new(sql.NullInt64)
-		case apikey.FieldKey, apikey.FieldName, apikey.FieldStatus, apikey.FieldRoutingMode, apikey.FieldRoutingPreference, apikey.FieldQuotaNotifyEmail, apikey.FieldQuotaNotifyWebhookURL:
+		case apikey.FieldKey, apikey.FieldName, apikey.FieldStatus, apikey.FieldRoutingMode, apikey.FieldRoutingPreference, apikey.FieldQuotaNotifyEmail, apikey.FieldQuotaNotifyWebhookURL, apikey.FieldAutoRouteMode:
 			values[i] = new(sql.NullString)
 		case apikey.FieldCreatedAt, apikey.FieldUpdatedAt, apikey.FieldDeletedAt, apikey.FieldLastUsedAt, apikey.FieldExpiresAt, apikey.FieldWindow5hStart, apikey.FieldWindow1dStart, apikey.FieldWindow7dStart:
 			values[i] = new(sql.NullTime)
@@ -351,6 +353,12 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.QuotaNotifyThresholdPct = int(value.Int64)
 			}
+		case apikey.FieldAutoRouteMode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field auto_route_mode", values[i])
+			} else if value.Valid {
+				_m.AutoRouteMode = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -502,6 +510,9 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("quota_notify_threshold_pct=")
 	builder.WriteString(fmt.Sprintf("%v", _m.QuotaNotifyThresholdPct))
+	builder.WriteString(", ")
+	builder.WriteString("auto_route_mode=")
+	builder.WriteString(_m.AutoRouteMode)
 	builder.WriteByte(')')
 	return builder.String()
 }
