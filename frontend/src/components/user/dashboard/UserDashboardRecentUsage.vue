@@ -18,12 +18,23 @@
               <Icon name="beaker" size="md" class="text-primary-600 dark:text-primary-400" />
             </div>
             <div>
-              <p class="text-sm font-medium text-gray-900 dark:text-white">{{ log.model }}</p>
+              <p v-if="log.autopilot" class="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-900 dark:text-white">
+                <span>⚡ {{ log.autopilot.requested_model || log.model }}</span>
+                <span class="text-gray-400">→</span>
+                <span>{{ log.autopilot.routed_model }}</span>
+              </p>
+              <p v-else class="text-sm font-medium text-gray-900 dark:text-white">{{ log.model }}</p>
               <p class="text-xs text-gray-500 dark:text-dark-400">{{ formatDateTime(log.created_at) }}</p>
             </div>
           </div>
           <div class="text-right">
-            <p class="text-sm font-semibold">
+            <p class="flex items-center justify-end gap-1.5 text-sm font-semibold">
+              <span
+                v-if="log.autopilot && log.autopilot.saved_cost > 0"
+                class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
+              >
+                {{ t('usage.autopilot.savedBadge', { amount: formatCost(log.autopilot.saved_cost) }) }}
+              </span>
               <span class="text-green-600 dark:text-green-400" :title="t('dashboard.actual')">${{ formatCost(log.actual_cost) }}</span>
             </p>
             <p class="text-xs text-gray-500 dark:text-dark-400">{{ (log.input_tokens + log.output_tokens).toLocaleString() }} tokens</p>

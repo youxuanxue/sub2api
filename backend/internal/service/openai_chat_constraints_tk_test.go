@@ -569,3 +569,42 @@ func TestChatToolConstraints_InvalidModeIsFieldLevel(t *testing.T) {
 	c, _ := gin.CreateTestContext(rec)
 	require.False(t, writeChatProviderRequestError(c, fmt.Errorf("plain")))
 }
+
+// TestResponsesBridgeChatFallbackPinsToolEffortNone reproduces the prod
+// 2026-12-16 incident: a /v1/responses request with reasoning.effort=high and
+// function tools, downgraded to Chat Completions through the NewAPI bridge
+// (account 139 tokensea), must send reasoning_effort=none upstream or OpenAI
+// returns 400 "Function tools with reasoning_effort are not supported ...".
+func TestResponsesBridgeChatFallbackPinsToolEffortNone(t *testing.T) {
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6-sol"} {
+		t.Run(model, func(t *testing.T) {
+			previous := dispatchNewAPIChatCompletions
+			t.Cleanup(func() { dispatchNewAPIChatCompletions = previous })
+			var wire []byte
+			dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, _ bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+				wire = bytes.Clone(body)
+				c.Writer.Header().Set("Content-Type", "application/json")
+				_, _ = c.Writer.WriteString(`{"id":"chatcmpl_test","object":"chat.completion","model":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`)
+				return &bridge.DispatchOutcome{Model: model, UpstreamModel: model, Stream: false, Usage: &newapidto.Usage{PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15}}, nil
+			}
+
+			account := &Account{
+				ID: 139, Platform: PlatformNewAPI, Type: AccountTypeAPIKey,
+				ChannelType: newapiconstant.ChannelTypeOpenAI,
+				Credentials: map[string]any{"api_key": "sk-test", "base_url": "https://agent.tokensea.ai"},
+			}
+			body := []byte(`{"model":"` + model + `","reasoning":{"effort":"high"},"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],"input":[{"role":"user","content":"hi"}],"stream":false}`)
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+
+			result, err := svc.forwardResponsesViaNewAPIBridgeChatCompletions(context.Background(), c, account, body, newAPIBridgeChannelInputForBody(account, 0, "", body))
+			require.NoError(t, err, model)
+			require.NotNil(t, result, model)
+			require.Equal(t, "none", gjson.GetBytes(wire, "reasoning_effort").String(),
+				"NewAPI Responses->Chat fallback must pin reasoning_effort=none for %s", model)
+			require.Equal(t, int64(1), gjson.GetBytes(wire, "tools.#").Int(), "function tools must be preserved")
+		})
+	}
+}

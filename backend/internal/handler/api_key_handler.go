@@ -53,6 +53,9 @@ type CreateAPIKeyRequest struct {
 	QuotaNotifyEmail        *string `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
+
+	// Autopilot smart routing mode (TokenKey)
+	AutoRouteMode *string `json:"auto_route_mode"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -78,6 +81,9 @@ type UpdateAPIKeyRequest struct {
 	QuotaNotifyEmail        *string `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
+
+	// Autopilot smart routing mode (TokenKey; nil = no change, "" = turn off)
+	AutoRouteMode *string `json:"auto_route_mode"`
 }
 
 func validAPIKeyLimit(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -224,6 +230,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		QuotaNotifyEmail:        req.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
+		AutoRouteMode:           req.AutoRouteMode,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -286,6 +293,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		QuotaNotifyEmail:        req.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
+		AutoRouteMode:           req.AutoRouteMode,
 	}
 	if req.Name != "" {
 		svcReq.Name = &req.Name

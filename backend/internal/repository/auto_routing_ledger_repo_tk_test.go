@@ -94,5 +94,26 @@ func TestAutoRoutingLedgerRepository_RecordAndQuerySummary(t *testing.T) {
 	require.Len(t, summary.ByMode, 2)
 	require.InDelta(t, 70.0, summary.ByMode[0].SavingsPct, 1e-6)
 
+	mock.ExpectQuery("SELECT[\\s\\S]+FROM tk_auto_routing_ledger\\s+WHERE user_id = \\$1 AND request_id IN \\(\\$2, \\$3\\)").
+		WithArgs(int64(7), "req-autopilot-001", "req-autopilot-002").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "request_id", "user_id", "api_key_id", "group_id", "session_key",
+			"requested_model", "actual_routed_model", "baseline_model", "route_mode", "route_tier", "route_reason",
+			"classifier_source", "complexity_score", "sticky_hit", "escalated", "health_avoided",
+			"input_tokens", "output_tokens", "cache_creation_tokens", "cache_read_tokens",
+			"rate_multiplier", "actual_cost", "baseline_cost", "saved_cost", "routing_fee_mode", "routing_fee_cost", "created_at",
+		}).AddRow(
+			int64(1), "req-autopilot-001", int64(7), int64(5), int64(42), "sess-abc",
+			"tokenkey/auto", "deepseek-v4.1-flash", "claude-opus-5-5", "auto", "simple", "complexity_simple",
+			"layer1_rules", -1, false, false, true,
+			1000, 500, 0, 200,
+			0.3, 0.00018, 0.01584, 0.01566, "zero_markup", 0.0, now,
+		))
+
+	byID, err := repo.GetUserDecisionsByRequestIDs(context.Background(), 7, []string{"req-autopilot-001", "req-autopilot-001", "req-autopilot-002", ""})
+	require.NoError(t, err)
+	require.Len(t, byID, 1)
+	require.Equal(t, "deepseek-v4.1-flash", byID["req-autopilot-001"].ActualRoutedModel)
+
 	require.NoError(t, mock.ExpectationsWereMet())
 }

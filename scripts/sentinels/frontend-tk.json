@@ -3096,6 +3096,22 @@
       "rationale": "Shared placeholder/internal email domain detector (@tk.com, @2fa.vc, etc.) for Admin and Customer email verification flows."
     },
     {
+      "path": "frontend/src/components/user/AutopilotSavingsCard.tk.vue",
+      "must_contain": [
+        "data-testid=\"autopilot-savings-card\"",
+        "data-testid=\"autopilot-total-saved\""
+      ],
+      "rationale": "Shared customer-facing TokenKey Autopilot savings & reliability receipt card mounted across UsageView and DashboardView."
+    },
+    {
+      "path": "frontend/src/constants/autopilot.tk.ts",
+      "must_contain": [
+        "export function normalizeAutopilotMode(",
+        "export function autopilotModeBadgeClass("
+      ],
+      "rationale": "Shared SSOT mode/tier normalization and badge styling across API Keys, Usage Logs, and Autopilot Savings Receipt UI."
+    },
+    {
       "path": "frontend/src/views/admin/UsersView.vue",
       "must_contain": [
         "data-testid=\"user-tier-tabs\"",

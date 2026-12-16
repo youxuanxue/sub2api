@@ -51,7 +51,11 @@ func (c *captureAutoRoutingLedgerRepo) GetUserSavingsSummary(_ context.Context, 
 	return &TKAutoRoutingSavingsSummary{}, nil
 }
 
-func (c *captureAutoRoutingLedgerRepo) ListRecentUserDecisions(_ context.Context, _ int64, _ *int64, _ int) ([]TKAutoRoutingLedgerEntry, error) {
+func (c *captureAutoRoutingLedgerRepo) ListRecentUserDecisions(_ context.Context, _ int64, _ *int64, _, _ time.Time, _ int) ([]TKAutoRoutingLedgerEntry, error) {
+	return nil, nil
+}
+
+func (c *captureAutoRoutingLedgerRepo) GetUserDecisionsByRequestIDs(_ context.Context, _ int64, _ []string) (map[string]TKAutoRoutingLedgerEntry, error) {
 	return nil, nil
 }
 

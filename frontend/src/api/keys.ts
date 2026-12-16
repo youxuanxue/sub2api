@@ -72,7 +72,8 @@ export async function create(
     quota_notify_email?: string
     quota_notify_webhook_url?: string
     quota_notify_threshold_pct?: number
-  }
+  },
+  autoRouteMode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (routingMode) {
@@ -119,6 +120,9 @@ export async function create(
     if (quotaNotifyData.quota_notify_threshold_pct !== undefined) {
       payload.quota_notify_threshold_pct = quotaNotifyData.quota_notify_threshold_pct
     }
+  }
+  if (autoRouteMode !== undefined) {
+    payload.auto_route_mode = autoRouteMode
   }
 
   const { data } = await apiClient.post<ApiKey>('/keys', payload)

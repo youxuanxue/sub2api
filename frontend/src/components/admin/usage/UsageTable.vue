@@ -59,7 +59,40 @@
 
         <template #cell-model="{ row }">
           <div class="space-y-0.5 text-xs">
-            <div v-if="row.model_mapping_chain && row.model_mapping_chain.includes('→')" class="space-y-0.5">
+            <div v-if="row.autopilot" data-testid="autopilot-route-cell" class="space-y-1">
+              <div class="flex flex-wrap items-center gap-1">
+                <span
+                  class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset"
+                  :class="autopilotModeBadgeClass(row.autopilot.route_mode || row.model)"
+                >
+                  <span>⚡</span>
+                  <span class="break-all">{{ row.autopilot.requested_model || row.model }}</span>
+                </span>
+                <span
+                  v-if="row.autopilot.route_tier"
+                  class="inline-flex items-center rounded px-1.5 py-px text-[10px] font-medium ring-1 ring-inset"
+                  :class="autopilotTierBadgeClass(row.autopilot.route_tier, row.autopilot.escalated)"
+                >
+                  {{ formatAutopilotTier(row.autopilot.route_tier) }}
+                </span>
+                <span
+                  v-if="row.autopilot.sticky_hit"
+                  class="inline-flex items-center rounded bg-sky-50 px-1.5 py-px text-[10px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30"
+                >
+                  {{ t('usage.autopilot.stickyBadge') }}
+                </span>
+                <span
+                  v-if="row.autopilot.health_avoided"
+                  class="inline-flex items-center rounded bg-indigo-50 px-1.5 py-px text-[10px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30"
+                >
+                  {{ t('usage.autopilot.healthBadge') }}
+                </span>
+              </div>
+              <div v-if="row.autopilot.routed_model" class="break-all pl-2 font-medium text-gray-700 dark:text-gray-200">
+                <span class="mr-0.5 text-gray-400">↳</span>{{ row.autopilot.routed_model }}
+              </div>
+            </div>
+            <div v-else-if="row.model_mapping_chain && row.model_mapping_chain.includes('→')" class="space-y-0.5">
               <div v-for="(step, i) in row.model_mapping_chain.split('→')" :key="i"
                    class="break-all"
                    :class="i === 0 ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
@@ -239,6 +272,22 @@
                   <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
                 </div>
               </div>
+            </div>
+            <div v-if="row.autopilot && (row.autopilot.saved_cost > 0 || row.autopilot.escalated)" class="mt-0.5 flex flex-wrap items-center gap-1">
+              <span
+                v-if="row.autopilot.saved_cost > 0"
+                data-testid="autopilot-row-saved-badge"
+                class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-px text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
+                :title="autopilotBaselineTitle(row)"
+              >
+                {{ t('usage.autopilot.savedBadge', { amount: row.autopilot.saved_cost.toFixed(4) }) }}
+              </span>
+              <span
+                v-if="row.autopilot.escalated"
+                class="inline-flex items-center rounded bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30"
+              >
+                {{ t('usage.autopilot.escalatedBadge') }}
+              </span>
             </div>
             <div v-if="showAccountBilling && row.account_rate_multiplier != null" class="mt-0.5 text-[11px] text-orange-500 dark:text-orange-400">
               A ${{ accountBilled(row).toFixed(6) }}
@@ -575,6 +624,7 @@ import { formatTokenPricePerMillion } from '@/utils/usagePricing'
 import { normalizeFixedRect, type FixedRect } from '@/utils/floatingPanel'
 import { getUsageServiceTierLabel } from '@/utils/usageServiceTier'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
+import { autopilotModeBadgeClass, autopilotTierBadgeClass } from '@/constants/autopilot.tk'
 import {
   LATENCY_BAR_CLASSES,
   LATENCY_BAR_FROM_CLASSES,
@@ -811,5 +861,22 @@ const showTokenTooltip = (event: MouseEvent, row: AdminUsageLog) => {
 const hideTokenTooltip = () => {
   tokenTooltipVisible.value = false
   tokenTooltipData.value = null
+}
+
+const formatAutopilotTier = (tier?: string): string => {
+  const key = (tier || '').trim().toLowerCase()
+  if (key === 'simple' || key === 'medium' || key === 'complex' || key === 'sticky') {
+    return t(`usage.autopilot.tiers.${key}`)
+  }
+  return tier || ''
+}
+
+const autopilotBaselineTitle = (row: AdminUsageLog): string => {
+  if (!row.autopilot || !row.autopilot.baseline_cost) return ''
+  return t('usage.autopilot.baselineTooltip', {
+    model: row.autopilot.baseline_model || 'claude-opus-5-5',
+    baseline: row.autopilot.baseline_cost.toFixed(6),
+    actual: (row.autopilot.actual_cost ?? row.actual_cost ?? 0).toFixed(6),
+  })
 }
 </script>

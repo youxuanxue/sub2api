@@ -98,6 +98,8 @@ type APIKeyUpdateFields struct {
 	RoutingPreference bool
 	// QuotaNotify 覆盖 quota_notify_* 四个配额预警通知字段。
 	QuotaNotify bool
+	// AutoRouteMode 覆盖 auto_route_mode 智能自动路由默认模式字段。
+	AutoRouteMode bool
 }
 
 // IsEmpty 报告该次 Update 是否不写任何列。
@@ -254,6 +256,9 @@ type CreateAPIKeyRequest struct {
 	QuotaNotifyEmail        *string `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
+
+	// Autopilot smart routing mode (TokenKey: "" | "auto" | "auto-code" | "auto-quality" | "auto-eco")
+	AutoRouteMode *string `json:"auto_route_mode"`
 }
 
 // UpdateAPIKeyRequest 更新API Key请求
@@ -283,6 +288,9 @@ type UpdateAPIKeyRequest struct {
 	QuotaNotifyEmail        *string `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
+
+	// Autopilot smart routing mode (TokenKey; nil = no change, "" = turn off)
+	AutoRouteMode *string `json:"auto_route_mode"`
 }
 
 func validateAPIKeyLimit(v float64) error {
@@ -742,6 +750,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	if err := applyAPIKeyQuotaNotifyCreate(apiKey, req); err != nil {
 		return nil, err
 	}
+	if err := applyAPIKeyAutoRouteModeCreate(apiKey, req); err != nil {
+		return nil, err
+	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
 		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
@@ -1120,6 +1131,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	}
 
 	if err := applyAPIKeyQuotaNotifyUpdate(apiKey, req, &fields); err != nil {
+		return nil, err
+	}
+	if err := applyAPIKeyAutoRouteModeUpdate(apiKey, req, &fields); err != nil {
 		return nil, err
 	}
 

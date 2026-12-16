@@ -314,6 +314,13 @@ func GPT62ModelID(model string) string {
 	return ""
 }
 
+// IsGPT56SolModelSpelling recognizes gpt-5.6-sol and its effort/compact suffixes.
+// Single source of truth for this family's spelling across gateway predicates.
+func IsGPT56SolModelSpelling(model string) bool {
+	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
+	return canonical == "gpt-5.6-sol" || strings.HasPrefix(canonical, "gpt-5.6-sol-")
+}
+
 // IsGPT61SolModelSpelling recognizes the published model and local effort/compact
 // spellings. Invalid effort suffixes remain identifiable for request validation.
 func IsGPT61SolModelSpelling(model string) bool {
@@ -372,13 +379,21 @@ func IsGPT62AstraModelSpelling(model string) bool {
 	return GPT62ModelID(model) == "gpt-6.2-astra"
 }
 
+// GPT61ToolOnlySpelling is the single source of truth for the gpt-6.1 family
+// whose tool calls are only served by the Responses API. Both the native route
+// guard and the Responses->Chat fallback effort pin derive from this predicate;
+// add new 6.1 tool-only spellings here, not at each call site.
+func GPT61ToolOnlySpelling(model string) bool {
+	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)
+}
+
 // RequiresResponsesForToolCalls reports models whose tool calls are only
 // available through the Responses API on Chat Completions identity routes.
 // gpt-6.2-sol/astra are excluded: Chat can carry function tools when
 // reasoning_effort is none (gateway shapes that pin; see
 // ChatCompletionsToolsRequireReasoningNone).
 func RequiresResponsesForToolCalls(model string) bool {
-	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)
+	return GPT61ToolOnlySpelling(model)
 }
 
 // ChatCompletionsToolsRequireReasoningNone reports models whose Chat Completions
@@ -394,6 +409,24 @@ func ChatCompletionsToolsRequireReasoningNone(model string) bool {
 // none when function tools are present.
 func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
 	return IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
+}
+
+// ResponsesChatFallbackToolsRequireReasoningNone reports models whose
+// /v1/chat/completions upstream rejects function tools unless reasoning_effort
+// is none. It extends ChatCompletionsToolsRequireReasoningNone with the gpt-6.1
+// and gpt-5.6 Sol families: those use Responses natively, but when a Responses
+// request is downgraded to Chat Completions (NewAPI bridge / raw fallback) the
+// upstream demands effort=none for tool calls. OpenAI returns e.g. "Function
+// tools with reasoning_effort are not supported for gpt-6.1-sol in
+// /v1/chat/completions ... set reasoning_effort to 'none'" (prod 2026-12-16).
+//
+// Scope: Responses -> Chat fallback only. Native Responses effort validation
+// (ValidateGPT61SolReasoningEffort, which rejects none) is intentionally left
+// untouched, because the two endpoints have opposite effort rules.
+func ResponsesChatFallbackToolsRequireReasoningNone(model string) bool {
+	return ChatCompletionsToolsRequireReasoningNone(model) ||
+		GPT61ToolOnlySpelling(model) ||
+		IsGPT56SolModelSpelling(model)
 }
 
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject

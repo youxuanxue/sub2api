@@ -111,6 +111,9 @@ type APIKey struct {
 	QuotaNotifyWebhookURL   string `json:"quota_notify_webhook_url,omitempty"`
 	QuotaNotifyThresholdPct int    `json:"quota_notify_threshold_pct"`
 
+	// Autopilot smart routing mode (TokenKey: omitted when off)
+	AutoRouteMode string `json:"auto_route_mode,omitempty"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }
@@ -733,10 +736,33 @@ type UsageLog struct {
 
 	CreatedAt time.Time `json:"created_at"`
 
+	// Autopilot carries transparent per-request TokenKey Autopilot route trajectory
+	// and verifiable savings audit metadata when the request used Autopilot.
+	// Omitted completely for non-Autopilot requests so existing contracts stay unchanged.
+	Autopilot *AutopilotUsageReceipt `json:"autopilot,omitempty"`
+
 	User         *User             `json:"user,omitempty"`
 	APIKey       *APIKey           `json:"api_key,omitempty"`
 	Group        *Group            `json:"group,omitempty"`
 	Subscription *UserSubscription `json:"subscription,omitempty"`
+}
+
+// AutopilotUsageReceipt exposes transparent customer-facing Autopilot routing
+// and counterfactual savings metadata for an Autopilot-routed usage record.
+type AutopilotUsageReceipt struct {
+	RequestedModel   string  `json:"requested_model"`
+	RoutedModel      string  `json:"routed_model"`
+	BaselineModel    string  `json:"baseline_model,omitempty"`
+	RouteMode        string  `json:"route_mode,omitempty"`
+	RouteTier        string  `json:"route_tier,omitempty"`
+	RouteReason      string  `json:"route_reason,omitempty"`
+	ClassifierSource string  `json:"classifier_source,omitempty"`
+	StickyHit        bool    `json:"sticky_hit,omitempty"`
+	Escalated        bool    `json:"escalated,omitempty"`
+	HealthAvoided    bool    `json:"health_avoided,omitempty"`
+	ActualCost       float64 `json:"actual_cost,omitempty"`
+	BaselineCost     float64 `json:"baseline_cost,omitempty"`
+	SavedCost        float64 `json:"saved_cost"`
 }
 
 // AdminUsageLog 是管理员接口使用的 usage log DTO（包含管理员字段）。

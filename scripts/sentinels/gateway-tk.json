@@ -12016,7 +12016,9 @@
     {
       "path": "backend/internal/service/api_key_auth_cache_impl.go",
       "must_contain": [
-        "apiKeyAuthSnapshotVersion = 31",
+        "apiKeyAuthSnapshotVersion = 32",
+        "apiKey.AutoRouteMode",
+        "snapshot.AutoRouteMode",
         "apiKey.QuotaNotifyEnabled",
         "snapshot.QuotaNotifyEnabled",
         "apiKey.User.EmailVerificationRequired",
@@ -21937,6 +21939,22 @@
         "func MergeObservatoryHealthIntoTKAutoRoutingConfig("
       ],
       "rationale": "Stage 3 pluggable System-1 discriminative decision classifier abstraction (Gemini Decision 2 / Jev) and atomic Observatory health override sync helper."
+    },
+    {
+      "path": "backend/internal/service/api_key_auto_route_mode_tk.go",
+      "must_contain": [
+        "func NormalizeAPIKeyAutoRouteMode(",
+        "func (k *APIKey) EffectiveAutoRouteVirtualModel("
+      ],
+      "rationale": "Per-API-key default Autopilot smart routing mode normalizer and virtual model resolver so clients (Codeg / Claude Code / Codex) can enable Autopilot on a key without modifying client model strings."
+    },
+    {
+      "path": "backend/internal/handler/usage_handler_autopilot_tk.go",
+      "must_contain": [
+        "func (h *UsageHandler) GetAutopilotSavings(",
+        "func (h *UsageHandler) enrichAutopilotUsageLogs("
+      ],
+      "rationale": "Customer-facing Autopilot savings receipt endpoint (GET /api/v1/usage/autopilot-savings) and per-row UsageLog Autopilot trajectory/savings enrichment without leaking internal supplier UpstreamModel."
     },
     {
       "path": "backend/internal/repository/user_repo.go",

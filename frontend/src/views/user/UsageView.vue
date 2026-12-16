@@ -7,6 +7,8 @@
         {{ endpointStatsLoading ? t('common.loading') : t('usage.statsUnavailable') }}
       </p>
 
+      <AutopilotSavingsCard :summary="autopilotSavings" :loading="autopilotLoading" />
+
       <div class="space-y-4">
         <div class="card p-4">
           <div class="flex flex-wrap items-center gap-4">
@@ -259,6 +261,7 @@ import EndpointDistributionChart from '@/components/charts/EndpointDistributionC
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
+import AutopilotSavingsCard from '@/components/user/AutopilotSavingsCard.tk.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatReasoningEffort } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode as resolveDisplayBillingMode } from '@/utils/billingMode'
@@ -275,6 +278,7 @@ import type {
   UsageQueryParams,
   UsageStatsResponse,
   UserErrorRequest,
+  AutopilotSavingsSummary,
 } from '@/types'
 import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
@@ -286,6 +290,8 @@ type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 
 const usageStats = ref<UsageStatsResponse | null>(null)
+const autopilotSavings = ref<AutopilotSavingsSummary | null>(null)
+const autopilotLoading = ref(false)
 const usageLogs = ref<UsageLog[]>([])
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
@@ -358,6 +364,7 @@ let statsReqSeq = 0
 let errorReqSeq = 0
 let modelStatsReqSeq = 0
 let apiKeyStatsReqSeq = 0
+let autopilotReqSeq = 0
 
 const formatLocalDate = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -603,6 +610,27 @@ const loadApiKeyStats = async () => {
   }
 }
 
+const loadAutopilotSavings = async () => {
+  const seq = ++autopilotReqSeq
+  autopilotLoading.value = true
+  try {
+    const res = await usageAPI.getAutopilotSavings({
+      start_date: startDate.value,
+      end_date: endDate.value,
+      api_key_id: filters.value.api_key_id ?? null,
+      timezone: browserTimezone,
+    })
+    if (seq !== autopilotReqSeq) return
+    autopilotSavings.value = res.summary || null
+  } catch (error) {
+    if (seq !== autopilotReqSeq) return
+    console.warn('Failed to load autopilot savings:', error)
+    autopilotSavings.value = null
+  } finally {
+    if (seq === autopilotReqSeq) autopilotLoading.value = false
+  }
+}
+
 const refreshModelOptions = (models: ModelStat[]) => {
   const current = filters.value.model
   const set = new Set(modelOptionValues.value)
@@ -620,6 +648,7 @@ const applyFilters = () => {
   void loadModelStats()
   void loadChartData()
   void loadApiKeyStats()
+  void loadAutopilotSavings()
   resetErrorRows()
 }
 
@@ -629,6 +658,7 @@ const refreshData = () => {
   void loadModelStats()
   void loadChartData()
   void loadApiKeyStats()
+  void loadAutopilotSavings()
   if (activeTab.value === 'errors') void loadErrors()
 }
 

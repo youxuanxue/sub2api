@@ -39,6 +39,37 @@ func TestShapeOpenAIChatToolsReasoningEffort(t *testing.T) {
 	require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String())
 }
 
+func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
+	t.Parallel()
+	// Prod 2026-12-16: Responses->Chat fallback must pin effort none when tools
+	// are present, for the widened Sol/Luna predicate.
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6-sol", "gpt-6-luna"} {
+		body := []byte(`{"model":"x","reasoning_effort":"high","tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
+		got, err := shapeResponsesToChatToolsReasoningEffort(body, model)
+		require.NoError(t, err, model)
+		require.Equal(t, "none", gjson.GetBytes(got, "reasoning_effort").String(), model)
+	}
+
+	// Tool-free requests keep their effort: reasoning-only calls are not downgraded.
+	noTools := []byte(`{"model":"x","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
+	kept, err := shapeResponsesToChatToolsReasoningEffort(noTools, "gpt-6.1-sol")
+	require.NoError(t, err)
+	require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String())
+
+	// Models outside the predicate are untouched.
+	other := []byte(`{"model":"x","reasoning_effort":"high","tools":[{"type":"function","function":{"name":"lookup"}}]}`)
+	untouched, err := shapeResponsesToChatToolsReasoningEffort(other, "gpt-4o")
+	require.NoError(t, err)
+	require.Equal(t, string(other), string(untouched))
+
+	// Nested Responses-style effort fields are pinned too when present.
+	nested := []byte(`{"model":"x","reasoning":{"effort":"max"},"tools":[{"type":"function","function":{"name":"lookup"}}]}`)
+	pinned, err := shapeResponsesToChatToolsReasoningEffort(nested, "gpt-6.1-sol")
+	require.NoError(t, err)
+	require.Equal(t, "none", gjson.GetBytes(pinned, "reasoning.effort").String())
+	require.Equal(t, "none", gjson.GetBytes(pinned, "reasoning_effort").String())
+}
+
 func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol", "gpt-6-luna"} {

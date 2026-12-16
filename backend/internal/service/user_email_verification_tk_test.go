@@ -529,7 +529,7 @@ func TestAPIKeyAuthSnapshot_V31PreservesUserEmailVerificationGate(t *testing.T) 
 
 	snap := svc.snapshotFromAPIKey(context.Background(), orig)
 	require.NotNil(t, snap)
-	require.Equal(t, 31, snap.Version)
+	require.Equal(t, apiKeyAuthSnapshotVersion, snap.Version)
 
 	hydrated, used, err := svc.applyAuthCacheEntry(orig.Key, &APIKeyAuthCacheEntry{Snapshot: snap})
 	require.NoError(t, err)

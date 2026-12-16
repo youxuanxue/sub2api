@@ -33,6 +33,7 @@ export interface UpdateAdminApiKeyRequest {
   quota_notify_email?: string
   quota_notify_webhook_url?: string
   quota_notify_threshold_pct?: number
+  auto_route_mode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
 }
 
 export async function updateApiKey(id: number, payload: UpdateAdminApiKeyRequest): Promise<UpdateApiKeyGroupResult> {
@@ -54,6 +55,7 @@ export interface CreateUserApiKeyRequest {
   quota_notify_email?: string
   quota_notify_webhook_url?: string
   quota_notify_threshold_pct?: number
+  auto_route_mode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
 }
 
 /**
