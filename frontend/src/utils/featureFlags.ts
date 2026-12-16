@@ -145,6 +145,11 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'Trust & Eval Report',
   }),
+  trustReportCustomer: defineFlag({
+    key: 'trust_report_customer_enabled',
+    mode: 'opt-in',
+    label: 'Trust & Eval Customer Console',
+  }),
 } as const
 
 export type RegisteredFeatureFlag = keyof typeof FeatureFlags

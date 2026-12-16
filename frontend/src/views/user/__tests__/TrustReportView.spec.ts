@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import TrustReportView from '../TrustReportView.vue'
 
-const { replace, apiGet, showError, authState } = vi.hoisted(() => {
+const { replace, apiGet, showError, authState, appState } = vi.hoisted(() => {
   const replaceFn = vi.fn()
   const getFn = vi.fn()
   const errorFn = vi.fn()
@@ -11,14 +11,21 @@ const { replace, apiGet, showError, authState } = vi.hoisted(() => {
     user: {
       id: 10,
       role: 'user',
-      trust_report_enabled: false,
+      trust_report_enabled: true,
     } as { id: number; role: string; trust_report_enabled?: boolean } | null,
+  }
+  const pubState = {
+    cachedPublicSettings: {
+      trust_report_customer_enabled: true,
+      trust_report_public_enabled: false,
+    } as Record<string, unknown> | null,
   }
   return {
     replace: replaceFn,
     apiGet: getFn,
     showError: errorFn,
     authState: state,
+    appState: pubState,
   }
 })
 
@@ -38,8 +45,20 @@ vi.mock('@/api/client', () => ({
   },
 }))
 
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({
+    get cachedPublicSettings() {
+      return appState.cachedPublicSettings
+    },
+    showError,
+  }),
+}))
+
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
+    get cachedPublicSettings() {
+      return appState.cachedPublicSettings
+    },
     showError,
   }),
   useAuthStore: () => ({
@@ -59,9 +78,27 @@ describe('customer TrustReportView (/trust-center)', () => {
     showError.mockReset()
     authState.isAdmin = false
     authState.user = { id: 10, role: 'user', trust_report_enabled: false }
+    appState.cachedPublicSettings = {
+      trust_report_customer_enabled: true,
+      trust_report_public_enabled: false,
+    }
   })
 
-  it('redirects non-whitelisted users (e.g. relay resellers) to /dashboard without fetching report', async () => {
+  it('redirects terminal customers to /dashboard when global trust_report_customer_enabled is false', async () => {
+    appState.cachedPublicSettings = {
+      trust_report_customer_enabled: false,
+      trust_report_public_enabled: true,
+    }
+    authState.user = { id: 11, role: 'user', trust_report_enabled: true }
+    const wrapper = mount(TrustReportView)
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith('/dashboard')
+    expect(apiGet).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
+  })
+
+  it('redirects relay resellers (trust_report_enabled=false) to /dashboard even when global switch is enabled', async () => {
     const wrapper = mount(TrustReportView)
     await flushPromises()
 

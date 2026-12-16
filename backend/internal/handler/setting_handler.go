@@ -129,6 +129,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 
 		AllowUserViewErrorRequests: settings.AllowUserViewErrorRequests,
 		TrustReportPublicEnabled:   settings.TrustReportPublicEnabled,
+		TrustReportCustomerEnabled: settings.TrustReportCustomerEnabled,
 	})
 }
 

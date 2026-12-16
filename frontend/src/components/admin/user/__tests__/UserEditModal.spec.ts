@@ -74,7 +74,7 @@ describe('UserEditModal', () => {
     expect(roleSelect.props('searchable')).toBe(false)
   })
 
-  it('defaults trust_report_enabled to false (whitelist) and submits toggled value on save', async () => {
+  it('defaults trust_report_enabled to true and submits false when unchecked for relay resellers', async () => {
     const wrapper = mount(UserEditModal, {
       props: {
         show: true,
@@ -100,9 +100,9 @@ describe('UserEditModal', () => {
     })
 
     const checkbox = wrapper.get('[data-test="trust-report-enabled"]')
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false)
+    expect((checkbox.element as HTMLInputElement).checked).toBe(true)
 
-    await checkbox.setValue(true)
+    await checkbox.setValue(false)
     await wrapper.get('#edit-user-form').trigger('submit')
     await flushPromises()
 
@@ -110,7 +110,7 @@ describe('UserEditModal', () => {
       42,
       expect.objectContaining({
         email: 'customer@example.com',
-        trust_report_enabled: true,
+        trust_report_enabled: false,
         affiliate_enabled: true,
       })
     )

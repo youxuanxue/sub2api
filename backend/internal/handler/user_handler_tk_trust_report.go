@@ -7,18 +7,21 @@ import (
 )
 
 // TrustReportUserResponse is the payload returned by GET /api/v1/user/trust-report
-// to authenticated customers whose account has trust_report_enabled=true (or admins).
+// to authenticated customers when global trust_report_customer_enabled=true and
+// users.trust_report_enabled=true (or admins).
 type TrustReportUserResponse struct {
-	Configured    bool   `json:"configured"`
-	PublicEnabled bool   `json:"public_enabled"`
-	Title         string `json:"title"`
-	UpdatedAt     string `json:"updated_at"`
-	HTML          string `json:"html,omitempty"`
+	Configured      bool   `json:"configured"`
+	PublicEnabled   bool   `json:"public_enabled"`
+	CustomerEnabled bool   `json:"customer_enabled"`
+	Title           string `json:"title"`
+	UpdatedAt       string `json:"updated_at"`
+	HTML            string `json:"html,omitempty"`
 }
 
 // GetMyTrustReport handles GET /api/v1/user/trust-report.
-// Only users with users.trust_report_enabled=true (or role=admin) may read the report,
-// decoupling customer console access from the unauthenticated /trust link toggle.
+// Non-admin customers require BOTH the global customer-console switch
+// (store.IsTrustReportCustomerEnabled) AND per-user users.trust_report_enabled=true,
+// while admins can always preview the report.
 func (h *UserHandler) GetMyTrustReport(store TrustReportStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		subject, ok := middleware2.GetAuthSubjectFromContext(c)
@@ -37,17 +40,20 @@ func (h *UserHandler) GetMyTrustReport(store TrustReportStore) gin.HandlerFunc {
 			response.ErrorFrom(c, err)
 			return
 		}
-		if !u.IsAdmin() && !u.TrustReportEnabled {
-			response.Forbidden(c, "Trust report access is not enabled for this account")
-			return
+		if !u.IsAdmin() {
+			if store == nil || !store.IsTrustReportCustomerEnabled(ctx) || !u.TrustReportEnabled {
+				response.Forbidden(c, "Trust report access is not enabled for this account")
+				return
+			}
 		}
 
 		if store == nil {
-			response.Success(c, TrustReportUserResponse{Configured: false, PublicEnabled: false})
+			response.Success(c, TrustReportUserResponse{Configured: false, PublicEnabled: false, CustomerEnabled: false})
 			return
 		}
 
 		publicEnabled := store.IsTrustReportPublicEnabled(ctx)
+		customerEnabled := store.IsTrustReportCustomerEnabled(ctx)
 		html, meta, configured, err := store.GetTrustReport(ctx)
 		if err != nil {
 			response.InternalError(c, "Failed to load trust report")
@@ -55,18 +61,20 @@ func (h *UserHandler) GetMyTrustReport(store TrustReportStore) gin.HandlerFunc {
 		}
 		if !configured || meta == nil {
 			response.Success(c, TrustReportUserResponse{
-				Configured:    false,
-				PublicEnabled: publicEnabled,
+				Configured:      false,
+				PublicEnabled:   publicEnabled,
+				CustomerEnabled: customerEnabled,
 			})
 			return
 		}
 
 		response.Success(c, TrustReportUserResponse{
-			Configured:    true,
-			PublicEnabled: publicEnabled,
-			Title:         meta.Title,
-			UpdatedAt:     meta.UpdatedAt,
-			HTML:          html,
+			Configured:      true,
+			PublicEnabled:   publicEnabled,
+			CustomerEnabled: customerEnabled,
+			Title:           meta.Title,
+			UpdatedAt:       meta.UpdatedAt,
+			HTML:            html,
 		})
 	}
 }

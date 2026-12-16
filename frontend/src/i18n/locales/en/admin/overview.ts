@@ -601,7 +601,7 @@ export default {
         qaCaptureEnabled: 'QA Capture',
         qaCaptureEnabledHint: 'When off, gateway QA middleware will not persist request/response bodies or QA blobs for this user even if site-wide capture is enabled.',
         trustReportEnabled: 'Enable Trust & Eval Report',
-        trustReportEnabledHint: 'Disabled by default (whitelist); when enabled, this user sees Trust & Eval in their logged-in console sidebar. Keep off for downstream relay resellers.',
+        trustReportEnabledHint: 'Enabled by default (effective only when the global Customer Console switch is enabled); turn off to hide Trust & Eval for downstream relay resellers.',
         affiliateEnabled: 'Affiliate Entry',
         affiliateEnabledHint: 'Enabled by default (effective only when site-wide Affiliate is enabled); when turned off, hides the Affiliate sidebar entry and page in this user console (recommended for enterprise ToB accounts).'
       },

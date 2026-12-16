@@ -161,7 +161,6 @@ func (r *userRepository) createUser(ctx context.Context, txClient *dbent.Client,
 		SetNillableLastLoginAt(userIn.LastLoginAt).
 		SetNillableLastActiveAt(userIn.LastActiveAt).
 		SetRpmLimit(userIn.RPMLimit).
-		SetTrustReportEnabled(userIn.TrustReportEnabled).
 		Save(ctx)
 	if err != nil {
 		return translatePersistenceError(err, nil, service.ErrEmailExists)

@@ -665,7 +665,7 @@ export default {
         qaCaptureEnabled: 'QA 采集',
         qaCaptureEnabledHint: '关闭后，即使站点级 QA 采集开启，也不会持久化该用户网关流量的请求/响应正文与 QA blob',
         trustReportEnabled: '开放「评测与可信」报告',
-        trustReportEnabledHint: '默认关闭（白名单制）；开启后该客户登录后台可在左侧菜单查看五维质检报告，建议仅对终端客户开放，对下游中转客户保持关闭',
+        trustReportEnabledHint: '默认开启（仅在总台「评测与可信 → 向客户后台展示」总开关开启时生效）；关闭后该客户登录后台隐藏「评测与可信」菜单与接口，适合对下游中转客户单独屏蔽',
         affiliateEnabled: '邀请返利入口',
         affiliateEnabledHint: '默认开启（仅在站点级「邀请返利」总开关开启时生效）；关闭后该用户控制台隐藏「邀请返利」菜单与页面，适合企业/ToB 客户'
       },

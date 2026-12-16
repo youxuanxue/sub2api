@@ -66,7 +66,7 @@ func TestAPIContracts(t *testing.T) {
 					"balance_notify_threshold": null,
 					"balance_notify_extra_emails": null,
 					"total_recharged": 0,
-					"trust_report_enabled": false,
+					"trust_report_enabled": true,
 					"affiliate_enabled": true,
 					"onboarding_tour_seen_at": null,
 					"linuxdo_bound": false,
@@ -1166,7 +1166,8 @@ func TestAPIContracts(t *testing.T) {
 						"wechat_connect_frontend_redirect_url": "/auth/wechat/callback",
 						"wechat_connect_scopes": "snsapi_login",
 						"allow_user_view_error_requests": false,
-						"trust_report_public_enabled": false
+						"trust_report_public_enabled": false,
+						"trust_report_customer_enabled": false
 					}
 				}
 			`,
@@ -1647,7 +1648,8 @@ func TestAPIContracts(t *testing.T) {
 						"auth_source_default_dingtalk_grant_on_first_bind": false,
 						"force_email_on_third_party_signup": false,
 						"allow_user_view_error_requests": false,
-						"trust_report_public_enabled": false
+						"trust_report_public_enabled": false,
+						"trust_report_customer_enabled": false
 					}
 				}
 			`,
@@ -1712,18 +1714,19 @@ func newContractDeps(t *testing.T) *contractDeps {
 	userRepo := &stubUserRepo{
 		users: map[int64]*service.User{
 			1: {
-				ID:               1,
-				Email:            "alice@example.com",
-				Username:         "alice",
-				Notes:            "hello",
-				Role:             service.RoleUser,
-				Balance:          12.5,
-				Concurrency:      5,
-				Status:           service.StatusActive,
-				AffiliateEnabled: true,
-				AllowedGroups:    nil,
-				CreatedAt:        now,
-				UpdatedAt:        now,
+				ID:                 1,
+				Email:              "alice@example.com",
+				Username:           "alice",
+				Notes:              "hello",
+				Role:               service.RoleUser,
+				Balance:            12.5,
+				Concurrency:        5,
+				Status:             service.StatusActive,
+				TrustReportEnabled: true,
+				AffiliateEnabled:   true,
+				AllowedGroups:      nil,
+				CreatedAt:          now,
+				UpdatedAt:          now,
 			},
 		},
 	}

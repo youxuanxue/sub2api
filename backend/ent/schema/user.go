@@ -139,10 +139,10 @@ func (User) Fields() []ent.Field {
 		field.Bool("qa_capture_enabled").
 			Default(true),
 
-		// TK: per-user Trust & Eval report console visibility gate. Default false (whitelist
-		// for end customers; hidden from B2B relay resellers). Independent of public /trust toggle.
+		// TK: per-user Trust & Eval report console visibility gate. Default true
+		// (visible whenever global trust_report_customer_enabled is on; toggle off for B2B relay resellers).
 		field.Bool("trust_report_enabled").
-			Default(false),
+			Default(true),
 
 		// TK: per-user Affiliate (邀请返利) customer console visibility gate. Default true
 		// (visible whenever global affiliate_enabled is on; toggle off for enterprise ToB accounts).
