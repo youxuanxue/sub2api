@@ -463,9 +463,12 @@ export default {
   trustReport: {
     title: '评测与可信报告',
     subtitle: '查看已发布的网关质量评测与可信验证报告',
-    adminSubtitle: '总台独立预览与免登录公开链接 (/trust) 开关（客户后台菜单由「用户管理 → 编辑用户」按客户白名单独立控制）',
+    adminSubtitle: '总台独立预览、客户后台菜单总开关与免登录公开链接 (/trust) 开关（下游中转客户可在「用户管理 → 编辑用户」中单独关闭）',
+    statusCustomerEnabled: '客户后台菜单已展示',
+    statusCustomerHidden: '客户后台菜单已隐藏',
     statusPublic: '免登录链接 (/trust) 已公开',
-    statusHidden: '免登录链接已关闭 · 仅授权客户与总台可见',
+    statusHidden: '免登录链接已关闭',
+    showInCustomerConsole: '向客户后台展示',
     showToCustomers: '开放免登录公开链接 (/trust)',
     openPublicPage: '新窗口打开 (/trust)',
     refreshPreview: '刷新预览',
@@ -473,10 +476,13 @@ export default {
     size: '大小',
     emptyTitle: '尚未上传评测与可信报告',
     emptyDesc: '请通过管理接口 PUT /api/v1/admin/trust-report 上传自包含 HTML 报告后再开启展示。',
+    customerEnabledToast: '已开启客户后台「评测与可信」菜单展示',
+    customerDisabledToast: '已隐藏所有客户后台的「评测与可信」菜单',
     publicEnabledToast: '已开启免登录公开链接 (/trust)',
-    publicDisabledToast: '已关闭免登录公开链接（已授权终端客户仍可在后台查看）',
+    publicDisabledToast: '已关闭免登录公开链接 (/trust)',
     loadFailed: '加载评测与可信报告失败',
-    toggleFailed: '更新免登录公开开关失败'
+    toggleFailed: '更新免登录公开开关失败',
+    toggleCustomerFailed: '更新客户后台展示开关失败'
   },
 
   // Dashboard

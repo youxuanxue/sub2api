@@ -47,10 +47,12 @@ export default {
         },
         trustReport: {
           title: '评测与可信报告',
-          description: '控制免登录公开地址 /trust 是否对外可见（客户登录后台的「评测与可信」菜单由「用户管理 → 编辑用户」按客户白名单独立控制）。',
+          description: '独立控制登录客户后台的「评测与可信」菜单总开关与免登录公开地址 /trust（下游中转客户可在「用户管理 → 编辑用户」中单独关闭）。',
           configureLink: '前往 评测与可信 预览报告',
+          customerEnabled: '向客户后台展示「评测与可信」菜单',
+          customerEnabledHint: '开启后，终端客户登录后台可在左侧菜单查看「评测与可信」（在用户编辑中单独关闭的下游中转账号仍被屏蔽）；关闭后所有客户后台均隐藏。',
           enabled: '开放免登录公开链接 (/trust)',
-          enabledHint: '关闭时外部免登录访问 /trust 返回 404；已在用户编辑中开启白名单的终端客户仍可在登录后台查看报告。',
+          enabledHint: '关闭时外部免登录访问 /trust 返回 404；与登录客户后台菜单开关互不影响。',
         },
         siteBillingMode: {
           title: '站点类型',

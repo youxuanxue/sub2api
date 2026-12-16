@@ -87,9 +87,12 @@ describe('AppSidebar subscription feature flag', () => {
     expect(componentSource).toMatch(/path: '\/orders'[^\n]*featureFlag: flagPayment/)
   })
 
-  it('exposes /trust-center only in customer main sidebar (withDashboard=true) gated by per-user trust_report_enabled and filters legacy custom_menu_items', () => {
+  it('exposes /trust-center in customer main sidebar (withDashboard=true) gated by global FeatureFlags.trustReportCustomer and per-user trust_report_enabled !== false, and filters legacy custom_menu_items', () => {
     expect(componentSource).toContain(
-      'const flagUserTrustReport = () => authStore.user?.trust_report_enabled === true',
+      'const flagGlobalTrustReportCustomer = makeSidebarFlag(FeatureFlags.trustReportCustomer)',
+    )
+    expect(componentSource).toContain(
+      'flagGlobalTrustReportCustomer() && authStore.user?.trust_report_enabled !== false',
     )
     expect(componentSource).toMatch(/withDashboard[\s\S]*?path: '\/trust-center'[^\n]*featureFlag: flagUserTrustReport/)
     expect(componentSource).toContain("new Set(['trust', 'admin-trust'])")

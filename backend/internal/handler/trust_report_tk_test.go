@@ -225,6 +225,7 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	require.Equal(t, 0, putEnv.Code)
 	require.True(t, putEnv.Data.Configured)
 	require.False(t, putEnv.Data.PublicEnabled, "default trust_report_public_enabled is false")
+	require.False(t, putEnv.Data.CustomerEnabled, "default trust_report_customer_enabled is false")
 	require.Equal(t, len(sampleHTML), putEnv.Data.Bytes)
 	require.Equal(t, expectedSHA, putEnv.Data.SHA256)
 	require.Equal(t, "TokenKey Q4 Trust & Eval Report", putEnv.Data.Title)
@@ -261,8 +262,9 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	require.False(t, adminHiddenEnv.Data.PublicEnabled)
 	require.Equal(t, sampleHTML, adminHiddenEnv.Data.HTML)
 
-	// Flip trust_report_public_enabled ON.
+	// Flip trust_report_public_enabled and trust_report_customer_enabled ON.
 	repo.data[service.SettingKeyTrustReportPublicEnabled] = "true"
+	repo.data[service.SettingKeyTrustReportCustomerEnabled] = "true"
 
 	// Verify GET/HEAD /trust and /trust/ now return 200 OK + required framing/caching headers.
 	for _, path := range []string{"/trust", "/trust/"} {
@@ -298,6 +300,7 @@ func TestTrustReport_PublishServeAndAdminGet(t *testing.T) {
 	require.NoError(t, json.Unmarshal(wGet.Body.Bytes(), &getEnv))
 	require.True(t, getEnv.Data.Configured)
 	require.True(t, getEnv.Data.PublicEnabled)
+	require.True(t, getEnv.Data.CustomerEnabled)
 	require.Equal(t, len(sampleHTML), getEnv.Data.Bytes)
 	require.Equal(t, expectedSHA, getEnv.Data.SHA256)
 	require.Equal(t, putEnv.Data.UpdatedAt, getEnv.Data.UpdatedAt)

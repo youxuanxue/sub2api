@@ -108,15 +108,19 @@ describe('Admin TrustReportView', () => {
     hoisted.showSuccessMock.mockReset()
     hoisted.showErrorMock.mockReset()
     hoisted.appStoreState.publicSettingsLoaded = true
-    hoisted.appStoreState.cachedPublicSettings = { trust_report_public_enabled: false }
+    hoisted.appStoreState.cachedPublicSettings = {
+      trust_report_public_enabled: false,
+      trust_report_customer_enabled: false,
+    }
   })
 
-  it('fetches admin trust report HTML preview even while hidden from customers and toggles public visibility', async () => {
+  it('fetches admin trust report HTML preview and independently toggles customer console and public link visibility', async () => {
     const sampleHtml = '<!doctype html><html><body><h1>Trust Preview</h1></body></html>'
     hoisted.apiGetMock.mockResolvedValue({
       data: {
         configured: true,
         public_enabled: false,
+        customer_enabled: false,
         bytes: sampleHtml.length,
         sha256: 'abc123',
         updated_at: '2026-12-11T12:00:00Z',
@@ -124,9 +128,9 @@ describe('Admin TrustReportView', () => {
         html: sampleHtml,
       },
     })
-    hoisted.updateSettingsMock.mockResolvedValue({
-      trust_report_public_enabled: true,
-    })
+    hoisted.updateSettingsMock
+      .mockResolvedValueOnce({ trust_report_customer_enabled: true })
+      .mockResolvedValueOnce({ trust_report_public_enabled: true })
 
     const wrapper = mount(AdminTrustReportView)
     await flushPromises()
@@ -154,10 +158,24 @@ describe('Admin TrustReportView', () => {
       'min-height: max(640px, calc(100dvh / var(--tk-admin-ui-zoom, 1) - 180px))',
     )
     expect(iframe.attributes('style')).not.toContain('100vh - 175px')
+    expect(wrapper.find('[data-testid="trust-report-customer-status-badge"]').text()).toBe(
+      'trustReport.statusCustomerHidden',
+    )
     expect(wrapper.find('[data-testid="trust-report-status-badge"]').text()).toBe(
       'trustReport.statusHidden',
     )
     expect(wrapper.find('[data-testid="trust-report-open-public"]').exists()).toBe(false)
+
+    // Toggle customer console visibility ON
+    await wrapper.find('[data-testid="trust-report-customer-toggle"]').trigger('click')
+    await flushPromises()
+    expect(hoisted.updateSettingsMock).toHaveBeenCalledWith({
+      trust_report_customer_enabled: true,
+    })
+    expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.customerEnabledToast')
+    expect(wrapper.find('[data-testid="trust-report-customer-status-badge"]').text()).toBe(
+      'trustReport.statusCustomerEnabled',
+    )
 
     // Toggle public visibility ON
     await wrapper.find('[data-testid="trust-report-public-toggle"]').trigger('click')
@@ -273,20 +291,42 @@ describe('User TrustReportView (/trust-center)', () => {
     hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: false }
   })
 
-  it('redirects back to /dashboard when per-user trust_report_enabled is false even if public link is enabled', async () => {
+  it('redirects back to /dashboard when global customer switch is off or per-user trust_report_enabled is false', async () => {
     hoisted.appStoreState.publicSettingsLoaded = true
-    hoisted.appStoreState.cachedPublicSettings = { trust_report_public_enabled: true }
+    hoisted.appStoreState.cachedPublicSettings = {
+      trust_report_public_enabled: true,
+      trust_report_customer_enabled: false,
+    }
+    hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: true }
 
-    const wrapper = mount(UserTrustReportView)
+    const wrapperGlobalOff = mount(UserTrustReportView)
     await flushPromises()
 
     expect(hoisted.routerReplaceMock).toHaveBeenCalledWith('/dashboard')
     expect(hoisted.apiGetMock).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
+    expect(wrapperGlobalOff.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
+
+    hoisted.routerReplaceMock.mockReset()
+    hoisted.appStoreState.cachedPublicSettings = {
+      trust_report_public_enabled: true,
+      trust_report_customer_enabled: true,
+    }
+    hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: false }
+
+    const wrapperRelay = mount(UserTrustReportView)
+    await flushPromises()
+
+    expect(hoisted.routerReplaceMock).toHaveBeenCalledWith('/dashboard')
+    expect(hoisted.apiGetMock).not.toHaveBeenCalled()
+    expect(wrapperRelay.find('[data-testid="trust-center-iframe"]').exists()).toBe(false)
   })
 
-  it('embeds authenticated srcdoc report for whitelisted customer even when public /trust is disabled', async () => {
+  it('embeds authenticated srcdoc report for terminal customer when global customer switch is ON even if public /trust is disabled', async () => {
     const sampleHtml = '<!doctype html><html><body><h1>Customer Report</h1></body></html>'
+    hoisted.appStoreState.cachedPublicSettings = {
+      trust_report_public_enabled: false,
+      trust_report_customer_enabled: true,
+    }
     hoisted.authStoreState.user = { id: 1, role: 'user', trust_report_enabled: true }
     hoisted.apiGetMock.mockResolvedValue({
       data: {
@@ -319,11 +359,16 @@ describe('SettingsView & FeaturesPanel trust_report_public_enabled wiring', () =
     'utf8',
   )
 
-  it('wires trust_report_public_enabled through SettingsView save payload and FeaturesPanel toggle', () => {
+  it('wires trust_report_public_enabled and trust_report_customer_enabled through SettingsView save payload and FeaturesPanel toggles', () => {
     expect(settingsViewSource).toContain('trust_report_public_enabled: false')
+    expect(settingsViewSource).toContain('trust_report_customer_enabled: false')
     expect(settingsViewSource).toContain(
       'trust_report_public_enabled: form.trust_report_public_enabled',
     )
+    expect(settingsViewSource).toContain(
+      'trust_report_customer_enabled: form.trust_report_customer_enabled',
+    )
+    expect(featuresPanelSource).toContain('v-model="form.trust_report_customer_enabled"')
     expect(featuresPanelSource).toContain('v-model="form.trust_report_public_enabled"')
     expect(featuresPanelSource).toContain('to="/admin/trust-report"')
   })

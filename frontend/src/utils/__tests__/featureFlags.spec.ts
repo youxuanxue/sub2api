@@ -80,18 +80,25 @@ describe('FeatureFlags.mcp', () => {
   })
 })
 
-describe('FeatureFlags.trustReportPublic', () => {
+describe('FeatureFlags.trustReportPublic & FeatureFlags.trustReportCustomer', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     delete (window as any).__APP_CONFIG__
   })
 
-  it('defaults to false (opt-in) until trust_report_public_enabled is explicitly true', () => {
+  it('defaults both public /trust and customer console switches to false (opt-in) until explicitly true', () => {
     expect(FeatureFlags.trustReportPublic.key).toBe('trust_report_public_enabled')
     expect(FeatureFlags.trustReportPublic.mode).toBe('opt-in')
     expect(isFeatureFlagEnabled(FeatureFlags.trustReportPublic)).toBe(false)
     expect(resolveFeatureFlag({} as PublicSettings, FeatureFlags.trustReportPublic)).toBe(false)
     expect(resolveFeatureFlag({ trust_report_public_enabled: false } as PublicSettings, FeatureFlags.trustReportPublic)).toBe(false)
     expect(resolveFeatureFlag({ trust_report_public_enabled: true } as PublicSettings, FeatureFlags.trustReportPublic)).toBe(true)
+
+    expect(FeatureFlags.trustReportCustomer.key).toBe('trust_report_customer_enabled')
+    expect(FeatureFlags.trustReportCustomer.mode).toBe('opt-in')
+    expect(isFeatureFlagEnabled(FeatureFlags.trustReportCustomer)).toBe(false)
+    expect(resolveFeatureFlag({} as PublicSettings, FeatureFlags.trustReportCustomer)).toBe(false)
+    expect(resolveFeatureFlag({ trust_report_customer_enabled: false } as PublicSettings, FeatureFlags.trustReportCustomer)).toBe(false)
+    expect(resolveFeatureFlag({ trust_report_customer_enabled: true } as PublicSettings, FeatureFlags.trustReportCustomer)).toBe(true)
   })
 })

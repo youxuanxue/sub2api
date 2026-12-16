@@ -46,6 +46,9 @@ func (s *GeminiMessagesCompatService) handleGeminiUpstreamError(ctx context.Cont
 	}
 
 	resetAt := ParseGeminiRateLimitResetTime(body)
+	if resetAt == nil && account.IsGemini() && account.Type == AccountTypeAPIKey {
+		resetAt = parseGeminiSubsecondRetryResetTime(body)
+	}
 	if resetAt == nil {
 		// Vertex 共享容量不足描述的是请求当时的上游容量，不是账号额度：
 		// 账号保持可调度，由请求内的同号退避重试与换号消化。

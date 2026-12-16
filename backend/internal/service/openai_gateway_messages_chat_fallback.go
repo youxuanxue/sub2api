@@ -263,22 +263,30 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 	}
 
 	if scan.Err != nil {
+		origErr := scan.Err
 		var inBand *chatStreamInBandError
+		synthesized := false
 		if !errors.As(scan.Err, &inBand) && !errors.Is(scan.Err, context.Canceled) && !errors.Is(scan.Err, context.DeadlineExceeded) {
 			inBand = &chatStreamInBandError{payload: []byte(`{"error":{"type":"server_error","code":"incomplete_response","message":"Incomplete upstream response"}}`)}
+			synthesized = true
 		}
 		if inBand != nil {
 			scan.Err = s.handleChatStreamFailure(c, resp, account, inBand.payload, outputStage.semanticOutputReleased, upstreamModel)
 			var failover *UpstreamFailoverError
-			if !errors.As(scan.Err, &failover) && !outputStage.ClientDisconnected() {
-				message := extractOpenAISSEErrorMessage(inBand.payload)
-				status, kind := openAIStreamFailedClientResponse(inBand.payload, message, "api_error")
-				if outputStage.semanticOutputReleased {
-					_, _ = fmt.Fprint(c.Writer, buildAnthropicStreamErrorSSE(kind, message, inBand.payload))
-					c.Writer.Flush()
-				} else {
-					payload, _ := json.Marshal(gin.H{"type": "error", "error": openAIClientErrorBody(kind, message, inBand.payload)})
-					tkWriteAnthropicErrorResponse(c, status, kind, message, payload)
+			if !errors.As(scan.Err, &failover) {
+				if !outputStage.ClientDisconnected() {
+					message := extractOpenAISSEErrorMessage(inBand.payload)
+					status, kind := openAIStreamFailedClientResponse(inBand.payload, message, "api_error")
+					if outputStage.semanticOutputReleased {
+						_, _ = fmt.Fprint(c.Writer, buildAnthropicStreamErrorSSE(kind, message, inBand.payload))
+						c.Writer.Flush()
+					} else {
+						payload, _ := json.Marshal(gin.H{"type": "error", "error": openAIClientErrorBody(kind, message, inBand.payload)})
+						tkWriteAnthropicErrorResponse(c, status, kind, message, payload)
+					}
+				}
+				if synthesized && origErr != nil {
+					scan.Err = fmt.Errorf("%w: %w", scan.Err, origErr)
 				}
 			}
 		}

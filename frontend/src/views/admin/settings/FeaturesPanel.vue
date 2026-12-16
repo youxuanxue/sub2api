@@ -135,6 +135,17 @@
         <div class="flex items-center justify-between">
           <div>
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t('admin.settings.features.trustReport.customerEnabled') }}
+            </label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.settings.features.trustReport.customerEnabledHint') }}
+            </p>
+          </div>
+          <Toggle v-model="form.trust_report_customer_enabled" />
+        </div>
+        <div class="flex items-center justify-between border-t border-gray-100 pt-5 dark:border-dark-700">
+          <div>
+            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t('admin.settings.features.trustReport.enabled') }}
             </label>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">

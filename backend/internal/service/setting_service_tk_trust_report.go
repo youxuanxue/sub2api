@@ -16,8 +16,10 @@ const (
 	SettingKeyTKTrustReportHTML = "tk_trust_report_html"
 	// SettingKeyTKTrustReportMeta stores JSON metadata for the published trust report.
 	SettingKeyTKTrustReportMeta = "tk_trust_report_meta"
-	// SettingKeyTrustReportPublicEnabled controls whether /trust and customer sidebar entry are publicly visible (default false).
+	// SettingKeyTrustReportPublicEnabled controls whether unauthenticated /trust is publicly visible (default false).
 	SettingKeyTrustReportPublicEnabled = "trust_report_public_enabled"
+	// SettingKeyTrustReportCustomerEnabled controls whether logged-in terminal customers see /trust-center in their console sidebar (default false).
+	SettingKeyTrustReportCustomerEnabled = "trust_report_customer_enabled"
 	// MaxTrustReportHTMLBytes caps the published HTML payload at 2 MiB.
 	MaxTrustReportHTMLBytes = 2 * 1024 * 1024
 )
@@ -103,7 +105,7 @@ func (s *SettingService) SaveTrustReport(ctx context.Context, html, title string
 }
 
 // IsTrustReportPublicEnabled reports whether the trust & eval report is exposed
-// to customers and unauthenticated visitors at GET/HEAD /trust.
+// to unauthenticated visitors at GET/HEAD /trust.
 // Fail-closed: nil receiver, missing setting, read error, or any non-"true" value returns false.
 func (s *SettingService) IsTrustReportPublicEnabled(ctx context.Context) bool {
 	if s == nil || s.settingRepo == nil {
@@ -116,8 +118,23 @@ func (s *SettingService) IsTrustReportPublicEnabled(ctx context.Context) bool {
 	return val == "true"
 }
 
+// IsTrustReportCustomerEnabled reports whether the global customer-console switch
+// for /trust-center and GET /api/v1/user/trust-report is enabled (default false).
+// Fail-closed: nil receiver, missing setting, read error, or any non-"true" value returns false.
+func (s *SettingService) IsTrustReportCustomerEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return false
+	}
+	val, err := s.settingRepo.GetValue(ctx, SettingKeyTrustReportCustomerEnabled)
+	if err != nil {
+		return false
+	}
+	return val == "true"
+}
+
 func tkMergeDefaultTrustReportSettings(defaults map[string]string) {
 	defaults[SettingKeyTrustReportPublicEnabled] = "false"
+	defaults[SettingKeyTrustReportCustomerEnabled] = "false"
 }
 
 func tkApplyTrustReportParsed(settings map[string]string, result *SystemSettings) {
@@ -125,6 +142,7 @@ func tkApplyTrustReportParsed(settings map[string]string, result *SystemSettings
 		return
 	}
 	result.TrustReportPublicEnabled = settings[SettingKeyTrustReportPublicEnabled] == "true"
+	result.TrustReportCustomerEnabled = settings[SettingKeyTrustReportCustomerEnabled] == "true"
 }
 
 func (s *SettingService) tkAppendTrustReportSettingUpdates(updates map[string]string, settings *SystemSettings) {
@@ -132,4 +150,5 @@ func (s *SettingService) tkAppendTrustReportSettingUpdates(updates map[string]st
 		return
 	}
 	updates[SettingKeyTrustReportPublicEnabled] = strconv.FormatBool(settings.TrustReportPublicEnabled)
+	updates[SettingKeyTrustReportCustomerEnabled] = strconv.FormatBool(settings.TrustReportCustomerEnabled)
 }
