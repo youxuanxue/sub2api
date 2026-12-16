@@ -415,29 +415,35 @@ func applyBatchAPIKeyRateLimitState(group *usageBillingAmountGroup, cmds []*serv
 	if group == nil || finalState == nil {
 		return
 	}
-	sumFloat := group.sum.InexactFloat64()
-	run5h := max(0.0, finalState.Usage5h-sumFloat)
-	run1d := max(0.0, finalState.Usage1d-sumFloat)
-	run7d := max(0.0, finalState.Usage7d-sumFloat)
+	zero := decimal.Zero
+	run5h := usageBillingAmount(finalState.Usage5h).Sub(group.sum)
+	if run5h.LessThan(zero) {
+		run5h = zero
+	}
+	run1d := usageBillingAmount(finalState.Usage1d).Sub(group.sum)
+	if run1d.LessThan(zero) {
+		run1d = zero
+	}
+	run7d := usageBillingAmount(finalState.Usage7d).Sub(group.sum)
+	if run7d.LessThan(zero) {
+		run7d = zero
+	}
 	for _, i := range group.indexes {
-		c := cmds[i].APIKeyRateLimitCost
-		run5h += c
-		run1d += c
-		run7d += c
+		c := usageBillingAmount(cmds[i].APIKeyRateLimitCost)
+		run5h = run5h.Add(c)
+		run1d = run1d.Add(c)
+		run7d = run7d.Add(c)
 		if outcomes[i].Result.APIKeyQuotaState == nil {
 			outcomes[i].Result.APIKeyQuotaState = &service.APIKeyQuotaNotifyState{}
 		}
 		st := outcomes[i].Result.APIKeyQuotaState
 		st.HasRateLimits = true
 		st.RateLimit5h = finalState.RateLimit5h
-		st.Usage5h = run5h
-		st.Window5hStart = finalState.Window5hStart
+		st.Usage5h = run5h.InexactFloat64()
 		st.RateLimit1d = finalState.RateLimit1d
-		st.Usage1d = run1d
-		st.Window1dStart = finalState.Window1dStart
+		st.Usage1d = run1d.InexactFloat64()
 		st.RateLimit7d = finalState.RateLimit7d
-		st.Usage7d = run7d
-		st.Window7dStart = finalState.Window7dStart
+		st.Usage7d = run7d.InexactFloat64()
 	}
 }
 

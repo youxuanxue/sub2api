@@ -343,7 +343,7 @@ export default {
     quotaNotifyThreshold: '预警阈值 (%)',
     quotaNotifyThresholdHint: '范围 1–99，默认 80%。额度耗尽（100%）时也会自动发送通知。',
     quotaNotifyEmail: '通知邮箱（可选）',
-    quotaNotifyEmailPlaceholder: 'ops@example.com',
+    quotaNotifyEmailPlaceholder: "ops{'@'}example.com",
     quotaNotifyWebhook: 'Webhook URL（可选，支持飞书 / 企微 / 钉钉）',
     quotaNotifyWebhookPlaceholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
     quotaNotifyWebhookHint: '仅支持公网 HTTPS 地址。留空则不发送 Webhook。',

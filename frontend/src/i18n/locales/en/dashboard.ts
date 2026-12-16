@@ -338,7 +338,7 @@ export default {
     quotaNotifyThreshold: 'Warning Threshold (%)',
     quotaNotifyThresholdHint: 'Range 1–99 (default 80%). An exhausted alert is also sent automatically at 100%.',
     quotaNotifyEmail: 'Alert Email (Optional)',
-    quotaNotifyEmailPlaceholder: 'ops@example.com',
+    quotaNotifyEmailPlaceholder: "ops{'@'}example.com",
     quotaNotifyWebhook: 'Webhook URL (Optional, Feishu / WeCom / DingTalk)',
     quotaNotifyWebhookPlaceholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
     quotaNotifyWebhookHint: 'Public HTTPS URLs only. Leave blank to disable webhook alerts.',
