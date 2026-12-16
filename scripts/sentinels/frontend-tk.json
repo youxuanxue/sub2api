@@ -3035,6 +3035,53 @@
         "\"volcControlPlaneTitle\":"
       ],
       "rationale": "Preserve zh/en locale keys for dual-track quota source badges (官探 vs 估算 / Official vs Est.) and Volcengine read-only control-plane AK/SK fields."
+    },
+    {
+      "path": "frontend/src/views/admin/UsersView.vue",
+      "must_contain": [
+        "data-testid=\"user-verify-email-action\"",
+        "data-testid=\"user-email-verified-badge\"",
+        "data-testid=\"user-email-pending-badge\"",
+        "UserEmailVerifyModal"
+      ],
+      "rationale": "Admin UsersView must render inline email verification status badges in the User column, a direct Verify/Resend action button in the Actions column, and the companion UserEmailVerifyModal."
+    },
+    {
+      "path": "frontend/src/components/admin/user/UserCreateModal.vue",
+      "must_contain": [
+        "data-testid=\"create-user-email-verify-toggle\"",
+        "send_verification_email: requireEmailVerify"
+      ],
+      "rationale": "Admin Create User modal must retain the per-user email verification gate toggle and automatic verification email trigger."
+    },
+    {
+      "path": "frontend/src/components/admin/user/UserEditModal.vue",
+      "must_contain": [
+        "data-test=\"email-verification-required\"",
+        "data-testid=\"edit-user-mark-verified-btn\""
+      ],
+      "rationale": "Admin Edit User modal must retain the email verification gate checkbox and quick manual mark-verified button."
+    },
+    {
+      "path": "frontend/src/views/user/DashboardView.vue",
+      "must_contain": [
+        "EmailVerificationGateBanner"
+      ],
+      "rationale": "Customer Dashboard must render the EmailVerificationGateBanner activation card when email_verification_required && !email_verified."
+    },
+    {
+      "path": "frontend/src/views/user/KeysView.vue",
+      "must_contain": [
+        "EmailVerificationGateBanner"
+      ],
+      "rationale": "Customer API Keys view must render the EmailVerificationGateBanner activation card when email_verification_required && !email_verified."
+    },
+    {
+      "path": "frontend/src/utils/userEmailVerify.tk.ts",
+      "must_contain": [
+        "export function isPlaceholderOrInternalEmail("
+      ],
+      "rationale": "Shared placeholder/internal email domain detector (@tk.com, @2fa.vc, etc.) for Admin and Customer email verification flows."
     }
   ]
 }

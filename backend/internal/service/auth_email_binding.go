@@ -70,12 +70,15 @@ func (s *AuthService) BindEmailIdentity(
 			return nil, err
 		}
 		s.revokeEmailIdentitySessions(ctx, userID)
+		invalidateUserAuthCacheDetached(s.authCacheInvalidator, userID)
 		return currentUser, nil
 	}
 
+	now := time.Now().UTC()
 	currentUser.Email = normalizedEmail
 	currentUser.PasswordHash = hashedPassword
-	if err := s.userRepo.Update(ctx, currentUser, UserUpdateFields{Email: true, PasswordHash: true}); err != nil {
+	currentUser.EmailVerifiedAt = &now
+	if err := s.userRepo.Update(ctx, currentUser, UserUpdateFields{Email: true, PasswordHash: true, EmailVerifiedAt: true}); err != nil {
 		if errors.Is(err, ErrEmailExists) {
 			return nil, ErrEmailExists
 		}
@@ -89,6 +92,7 @@ func (s *AuthService) BindEmailIdentity(
 	}
 
 	s.revokeEmailIdentitySessions(ctx, userID)
+	invalidateUserAuthCacheDetached(s.authCacheInvalidator, userID)
 	return currentUser, nil
 }
 
@@ -261,6 +265,7 @@ func (s *AuthService) updateBoundEmailIdentityWithClient(
 	currentUser.PasswordHash = updatedUser.PasswordHash
 	currentUser.Balance = updatedUser.Balance
 	currentUser.Concurrency = updatedUser.Concurrency
+	currentUser.EmailVerifiedAt = updatedUser.EmailVerifiedAt
 	currentUser.UpdatedAt = updatedUser.UpdatedAt
 	return nil
 }

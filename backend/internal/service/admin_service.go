@@ -169,16 +169,17 @@ func ValidateSimpleModeGroupOperation(cfg *config.Config, operation AdminGroupOp
 
 // CreateUserInput represents input for creating a new user via admin operations.
 type CreateUserInput struct {
-	Email                string
-	Password             string
-	Username             string
-	Notes                string
-	Role                 string // 空字符串表示使用默认角色(user);合法值 admin/user
-	Balance              *float64
-	Concurrency          int
-	RPMLimit             int
-	AllowedGroups        []int64
-	RestrictPublicGroups bool
+	Email                     string
+	Password                  string
+	Username                  string
+	Notes                     string
+	Role                      string // 空字符串表示使用默认角色(user);合法值 admin/user
+	Balance                   *float64
+	Concurrency               int
+	RPMLimit                  int
+	AllowedGroups             []int64
+	RestrictPublicGroups      bool
+	EmailVerificationRequired bool
 	// ActorAdminID 执行本次操作的管理员ID(来自JWT)，仅用于权限敏感操作的审计日志。
 	ActorAdminID int64
 }
@@ -199,8 +200,10 @@ type UpdateUserInput struct {
 	TrustReportEnabled *bool
 	// AffiliateEnabled nil = 不改；非 nil 写入 users.affiliate_enabled。
 	AffiliateEnabled *bool
-	Status           string
-	AllowedGroups    *[]int64 // 使用指针区分"未提供"和"设置为空数组"
+	// EmailVerificationRequired nil = 不改；非 nil 写入 users.email_verification_required。
+	EmailVerificationRequired *bool
+	Status                    string
+	AllowedGroups             *[]int64 // 使用指针区分"未提供"和"设置为空数组"
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]*rate，nil 表示删除该分组的专属倍率
 	GroupRates map[int64]*float64
@@ -750,6 +753,8 @@ type adminServiceImpl struct {
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
+	// TK: post-construction EmailService for admin user email verification triggers.
+	emailService *EmailService
 }
 
 // ChannelCacheInvalidator 失效渠道缓存。

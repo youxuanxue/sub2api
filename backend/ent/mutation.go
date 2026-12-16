@@ -61150,6 +61150,8 @@ type UserMutation struct {
 	qa_capture_enabled            *bool
 	trust_report_enabled          *bool
 	affiliate_enabled             *bool
+	email_verification_required   *bool
+	email_verified_at             *time.Time
 	clearedFields                 map[string]struct{}
 	api_keys                      map[int64]struct{}
 	removedapi_keys               map[int64]struct{}
@@ -62585,6 +62587,91 @@ func (m *UserMutation) ResetAffiliateEnabled() {
 	m.affiliate_enabled = nil
 }
 
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (m *UserMutation) SetEmailVerificationRequired(b bool) {
+	m.email_verification_required = &b
+}
+
+// EmailVerificationRequired returns the value of the "email_verification_required" field in the mutation.
+func (m *UserMutation) EmailVerificationRequired() (r bool, exists bool) {
+	v := m.email_verification_required
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmailVerificationRequired returns the old "email_verification_required" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldEmailVerificationRequired(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmailVerificationRequired is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmailVerificationRequired requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmailVerificationRequired: %w", err)
+	}
+	return oldValue.EmailVerificationRequired, nil
+}
+
+// ResetEmailVerificationRequired resets all changes to the "email_verification_required" field.
+func (m *UserMutation) ResetEmailVerificationRequired() {
+	m.email_verification_required = nil
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (m *UserMutation) SetEmailVerifiedAt(t time.Time) {
+	m.email_verified_at = &t
+}
+
+// EmailVerifiedAt returns the value of the "email_verified_at" field in the mutation.
+func (m *UserMutation) EmailVerifiedAt() (r time.Time, exists bool) {
+	v := m.email_verified_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmailVerifiedAt returns the old "email_verified_at" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldEmailVerifiedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmailVerifiedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmailVerifiedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmailVerifiedAt: %w", err)
+	}
+	return oldValue.EmailVerifiedAt, nil
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (m *UserMutation) ClearEmailVerifiedAt() {
+	m.email_verified_at = nil
+	m.clearedFields[user.FieldEmailVerifiedAt] = struct{}{}
+}
+
+// EmailVerifiedAtCleared returns if the "email_verified_at" field was cleared in this mutation.
+func (m *UserMutation) EmailVerifiedAtCleared() bool {
+	_, ok := m.clearedFields[user.FieldEmailVerifiedAt]
+	return ok
+}
+
+// ResetEmailVerifiedAt resets all changes to the "email_verified_at" field.
+func (m *UserMutation) ResetEmailVerifiedAt() {
+	m.email_verified_at = nil
+	delete(m.clearedFields, user.FieldEmailVerifiedAt)
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *UserMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -63321,7 +63408,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 32)
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
@@ -63412,6 +63499,12 @@ func (m *UserMutation) Fields() []string {
 	if m.affiliate_enabled != nil {
 		fields = append(fields, user.FieldAffiliateEnabled)
 	}
+	if m.email_verification_required != nil {
+		fields = append(fields, user.FieldEmailVerificationRequired)
+	}
+	if m.email_verified_at != nil {
+		fields = append(fields, user.FieldEmailVerifiedAt)
+	}
 	return fields
 }
 
@@ -63480,6 +63573,10 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.TrustReportEnabled()
 	case user.FieldAffiliateEnabled:
 		return m.AffiliateEnabled()
+	case user.FieldEmailVerificationRequired:
+		return m.EmailVerificationRequired()
+	case user.FieldEmailVerifiedAt:
+		return m.EmailVerifiedAt()
 	}
 	return nil, false
 }
@@ -63549,6 +63646,10 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldTrustReportEnabled(ctx)
 	case user.FieldAffiliateEnabled:
 		return m.OldAffiliateEnabled(ctx)
+	case user.FieldEmailVerificationRequired:
+		return m.OldEmailVerificationRequired(ctx)
+	case user.FieldEmailVerifiedAt:
+		return m.OldEmailVerifiedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -63768,6 +63869,20 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAffiliateEnabled(v)
 		return nil
+	case user.FieldEmailVerificationRequired:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmailVerificationRequired(v)
+		return nil
+	case user.FieldEmailVerifiedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmailVerifiedAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
 }
@@ -63894,6 +64009,9 @@ func (m *UserMutation) ClearedFields() []string {
 	if m.FieldCleared(user.FieldOnboardingTourSeenAt) {
 		fields = append(fields, user.FieldOnboardingTourSeenAt)
 	}
+	if m.FieldCleared(user.FieldEmailVerifiedAt) {
+		fields = append(fields, user.FieldEmailVerifiedAt)
+	}
 	return fields
 }
 
@@ -63928,6 +64046,9 @@ func (m *UserMutation) ClearField(name string) error {
 		return nil
 	case user.FieldOnboardingTourSeenAt:
 		m.ClearOnboardingTourSeenAt()
+		return nil
+	case user.FieldEmailVerifiedAt:
+		m.ClearEmailVerifiedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown User nullable field %s", name)
@@ -64026,6 +64147,12 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldAffiliateEnabled:
 		m.ResetAffiliateEnabled()
+		return nil
+	case user.FieldEmailVerificationRequired:
+		m.ResetEmailVerificationRequired()
+		return nil
+	case user.FieldEmailVerifiedAt:
+		m.ResetEmailVerifiedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)

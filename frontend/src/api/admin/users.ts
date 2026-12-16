@@ -74,6 +74,17 @@ export interface BatchUpdateUserAffiliateResponse {
   affected: number
 }
 
+export interface AdminSendEmailVerificationRequest {
+  email?: string
+  require_verification?: boolean
+}
+
+export interface AdminSendEmailVerificationResponse {
+  user: AdminUser
+  email_sent: boolean
+  email_error?: string
+}
+
 /**
  * List all users with pagination
  * @param page - Page number (default: 1)
@@ -156,6 +167,8 @@ export async function create(userData: {
   concurrency?: number
   rpm_limit?: number
   allowed_groups?: number[] | null
+  email_verification_required?: boolean
+  send_verification_email?: boolean
 }): Promise<AdminUser> {
   const { data } = await apiClient.post<AdminUser>('/admin/users', userData)
   return data
@@ -486,6 +499,24 @@ export async function batchUpdateAffiliate(
   return data
 }
 
+export async function sendEmailVerification(
+  id: number,
+  request: AdminSendEmailVerificationRequest = {}
+): Promise<AdminSendEmailVerificationResponse> {
+  const { data } = await apiClient.post<AdminSendEmailVerificationResponse>(
+    `/admin/users/${id}/email-verification/send`,
+    request
+  )
+  return data
+}
+
+export async function markEmailVerified(id: number): Promise<AdminUser> {
+  const { data } = await apiClient.post<AdminUser>(
+    `/admin/users/${id}/email-verification/mark-verified`
+  )
+  return data
+}
+
 export const usersAPI = {
   list,
   getById,
@@ -497,6 +528,8 @@ export const usersAPI = {
   batchUpdateLimits,
   batchUpdateTrustReport,
   batchUpdateAffiliate,
+  sendEmailVerification,
+  markEmailVerified,
   findBlacklistedEmailUsers,
   batchDisable,
   toggleStatus,

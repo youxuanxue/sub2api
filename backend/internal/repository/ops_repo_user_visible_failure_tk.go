@@ -32,6 +32,20 @@ func isClientSelfAPIKeyQuotaExhausted429(statusCode int, upstreamStatusCode *int
 	return opsClientSelfAPIKeyQuotaPrefixRE.MatchString(errorMessage)
 }
 
+// opsClientEmailVerificationRequiredSQL matches local client 403 rejections emitted
+// when an unverified account with email_verification_required=true tests its API key
+// before clicking the verification link / entering OTP (with or without 60s coalescer prefix).
+const opsClientEmailVerificationRequiredSQL = `^(\[repeated x[1-9][0-9]{0,17} in the preceding 60s\] )?账户需先完成邮箱验证`
+
+var opsClientEmailVerificationRequiredRE = regexp.MustCompile(`(?i)` + opsClientEmailVerificationRequiredSQL)
+
+func isClientEmailVerificationRequired403(statusCode int, upstreamStatusCode *int, upstreamErrorMessage, errorMessage string) bool {
+	if statusCode != 403 || upstreamStatusCode != nil || upstreamErrorMessage != "" {
+		return false
+	}
+	return opsClientEmailVerificationRequiredRE.MatchString(errorMessage)
+}
+
 const opsFailureOccurrenceSQL = `CASE
   WHEN error_owner = 'client'
     AND error_phase IN ('request', 'auth') AND status_code >= 400
@@ -125,6 +139,9 @@ func buildUserVisibleFailureWhere(filter *service.OpsDashboardFilter, ownerScope
 		// customer budget policy rather than an integration defect. Keep raw rows
 		// in ops_error_logs, but exclude them from client_visible_failure_count.
 		where += " AND NOT (COALESCE(status_code, 0) = 429 AND upstream_status_code IS NULL AND COALESCE(upstream_error_message, '') = '' AND COALESCE(error_message, '') ~* '" + opsClientSelfAPIKeyQuotaPrefixSQL + "')"
+		// Unverified B2B/ToB customer testing their API key before completing email
+		// verification is an expected policy gate, not a platform/client incident.
+		where += " AND NOT (COALESCE(status_code, 0) = 403 AND upstream_status_code IS NULL AND COALESCE(upstream_error_message, '') = '' AND COALESCE(error_message, '') ~* '" + opsClientEmailVerificationRequiredSQL + "')"
 	default:
 		where += " AND COALESCE(error_owner, '') IN ('provider', 'platform')"
 	}

@@ -75,6 +75,10 @@ const (
 	FieldTrustReportEnabled = "trust_report_enabled"
 	// FieldAffiliateEnabled holds the string denoting the affiliate_enabled field in the database.
 	FieldAffiliateEnabled = "affiliate_enabled"
+	// FieldEmailVerificationRequired holds the string denoting the email_verification_required field in the database.
+	FieldEmailVerificationRequired = "email_verification_required"
+	// FieldEmailVerifiedAt holds the string denoting the email_verified_at field in the database.
+	FieldEmailVerifiedAt = "email_verified_at"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -236,6 +240,8 @@ var Columns = []string{
 	FieldQaCaptureEnabled,
 	FieldTrustReportEnabled,
 	FieldAffiliateEnabled,
+	FieldEmailVerificationRequired,
+	FieldEmailVerifiedAt,
 }
 
 var (
@@ -318,6 +324,8 @@ var (
 	DefaultTrustReportEnabled bool
 	// DefaultAffiliateEnabled holds the default value on creation for the "affiliate_enabled" field.
 	DefaultAffiliateEnabled bool
+	// DefaultEmailVerificationRequired holds the default value on creation for the "email_verification_required" field.
+	DefaultEmailVerificationRequired bool
 )
 
 // OrderOption defines the ordering options for the User queries.
@@ -476,6 +484,16 @@ func ByTrustReportEnabled(opts ...sql.OrderTermOption) OrderOption {
 // ByAffiliateEnabled orders the results by the affiliate_enabled field.
 func ByAffiliateEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAffiliateEnabled, opts...).ToFunc()
+}
+
+// ByEmailVerificationRequired orders the results by the email_verification_required field.
+func ByEmailVerificationRequired(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEmailVerificationRequired, opts...).ToFunc()
+}
+
+// ByEmailVerifiedAt orders the results by the email_verified_at field.
+func ByEmailVerifiedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEmailVerifiedAt, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

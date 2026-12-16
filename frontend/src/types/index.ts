@@ -98,6 +98,12 @@ export interface User {
   trust_report_enabled?: boolean
   // Per-user customer console Affiliate (邀请返利) visibility gate (default true).
   affiliate_enabled?: boolean
+  // Per-user email verification gate: when email_verification_required && !email_verified, API calls are blocked.
+  email_verification_required?: boolean
+  email_verified?: boolean
+  email_verified_at?: string | null
+  verification_email_sent?: boolean
+  verification_email_error?: string
   subscriptions?: UserSubscription[] // User's active subscriptions
   // US-031: ISO8601 timestamp of first onboarding-tour completion (null = never seen → auto-launch).
   onboarding_tour_seen_at?: string | null
@@ -2401,6 +2407,7 @@ export interface UpdateUserRequest {
   qa_capture_enabled?: boolean
   trust_report_enabled?: boolean
   affiliate_enabled?: boolean
+  email_verification_required?: boolean
   status?: 'active' | 'disabled'
   allowed_groups?: number[] | null
   restrict_public_groups?: boolean

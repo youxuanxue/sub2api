@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-6">
+    <EmailVerificationGateBanner />
     <div v-if="loading && !stats" class="flex items-center justify-center py-12"><LoadingSpinner /></div>
     <UserDashboardStats
       v-else-if="stats"
@@ -59,6 +60,7 @@ import { usageAPI, type UserDashboardStats as UserStatsType } from '@/api/usage'
 
 defineOptions({ name: 'UserDashboardView' })
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import EmailVerificationGateBanner from '@/components/user/EmailVerificationGateBanner.vue'
 import UserDashboardStats from '@/components/user/dashboard/UserDashboardStats.vue'
 import UserDashboardCharts from '@/components/user/dashboard/UserDashboardCharts.vue'
 import UserDashboardRecentUsage from '@/components/user/dashboard/UserDashboardRecentUsage.vue'

@@ -192,6 +192,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
+		if abortIfUserEmailVerificationRequired(c, apiKey) {
+			return
+		}
 
 		// skipBilling: read-only metadata endpoints only need authentication.
 		// Computed here (not at the billing block) so the quota early-exit below

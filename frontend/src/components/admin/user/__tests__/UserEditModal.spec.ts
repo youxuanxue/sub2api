@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Select from '@/components/common/Select.vue'
 import UserEditModal from '../UserEditModal.vue'
 
-const { updateUser, stepUpRun } = vi.hoisted(() => {
+const { updateUser, markEmailVerified, stepUpRun } = vi.hoisted(() => {
   const updateFn = vi.fn()
+  const markFn = vi.fn()
   return {
     updateUser: updateFn,
+    markEmailVerified: markFn,
     stepUpRun: vi.fn((fn: () => Promise<unknown>) => fn()),
   }
 })
@@ -19,7 +21,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 
 vi.mock('@/api/admin', () => ({
   adminAPI: {
-    users: { update: updateUser },
+    users: { update: updateUser, markEmailVerified },
     userAttributes: { updateUserAttributeValues: vi.fn() },
   }
 }))
@@ -42,6 +44,7 @@ vi.mock('@/composables/useStepUp', () => ({
 describe('UserEditModal', () => {
   beforeEach(() => {
     updateUser.mockReset().mockResolvedValue({})
+    markEmailVerified.mockReset().mockResolvedValue({})
     stepUpRun.mockClear()
   })
 
@@ -153,6 +156,54 @@ describe('UserEditModal', () => {
       expect.objectContaining({
         email: 'ict@example.com',
         affiliate_enabled: false,
+      })
+    )
+  })
+
+  it('toggles email_verification_required and supports quick manual mark-verified', async () => {
+    const wrapper = mount(UserEditModal, {
+      props: {
+        show: true,
+        user: {
+          id: 99,
+          email: 'pending@acme.com',
+          username: 'pending',
+          role: 'user',
+          concurrency: 5,
+          rpm_limit: 0,
+          email_verification_required: true,
+          email_verified: false,
+        } as any
+      },
+      global: {
+        stubs: {
+          BaseDialog: {
+            props: ['show'],
+            template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+          },
+          UserAttributeForm: true,
+          TotpStepUpDialog: true,
+        }
+      }
+    })
+
+    expect(wrapper.find('[data-test="edit-email-pending-badge"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="edit-user-mark-verified-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(markEmailVerified).toHaveBeenCalledWith(99)
+    expect(wrapper.find('[data-test="edit-email-verified-badge"]').exists()).toBe(true)
+
+    const gateCheckbox = wrapper.get('[data-test="email-verification-required"]')
+    expect((gateCheckbox.element as HTMLInputElement).checked).toBe(true)
+    await gateCheckbox.setValue(false)
+    await wrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+
+    expect(updateUser).toHaveBeenCalledWith(
+      99,
+      expect.objectContaining({
+        email_verification_required: false,
       })
     )
   })

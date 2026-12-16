@@ -110,6 +110,7 @@ const DataTableStub = {
         <slot :name="'header-' + col.key" :column="col" />
       </template>
       <div v-for="row in data" :key="row.id">
+        <div :data-test="'email-cell-' + row.id"><slot name="cell-email" :value="row.email" :row="row" /></div>
         <slot name="cell-last_used_at" :value="row.last_used_at" :row="row" />
         <div :data-test="'usage-google-' + row.id">
           <slot name="cell-usage_google" :row="row" />
@@ -713,5 +714,93 @@ describe('admin UsersView', () => {
 
     wrapper.unmount()
     document.body.innerHTML = ''
+  })
+
+  it('renders email verification status badges and direct verify action button for non-admin users', async () => {
+    listUsers.mockResolvedValueOnce({
+      items: [
+        createAdminUser({
+          id: 101,
+          email: 'pending@acme.com',
+          email_verification_required: true,
+          email_verified: false
+        }),
+        createAdminUser({
+          id: 102,
+          email: 'verified@acme.com',
+          email_verification_required: true,
+          email_verified: true,
+          email_verified_at: '2026-12-16T06:00:00Z'
+        }),
+        createAdminUser({
+          id: 1,
+          email: 'boss@tokenkey.dev',
+          role: 'admin',
+          email_verification_required: false,
+          email_verified: false
+        })
+      ],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      pages: 1
+    })
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          DataTable: DataTableStub,
+          Pagination: true,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: true,
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          UserEmailVerifyModal: {
+            props: ['show', 'user'],
+            template: '<div v-if="show" data-test="email-verify-modal">{{ user?.email }}</div>'
+          },
+          BulkEditUserModal: true,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          InviteTrialModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    // Pending user 101 shows amber pending badge + direct action button
+    const row101Email = wrapper.get('[data-test="email-cell-101"]')
+    expect(row101Email.find('[data-testid="user-email-pending-badge"]').exists()).toBe(true)
+    const row101Actions = wrapper.get('[data-test="actions-101"]')
+    const verifyBtn = row101Actions.find('[data-testid="user-verify-email-action"]')
+    expect(verifyBtn.exists()).toBe(true)
+
+    // Verified user 102 shows emerald verified badge and NO verify action button in actions column
+    const row102Email = wrapper.get('[data-test="email-cell-102"]')
+    expect(row102Email.find('[data-testid="user-email-verified-badge"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="actions-102"]').find('[data-testid="user-verify-email-action"]').exists()).toBe(false)
+
+    // Admin user 1 shows neither badge nor verify button
+    expect(wrapper.get('[data-test="actions-1"]').find('[data-testid="user-verify-email-action"]').exists()).toBe(false)
+
+    // Clicking the inline verify action button opens UserEmailVerifyModal for that user
+    await verifyBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="email-verify-modal"]').text()).toBe('pending@acme.com')
   })
 })

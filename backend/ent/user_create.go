@@ -438,6 +438,34 @@ func (_c *UserCreate) SetNillableAffiliateEnabled(v *bool) *UserCreate {
 	return _c
 }
 
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (_c *UserCreate) SetEmailVerificationRequired(v bool) *UserCreate {
+	_c.mutation.SetEmailVerificationRequired(v)
+	return _c
+}
+
+// SetNillableEmailVerificationRequired sets the "email_verification_required" field if the given value is not nil.
+func (_c *UserCreate) SetNillableEmailVerificationRequired(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetEmailVerificationRequired(*v)
+	}
+	return _c
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (_c *UserCreate) SetEmailVerifiedAt(v time.Time) *UserCreate {
+	_c.mutation.SetEmailVerifiedAt(v)
+	return _c
+}
+
+// SetNillableEmailVerifiedAt sets the "email_verified_at" field if the given value is not nil.
+func (_c *UserCreate) SetNillableEmailVerifiedAt(v *time.Time) *UserCreate {
+	if v != nil {
+		_c.SetEmailVerifiedAt(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *UserCreate) AddAPIKeyIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -760,6 +788,10 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultAffiliateEnabled
 		_c.mutation.SetAffiliateEnabled(v)
 	}
+	if _, ok := _c.mutation.EmailVerificationRequired(); !ok {
+		v := user.DefaultEmailVerificationRequired
+		_c.mutation.SetEmailVerificationRequired(v)
+	}
 	return nil
 }
 
@@ -863,6 +895,9 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.AffiliateEnabled(); !ok {
 		return &ValidationError{Name: "affiliate_enabled", err: errors.New(`ent: missing required field "User.affiliate_enabled"`)}
+	}
+	if _, ok := _c.mutation.EmailVerificationRequired(); !ok {
+		return &ValidationError{Name: "email_verification_required", err: errors.New(`ent: missing required field "User.email_verification_required"`)}
 	}
 	return nil
 }
@@ -1010,6 +1045,14 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AffiliateEnabled(); ok {
 		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
 		_node.AffiliateEnabled = value
+	}
+	if value, ok := _c.mutation.EmailVerificationRequired(); ok {
+		_spec.SetField(user.FieldEmailVerificationRequired, field.TypeBool, value)
+		_node.EmailVerificationRequired = value
+	}
+	if value, ok := _c.mutation.EmailVerifiedAt(); ok {
+		_spec.SetField(user.FieldEmailVerifiedAt, field.TypeTime, value)
+		_node.EmailVerifiedAt = &value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1701,6 +1744,36 @@ func (u *UserUpsert) UpdateAffiliateEnabled() *UserUpsert {
 	return u
 }
 
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (u *UserUpsert) SetEmailVerificationRequired(v bool) *UserUpsert {
+	u.Set(user.FieldEmailVerificationRequired, v)
+	return u
+}
+
+// UpdateEmailVerificationRequired sets the "email_verification_required" field to the value that was provided on create.
+func (u *UserUpsert) UpdateEmailVerificationRequired() *UserUpsert {
+	u.SetExcluded(user.FieldEmailVerificationRequired)
+	return u
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (u *UserUpsert) SetEmailVerifiedAt(v time.Time) *UserUpsert {
+	u.Set(user.FieldEmailVerifiedAt, v)
+	return u
+}
+
+// UpdateEmailVerifiedAt sets the "email_verified_at" field to the value that was provided on create.
+func (u *UserUpsert) UpdateEmailVerifiedAt() *UserUpsert {
+	u.SetExcluded(user.FieldEmailVerifiedAt)
+	return u
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (u *UserUpsert) ClearEmailVerifiedAt() *UserUpsert {
+	u.SetNull(user.FieldEmailVerifiedAt)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2240,6 +2313,41 @@ func (u *UserUpsertOne) SetAffiliateEnabled(v bool) *UserUpsertOne {
 func (u *UserUpsertOne) UpdateAffiliateEnabled() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateAffiliateEnabled()
+	})
+}
+
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (u *UserUpsertOne) SetEmailVerificationRequired(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetEmailVerificationRequired(v)
+	})
+}
+
+// UpdateEmailVerificationRequired sets the "email_verification_required" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateEmailVerificationRequired() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateEmailVerificationRequired()
+	})
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (u *UserUpsertOne) SetEmailVerifiedAt(v time.Time) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetEmailVerifiedAt(v)
+	})
+}
+
+// UpdateEmailVerifiedAt sets the "email_verified_at" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateEmailVerifiedAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateEmailVerifiedAt()
+	})
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (u *UserUpsertOne) ClearEmailVerifiedAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearEmailVerifiedAt()
 	})
 }
 
@@ -2948,6 +3056,41 @@ func (u *UserUpsertBulk) SetAffiliateEnabled(v bool) *UserUpsertBulk {
 func (u *UserUpsertBulk) UpdateAffiliateEnabled() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateAffiliateEnabled()
+	})
+}
+
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (u *UserUpsertBulk) SetEmailVerificationRequired(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetEmailVerificationRequired(v)
+	})
+}
+
+// UpdateEmailVerificationRequired sets the "email_verification_required" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateEmailVerificationRequired() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateEmailVerificationRequired()
+	})
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (u *UserUpsertBulk) SetEmailVerifiedAt(v time.Time) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetEmailVerifiedAt(v)
+	})
+}
+
+// UpdateEmailVerifiedAt sets the "email_verified_at" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateEmailVerifiedAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateEmailVerifiedAt()
+	})
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (u *UserUpsertBulk) ClearEmailVerifiedAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearEmailVerifiedAt()
 	})
 }
 

@@ -51,6 +51,8 @@ func TestAPIContracts(t *testing.T) {
 					"id": 1,
 					"email": "alice@example.com",
 					"email_bound": true,
+					"email_verification_required": false,
+					"email_verified": false,
 					"username": "alice",
 						"role": "user",
 						"balance": 12.5,

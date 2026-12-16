@@ -161,6 +161,8 @@ func (r *userRepository) createUser(ctx context.Context, txClient *dbent.Client,
 		SetNillableLastLoginAt(userIn.LastLoginAt).
 		SetNillableLastActiveAt(userIn.LastActiveAt).
 		SetRpmLimit(userIn.RPMLimit).
+		SetEmailVerificationRequired(userIn.EmailVerificationRequired).
+		SetNillableEmailVerifiedAt(userIn.EmailVerifiedAt).
 		Save(ctx)
 	if err != nil {
 		return translatePersistenceError(err, nil, service.ErrEmailExists)
@@ -323,6 +325,16 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	}
 	if fields.AffiliateEnabled {
 		updateOp = updateOp.SetAffiliateEnabled(userIn.AffiliateEnabled)
+	}
+	if fields.EmailVerificationRequired {
+		updateOp = updateOp.SetEmailVerificationRequired(userIn.EmailVerificationRequired)
+	}
+	if fields.EmailVerifiedAt {
+		if userIn.EmailVerifiedAt == nil {
+			updateOp = updateOp.ClearEmailVerifiedAt()
+		} else {
+			updateOp = updateOp.SetEmailVerifiedAt(*userIn.EmailVerifiedAt)
+		}
 	}
 	if fields.Status {
 		updateOp = updateOp.SetStatus(userIn.Status)
@@ -1419,6 +1431,7 @@ func (r *userRepository) UpdateEmailWithAliasGuard(
 	if _, err := client.User.UpdateOneID(userID).
 		SetEmail(email).
 		SetPasswordHash(passwordHash).
+		SetEmailVerifiedAt(time.Now().UTC()).
 		Save(ctx); err != nil {
 		return translatePersistenceError(err, service.ErrUserNotFound, service.ErrEmailExists)
 	}
@@ -1716,6 +1729,8 @@ func applyUserEntityToService(dst *service.User, src *dbent.User) {
 	dst.QACaptureEnabled = src.QaCaptureEnabled
 	dst.TrustReportEnabled = src.TrustReportEnabled
 	dst.AffiliateEnabled = src.AffiliateEnabled
+	dst.EmailVerificationRequired = src.EmailVerificationRequired
+	dst.EmailVerifiedAt = src.EmailVerifiedAt
 }
 
 func userSignupSourceOrDefault(signupSource string) string {

@@ -10,6 +10,19 @@
         <label class="input-label">{{ t('admin.users.email') }}</label>
         <input v-model="form.email" type="email" required class="input" :placeholder="t('admin.users.enterEmail')" />
       </div>
+      <div v-if="form.role !== 'admin'" class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-dark-600 dark:bg-dark-800/50">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input
+            v-model="form.email_verification_required"
+            type="checkbox"
+            data-testid="create-user-email-verify-toggle"
+            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            @change="emailVerifyManuallyToggled = true"
+          />
+          <span class="input-label mb-0">{{ t('admin.users.form.emailVerificationRequiredCreate') }}</span>
+        </label>
+        <p class="input-hint mt-1">{{ t('admin.users.form.emailVerificationRequiredCreateHint') }}</p>
+      </div>
       <div>
         <label class="input-label">{{ t('admin.users.password') }}</label>
         <div class="flex gap-2">
@@ -77,12 +90,20 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useStepUp, isStepUpBlocked, isStepUpCancelled, stepUpBlockReason } from '@/composables/useStepUp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
+import { isPlaceholderOrInternalEmail } from '@/utils/userEmailVerify.tk'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits(['close', 'success']); const { t } = useI18n()
 const appStore = useAppStore()
 
-const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user' as 'user' | 'admin', balance: '', concurrency: 1, rpm_limit: 0 })
+const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user' as 'user' | 'admin', balance: '', concurrency: 1, rpm_limit: 0, email_verification_required: false })
+const emailVerifyManuallyToggled = ref(false)
+
+watch(() => form.email, (val) => {
+  if (emailVerifyManuallyToggled.value || form.role === 'admin') return
+  const trimmed = val.trim()
+  form.email_verification_required = Boolean(trimmed && !isPlaceholderOrInternalEmail(trimmed))
+})
 
 const stepUp = useStepUp()
 const loading = ref(false)
@@ -91,15 +112,34 @@ const submit = async () => {
   if (loading.value) return
   loading.value = true
   try {
-    const { balance: rawBalance, ...rest } = { ...form }
+    const { balance: rawBalance, email_verification_required, ...rest } = { ...form }
     const balance = String(rawBalance).trim()
-    const payload: typeof rest & { balance?: number } = { ...rest }
+    const requireEmailVerify = rest.role !== 'admin' && Boolean(email_verification_required)
+    const payload: typeof rest & {
+      balance?: number
+      email_verification_required?: boolean
+      send_verification_email?: boolean
+    } = {
+      ...rest,
+      email_verification_required: requireEmailVerify,
+      send_verification_email: requireEmailVerify,
+    }
     if (balance !== '') {
       payload.balance = Number(balance)
     }
     // 创建管理员属敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 验证并重试
-    await stepUp.run(() => adminAPI.users.create(payload))
-    appStore.showSuccess(t('admin.users.userCreated'))
+    const created = await stepUp.run(() => adminAPI.users.create(payload))
+    if (requireEmailVerify && created?.verification_email_sent === false) {
+      appStore.showError(
+        t('admin.users.emailVerify.createSavedButSmtpFailed', {
+          error: created.verification_email_error || 'SMTP unavailable',
+        })
+      )
+    } else if (requireEmailVerify && created?.verification_email_sent === true) {
+      appStore.showSuccess(t('admin.users.emailVerify.createWithVerifySuccess'))
+    } else {
+      appStore.showSuccess(t('admin.users.userCreated'))
+    }
     emit('success'); emit('close')
   } catch (e: any) {
     if (isStepUpCancelled(e)) {
@@ -116,7 +156,12 @@ const submit = async () => {
   } finally { loading.value = false }
 }
 
-watch(() => props.show, (v) => { if(v) Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0 }) })
+watch(() => props.show, (v) => {
+  if (v) {
+    emailVerifyManuallyToggled.value = false
+    Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0, email_verification_required: false })
+  }
+})
 
 const generateRandomPassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%^&*'

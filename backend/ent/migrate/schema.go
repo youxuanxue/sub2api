@@ -2130,6 +2130,8 @@ var (
 		{Name: "qa_capture_enabled", Type: field.TypeBool, Default: true},
 		{Name: "trust_report_enabled", Type: field.TypeBool, Default: true},
 		{Name: "affiliate_enabled", Type: field.TypeBool, Default: true},
+		{Name: "email_verification_required", Type: field.TypeBool, Default: false},
+		{Name: "email_verified_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{

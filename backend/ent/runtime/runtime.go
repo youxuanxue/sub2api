@@ -2721,6 +2721,10 @@ func init() {
 	userDescAffiliateEnabled := userFields[26].Descriptor()
 	// user.DefaultAffiliateEnabled holds the default value on creation for the affiliate_enabled field.
 	user.DefaultAffiliateEnabled = userDescAffiliateEnabled.Default.(bool)
+	// userDescEmailVerificationRequired is the schema descriptor for email_verification_required field.
+	userDescEmailVerificationRequired := userFields[27].Descriptor()
+	// user.DefaultEmailVerificationRequired holds the default value on creation for the email_verification_required field.
+	user.DefaultEmailVerificationRequired = userDescEmailVerificationRequired.Default.(bool)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()
 	_ = userallowedgroupFields
 	// userallowedgroupDescCreatedAt is the schema descriptor for created_at field.

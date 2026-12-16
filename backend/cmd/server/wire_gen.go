@@ -422,7 +422,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	upstream400StreakReader := repository.NewUpstream400StreakRepository(db)
 	upstream400StreakSentinel := service.ProvideUpstream400StreakSentinel(upstream400StreakReader, accountRepository, tkAccountIncidentNotifier, opsService, opsRepository, redisClient)
 	signupBonusIPCounter := repository.NewSignupBonusIPCounter(redisClient)
-	tkAuthServiceColdStartReady := service.ProvideTKAuthServiceColdStart(authService, apiKeyService, settingService, signupBonusIPCounter)
+	tkAuthServiceColdStartReady := service.ProvideTKAuthServiceColdStart(authService, adminService, apiKeyService, emailService, settingService, signupBonusIPCounter)
 	tkGatewayPricingAvailabilityReady := service.ProvideTKGatewayPricingAvailability(gatewayService, pricingAvailabilityService)
 	tkPricingOverlayRuntimeReady := service.ProvideTKPricingOverlayRuntime(pricingService, settingService, pricingCatalogService, settingPubSub)
 	tkAccountModelMappingRuntimeServingReady := service.ProvideTKAccountModelMappingRuntimeServing(settingService, settingPubSub)
