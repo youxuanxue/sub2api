@@ -615,6 +615,8 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		q = q.Where(dbuser.IDIn(allowedUserIDs...))
 	}
 
+	q = applyUserTierFilter(q, filters.Tier, time.Now().UTC())
+
 	usersQuery := q.Clone().
 		Offset(params.Offset()).
 		Limit(params.Limit())
