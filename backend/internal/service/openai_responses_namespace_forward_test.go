@@ -129,6 +129,33 @@ func TestOpenAIGatewayService_APIKeyPreservesLiteDeclaredNamespaceToolCalls(t *t
 	require.False(t, gjson.GetBytes(forwarded, "input.2.namespace").Exists())
 }
 
+func TestOpenAIGatewayService_APIKeyPreservesToolSearchNamespace(t *testing.T) {
+	body := []byte(`{
+		"model":"gpt-6.3-astra","stream":false,"tools":[{"type":"tool_search"}],
+		"input":[
+			{"type":"tool_search_call","call_id":"call_search","arguments":{}},
+			{"type":"tool_search_output","call_id":"call_search","tools":[
+				{"type":"namespace","name":"mcp__codeg_mcp","tools":[
+					{"type":"function","name":"check_user_feedback","parameters":{"type":"object"}}
+				]}
+			]},
+			{"type":"function_call","namespace":"mcp__codeg_mcp","name":"check_user_feedback","call_id":"call_feedback","arguments":"{}"},
+			{"type":"function_call_output","call_id":"call_feedback","output":"ok"}
+		]
+	}`)
+	upstream := &httpUpstreamRecorder{responses: []*http.Response{
+		newOpenAIRejectedFieldTestResponse(http.StatusOK, namespaceForwardOKResponse),
+	}}
+	_, err := newOpenAIRejectedFieldTestService(upstream).Forward(
+		context.Background(), newOpenAIRejectedFieldTestContext(body), newOpenAIRejectedFieldTestAccount(), body,
+	)
+	require.NoError(t, err)
+	require.Len(t, upstream.bodies, 1)
+	forwarded := upstream.bodies[0]
+	require.Equal(t, "mcp__codeg_mcp", gjson.GetBytes(forwarded, `input.#(type=="tool_search_output").tools.0.name`).String())
+	require.Equal(t, "mcp__codeg_mcp", gjson.GetBytes(forwarded, `input.#(name=="check_user_feedback").namespace`).String())
+}
+
 // compact 端点 schema 更窄：input[].namespace 会 400 Unknown parameter（issue #4761），
 // 且没有证据表明它接受 namespace 工具声明。compact 只做历史摘要、不需要模型寻址工具，
 // 因此保持既有的摊平 + 全量清理行为，不随默认值翻转扩大风险面。
