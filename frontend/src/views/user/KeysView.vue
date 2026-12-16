@@ -978,6 +978,66 @@
           </div>
         </div>
 
+        <!-- Quota Alert Notification Section -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="input-label mb-0">{{ t('keys.quotaNotifySection') }}</label>
+            <button
+              type="button"
+              @click="formData.quota_notify_enabled = !formData.quota_notify_enabled"
+              :class="[
+                'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                formData.quota_notify_enabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              ]"
+            >
+              <span
+                :class="[
+                  'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                  formData.quota_notify_enabled ? 'translate-x-4' : 'translate-x-0'
+                ]"
+              />
+            </button>
+          </div>
+
+          <div v-if="formData.quota_notify_enabled" class="space-y-4 pt-2">
+            <p class="input-hint -mt-2">{{ t('keys.quotaNotifyHint') }}</p>
+            <div>
+              <label class="input-label">{{ t('keys.quotaNotifyThreshold') }}</label>
+              <input
+                v-model.number="formData.quota_notify_threshold_pct"
+                type="number"
+                min="1"
+                max="99"
+                step="1"
+                class="input"
+                placeholder="80"
+              />
+              <p class="input-hint">{{ t('keys.quotaNotifyThresholdHint') }}</p>
+            </div>
+            <div>
+              <label class="input-label">{{ t('keys.quotaNotifyEmail') }}</label>
+              <input
+                v-model.trim="formData.quota_notify_email"
+                type="email"
+                maxlength="255"
+                class="input"
+                :placeholder="t('keys.quotaNotifyEmailPlaceholder')"
+              />
+            </div>
+            <div>
+              <label class="input-label">{{ t('keys.quotaNotifyWebhook') }}</label>
+              <input
+                v-model.trim="formData.quota_notify_webhook_url"
+                type="url"
+                maxlength="2048"
+                class="input font-mono text-sm"
+                :placeholder="t('keys.quotaNotifyWebhookPlaceholder')"
+              />
+              <p class="input-hint">{{ t('keys.quotaNotifyWebhookHint') }}</p>
+            </div>
+          </div>
+        </div>
+
         <!-- Expiration Section -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
@@ -1559,6 +1619,11 @@ const formData = ref({
   rate_limit_5h: null as number | null,
   rate_limit_1d: null as number | null,
   rate_limit_7d: null as number | null,
+  // Quota alert notification settings
+  quota_notify_enabled: false,
+  quota_notify_email: '',
+  quota_notify_webhook_url: '',
+  quota_notify_threshold_pct: 80,
   enable_expiration: false,
   expiration_preset: '30' as '7' | '30' | '90' | 'custom',
   expiration_date: ''
@@ -1872,6 +1937,10 @@ const editKey = (key: ApiKey) => {
     rate_limit_5h: key.rate_limit_5h || null,
     rate_limit_1d: key.rate_limit_1d || null,
     rate_limit_7d: key.rate_limit_7d || null,
+    quota_notify_enabled: !!key.quota_notify_enabled,
+    quota_notify_email: key.quota_notify_email || '',
+    quota_notify_webhook_url: key.quota_notify_webhook_url || '',
+    quota_notify_threshold_pct: key.quota_notify_threshold_pct && key.quota_notify_threshold_pct >= 1 && key.quota_notify_threshold_pct <= 99 ? key.quota_notify_threshold_pct : 80,
     enable_expiration: hasExpiration,
     expiration_preset: 'custom',
     expiration_date: key.expires_at ? formatDateTimeLocal(key.expires_at) : ''
@@ -2030,6 +2099,15 @@ const handleSubmit = async () => {
     rate_limit_7d: formData.value.rate_limit_7d && formData.value.rate_limit_7d > 0 ? formData.value.rate_limit_7d : 0,
   } : { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 }
 
+  const rawNotifyPct = Number(formData.value.quota_notify_threshold_pct)
+  const quotaNotifyThresholdPct = Number.isFinite(rawNotifyPct) && rawNotifyPct >= 1 && rawNotifyPct <= 99 ? Math.round(rawNotifyPct) : 80
+  const quotaNotifyData = {
+    quota_notify_enabled: formData.value.quota_notify_enabled,
+    quota_notify_email: formData.value.quota_notify_email.trim(),
+    quota_notify_webhook_url: formData.value.quota_notify_webhook_url.trim(),
+    quota_notify_threshold_pct: quotaNotifyThresholdPct
+  }
+
   submitting.value = true
   try {
     if (showEditModal.value && selectedKey.value) {
@@ -2044,6 +2122,7 @@ const handleSubmit = async () => {
         rate_limit_5h: rateLimitData.rate_limit_5h,
         rate_limit_1d: rateLimitData.rate_limit_1d,
         rate_limit_7d: rateLimitData.rate_limit_7d,
+        ...quotaNotifyData,
       }
       if (shouldSubmitEditStatus(selectedKey.value, formData.value.status)) {
         updates.status = formData.value.status
@@ -2061,7 +2140,8 @@ const handleSubmit = async () => {
         quota,
         expiresInDays,
         rateLimitData,
-        routingMode
+        routingMode,
+        quotaNotifyData
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -2120,6 +2200,10 @@ const closeModals = () => {
     rate_limit_5h: null,
     rate_limit_1d: null,
     rate_limit_7d: null,
+    quota_notify_enabled: false,
+    quota_notify_email: '',
+    quota_notify_webhook_url: '',
+    quota_notify_threshold_pct: 80,
     enable_expiration: false,
     expiration_preset: '30',
     expiration_date: ''

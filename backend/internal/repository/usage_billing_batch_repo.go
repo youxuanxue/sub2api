@@ -399,13 +399,52 @@ func applyUsageBillingBatchAPIKeys(ctx context.Context, tx *sql.Tx, cmds []*serv
 			}
 		}
 		if group := rateGroups[id]; group != nil {
-			err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, id, group.sum.InexactFloat64())
+			rlState, err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, id, group.sum.InexactFloat64())
 			if err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
 				return err
+			}
+			if err == nil && rlState != nil {
+				applyBatchAPIKeyRateLimitState(group, cmds, outcomes, rlState)
 			}
 		}
 	}
 	return nil
+}
+
+func applyBatchAPIKeyRateLimitState(group *usageBillingAmountGroup, cmds []*service.UsageBillingCommand, outcomes []service.UsageBillingBatchOutcome, finalState *service.APIKeyQuotaNotifyState) {
+	if group == nil || finalState == nil {
+		return
+	}
+	zero := decimal.Zero
+	run5h := usageBillingAmount(finalState.Usage5h).Sub(group.sum)
+	if run5h.LessThan(zero) {
+		run5h = zero
+	}
+	run1d := usageBillingAmount(finalState.Usage1d).Sub(group.sum)
+	if run1d.LessThan(zero) {
+		run1d = zero
+	}
+	run7d := usageBillingAmount(finalState.Usage7d).Sub(group.sum)
+	if run7d.LessThan(zero) {
+		run7d = zero
+	}
+	for _, i := range group.indexes {
+		c := usageBillingAmount(cmds[i].APIKeyRateLimitCost)
+		run5h = run5h.Add(c)
+		run1d = run1d.Add(c)
+		run7d = run7d.Add(c)
+		if outcomes[i].Result.APIKeyQuotaState == nil {
+			outcomes[i].Result.APIKeyQuotaState = &service.APIKeyQuotaNotifyState{}
+		}
+		st := outcomes[i].Result.APIKeyQuotaState
+		st.HasRateLimits = true
+		st.RateLimit5h = finalState.RateLimit5h
+		st.Usage5h = run5h.InexactFloat64()
+		st.RateLimit1d = finalState.RateLimit1d
+		st.Usage1d = run1d.InexactFloat64()
+		st.RateLimit7d = finalState.RateLimit7d
+		st.Usage7d = run7d.InexactFloat64()
+	}
 }
 
 func applyUsageBillingBatchAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID int64, group *usageBillingAmountGroup, cmds []*service.UsageBillingCommand, outcomes []service.UsageBillingBatchOutcome) error {
@@ -422,6 +461,7 @@ func applyUsageBillingBatchAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID
 	if !quota.IsPositive() {
 		return nil
 	}
+	quotaFloat := quota.InexactFloat64()
 	running := used.Sub(group.sum)
 	for _, i := range group.indexes {
 		before := running
@@ -429,6 +469,13 @@ func applyUsageBillingBatchAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID
 		if running.GreaterThanOrEqual(quota) && before.LessThan(quota) {
 			outcomes[i].Result.APIKeyQuotaExhausted = true
 		}
+		if outcomes[i].Result.APIKeyQuotaState == nil {
+			outcomes[i].Result.APIKeyQuotaState = &service.APIKeyQuotaNotifyState{}
+		}
+		st := outcomes[i].Result.APIKeyQuotaState
+		st.HasQuota = true
+		st.QuotaLimit = quotaFloat
+		st.QuotaUsed = running.InexactFloat64()
 	}
 	return nil
 }

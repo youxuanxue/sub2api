@@ -55,7 +55,11 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 		SetNillableExpiresAt(key.ExpiresAt).
 		SetRateLimit5h(key.RateLimit5h).
 		SetRateLimit1d(key.RateLimit1d).
-		SetRateLimit7d(key.RateLimit7d)
+		SetRateLimit7d(key.RateLimit7d).
+		SetQuotaNotifyEnabled(key.QuotaNotifyEnabled).
+		SetQuotaNotifyEmail(key.QuotaNotifyEmail).
+		SetQuotaNotifyWebhookURL(key.QuotaNotifyWebhookURL).
+		SetQuotaNotifyThresholdPct(key.EffectiveQuotaNotifyThresholdPct())
 
 	// routing_mode: empty falls back to the schema default ("direct"); the
 	// service layer sets "universal" for new keys (see APIKeyService.Create).
@@ -159,6 +163,10 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldRateLimit5h,
 			apikey.FieldRateLimit1d,
 			apikey.FieldRateLimit7d,
+			apikey.FieldQuotaNotifyEnabled,
+			apikey.FieldQuotaNotifyEmail,
+			apikey.FieldQuotaNotifyWebhookURL,
+			apikey.FieldQuotaNotifyThresholdPct,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -327,6 +335,13 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	}
 	if fields.RoutingPreference && key.RoutingPreference != "" {
 		builder.SetRoutingPreference(apikey.RoutingPreference(key.RoutingPreference))
+	}
+	if fields.QuotaNotify {
+		builder.
+			SetQuotaNotifyEnabled(key.QuotaNotifyEnabled).
+			SetQuotaNotifyEmail(key.QuotaNotifyEmail).
+			SetQuotaNotifyWebhookURL(key.QuotaNotifyWebhookURL).
+			SetQuotaNotifyThresholdPct(key.EffectiveQuotaNotifyThresholdPct())
 	}
 	if fields.GroupID {
 		if key.GroupID != nil {
@@ -915,31 +930,35 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		return nil
 	}
 	out := &service.APIKey{
-		ID:                m.ID,
-		UserID:            m.UserID,
-		Key:               m.Key,
-		Name:              m.Name,
-		Status:            m.Status,
-		RoutingMode:       string(m.RoutingMode),
-		RoutingPreference: string(m.RoutingPreference),
-		IPWhitelist:       m.IPWhitelist,
-		IPBlacklist:       m.IPBlacklist,
-		LastUsedAt:        m.LastUsedAt,
-		CreatedAt:         m.CreatedAt,
-		UpdatedAt:         m.UpdatedAt,
-		GroupID:           m.GroupID,
-		Quota:             m.Quota,
-		QuotaUsed:         m.QuotaUsed,
-		ExpiresAt:         m.ExpiresAt,
-		RateLimit5h:       m.RateLimit5h,
-		RateLimit1d:       m.RateLimit1d,
-		RateLimit7d:       m.RateLimit7d,
-		Usage5h:           m.Usage5h,
-		Usage1d:           m.Usage1d,
-		Usage7d:           m.Usage7d,
-		Window5hStart:     m.Window5hStart,
-		Window1dStart:     m.Window1dStart,
-		Window7dStart:     m.Window7dStart,
+		ID:                      m.ID,
+		UserID:                  m.UserID,
+		Key:                     m.Key,
+		Name:                    m.Name,
+		Status:                  m.Status,
+		RoutingMode:             string(m.RoutingMode),
+		RoutingPreference:       string(m.RoutingPreference),
+		IPWhitelist:             m.IPWhitelist,
+		IPBlacklist:             m.IPBlacklist,
+		LastUsedAt:              m.LastUsedAt,
+		CreatedAt:               m.CreatedAt,
+		UpdatedAt:               m.UpdatedAt,
+		GroupID:                 m.GroupID,
+		Quota:                   m.Quota,
+		QuotaUsed:               m.QuotaUsed,
+		ExpiresAt:               m.ExpiresAt,
+		RateLimit5h:             m.RateLimit5h,
+		RateLimit1d:             m.RateLimit1d,
+		RateLimit7d:             m.RateLimit7d,
+		Usage5h:                 m.Usage5h,
+		Usage1d:                 m.Usage1d,
+		Usage7d:                 m.Usage7d,
+		Window5hStart:           m.Window5hStart,
+		Window1dStart:           m.Window1dStart,
+		Window7dStart:           m.Window7dStart,
+		QuotaNotifyEnabled:      m.QuotaNotifyEnabled,
+		QuotaNotifyEmail:        m.QuotaNotifyEmail,
+		QuotaNotifyWebhookURL:   m.QuotaNotifyWebhookURL,
+		QuotaNotifyThresholdPct: m.QuotaNotifyThresholdPct,
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

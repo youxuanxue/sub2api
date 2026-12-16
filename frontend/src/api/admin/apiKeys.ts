@@ -26,6 +26,20 @@ export async function updateApiKeyGroup(id: number, groupId: number | null): Pro
   return data
 }
 
+export interface UpdateAdminApiKeyRequest {
+  group_id?: number | null
+  reset_rate_limit_usage?: boolean
+  quota_notify_enabled?: boolean
+  quota_notify_email?: string
+  quota_notify_webhook_url?: string
+  quota_notify_threshold_pct?: number
+}
+
+export async function updateApiKey(id: number, payload: UpdateAdminApiKeyRequest): Promise<UpdateApiKeyGroupResult> {
+  const { data } = await apiClient.put<UpdateApiKeyGroupResult>(`/admin/api-keys/${id}`, payload)
+  return data
+}
+
 export interface CreateUserApiKeyRequest {
   name: string
   group_id?: number | null
@@ -36,6 +50,10 @@ export interface CreateUserApiKeyRequest {
   rate_limit_5h?: number
   rate_limit_1d?: number
   rate_limit_7d?: number
+  quota_notify_enabled?: boolean
+  quota_notify_email?: string
+  quota_notify_webhook_url?: string
+  quota_notify_threshold_pct?: number
 }
 
 /**
@@ -48,6 +66,7 @@ export async function createUserApiKey(userId: number, payload: CreateUserApiKey
 
 export const apiKeysAPI = {
   updateApiKeyGroup,
+  updateApiKey,
   createUserApiKey
 }
 

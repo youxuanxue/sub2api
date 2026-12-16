@@ -12,4 +12,5 @@ var TKProviderSet = wire.NewSet(
 	NewTierCache,
 	NewSignupBonusIPCounter,
 	NewUpstream400StreakRepository,
+	NewAPIKeyQuotaNotifyDedupCache,
 )

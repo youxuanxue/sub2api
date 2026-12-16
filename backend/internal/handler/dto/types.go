@@ -98,6 +98,12 @@ type APIKey struct {
 	Reset1dAt     *time.Time `json:"reset_1d_at,omitempty"`
 	Reset7dAt     *time.Time `json:"reset_7d_at,omitempty"`
 
+	// Quota notification settings (TokenKey)
+	QuotaNotifyEnabled      bool   `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        string `json:"quota_notify_email,omitempty"`
+	QuotaNotifyWebhookURL   string `json:"quota_notify_webhook_url,omitempty"`
+	QuotaNotifyThresholdPct int    `json:"quota_notify_threshold_pct"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }

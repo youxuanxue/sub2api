@@ -118,9 +118,9 @@ func TestApplyUsageBillingEffects_DeletedAPIKeyStillBillsBalance(t *testing.T) {
 	mock.ExpectQuery(apiKeyQuotaIncrementSQL).
 		WithArgs(10.0, int64(7), service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).
 		WillReturnError(sql.ErrNoRows)
-	mock.ExpectExec(apiKeyRateLimitIncrementSQL).
+	mock.ExpectQuery(apiKeyRateLimitIncrementSQL).
 		WithArgs(10.0, int64(7)).
-		WillReturnResult(sqlmock.NewResult(0, 0))
+		WillReturnError(sql.ErrNoRows)
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -184,7 +184,7 @@ func TestApplyUsageBillingEffects_APIKeyCounterErrorStillFails(t *testing.T) {
 	mock.ExpectBegin()
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	mock.ExpectExec(apiKeyRateLimitIncrementSQL).
+	mock.ExpectQuery(apiKeyRateLimitIncrementSQL).
 		WithArgs(10.0, int64(7)).
 		WillReturnError(sql.ErrConnDone)
 	mock.ExpectRollback()

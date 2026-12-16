@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,6 +47,14 @@ type BalanceNotifyService struct {
 	accountRepo              AccountQuotaReader
 	notificationEmailService *NotificationEmailService
 	usageNotifications       *usageNotificationWorker
+
+	// TokenKey per-API-key quota notification state (see api_key_quota_notify_tk.go)
+	apiKeyQuotaDedupMu       sync.Mutex
+	apiKeyQuotaDedup         *apiKeyQuotaNotifyDedupState
+	apiKeyQuotaWebhookClient opsFeishuHTTPDoer
+	apiKeyQuotaWebhookOnce   sync.Once
+	apiKeyQuotaDefaultClient opsFeishuHTTPDoer
+	nowFn                    func() time.Time
 }
 
 // NewBalanceNotifyService creates a new BalanceNotifyService.

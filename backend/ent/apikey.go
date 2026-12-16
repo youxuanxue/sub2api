@@ -70,6 +70,14 @@ type APIKey struct {
 	Window1dStart *time.Time `json:"window_1d_start,omitempty"`
 	// Start time of the current 7d rate limit window
 	Window7dStart *time.Time `json:"window_7d_start,omitempty"`
+	// Enable per-API-key quota warning & exhaustion notifications
+	QuotaNotifyEnabled bool `json:"quota_notify_enabled,omitempty"`
+	// Optional email recipient for per-API-key quota notifications
+	QuotaNotifyEmail string `json:"quota_notify_email,omitempty"`
+	// Optional HTTPS webhook URL (Feishu/WeCom/DingTalk/generic) for per-API-key quota notifications
+	QuotaNotifyWebhookURL string `json:"quota_notify_webhook_url,omitempty"`
+	// Warning threshold percentage (1-99, default 80) for per-API-key quota notifications
+	QuotaNotifyThresholdPct int `json:"quota_notify_threshold_pct,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the APIKeyQuery when eager-loading is set.
 	Edges        APIKeyEdges `json:"edges"`
@@ -127,11 +135,13 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist:
 			values[i] = new([]byte)
+		case apikey.FieldQuotaNotifyEnabled:
+			values[i] = new(sql.NullBool)
 		case apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d:
 			values[i] = new(sql.NullFloat64)
-		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID:
+		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldQuotaNotifyThresholdPct:
 			values[i] = new(sql.NullInt64)
-		case apikey.FieldKey, apikey.FieldName, apikey.FieldStatus, apikey.FieldRoutingMode, apikey.FieldRoutingPreference:
+		case apikey.FieldKey, apikey.FieldName, apikey.FieldStatus, apikey.FieldRoutingMode, apikey.FieldRoutingPreference, apikey.FieldQuotaNotifyEmail, apikey.FieldQuotaNotifyWebhookURL:
 			values[i] = new(sql.NullString)
 		case apikey.FieldCreatedAt, apikey.FieldUpdatedAt, apikey.FieldDeletedAt, apikey.FieldLastUsedAt, apikey.FieldExpiresAt, apikey.FieldWindow5hStart, apikey.FieldWindow1dStart, apikey.FieldWindow7dStart:
 			values[i] = new(sql.NullTime)
@@ -317,6 +327,30 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 				_m.Window7dStart = new(time.Time)
 				*_m.Window7dStart = value.Time
 			}
+		case apikey.FieldQuotaNotifyEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field quota_notify_enabled", values[i])
+			} else if value.Valid {
+				_m.QuotaNotifyEnabled = value.Bool
+			}
+		case apikey.FieldQuotaNotifyEmail:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field quota_notify_email", values[i])
+			} else if value.Valid {
+				_m.QuotaNotifyEmail = value.String
+			}
+		case apikey.FieldQuotaNotifyWebhookURL:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field quota_notify_webhook_url", values[i])
+			} else if value.Valid {
+				_m.QuotaNotifyWebhookURL = value.String
+			}
+		case apikey.FieldQuotaNotifyThresholdPct:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field quota_notify_threshold_pct", values[i])
+			} else if value.Valid {
+				_m.QuotaNotifyThresholdPct = int(value.Int64)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -456,6 +490,18 @@ func (_m *APIKey) String() string {
 		builder.WriteString("window_7d_start=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("quota_notify_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.QuotaNotifyEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("quota_notify_email=")
+	builder.WriteString(_m.QuotaNotifyEmail)
+	builder.WriteString(", ")
+	builder.WriteString("quota_notify_webhook_url=")
+	builder.WriteString(_m.QuotaNotifyWebhookURL)
+	builder.WriteString(", ")
+	builder.WriteString("quota_notify_threshold_pct=")
+	builder.WriteString(fmt.Sprintf("%v", _m.QuotaNotifyThresholdPct))
 	builder.WriteByte(')')
 	return builder.String()
 }

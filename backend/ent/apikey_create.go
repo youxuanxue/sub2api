@@ -335,6 +335,62 @@ func (_c *APIKeyCreate) SetNillableWindow7dStart(v *time.Time) *APIKeyCreate {
 	return _c
 }
 
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (_c *APIKeyCreate) SetQuotaNotifyEnabled(v bool) *APIKeyCreate {
+	_c.mutation.SetQuotaNotifyEnabled(v)
+	return _c
+}
+
+// SetNillableQuotaNotifyEnabled sets the "quota_notify_enabled" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableQuotaNotifyEnabled(v *bool) *APIKeyCreate {
+	if v != nil {
+		_c.SetQuotaNotifyEnabled(*v)
+	}
+	return _c
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (_c *APIKeyCreate) SetQuotaNotifyEmail(v string) *APIKeyCreate {
+	_c.mutation.SetQuotaNotifyEmail(v)
+	return _c
+}
+
+// SetNillableQuotaNotifyEmail sets the "quota_notify_email" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableQuotaNotifyEmail(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetQuotaNotifyEmail(*v)
+	}
+	return _c
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (_c *APIKeyCreate) SetQuotaNotifyWebhookURL(v string) *APIKeyCreate {
+	_c.mutation.SetQuotaNotifyWebhookURL(v)
+	return _c
+}
+
+// SetNillableQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableQuotaNotifyWebhookURL(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetQuotaNotifyWebhookURL(*v)
+	}
+	return _c
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (_c *APIKeyCreate) SetQuotaNotifyThresholdPct(v int) *APIKeyCreate {
+	_c.mutation.SetQuotaNotifyThresholdPct(v)
+	return _c
+}
+
+// SetNillableQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableQuotaNotifyThresholdPct(v *int) *APIKeyCreate {
+	if v != nil {
+		_c.SetQuotaNotifyThresholdPct(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -455,6 +511,22 @@ func (_c *APIKeyCreate) defaults() error {
 		v := apikey.DefaultUsage7d
 		_c.mutation.SetUsage7d(v)
 	}
+	if _, ok := _c.mutation.QuotaNotifyEnabled(); !ok {
+		v := apikey.DefaultQuotaNotifyEnabled
+		_c.mutation.SetQuotaNotifyEnabled(v)
+	}
+	if _, ok := _c.mutation.QuotaNotifyEmail(); !ok {
+		v := apikey.DefaultQuotaNotifyEmail
+		_c.mutation.SetQuotaNotifyEmail(v)
+	}
+	if _, ok := _c.mutation.QuotaNotifyWebhookURL(); !ok {
+		v := apikey.DefaultQuotaNotifyWebhookURL
+		_c.mutation.SetQuotaNotifyWebhookURL(v)
+	}
+	if _, ok := _c.mutation.QuotaNotifyThresholdPct(); !ok {
+		v := apikey.DefaultQuotaNotifyThresholdPct
+		_c.mutation.SetQuotaNotifyThresholdPct(v)
+	}
 	return nil
 }
 
@@ -532,6 +604,23 @@ func (_c *APIKeyCreate) check() error {
 	}
 	if _, ok := _c.mutation.Usage7d(); !ok {
 		return &ValidationError{Name: "usage_7d", err: errors.New(`ent: missing required field "APIKey.usage_7d"`)}
+	}
+	if _, ok := _c.mutation.QuotaNotifyEnabled(); !ok {
+		return &ValidationError{Name: "quota_notify_enabled", err: errors.New(`ent: missing required field "APIKey.quota_notify_enabled"`)}
+	}
+	if _, ok := _c.mutation.QuotaNotifyEmail(); !ok {
+		return &ValidationError{Name: "quota_notify_email", err: errors.New(`ent: missing required field "APIKey.quota_notify_email"`)}
+	}
+	if v, ok := _c.mutation.QuotaNotifyEmail(); ok {
+		if err := apikey.QuotaNotifyEmailValidator(v); err != nil {
+			return &ValidationError{Name: "quota_notify_email", err: fmt.Errorf(`ent: validator failed for field "APIKey.quota_notify_email": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.QuotaNotifyWebhookURL(); !ok {
+		return &ValidationError{Name: "quota_notify_webhook_url", err: errors.New(`ent: missing required field "APIKey.quota_notify_webhook_url"`)}
+	}
+	if _, ok := _c.mutation.QuotaNotifyThresholdPct(); !ok {
+		return &ValidationError{Name: "quota_notify_threshold_pct", err: errors.New(`ent: missing required field "APIKey.quota_notify_threshold_pct"`)}
 	}
 	if len(_c.mutation.UserIDs()) == 0 {
 		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "APIKey.user"`)}
@@ -654,6 +743,22 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Window7dStart(); ok {
 		_spec.SetField(apikey.FieldWindow7dStart, field.TypeTime, value)
 		_node.Window7dStart = &value
+	}
+	if value, ok := _c.mutation.QuotaNotifyEnabled(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEnabled, field.TypeBool, value)
+		_node.QuotaNotifyEnabled = value
+	}
+	if value, ok := _c.mutation.QuotaNotifyEmail(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEmail, field.TypeString, value)
+		_node.QuotaNotifyEmail = value
+	}
+	if value, ok := _c.mutation.QuotaNotifyWebhookURL(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyWebhookURL, field.TypeString, value)
+		_node.QuotaNotifyWebhookURL = value
+	}
+	if value, ok := _c.mutation.QuotaNotifyThresholdPct(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
+		_node.QuotaNotifyThresholdPct = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1144,6 +1249,60 @@ func (u *APIKeyUpsert) UpdateWindow7dStart() *APIKeyUpsert {
 // ClearWindow7dStart clears the value of the "window_7d_start" field.
 func (u *APIKeyUpsert) ClearWindow7dStart() *APIKeyUpsert {
 	u.SetNull(apikey.FieldWindow7dStart)
+	return u
+}
+
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (u *APIKeyUpsert) SetQuotaNotifyEnabled(v bool) *APIKeyUpsert {
+	u.Set(apikey.FieldQuotaNotifyEnabled, v)
+	return u
+}
+
+// UpdateQuotaNotifyEnabled sets the "quota_notify_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateQuotaNotifyEnabled() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldQuotaNotifyEnabled)
+	return u
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (u *APIKeyUpsert) SetQuotaNotifyEmail(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldQuotaNotifyEmail, v)
+	return u
+}
+
+// UpdateQuotaNotifyEmail sets the "quota_notify_email" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateQuotaNotifyEmail() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldQuotaNotifyEmail)
+	return u
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (u *APIKeyUpsert) SetQuotaNotifyWebhookURL(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldQuotaNotifyWebhookURL, v)
+	return u
+}
+
+// UpdateQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateQuotaNotifyWebhookURL() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldQuotaNotifyWebhookURL)
+	return u
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsert) SetQuotaNotifyThresholdPct(v int) *APIKeyUpsert {
+	u.Set(apikey.FieldQuotaNotifyThresholdPct, v)
+	return u
+}
+
+// UpdateQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateQuotaNotifyThresholdPct() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldQuotaNotifyThresholdPct)
+	return u
+}
+
+// AddQuotaNotifyThresholdPct adds v to the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsert) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsert {
+	u.Add(apikey.FieldQuotaNotifyThresholdPct, v)
 	return u
 }
 
@@ -1644,6 +1803,69 @@ func (u *APIKeyUpsertOne) UpdateWindow7dStart() *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) ClearWindow7dStart() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearWindow7dStart()
+	})
+}
+
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (u *APIKeyUpsertOne) SetQuotaNotifyEnabled(v bool) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyEnabled(v)
+	})
+}
+
+// UpdateQuotaNotifyEnabled sets the "quota_notify_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateQuotaNotifyEnabled() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyEnabled()
+	})
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (u *APIKeyUpsertOne) SetQuotaNotifyEmail(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyEmail(v)
+	})
+}
+
+// UpdateQuotaNotifyEmail sets the "quota_notify_email" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateQuotaNotifyEmail() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyEmail()
+	})
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (u *APIKeyUpsertOne) SetQuotaNotifyWebhookURL(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyWebhookURL(v)
+	})
+}
+
+// UpdateQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateQuotaNotifyWebhookURL() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyWebhookURL()
+	})
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsertOne) SetQuotaNotifyThresholdPct(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyThresholdPct(v)
+	})
+}
+
+// AddQuotaNotifyThresholdPct adds v to the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsertOne) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddQuotaNotifyThresholdPct(v)
+	})
+}
+
+// UpdateQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateQuotaNotifyThresholdPct() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyThresholdPct()
 	})
 }
 
@@ -2310,6 +2532,69 @@ func (u *APIKeyUpsertBulk) UpdateWindow7dStart() *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) ClearWindow7dStart() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearWindow7dStart()
+	})
+}
+
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (u *APIKeyUpsertBulk) SetQuotaNotifyEnabled(v bool) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyEnabled(v)
+	})
+}
+
+// UpdateQuotaNotifyEnabled sets the "quota_notify_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateQuotaNotifyEnabled() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyEnabled()
+	})
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (u *APIKeyUpsertBulk) SetQuotaNotifyEmail(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyEmail(v)
+	})
+}
+
+// UpdateQuotaNotifyEmail sets the "quota_notify_email" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateQuotaNotifyEmail() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyEmail()
+	})
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (u *APIKeyUpsertBulk) SetQuotaNotifyWebhookURL(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyWebhookURL(v)
+	})
+}
+
+// UpdateQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateQuotaNotifyWebhookURL() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyWebhookURL()
+	})
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsertBulk) SetQuotaNotifyThresholdPct(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetQuotaNotifyThresholdPct(v)
+	})
+}
+
+// AddQuotaNotifyThresholdPct adds v to the "quota_notify_threshold_pct" field.
+func (u *APIKeyUpsertBulk) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddQuotaNotifyThresholdPct(v)
+	})
+}
+
+// UpdateQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateQuotaNotifyThresholdPct() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateQuotaNotifyThresholdPct()
 	})
 }
 

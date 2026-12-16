@@ -77,7 +77,7 @@ func TestGoogleAPIKeyQuotaRejectionSkipsBodyAndSetsRetryAfter(t *testing.T) {
 	// The Google error envelope is unchanged.
 	var resp googleErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.Equal(t, "api key 额度已用完", resp.Error.Message)
+	require.Equal(t, service.FormatAPIKeyQuotaExhaustedMessage(apiKey), resp.Error.Message)
 }
 
 // TestGoogleAPIKeyQuotaExhaustedStillServesBillingExemptPaths: the metadata

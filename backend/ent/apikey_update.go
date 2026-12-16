@@ -466,6 +466,69 @@ func (_u *APIKeyUpdate) ClearWindow7dStart() *APIKeyUpdate {
 	return _u
 }
 
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (_u *APIKeyUpdate) SetQuotaNotifyEnabled(v bool) *APIKeyUpdate {
+	_u.mutation.SetQuotaNotifyEnabled(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyEnabled sets the "quota_notify_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableQuotaNotifyEnabled(v *bool) *APIKeyUpdate {
+	if v != nil {
+		_u.SetQuotaNotifyEnabled(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (_u *APIKeyUpdate) SetQuotaNotifyEmail(v string) *APIKeyUpdate {
+	_u.mutation.SetQuotaNotifyEmail(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyEmail sets the "quota_notify_email" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableQuotaNotifyEmail(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetQuotaNotifyEmail(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (_u *APIKeyUpdate) SetQuotaNotifyWebhookURL(v string) *APIKeyUpdate {
+	_u.mutation.SetQuotaNotifyWebhookURL(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableQuotaNotifyWebhookURL(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetQuotaNotifyWebhookURL(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (_u *APIKeyUpdate) SetQuotaNotifyThresholdPct(v int) *APIKeyUpdate {
+	_u.mutation.ResetQuotaNotifyThresholdPct()
+	_u.mutation.SetQuotaNotifyThresholdPct(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableQuotaNotifyThresholdPct(v *int) *APIKeyUpdate {
+	if v != nil {
+		_u.SetQuotaNotifyThresholdPct(*v)
+	}
+	return _u
+}
+
+// AddQuotaNotifyThresholdPct adds value to the "quota_notify_threshold_pct" field.
+func (_u *APIKeyUpdate) AddQuotaNotifyThresholdPct(v int) *APIKeyUpdate {
+	_u.mutation.AddQuotaNotifyThresholdPct(v)
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -596,6 +659,11 @@ func (_u *APIKeyUpdate) check() error {
 	if v, ok := _u.mutation.RoutingPreference(); ok {
 		if err := apikey.RoutingPreferenceValidator(v); err != nil {
 			return &ValidationError{Name: "routing_preference", err: fmt.Errorf(`ent: validator failed for field "APIKey.routing_preference": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.QuotaNotifyEmail(); ok {
+		if err := apikey.QuotaNotifyEmailValidator(v); err != nil {
+			return &ValidationError{Name: "quota_notify_email", err: fmt.Errorf(`ent: validator failed for field "APIKey.quota_notify_email": %w`, err)}
 		}
 	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
@@ -739,6 +807,21 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.Window7dStartCleared() {
 		_spec.ClearField(apikey.FieldWindow7dStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.QuotaNotifyEnabled(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyEmail(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEmail, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyWebhookURL(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyWebhookURL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyThresholdPct(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedQuotaNotifyThresholdPct(); ok {
+		_spec.AddField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1297,6 +1380,69 @@ func (_u *APIKeyUpdateOne) ClearWindow7dStart() *APIKeyUpdateOne {
 	return _u
 }
 
+// SetQuotaNotifyEnabled sets the "quota_notify_enabled" field.
+func (_u *APIKeyUpdateOne) SetQuotaNotifyEnabled(v bool) *APIKeyUpdateOne {
+	_u.mutation.SetQuotaNotifyEnabled(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyEnabled sets the "quota_notify_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableQuotaNotifyEnabled(v *bool) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetQuotaNotifyEnabled(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyEmail sets the "quota_notify_email" field.
+func (_u *APIKeyUpdateOne) SetQuotaNotifyEmail(v string) *APIKeyUpdateOne {
+	_u.mutation.SetQuotaNotifyEmail(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyEmail sets the "quota_notify_email" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableQuotaNotifyEmail(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetQuotaNotifyEmail(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field.
+func (_u *APIKeyUpdateOne) SetQuotaNotifyWebhookURL(v string) *APIKeyUpdateOne {
+	_u.mutation.SetQuotaNotifyWebhookURL(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyWebhookURL sets the "quota_notify_webhook_url" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableQuotaNotifyWebhookURL(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetQuotaNotifyWebhookURL(*v)
+	}
+	return _u
+}
+
+// SetQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field.
+func (_u *APIKeyUpdateOne) SetQuotaNotifyThresholdPct(v int) *APIKeyUpdateOne {
+	_u.mutation.ResetQuotaNotifyThresholdPct()
+	_u.mutation.SetQuotaNotifyThresholdPct(v)
+	return _u
+}
+
+// SetNillableQuotaNotifyThresholdPct sets the "quota_notify_threshold_pct" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableQuotaNotifyThresholdPct(v *int) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetQuotaNotifyThresholdPct(*v)
+	}
+	return _u
+}
+
+// AddQuotaNotifyThresholdPct adds value to the "quota_notify_threshold_pct" field.
+func (_u *APIKeyUpdateOne) AddQuotaNotifyThresholdPct(v int) *APIKeyUpdateOne {
+	_u.mutation.AddQuotaNotifyThresholdPct(v)
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1440,6 +1586,11 @@ func (_u *APIKeyUpdateOne) check() error {
 	if v, ok := _u.mutation.RoutingPreference(); ok {
 		if err := apikey.RoutingPreferenceValidator(v); err != nil {
 			return &ValidationError{Name: "routing_preference", err: fmt.Errorf(`ent: validator failed for field "APIKey.routing_preference": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.QuotaNotifyEmail(); ok {
+		if err := apikey.QuotaNotifyEmailValidator(v); err != nil {
+			return &ValidationError{Name: "quota_notify_email", err: fmt.Errorf(`ent: validator failed for field "APIKey.quota_notify_email": %w`, err)}
 		}
 	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
@@ -1600,6 +1751,21 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if _u.mutation.Window7dStartCleared() {
 		_spec.ClearField(apikey.FieldWindow7dStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.QuotaNotifyEnabled(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyEmail(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyEmail, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyWebhookURL(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyWebhookURL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.QuotaNotifyThresholdPct(); ok {
+		_spec.SetField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedQuotaNotifyThresholdPct(); ok {
+		_spec.AddField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

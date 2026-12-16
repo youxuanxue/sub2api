@@ -114,6 +114,7 @@ type BillingCacheService struct {
 	cfg                   *config.Config
 	circuitBreaker        *billingCircuitBreaker
 	userPlatformQuotaRepo UserPlatformQuotaRepository
+	balanceNotifyService  *BalanceNotifyService
 
 	cacheWriteChan     chan cacheWriteTask
 	cacheWriteWg       sync.WaitGroup
@@ -677,13 +678,16 @@ func (s *BillingCacheService) evaluateRateLimits(ctx context.Context, apiKey *AP
 
 	// Check limits
 	if apiKey.RateLimit5h > 0 && usage5h >= apiKey.RateLimit5h {
-		return ErrAPIKeyRateLimit5hExceeded
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim5h, usage5h, apiKey.RateLimit5h, w5h)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim5h, usage5h, apiKey.RateLimit5h)
 	}
 	if apiKey.RateLimit1d > 0 && usage1d >= apiKey.RateLimit1d {
-		return ErrAPIKeyRateLimit1dExceeded
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim1d, usage1d, apiKey.RateLimit1d, w1d)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim1d, usage1d, apiKey.RateLimit1d)
 	}
 	if apiKey.RateLimit7d > 0 && usage7d >= apiKey.RateLimit7d {
-		return ErrAPIKeyRateLimit7dExceeded
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim7d, usage7d, apiKey.RateLimit7d, w7d)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim7d, usage7d, apiKey.RateLimit7d)
 	}
 	return nil
 }
@@ -771,7 +775,8 @@ func (s *BillingCacheService) checkBillingMonetaryEligibility(ctx context.Contex
 		return ErrBillingServiceUnavailable
 	}
 	if apiKey != nil && (apiKey.IsQuotaExhausted() || apiKey.Status == StatusAPIKeyQuotaExhausted) {
-		return ErrAPIKeyQuotaExhausted
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDimTotal, apiKey.QuotaUsed, apiKey.Quota, nil)
+		return NewAPIKeyQuotaExhaustedError(apiKey)
 	}
 
 	// 判断计费模式
@@ -821,13 +826,19 @@ func (s *BillingCacheService) checkSimpleModeAPIKeyRateLimits(ctx context.Contex
 		return ErrBillingServiceUnavailable
 	}
 	if apiKey.RateLimit5h > 0 && data.EffectiveUsage5h() >= apiKey.RateLimit5h {
-		return ErrAPIKeyRateLimit5hExceeded
+		used := data.EffectiveUsage5h()
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim5h, used, apiKey.RateLimit5h, data.Window5hStart)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim5h, used, apiKey.RateLimit5h)
 	}
 	if apiKey.RateLimit1d > 0 && data.EffectiveUsage1d() >= apiKey.RateLimit1d {
-		return ErrAPIKeyRateLimit1dExceeded
+		used := data.EffectiveUsage1d()
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim1d, used, apiKey.RateLimit1d, data.Window1dStart)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim1d, used, apiKey.RateLimit1d)
 	}
 	if apiKey.RateLimit7d > 0 && data.EffectiveUsage7d() >= apiKey.RateLimit7d {
-		return ErrAPIKeyRateLimit7dExceeded
+		used := data.EffectiveUsage7d()
+		s.balanceNotifyService.NotifyAPIKeyQuotaExhaustedAsync(apiKey, APIKeyQuotaDim7d, used, apiKey.RateLimit7d, data.Window7dStart)
+		return NewAPIKeyRateLimitExceededError(apiKey, APIKeyQuotaDim7d, used, apiKey.RateLimit7d)
 	}
 	return nil
 }
@@ -1512,7 +1523,7 @@ func checkFixedChargeAPIKeyQuota(apiKey *APIKey, pending float64) error {
 		return nil
 	}
 	if apiKey.QuotaUsed+pending > apiKey.Quota {
-		return ErrAPIKeyQuotaExhausted
+		return NewAPIKeyQuotaExhaustedError(apiKey)
 	}
 	return nil
 }

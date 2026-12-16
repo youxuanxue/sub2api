@@ -160,6 +160,26 @@ func Window7dStart(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldWindow7dStart, v))
 }
 
+// QuotaNotifyEnabled applies equality check predicate on the "quota_notify_enabled" field. It's identical to QuotaNotifyEnabledEQ.
+func QuotaNotifyEnabled(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyEnabled, v))
+}
+
+// QuotaNotifyEmail applies equality check predicate on the "quota_notify_email" field. It's identical to QuotaNotifyEmailEQ.
+func QuotaNotifyEmail(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyWebhookURL applies equality check predicate on the "quota_notify_webhook_url" field. It's identical to QuotaNotifyWebhookURLEQ.
+func QuotaNotifyWebhookURL(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyThresholdPct applies equality check predicate on the "quota_notify_threshold_pct" field. It's identical to QuotaNotifyThresholdPctEQ.
+func QuotaNotifyThresholdPct(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyThresholdPct, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldCreatedAt, v))
@@ -1163,6 +1183,186 @@ func Window7dStartIsNil() predicate.APIKey {
 // Window7dStartNotNil applies the NotNil predicate on the "window_7d_start" field.
 func Window7dStartNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldWindow7dStart))
+}
+
+// QuotaNotifyEnabledEQ applies the EQ predicate on the "quota_notify_enabled" field.
+func QuotaNotifyEnabledEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyEnabled, v))
+}
+
+// QuotaNotifyEnabledNEQ applies the NEQ predicate on the "quota_notify_enabled" field.
+func QuotaNotifyEnabledNEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldQuotaNotifyEnabled, v))
+}
+
+// QuotaNotifyEmailEQ applies the EQ predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailNEQ applies the NEQ predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailIn applies the In predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldQuotaNotifyEmail, vs...))
+}
+
+// QuotaNotifyEmailNotIn applies the NotIn predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldQuotaNotifyEmail, vs...))
+}
+
+// QuotaNotifyEmailGT applies the GT predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailGTE applies the GTE predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailLT applies the LT predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailLTE applies the LTE predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailContains applies the Contains predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailHasPrefix applies the HasPrefix predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailHasSuffix applies the HasSuffix predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailEqualFold applies the EqualFold predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyEmailContainsFold applies the ContainsFold predicate on the "quota_notify_email" field.
+func QuotaNotifyEmailContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldQuotaNotifyEmail, v))
+}
+
+// QuotaNotifyWebhookURLEQ applies the EQ predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLNEQ applies the NEQ predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLIn applies the In predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldQuotaNotifyWebhookURL, vs...))
+}
+
+// QuotaNotifyWebhookURLNotIn applies the NotIn predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldQuotaNotifyWebhookURL, vs...))
+}
+
+// QuotaNotifyWebhookURLGT applies the GT predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLGTE applies the GTE predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLLT applies the LT predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLLTE applies the LTE predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLContains applies the Contains predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLHasPrefix applies the HasPrefix predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLHasSuffix applies the HasSuffix predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLEqualFold applies the EqualFold predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyWebhookURLContainsFold applies the ContainsFold predicate on the "quota_notify_webhook_url" field.
+func QuotaNotifyWebhookURLContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldQuotaNotifyWebhookURL, v))
+}
+
+// QuotaNotifyThresholdPctEQ applies the EQ predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyThresholdPct, v))
+}
+
+// QuotaNotifyThresholdPctNEQ applies the NEQ predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctNEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldQuotaNotifyThresholdPct, v))
+}
+
+// QuotaNotifyThresholdPctIn applies the In predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldQuotaNotifyThresholdPct, vs...))
+}
+
+// QuotaNotifyThresholdPctNotIn applies the NotIn predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctNotIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldQuotaNotifyThresholdPct, vs...))
+}
+
+// QuotaNotifyThresholdPctGT applies the GT predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctGT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldQuotaNotifyThresholdPct, v))
+}
+
+// QuotaNotifyThresholdPctGTE applies the GTE predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctGTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldQuotaNotifyThresholdPct, v))
+}
+
+// QuotaNotifyThresholdPctLT applies the LT predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctLT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldQuotaNotifyThresholdPct, v))
+}
+
+// QuotaNotifyThresholdPctLTE applies the LTE predicate on the "quota_notify_threshold_pct" field.
+func QuotaNotifyThresholdPctLTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldQuotaNotifyThresholdPct, v))
 }
 
 // HasUser applies the HasEdge predicate on the "user" edge.

@@ -137,7 +137,7 @@ func TestAPIKeyQuotaRejectionPreservesResponseShape(t *testing.T) {
 	req.Header.Set("x-api-key", apiKey.Key)
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusTooManyRequests, w.Code)
-	requireAPIKeyAuthError(t, w, "API_KEY_QUOTA_EXHAUSTED", "API key 额度已用完")
+	requireAPIKeyAuthError(t, w, "API_KEY_QUOTA_EXHAUSTED", service.FormatAPIKeyQuotaExhaustedMessage(apiKey))
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-5"}`))
@@ -191,7 +191,7 @@ func TestAPIKeyQuotaRejectionRuntimeOverrunSetsRetryAfter(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, w.Code)
 	require.Equal(t, "60", w.Header().Get("Retry-After"))
 	require.Zero(t, body.reads.Load(), "runtime quota overrun also skips the body read")
-	requireAPIKeyAuthError(t, w, "API_KEY_QUOTA_EXHAUSTED", "API key 额度已用完")
+	requireAPIKeyAuthError(t, w, "API_KEY_QUOTA_EXHAUSTED", service.FormatAPIKeyQuotaExhaustedMessage(apiKey))
 }
 
 // TestAPIKeyQuotaExhaustedStillServesBillingExemptPaths is the correctness

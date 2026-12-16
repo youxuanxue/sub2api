@@ -66,6 +66,14 @@ const (
 	FieldWindow1dStart = "window_1d_start"
 	// FieldWindow7dStart holds the string denoting the window_7d_start field in the database.
 	FieldWindow7dStart = "window_7d_start"
+	// FieldQuotaNotifyEnabled holds the string denoting the quota_notify_enabled field in the database.
+	FieldQuotaNotifyEnabled = "quota_notify_enabled"
+	// FieldQuotaNotifyEmail holds the string denoting the quota_notify_email field in the database.
+	FieldQuotaNotifyEmail = "quota_notify_email"
+	// FieldQuotaNotifyWebhookURL holds the string denoting the quota_notify_webhook_url field in the database.
+	FieldQuotaNotifyWebhookURL = "quota_notify_webhook_url"
+	// FieldQuotaNotifyThresholdPct holds the string denoting the quota_notify_threshold_pct field in the database.
+	FieldQuotaNotifyThresholdPct = "quota_notify_threshold_pct"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -125,6 +133,10 @@ var Columns = []string{
 	FieldWindow5hStart,
 	FieldWindow1dStart,
 	FieldWindow7dStart,
+	FieldQuotaNotifyEnabled,
+	FieldQuotaNotifyEmail,
+	FieldQuotaNotifyWebhookURL,
+	FieldQuotaNotifyThresholdPct,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -175,6 +187,16 @@ var (
 	DefaultUsage1d float64
 	// DefaultUsage7d holds the default value on creation for the "usage_7d" field.
 	DefaultUsage7d float64
+	// DefaultQuotaNotifyEnabled holds the default value on creation for the "quota_notify_enabled" field.
+	DefaultQuotaNotifyEnabled bool
+	// DefaultQuotaNotifyEmail holds the default value on creation for the "quota_notify_email" field.
+	DefaultQuotaNotifyEmail string
+	// QuotaNotifyEmailValidator is a validator for the "quota_notify_email" field. It is called by the builders before save.
+	QuotaNotifyEmailValidator func(string) error
+	// DefaultQuotaNotifyWebhookURL holds the default value on creation for the "quota_notify_webhook_url" field.
+	DefaultQuotaNotifyWebhookURL string
+	// DefaultQuotaNotifyThresholdPct holds the default value on creation for the "quota_notify_threshold_pct" field.
+	DefaultQuotaNotifyThresholdPct int
 )
 
 // RoutingMode defines the type for the "routing_mode" enum field.
@@ -350,6 +372,26 @@ func ByWindow1dStart(opts ...sql.OrderTermOption) OrderOption {
 // ByWindow7dStart orders the results by the window_7d_start field.
 func ByWindow7dStart(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWindow7dStart, opts...).ToFunc()
+}
+
+// ByQuotaNotifyEnabled orders the results by the quota_notify_enabled field.
+func ByQuotaNotifyEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldQuotaNotifyEnabled, opts...).ToFunc()
+}
+
+// ByQuotaNotifyEmail orders the results by the quota_notify_email field.
+func ByQuotaNotifyEmail(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldQuotaNotifyEmail, opts...).ToFunc()
+}
+
+// ByQuotaNotifyWebhookURL orders the results by the quota_notify_webhook_url field.
+func ByQuotaNotifyWebhookURL(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldQuotaNotifyWebhookURL, opts...).ToFunc()
+}
+
+// ByQuotaNotifyThresholdPct orders the results by the quota_notify_threshold_pct field.
+func ByQuotaNotifyThresholdPct(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldQuotaNotifyThresholdPct, opts...).ToFunc()
 }
 
 // ByUserField orders the results by user field.

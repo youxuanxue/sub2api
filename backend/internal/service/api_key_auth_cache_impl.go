@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 29 // v29: carry QA capture and group Ultrafast together
+const apiKeyAuthSnapshotVersion = 30 // v30: carry per-API-key quota notification settings
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -336,22 +336,26 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		return nil
 	}
 	snapshot := &APIKeyAuthSnapshot{
-		Version:           apiKeyAuthSnapshotVersion,
-		APIKeyID:          apiKey.ID,
-		UserID:            apiKey.UserID,
-		GroupID:           apiKey.GroupID,
-		Name:              apiKey.Name,
-		Status:            apiKey.Status,
-		RoutingMode:       apiKey.RoutingMode,
-		RoutingPreference: apiKey.RoutingPreference,
-		IPWhitelist:       apiKey.IPWhitelist,
-		IPBlacklist:       apiKey.IPBlacklist,
-		Quota:             apiKey.Quota,
-		QuotaUsed:         apiKey.QuotaUsed,
-		ExpiresAt:         apiKey.ExpiresAt,
-		RateLimit5h:       apiKey.RateLimit5h,
-		RateLimit1d:       apiKey.RateLimit1d,
-		RateLimit7d:       apiKey.RateLimit7d,
+		Version:                 apiKeyAuthSnapshotVersion,
+		APIKeyID:                apiKey.ID,
+		UserID:                  apiKey.UserID,
+		GroupID:                 apiKey.GroupID,
+		Name:                    apiKey.Name,
+		Status:                  apiKey.Status,
+		RoutingMode:             apiKey.RoutingMode,
+		RoutingPreference:       apiKey.RoutingPreference,
+		IPWhitelist:             apiKey.IPWhitelist,
+		IPBlacklist:             apiKey.IPBlacklist,
+		Quota:                   apiKey.Quota,
+		QuotaUsed:               apiKey.QuotaUsed,
+		ExpiresAt:               apiKey.ExpiresAt,
+		RateLimit5h:             apiKey.RateLimit5h,
+		RateLimit1d:             apiKey.RateLimit1d,
+		RateLimit7d:             apiKey.RateLimit7d,
+		QuotaNotifyEnabled:      apiKey.QuotaNotifyEnabled,
+		QuotaNotifyEmail:        apiKey.QuotaNotifyEmail,
+		QuotaNotifyWebhookURL:   apiKey.QuotaNotifyWebhookURL,
+		QuotaNotifyThresholdPct: apiKey.QuotaNotifyThresholdPct,
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -456,22 +460,26 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		return nil
 	}
 	apiKey := &APIKey{
-		ID:                snapshot.APIKeyID,
-		UserID:            snapshot.UserID,
-		GroupID:           snapshot.GroupID,
-		Key:               key,
-		Name:              snapshot.Name,
-		Status:            snapshot.Status,
-		RoutingMode:       snapshot.RoutingMode,
-		RoutingPreference: snapshot.RoutingPreference,
-		IPWhitelist:       snapshot.IPWhitelist,
-		IPBlacklist:       snapshot.IPBlacklist,
-		Quota:             snapshot.Quota,
-		QuotaUsed:         snapshot.QuotaUsed,
-		ExpiresAt:         snapshot.ExpiresAt,
-		RateLimit5h:       snapshot.RateLimit5h,
-		RateLimit1d:       snapshot.RateLimit1d,
-		RateLimit7d:       snapshot.RateLimit7d,
+		ID:                      snapshot.APIKeyID,
+		UserID:                  snapshot.UserID,
+		GroupID:                 snapshot.GroupID,
+		Key:                     key,
+		Name:                    snapshot.Name,
+		Status:                  snapshot.Status,
+		RoutingMode:             snapshot.RoutingMode,
+		RoutingPreference:       snapshot.RoutingPreference,
+		IPWhitelist:             snapshot.IPWhitelist,
+		IPBlacklist:             snapshot.IPBlacklist,
+		Quota:                   snapshot.Quota,
+		QuotaUsed:               snapshot.QuotaUsed,
+		ExpiresAt:               snapshot.ExpiresAt,
+		RateLimit5h:             snapshot.RateLimit5h,
+		RateLimit1d:             snapshot.RateLimit1d,
+		RateLimit7d:             snapshot.RateLimit7d,
+		QuotaNotifyEnabled:      snapshot.QuotaNotifyEnabled,
+		QuotaNotifyEmail:        snapshot.QuotaNotifyEmail,
+		QuotaNotifyWebhookURL:   snapshot.QuotaNotifyWebhookURL,
+		QuotaNotifyThresholdPct: snapshot.QuotaNotifyThresholdPct,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

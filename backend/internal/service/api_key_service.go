@@ -96,6 +96,8 @@ type APIKeyUpdateFields struct {
 	RoutingMode bool
 	// RoutingPreference 覆盖 routing_preference。
 	RoutingPreference bool
+	// QuotaNotify 覆盖 quota_notify_* 四个配额预警通知字段。
+	QuotaNotify bool
 }
 
 // IsEmpty 报告该次 Update 是否不写任何列。
@@ -246,6 +248,12 @@ type CreateAPIKeyRequest struct {
 	RateLimit5h float64 `json:"rate_limit_5h"`
 	RateLimit1d float64 `json:"rate_limit_1d"`
 	RateLimit7d float64 `json:"rate_limit_7d"`
+
+	// Quota notification fields (TokenKey)
+	QuotaNotifyEnabled      *bool   `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
 }
 
 // UpdateAPIKeyRequest 更新API Key请求
@@ -269,6 +277,12 @@ type UpdateAPIKeyRequest struct {
 	RateLimit1d         *float64 `json:"rate_limit_1d"`
 	RateLimit7d         *float64 `json:"rate_limit_7d"`
 	ResetRateLimitUsage *bool    `json:"reset_rate_limit_usage"` // Reset all usage counters to 0
+
+	// Quota notification fields (TokenKey; nil = no change)
+	QuotaNotifyEnabled      *bool   `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
 }
 
 func validateAPIKeyLimit(v float64) error {
@@ -356,7 +370,8 @@ type APIKeyService struct {
 	// universalResolver 是全能 Key 的请求级解析器(含权限跨度缓存)。单实例随服务长存,
 	// 由认证中间件共享(避免多实例缓存碎片),并由本服务的 InvalidateAuthCache* 钩子在
 	// 授权/分组变更时同步失效(避免缓存陈旧)。见 universal_routing_tk_resolver.go。
-	universalResolver *UniversalRoutingResolver
+	universalResolver    *UniversalRoutingResolver
+	balanceNotifyService *BalanceNotifyService
 }
 
 type APIKeyAuthLookupMetrics struct {
@@ -722,6 +737,10 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	if req.ExpiresInDays != nil && *req.ExpiresInDays > 0 {
 		expiresAt := time.Now().AddDate(0, 0, *req.ExpiresInDays)
 		apiKey.ExpiresAt = &expiresAt
+	}
+
+	if err := applyAPIKeyQuotaNotifyCreate(apiKey, req); err != nil {
+		return nil, err
 	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
@@ -1100,6 +1119,10 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		fields.RateLimitUsage = true
 	}
 
+	if err := applyAPIKeyQuotaNotifyUpdate(apiKey, req, &fields); err != nil {
+		return nil, err
+	}
+
 	// 上面的自动复活分支可能改了 status，这里统一登记。
 	if apiKey.Status != originalStatus {
 		fields.Status = true
@@ -1339,7 +1362,7 @@ func (s *APIKeyService) CheckAPIKeyQuotaAndExpiry(apiKey *APIKey) error {
 
 	// Check quota
 	if apiKey.IsQuotaExhausted() {
-		return ErrAPIKeyQuotaExhausted
+		return NewAPIKeyQuotaExhaustedError(apiKey)
 	}
 
 	return nil

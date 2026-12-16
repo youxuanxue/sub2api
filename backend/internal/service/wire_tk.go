@@ -41,6 +41,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTKKiroCacheBilling,
 	ProvideTKTrafficProfileRouting,
 	ProvideTKAutoRouting,
+	ProvideTKAPIKeyQuotaNotify,
 )
 
 // tkWireSettingServiceExtras applies TokenKey-only SettingService post-construction
@@ -507,4 +508,29 @@ func ProvideTKAutoRouting(
 		}
 	}
 	return TKAutoRoutingReady{}
+}
+
+// TKAPIKeyQuotaNotifyReady is a wire sentinel proving that BalanceNotifyService
+// has been wired with its distributed dedup cache and connected to APIKeyService
+// and BillingCacheService for per-API-key quota exhaustion notifications.
+type TKAPIKeyQuotaNotifyReady struct{}
+
+// ProvideTKAPIKeyQuotaNotify wires per-API-key quota notification dependencies
+// post-construction so upstream constructor signatures remain unchanged.
+func ProvideTKAPIKeyQuotaNotify(
+	notify *BalanceNotifyService,
+	api *APIKeyService,
+	billingCache *BillingCacheService,
+	dedupCache APIKeyQuotaNotifyDedupCache,
+) TKAPIKeyQuotaNotifyReady {
+	if notify != nil {
+		notify.SetAPIKeyQuotaNotifyDedupCache(dedupCache)
+	}
+	if api != nil {
+		api.SetBalanceNotifyService(notify)
+	}
+	if billingCache != nil {
+		billingCache.SetBalanceNotifyService(notify)
+	}
+	return TKAPIKeyQuotaNotifyReady{}
 }

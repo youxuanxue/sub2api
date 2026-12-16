@@ -87,6 +87,10 @@ func (s *APIKeyService) CreateAsAdmin(ctx context.Context, userID int64, req Cre
 		apiKey.ExpiresAt = &expiresAt
 	}
 
+	if err := applyAPIKeyQuotaNotifyCreate(apiKey, req); err != nil {
+		return nil, err
+	}
+
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
 		if req.CustomKey != nil && *req.CustomKey != "" && errors.Is(err, ErrAPIKeyExists) {
 			return nil, ErrAPIKeyUnavailable
