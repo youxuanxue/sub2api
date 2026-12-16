@@ -32,6 +32,10 @@ func TestRegisterTKTrustReportRoutes(t *testing.T) {
 		http.MethodHead + " /trust/",
 		http.MethodGet + " /api/v1/admin/trust-report",
 		http.MethodPut + " /api/v1/admin/trust-report",
+		http.MethodPut + " /api/v1/admin/trust-report/promo",
+		http.MethodGet + " /api/v1/admin/trust-report/promo/pdf",
+		http.MethodGet + " /api/v1/admin/trust-report/promo/long-image",
+		http.MethodGet + " /api/v1/admin/trust-report/promo/moments",
 	} {
 		require.True(t, registered[want], "route %s should be registered", want)
 	}

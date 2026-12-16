@@ -483,7 +483,27 @@ export default {
     publicDisabledToast: 'Public link (/trust) disabled',
     loadFailed: 'Failed to load Trust & Eval report',
     toggleFailed: 'Failed to update public link switch',
-    toggleCustomerFailed: 'Failed to update customer console switch'
+    toggleCustomerFailed: 'Failed to update customer console switch',
+    exportFormalPdf: 'Export Formal PDF',
+    exportingFormalPdf: 'Exporting PDF...',
+    exportPdfSuccess: 'Formal executive PDF report download started',
+    exportPdfFailed: 'Failed to export formal PDF report',
+    exportWechatLong: 'Download WeChat Long Image',
+    exportingWechatLong: 'Downloading...',
+    exportLongSuccess: 'WeChat outreach long image download started',
+    exportLongFailed: 'Failed to download WeChat long image',
+    openMomentsPack: 'Moments Cards & Copy',
+    momentsModalTitle: 'WeChat Moments Cards & Caption',
+    momentsModalSubtitle: 'Matched to the active evaluation report: copy the caption and download 3:4 HD cards',
+    momentsCopyLabel: 'Matched Moments Caption',
+    copyMomentsText: 'Copy Caption',
+    copiedMomentsText: 'Moments caption copied to clipboard',
+    copyMomentsFailed: 'Failed to copy text automatically',
+    momentsCardsLabel: '3:4 HD Moments Cards',
+    downloadAllMoments: 'Download All Cards',
+    downloadSingleCard: 'Download',
+    momentsLoadFailed: 'Failed to load Moments promotion pack',
+    downloadMomentsSuccess: 'Moments cards download started'
   },
 
   // Dashboard

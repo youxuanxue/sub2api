@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -94,6 +95,10 @@ func newTestTrustReportRouter(repo *fakeTrustReportSettingRepo) *gin.Engine {
 	r.HEAD("/trust/", h.ServePublic)
 	r.GET("/api/v1/admin/trust-report", h.AdminGet)
 	r.PUT("/api/v1/admin/trust-report", h.AdminPut)
+	r.PUT("/api/v1/admin/trust-report/promo", h.AdminPutPromo)
+	r.GET("/api/v1/admin/trust-report/promo/pdf", h.AdminDownloadPromoPDF)
+	r.GET("/api/v1/admin/trust-report/promo/long-image", h.AdminDownloadPromoLongImage)
+	r.GET("/api/v1/admin/trust-report/promo/moments", h.AdminGetPromoMoments)
 	return r
 }
 
@@ -340,6 +345,93 @@ func TestTrustReport_AcceptsHTMLRootTagCaseInsensitive(t *testing.T) {
 	r.ServeHTTP(wPub, httptest.NewRequest(http.MethodGet, "/trust", nil))
 	require.Equal(t, http.StatusOK, wPub.Code)
 	require.Equal(t, rawHTML, wPub.Body.String())
+}
+
+func TestTrustReport_PromoBundleUploadAndDownload(t *testing.T) {
+	repo := newFakeTrustReportSettingRepo()
+	r := newTestTrustReportRouter(repo)
+
+	// Before upload, promo endpoints return 404.
+	for _, p := range []string{
+		"/api/v1/admin/trust-report/promo/pdf",
+		"/api/v1/admin/trust-report/promo/long-image",
+		"/api/v1/admin/trust-report/promo/moments",
+	} {
+		w404 := httptest.NewRecorder()
+		r.ServeHTTP(w404, httptest.NewRequest(http.MethodGet, p, nil))
+		require.Equal(t, http.StatusNotFound, w404.Code, "path=%s", p)
+	}
+
+	// Reject non-PDF / non-PNG input.
+	wBad := httptest.NewRecorder()
+	reqBad := httptest.NewRequest(http.MethodPut, "/api/v1/admin/trust-report/promo", strings.NewReader(`{"pdf_b64":"aGVsbG8="}`))
+	reqBad.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wBad, reqBad)
+	require.Equal(t, http.StatusBadRequest, wBad.Code)
+
+	fakePDF := []byte("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n")
+	fakePNG := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("IHDR-demo-image")...)
+	fakeCard := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("IHDR-moments-card-1")...)
+
+	promoBody := mustMarshalJSON(t, map[string]any{
+		"pdf_filename":        "TokenKey-正式评测报告.pdf",
+		"pdf_b64":             base64.StdEncoding.EncodeToString(fakePDF),
+		"long_image_filename": "TokenKey-微信长图.png",
+		"long_image_b64":      base64.StdEncoding.EncodeToString(fakePNG),
+		"moments_copy":        "把评测标尺拉长到全球最高 83 分，真实代差一目了然。",
+		"moments_cards": []map[string]string{
+			{
+				"filename": "moments_01_leaderboard.png",
+				"title":    "图1 · 全球总榜",
+				"png_b64":  base64.StdEncoding.EncodeToString(fakeCard),
+			},
+		},
+	})
+	wPut := httptest.NewRecorder()
+	reqPut := httptest.NewRequest(http.MethodPut, "/api/v1/admin/trust-report/promo", strings.NewReader(promoBody))
+	reqPut.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wPut, reqPut)
+	require.Equal(t, http.StatusOK, wPut.Code, wPut.Body.String())
+
+	// AdminGet now exposes promo metadata without heavy binary blobs.
+	wAdmin := httptest.NewRecorder()
+	r.ServeHTTP(wAdmin, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report", nil))
+	require.Equal(t, http.StatusOK, wAdmin.Code)
+	var env trustReportEnvelope
+	require.NoError(t, json.Unmarshal(wAdmin.Body.Bytes(), &env))
+	require.NotNil(t, env.Data.Promo)
+	require.Equal(t, len(fakePDF), env.Data.Promo.PDFBytes)
+	require.Equal(t, len(fakePNG), env.Data.Promo.LongImageBytes)
+	require.Len(t, env.Data.Promo.MomentsCards, 1)
+
+	// Download PDF binary.
+	wPDF := httptest.NewRecorder()
+	r.ServeHTTP(wPDF, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report/promo/pdf", nil))
+	require.Equal(t, http.StatusOK, wPDF.Code)
+	require.Equal(t, "application/pdf", wPDF.Header().Get("Content-Type"))
+	require.Contains(t, wPDF.Header().Get("Content-Disposition"), "attachment; filename=\"tokenkey-formal-eval-report.pdf\"")
+	require.Equal(t, fakePDF, wPDF.Body.Bytes())
+
+	// Download WeChat long PNG binary.
+	wPNG := httptest.NewRecorder()
+	r.ServeHTTP(wPNG, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report/promo/long-image", nil))
+	require.Equal(t, http.StatusOK, wPNG.Code)
+	require.Equal(t, "image/png", wPNG.Header().Get("Content-Type"))
+	require.Equal(t, fakePNG, wPNG.Body.Bytes())
+
+	// Fetch Moments copy + 3:4 PNG cards JSON.
+	wMom := httptest.NewRecorder()
+	r.ServeHTTP(wMom, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report/promo/moments", nil))
+	require.Equal(t, http.StatusOK, wMom.Code)
+	var momEnv struct {
+		Code int                                    `json:"code"`
+		Data service.TrustReportPromoMomentsPayload `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(wMom.Body.Bytes(), &momEnv))
+	require.Equal(t, 0, momEnv.Code)
+	require.Contains(t, momEnv.Data.CopyText, "83 分")
+	require.Len(t, momEnv.Data.Cards, 1)
+	require.Equal(t, "moments_01_leaderboard.png", momEnv.Data.Cards[0].Filename)
 }
 
 func mustMarshalJSON(t *testing.T, v any) string {
