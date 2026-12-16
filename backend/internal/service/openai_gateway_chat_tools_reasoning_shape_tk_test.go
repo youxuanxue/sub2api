@@ -5,6 +5,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,10 +16,12 @@ import (
 	newapidto "github.com/QuantumNous/new-api/dto"
 	newapitypes "github.com/QuantumNous/new-api/types"
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 func TestShapeOpenAIChatToolsReasoningEffort(t *testing.T) {
@@ -166,4 +169,135 @@ func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(t *tes
 	require.Equal(t, "none", gjson.GetBytes(capturedBody, "reasoning_effort").String(),
 		"NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools")
 	require.Len(t, gjson.GetBytes(capturedBody, "tools").Array(), 1)
+}
+
+func TestDowngradeResponsesReasoningNoneToLow(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		model      string
+		body       string
+		want       string // expected value at the changed path, "" means no change expected
+		path       string
+		wantChange bool
+	}{
+		{
+			name: "gpt61-sol nested none to low", model: "gpt-6.1-sol",
+			body: `{"model":"gpt-6.1-sol","reasoning":{"effort":"none"}}`,
+			path: "reasoning.effort", want: "low", wantChange: true,
+		},
+		{
+			name: "gpt63-astra top-level none to low", model: "gpt-6.3-astra",
+			body: `{"model":"gpt-6.3-astra","reasoning_effort":"none"}`,
+			path: "reasoning_effort", want: "low", wantChange: true,
+		},
+		{
+			name: "gpt62-sol minimal to low", model: "gpt-6.2-sol",
+			body: `{"model":"gpt-6.2-sol","reasoning":{"effort":"minimal"}}`,
+			path: "reasoning.effort", want: "low", wantChange: true,
+		},
+		{
+			name: "None casing and whitespace", model: "gpt-6.3-astra",
+			body: `{"reasoning":{"effort":" NONE "}}`,
+			path: "reasoning.effort", want: "low", wantChange: true,
+		},
+		{
+			name: "tools present still downgrades on native responses", model: "gpt-6.1-sol",
+			body: `{"reasoning":{"effort":"none"},"tools":[{"type":"function"}]}`,
+			path: "reasoning.effort", want: "low", wantChange: true,
+		},
+		{
+			name: "explicit high untouched", model: "gpt-6.3-astra",
+			body: `{"reasoning":{"effort":"high"}}`,
+		},
+		{
+			name: "no effort field untouched", model: "gpt-6.3-astra",
+			body: `{"model":"gpt-6.3-astra","input":[]}`,
+		},
+		{
+			name: "accepting model none untouched", model: "gpt-6.1-terra",
+			body: `{"reasoning":{"effort":"none"}}`,
+		},
+		{
+			name: "gpt6-sol none untouched", model: "gpt-6-sol",
+			body: `{"reasoning_effort":"none"}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed, err := downgradeResponsesReasoningNoneToLow([]byte(tc.body), tc.model)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantChange, changed)
+			if tc.wantChange {
+				require.Equal(t, tc.want, gjson.GetBytes(got, tc.path).String())
+			} else {
+				require.JSONEq(t, tc.body, string(got))
+			}
+		})
+	}
+}
+
+// TestAnthropicMessagesBridgePinsToolEffortNone reproduces the prod 2026-12-16
+// incident class A: an Anthropic /v1/messages request (claude-opus -> gpt-5.6-sol
+// mapping on account 139 tokensea) with function tools converts to a Chat
+// Completions body carrying the client's thinking effort (high). The NewAPI
+// anthropic bridge must pin effort=none before dispatch or the Chat upstream
+// returns 400 "Function tools with reasoning_effort are not supported ...".
+// This mirrors the production composition in ForwardAsAnthropicDispatched.
+func TestAnthropicMessagesBridgePinsToolEffortNone(t *testing.T) {
+	t.Parallel()
+	for _, model := range []string{"gpt-5.6-sol", "gpt-6.1-sol", "gpt-6.2-sol"} {
+		t.Run(model, func(t *testing.T) {
+			// Anthropic request: opus thinking (high) + function tool.
+			req := &apicompat.AnthropicRequest{
+				Model:     "claude-opus-4-8",
+				MaxTokens: 1024,
+				Thinking:  &apicompat.AnthropicThinking{Type: "enabled", BudgetTokens: 800},
+				Messages: []apicompat.AnthropicMessage{
+					{Role: "user", Content: json.RawMessage(`"hi"`)},
+				},
+				Tools: []apicompat.AnthropicTool{{Name: "lookup", InputSchema: json.RawMessage(`{"type":"object"}`)}},
+			}
+			chatBody, err := anthropicToChatCompletionsBody(req, model)
+			require.NoError(t, err)
+			// Bridge conversion keeps the client's explicit effort when present;
+			// simulate the opus-thinking -> high effort it carries upstream.
+			chatBody, err = sjson.SetBytes(chatBody, "reasoning_effort", "high")
+			require.NoError(t, err)
+			require.Equal(t, "high", gjson.GetBytes(chatBody, "reasoning_effort").String())
+
+			// The shape step added to ForwardAsAnthropicDispatched:
+			shaped, err := shapeResponsesToChatToolsReasoningEffort(chatBody, model)
+			require.NoError(t, err)
+			require.Equal(t, "none", gjson.GetBytes(shaped, "reasoning_effort").String(),
+				"anthropic->chat bridge must pin none for %s", model)
+			require.Equal(t, int64(1), gjson.GetBytes(shaped, "tools.#").Int(), "function tools must survive")
+		})
+	}
+}
+
+// TestResponsesNoneDowngradeThenGPT63ValidationPasses proves the ingress
+// downgrade unblocks the GPT-6.3 validator that produced the gateway-rejected
+// class of the prod 2026-12-16 reverse errors ("gpt-6.3-astra does not support
+// reasoning effort none"). Without the downgrade the same body is rejected.
+// gpt-6.1/6.2-sol are not validated at ingress (their none reaches the upstream
+// and is rejected there), so the downgrade's effect for them is covered by
+// TestDowngradeResponsesReasoningNoneToLow instead.
+func TestResponsesNoneDowngradeThenGPT63ValidationPasses(t *testing.T) {
+	t.Parallel()
+	model := "gpt-6.3-astra"
+	original := []byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"none"}}`)
+	// Before downgrade the ingress validator rejects none.
+	_, err := normalizeGPT63ResponsesRequest(original, model)
+	require.Error(t, err)
+
+	downgraded, changed, err := downgradeResponsesReasoningNoneToLow(original, model)
+	require.NoError(t, err)
+	require.True(t, changed)
+	// After downgrade the request validates and effort is low, not none.
+	normalized, err := normalizeGPT63ResponsesRequest(downgraded, model)
+	require.NoError(t, err)
+	require.Equal(t, "low", gjson.GetBytes(normalized, "reasoning.effort").String())
+	// Input body is not mutated (downgrade returns a copy).
+	require.Equal(t, "none", gjson.GetBytes(original, "reasoning.effort").String())
 }

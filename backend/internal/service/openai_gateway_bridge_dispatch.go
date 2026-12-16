@@ -242,6 +242,15 @@ func (s *OpenAIGatewayService) ForwardAsResponsesDispatched(
 		return nil, &NewAPIRelayError{Err: errBridgeMissingCredential("api_key")}
 	}
 	requestedModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	// NewAPI Responses bridge: a Codex client sending reasoning.effort=none on a
+	// model whose Responses endpoint rejects it (GPT-6.1/6.2-sol, 6.2/6.3-astra)
+	// gets a 400 upstream (prod 2026-12-16). Downgrade to low before dispatch.
+	// The Chat fallback below re-pins none when function tools are present.
+	if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, requestedModel); downgradeErr != nil {
+		return nil, downgradeErr
+	} else if changed {
+		body = downgraded
+	}
 	if !protocolExecutionBound(ctx) && isNewAPIResponsesProactiveChatFallbackModel(requestedModel) {
 		logger.L().Info("openai_gateway.newapi_bridge_dispatch",
 			zap.String("endpoint", BridgeEndpointResponses),

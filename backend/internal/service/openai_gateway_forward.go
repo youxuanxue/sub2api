@@ -33,6 +33,18 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				model = fallback
 			}
 		}
+		// Codex CLI 0.177/0.178 sends reasoning.effort=none to disable reasoning.
+		// On GPT-6.1/6.2-sol and 6.2/6.3-astra the Responses upstream rejects
+		// none with a 400 (prod 2026-12-16). Downgrade an explicit none/minimal
+		// to low before the GPT-6.3 validator runs and before forwarding. Native
+		// Responses is the only path here: Responses->Chat conversions re-pin
+		// effort to none when function tools are present (Class A), so lowering
+		// it at ingress cannot break those calls.
+		if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, model); downgradeErr != nil {
+			return nil, downgradeErr
+		} else if changed {
+			body = downgraded
+		}
 		normalized, err := normalizeGPT63ResponsesRequest(body, model)
 		if err != nil {
 			if StopOpenAICompactSSEKeepaliveCommitted(c) || (c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream")) {

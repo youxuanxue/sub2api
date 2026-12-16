@@ -187,3 +187,20 @@ func TestGPT63AstraIdentityAndEffort(t *testing.T) {
 	require.Contains(t, CodexBaseInstructionsForModel("gpt-6.3-astra"), "based on GPT-6")
 	require.Equal(t, CodexBaseInstructionsForModel("gpt-6.3-astra"), CodexBaseInstructionsForModel("gpt-6.3-astra-2026-12-11"))
 }
+
+func TestResponsesRejectsReasoningNone(t *testing.T) {
+	// Models whose Responses endpoint rejects none must be downgraded at ingress.
+	for _, id := range []string{
+		"gpt-6.1-sol", "gpt-6.1-sol-high",
+		"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.3-astra-2026-12-11",
+	} {
+		require.True(t, ResponsesRejectsReasoningNone(id), id)
+	}
+	// Models that accept none must be left untouched.
+	for _, id := range []string{
+		"gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol",
+		"gpt-4o", "claude-opus-4-8", "",
+	} {
+		require.False(t, ResponsesRejectsReasoningNone(id), id)
+	}
+}

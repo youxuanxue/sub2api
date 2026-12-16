@@ -392,12 +392,18 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				capture := &httpUpstreamRecorder{err: errors.New("capture outbound request")}
 				gateway := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: capture}
 				request := adaptiveProtocolTestContext("/v1/responses", body)
-				_, err := gateway.Forward(context.Background(), request, account, body)
+				// The capture transport returns a sentinel error by design to stop
+				// before a real upstream call; Forward may surface it, so do not
+				// assert on err — assert on the captured outbound body instead.
+				_, _ = gateway.Forward(context.Background(), request, account, body)
+				// Codex CLI sends effort=none to disable reasoning, which this
+				// model's Responses endpoint rejects. The gateway downgrades an
+				// explicit none/minimal to low at ingress instead of returning a
+				// 400 (prod 2026-12-16). high and GPT-6.3 persistent "disabled"
+				// are forwarded unchanged.
+				wantEffort := effort
 				if effort == "none" || effort == "minimal" {
-					require.Empty(t, capture.requests)
-					require.ErrorContains(t, err, "does not support reasoning effort")
-					require.Equal(t, http.StatusBadRequest, request.Writer.Status())
-					return
+					wantEffort = "low"
 				}
 				require.NotNil(t, capture.lastReq)
 				var outbound map[string]any
@@ -405,7 +411,7 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				require.Equal(t, dated, outbound["model"])
 				reasoningMap, ok := outbound["reasoning"].(map[string]any)
 				require.True(t, ok)
-				require.Equal(t, effort, reasoningMap["effort"])
+				require.Equal(t, wantEffort, reasoningMap["effort"])
 				require.Equal(t, []any{"reasoning.encrypted_content"}, outbound["include"])
 				for _, key := range []string{"temperature", "top_p", "logprobs", "top_logprobs"} {
 					require.NotContains(t, outbound, key)
