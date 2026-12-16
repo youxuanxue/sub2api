@@ -75,3 +75,37 @@ func shapeResponsesToChatToolsReasoningEffort(body []byte, model string) ([]byte
 func chatBodyHasFunctionTools(body []byte) bool {
 	return len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0
 }
+
+// downgradeResponsesReasoningNoneToLow is the Responses-outbound counterpart
+// of the Chat tools pin above: on models whose Responses endpoint rejects
+// disabled reasoning, a client that explicitly asks for effort "none" (Codex
+// CLI 0.177/0.178 does) would otherwise get a 400 from the upstream. Rewrite
+// only an explicit none/minimal on fields that are already present so the
+// request stays valid without adding reasoning semantics. The model set is
+// owned by openai.ResponsesRejectsReasoningNone (derived from the validator),
+// and a present function tool on a Responses body is NOT an escape hatch here:
+// the Chat-endpoint none-with-tools rule does not apply to native Responses.
+func downgradeResponsesReasoningNoneToLow(body []byte, model string) ([]byte, bool, error) {
+	if !openai.ResponsesRejectsReasoningNone(model) {
+		return body, false, nil
+	}
+	out := body
+	changed := false
+	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
+		value := gjson.GetBytes(out, path)
+		if !value.Exists() || value.Type != gjson.String {
+			continue
+		}
+		trimmed := strings.ToLower(strings.TrimSpace(value.String()))
+		if trimmed != "none" && trimmed != "minimal" {
+			continue
+		}
+		next, err := sjson.SetBytes(out, path, "low")
+		if err != nil {
+			return body, changed, err
+		}
+		out = next
+		changed = true
+	}
+	return out, changed, nil
+}

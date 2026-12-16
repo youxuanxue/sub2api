@@ -565,3 +565,15 @@ func ValidateGPT61ReasoningEffort(model, effort string) error {
 	}
 	return ValidateGPT62ReasoningEffort(model, effort)
 }
+
+// ResponsesRejectsReasoningNone reports whether a model's Responses endpoint
+// rejects disabled reasoning ("none"). It derives directly from
+// ValidateGPT61ReasoningEffort so the gateway's effort downgrade and its
+// validation share one model-set source of truth: gpt-6.1-sol, gpt-6.2-sol,
+// gpt-6.2-astra and gpt-6.3-astra reject none; gpt-6.1-terra and gpt-6-sol/luna
+// accept it. Codex CLI 0.177/0.178 sends reasoning.effort=none to disable
+// reasoning; on those models the Responses upstream answers 400 (prod
+// 2026-12-16), so the gateway downgrades none to low before forwarding.
+func ResponsesRejectsReasoningNone(model string) bool {
+	return ValidateGPT61ReasoningEffort(model, "none") != nil
+}

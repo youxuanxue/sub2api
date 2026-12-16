@@ -75,6 +75,15 @@ func (s *OpenAIGatewayService) ForwardAsAnthropicDispatched(
 	if shapeErr != nil {
 		return nil, shapeErr
 	}
+	// Anthropic Messages -> Chat Completions bridge keeps an explicit client
+	// effort (anthropicToChatCompletionsBody) and opus thinking maps to high.
+	// Sol/Luna models reject function tools with a non-none effort on the Chat
+	// endpoint; pin to none when tools are present (prod 2026-12-16, gpt-5.6-sol
+	// on account 139). Tool-free requests keep their original effort.
+	chatBody, shapeErr = shapeResponsesToChatToolsReasoningEffort(chatBody, upstreamModel)
+	if shapeErr != nil {
+		return nil, shapeErr
+	}
 
 	// 4. Prepare bridge channel input
 	chatBody = applyStickyToNewAPIBridge(ctx, c, s.settingService, account, chatBody, upstreamModel)
