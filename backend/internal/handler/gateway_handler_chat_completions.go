@@ -145,13 +145,17 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
+	// 非流式：客户端断开后继续等上游跑完并计费，期间保持并发名额（见 prepareNonStreamDisconnectDrain）
+	slotCtx, nonStreamDrain, cleanupNonStreamDrain := h.prepareNonStreamDisconnectDrain(c, reqLog, reqStream)
+	defer cleanupNonStreamDrain()
+
 	userReleaseFunc, err := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, reqStream, &streamStarted)
 	if err != nil {
 		reqLog.Warn("gateway.cc.user_slot_acquire_failed", zap.Error(err))
 		h.handleConcurrencyError(c, err, "user", streamStarted)
 		return
 	}
-	userReleaseFunc = wrapReleaseOnDone(c.Request.Context(), userReleaseFunc)
+	userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
@@ -404,7 +408,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				reqLog.Warn("gateway.cc.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 			}
 		}
-		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+		accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 
 		// TK: platform mismatch skip — see gateway_handler_tk_chat_completions_execute.go
 		if service.CandidateRequestFromContext(c.Request.Context()) == nil && tkChatCompletionsAccountPlatformMismatch(groupPlatform, account) {
@@ -432,6 +436,8 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		guard.Record(c.Request.Context(), account, result != nil, err)
 		stampForwardRequestedReasoningEffort(result, service.RequestedReasoningEffortFromContext(c.Request.Context()))
 		tkRecordForwardResponseTail(c, forwardStart)
+		nonStreamDrain.noteForward(account, result, err)
+		nonStreamDrain.markOpsClientClosed(c, result, err)
 
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
@@ -479,8 +485,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		// Forward returns a result for successful or delivered partial output.
 		// Settle it once before branching; pre-output failures return nil.
 		if delegated {
+			logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 			submitDelegatedUsage()
 		} else if result != nil {
+			logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 			setOpsClaudeUsageContext(c, result.Usage)
 			setOpsForwardResultContext(c, result.UpstreamModel, reqModel)
 			h.tkSubmitClaudeGatewayForwardUsage(tkClaudeGatewayForwardUsageInput{
