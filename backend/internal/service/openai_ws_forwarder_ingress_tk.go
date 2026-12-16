@@ -7,14 +7,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func (h *OpenAIWSIngressHooks) resolvedReasoningEffortPolicy() (string, []ReasoningEffortMapping, string) {
+	if h == nil {
+		return "", nil, ""
+	}
+	if h.CurrentReasoningEffortPolicy != nil {
+		return h.CurrentReasoningEffortPolicy()
+	}
+	return h.MaxReasoningEffort, h.ReasoningEffortMappings, h.MaxReasoningEffortOverLimit
+}
+
 func (h *OpenAIWSIngressHooks) applyReasoningEffortPolicy(body []byte) ([]byte, error) {
 	if h == nil {
 		return body, nil
 	}
-	maximum, mappings, overLimit := h.MaxReasoningEffort, h.ReasoningEffortMappings, h.MaxReasoningEffortOverLimit
-	if h.CurrentReasoningEffortPolicy != nil {
-		maximum, mappings, overLimit = h.CurrentReasoningEffortPolicy()
-	}
+	maximum, mappings, overLimit := h.resolvedReasoningEffortPolicy()
 	rewritten, _, err := ApplyOpenAIReasoningEffortPolicy(body, maximum, mappings, overLimit)
 	return rewritten, err
 }

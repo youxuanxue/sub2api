@@ -161,6 +161,24 @@ func (s *BillingService) tkInitFallbackPricingTables() {
 		LongContextInputMultiplier:         2,
 		LongContextOutputMultiplier:        1.5,
 	}
+	// GPT-6.3 Astra: official $8/$40 per MTok (developers.openai.com/api/docs/models/gpt-6.3-astra).
+	// Shares static token rates and 12h cache write ($20/MTok) with 6.2 Astra; no Ultrafast tier.
+	gpt63AstraCache12h := 20e-6
+	s.fallbackPrices["gpt-6.3-astra"] = &ModelPricing{
+		InputPricePerToken:                 8e-6,
+		InputPricePerTokenPriority:         16e-6,
+		OutputPricePerToken:                40e-6,
+		OutputPricePerTokenPriority:        80e-6,
+		CacheCreationPricePerToken:         10e-6,
+		CacheCreationPricePerTokenPriority: 20e-6,
+		CacheCreation12hPricePerToken:      &gpt63AstraCache12h,
+		CacheReadPricePerToken:             0.4e-6,
+		CacheReadPricePerTokenPriority:     0.8e-6,
+		CacheCreationPriceExplicit:         true,
+		LongContextInputThreshold:          272_000,
+		LongContextInputMultiplier:         2,
+		LongContextOutputMultiplier:        1.5,
+	}
 	s.fallbackPrices["gpt-6-luna"] = &ModelPricing{
 		InputPricePerToken:                 0.1e-6,
 		InputPricePerTokenPriority:         0.2e-6,
