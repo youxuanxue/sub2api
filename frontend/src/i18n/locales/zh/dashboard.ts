@@ -59,7 +59,25 @@ export default {
     viewUsage: '查看使用记录',
     checkDetailedLogs: '查看详细的使用日志',
     redeemCode: '兑换码',
-    addBalanceWithCode: '使用兑换码充值'
+    addBalanceWithCode: '使用兑换码充值',
+    emailVerifyGate: {
+      title: '请完成邮箱验证以解锁 API 调用权限',
+      description: '您的账户已开启邮箱安全验证保护，完成验证前所有 API 密钥调用将暂停放行（403）。您可直接查收验证邮件点击一键激活链接，或在下方获取 6 位验证码立即解锁。',
+      placeholderHint: '当前登记的是内部占位邮箱，请输入您的真实邮箱地址以接收验证码并绑定激活：',
+      currentEmailLabel: '验证邮箱',
+      changeEmailBtn: '更换邮箱',
+      emailPlaceholder: '请输入真实邮箱地址',
+      sendCodeBtn: '发送验证码',
+      resendCountdown: '{seconds}s 后可重发',
+      sendingBtn: '发送中...',
+      codePlaceholder: '输入 6 位验证码',
+      confirmBtn: '验证并解锁账户',
+      confirmingBtn: '验证中...',
+      codeSentSuccess: '验证邮件（含一键激活链接与 6 位验证码）已发送至 {email}',
+      verifySuccess: '邮箱验证成功，您的账户与 API 调用权限已立即解锁！',
+      invalidEmail: '请输入有效的真实邮箱地址',
+      invalidCode: '请输入 6 位数字验证码'
+    }
   },
 
   // Groups (shared)

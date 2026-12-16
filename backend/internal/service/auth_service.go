@@ -94,6 +94,8 @@ type AuthService struct {
 	trialKeyIssuer TrialKeyIssuer
 	// TokenKey: per-IP signup-bonus daily counter (SetSignupBonusIPCounter).
 	signupBonusIPCounter SignupBonusIPCounter
+	// TokenKey: auth cache invalidator wired post-construction (SetAuthCacheInvalidator).
+	authCacheInvalidator APIKeyAuthCacheInvalidator
 }
 
 type CaptchaProof struct {
@@ -208,6 +210,7 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	}
 
 	// 检查是否需要邮件验证
+	emailVerifiedByCode := false
 	if s.settingService != nil && s.settingService.IsEmailVerifyEnabled(ctx) {
 		// 如果邮件验证已开启但邮件服务未配置，拒绝注册
 		// 这是一个配置错误，不应该允许绕过验证
@@ -222,6 +225,7 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		if err := s.emailService.VerifyCode(ctx, email, verifyCode); err != nil {
 			return "", nil, fmt.Errorf("verify code: %w", err)
 		}
+		emailVerifiedByCode = true
 	}
 
 	// 检查邮箱是否已存在（含 +别名 / Gmail 点号变体归一化，防止单个收件箱批量派生注册）
@@ -255,15 +259,22 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// Returns (default+bonus, bonus); bonus is logged best-effort post-Create.
 	totalBalance, bonusUSD := s.applySignupBonusUSD(ctx, grantPlan.Balance)
 
+	var verifiedAt *time.Time
+	if emailVerifiedByCode {
+		now := time.Now().UTC()
+		verifiedAt = &now
+	}
+
 	// 创建用户
 	user := &User{
-		Email:        email,
-		PasswordHash: hashedPassword,
-		Role:         RoleUser,
-		Balance:      totalBalance,
-		Concurrency:  grantPlan.Concurrency,
-		RPMLimit:     defaultRPMLimit,
-		Status:       StatusActive,
+		Email:           email,
+		PasswordHash:    hashedPassword,
+		Role:            RoleUser,
+		Balance:         totalBalance,
+		Concurrency:     grantPlan.Concurrency,
+		RPMLimit:        defaultRPMLimit,
+		Status:          StatusActive,
+		EmailVerifiedAt: verifiedAt,
 	}
 
 	if err := s.createUserAndClaimInvitation(ctx, user, invitationRedeemCode); err != nil {

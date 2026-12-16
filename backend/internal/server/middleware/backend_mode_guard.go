@@ -36,6 +36,7 @@ func backendModeAllowsAuthPath(path string) bool {
 		"/auth/passkey/login/finish",
 		"/auth/logout",
 		"/auth/refresh",
+		"/auth/verify-email-link",
 	} {
 		if strings.HasSuffix(path, suffix) {
 			return true

@@ -23,6 +23,11 @@ import (
 
 func registerTKUserRoutes(authenticated, user *gin.RouterGroup, h *handler.Handlers) {
 	user.POST("/onboarding-tour-completed", h.User.MarkOnboardingTourSeen)
+	emailVerify := user.Group("/email-verification")
+	{
+		emailVerify.POST("/send-code", h.User.SendUserEmailVerificationCode)
+		emailVerify.POST("/confirm", h.User.ConfirmUserEmailVerification)
+	}
 	if h.MePricingCatalog != nil {
 		authenticated.GET("/me/pricing-catalog", h.MePricingCatalog.Get)
 	}

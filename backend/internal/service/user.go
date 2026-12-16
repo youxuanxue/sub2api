@@ -77,6 +77,13 @@ type User struct {
 	// Default true (visible whenever global affiliate_enabled is on; toggle off for enterprise ToB accounts).
 	AffiliateEnabled bool
 
+	// EmailVerificationRequired gates API gateway calls until EmailVerifiedAt is non-nil
+	// (users.email_verification_required). Default false so existing active users are unaffected.
+	EmailVerificationRequired bool
+
+	// EmailVerifiedAt records when the user verified email ownership (users.email_verified_at).
+	EmailVerifiedAt *time.Time
+
 	// UserGroupRPMOverride 来自 auth cache snapshot 的 (user, group) RPM 覆盖值。
 	// nil = 该 API Key 对应的 (user, group) 无 override；非 nil 时 checkRPM 直接使用，
 	// 避免每请求查 DB。字段不持久化到数据库。

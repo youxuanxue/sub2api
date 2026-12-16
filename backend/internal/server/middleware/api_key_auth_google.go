@@ -122,6 +122,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			abortWithGoogleError(c, 401, "User account is not active")
 			return
 		}
+		if abortIfUserEmailVerificationRequiredGoogle(c, apiKey) {
+			return
+		}
 
 		// Same exhausted-quota early exit as the main middleware: identical
 		// decision (shared apiKeyQuotaRejected predicate, same skipBilling

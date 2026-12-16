@@ -194,6 +194,35 @@ export async function getMyPlatformQuotas(): Promise<PlatformQuotasResponse> {
   return data
 }
 
+export interface SendAccountEmailVerificationResponse {
+  message: string
+  email: string
+  countdown: number
+}
+
+export async function sendAccountEmailVerificationCode(
+  email?: string
+): Promise<SendAccountEmailVerificationResponse> {
+  const payload = email && email.trim() ? { email: email.trim() } : {}
+  const { data } = await apiClient.post<SendAccountEmailVerificationResponse>(
+    '/user/email-verification/send-code',
+    payload
+  )
+  return data
+}
+
+export async function confirmAccountEmailVerification(payload: {
+  code: string
+  email?: string
+}): Promise<User> {
+  const body: { code: string; email?: string } = { code: payload.code.trim() }
+  if (payload.email && payload.email.trim()) {
+    body.email = payload.email.trim()
+  }
+  const { data } = await apiClient.post<User>('/user/email-verification/confirm', body)
+  return data
+}
+
 export const userAPI = {
   getProfile,
   updateProfile,
@@ -210,6 +239,8 @@ export const userAPI = {
   getAffiliateDetail,
   transferAffiliateQuota,
   getMyPlatformQuotas,
+  sendAccountEmailVerificationCode,
+  confirmAccountEmailVerification,
 }
 
 export default userAPI

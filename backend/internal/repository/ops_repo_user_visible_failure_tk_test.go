@@ -155,4 +155,16 @@ func TestCountUserVisibleFailures_ClientScopeQueryIncludesQuota429Exclusion(t *t
 
 	where, _, _ := buildUserVisibleFailureWhere(filter, "client", 1)
 	require.True(t, strings.Contains(where, "额度已用完|5小时限额已用完|日限额已用完|7天限额已用完|quota exhausted"))
+	require.True(t, strings.Contains(where, opsClientEmailVerificationRequiredSQL))
+}
+
+func TestIsClientEmailVerificationRequired403_ExcludesOnlyLocalVerificationGate(t *testing.T) {
+	require.True(t, isClientEmailVerificationRequired403(403, nil, "", service.UserEmailVerificationRequiredMessage))
+	require.True(t, isClientEmailVerificationRequired403(403, nil, "", "[repeated x42 in the preceding 60s] "+service.UserEmailVerificationRequiredMessage))
+
+	up403 := 403
+	require.False(t, isClientEmailVerificationRequired403(403, &up403, "", service.UserEmailVerificationRequiredMessage))
+	require.False(t, isClientEmailVerificationRequired403(403, nil, "upstream forbidden", service.UserEmailVerificationRequiredMessage))
+	require.False(t, isClientEmailVerificationRequired403(403, nil, "", "Insufficient account balance"))
+	require.False(t, isClientEmailVerificationRequired403(401, nil, "", service.UserEmailVerificationRequiredMessage))
 }

@@ -35,6 +35,9 @@ func UserFromServiceShallow(u *service.User) *User {
 		RPMLimit:                   u.RPMLimit,
 		TrustReportEnabled:         u.TrustReportEnabled,
 		AffiliateEnabled:           u.AffiliateEnabled,
+		EmailVerificationRequired:  u.EmailVerificationRequired,
+		EmailVerified:              u.IsEmailVerified(),
+		EmailVerifiedAt:            u.EmailVerifiedAt,
 		DeletedAt:                  u.DeletedAt,
 	}
 }

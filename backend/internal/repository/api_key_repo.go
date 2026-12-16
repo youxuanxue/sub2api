@@ -188,6 +188,8 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				user.FieldLastActiveAt,
 				user.FieldRpmLimit,
 				user.FieldQaCaptureEnabled,
+				user.FieldEmailVerificationRequired,
+				user.FieldEmailVerifiedAt,
 			)
 			q.WithAllowedGroups(func(gq *dbent.GroupQuery) {
 				gq.Select(group.FieldID)
@@ -1008,6 +1010,8 @@ func userEntityToService(u *dbent.User) *service.User {
 		QACaptureEnabled:           u.QaCaptureEnabled,
 		TrustReportEnabled:         u.TrustReportEnabled,
 		AffiliateEnabled:           u.AffiliateEnabled,
+		EmailVerificationRequired:  u.EmailVerificationRequired,
+		EmailVerifiedAt:            u.EmailVerifiedAt,
 		CreatedAt:                  u.CreatedAt,
 		UpdatedAt:                  u.UpdatedAt,
 		DeletedAt:                  u.DeletedAt,

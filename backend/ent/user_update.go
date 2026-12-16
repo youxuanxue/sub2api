@@ -522,6 +522,40 @@ func (_u *UserUpdate) SetNillableAffiliateEnabled(v *bool) *UserUpdate {
 	return _u
 }
 
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (_u *UserUpdate) SetEmailVerificationRequired(v bool) *UserUpdate {
+	_u.mutation.SetEmailVerificationRequired(v)
+	return _u
+}
+
+// SetNillableEmailVerificationRequired sets the "email_verification_required" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableEmailVerificationRequired(v *bool) *UserUpdate {
+	if v != nil {
+		_u.SetEmailVerificationRequired(*v)
+	}
+	return _u
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (_u *UserUpdate) SetEmailVerifiedAt(v time.Time) *UserUpdate {
+	_u.mutation.SetEmailVerifiedAt(v)
+	return _u
+}
+
+// SetNillableEmailVerifiedAt sets the "email_verified_at" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableEmailVerifiedAt(v *time.Time) *UserUpdate {
+	if v != nil {
+		_u.SetEmailVerifiedAt(*v)
+	}
+	return _u
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (_u *UserUpdate) ClearEmailVerifiedAt() *UserUpdate {
+	_u.mutation.ClearEmailVerifiedAt()
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdate) AddAPIKeyIDs(ids ...int64) *UserUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1209,6 +1243,15 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AffiliateEnabled(); ok {
 		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.EmailVerificationRequired(); ok {
+		_spec.SetField(user.FieldEmailVerificationRequired, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.EmailVerifiedAt(); ok {
+		_spec.SetField(user.FieldEmailVerifiedAt, field.TypeTime, value)
+	}
+	if _u.mutation.EmailVerifiedAtCleared() {
+		_spec.ClearField(user.FieldEmailVerifiedAt, field.TypeTime)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -2309,6 +2352,40 @@ func (_u *UserUpdateOne) SetNillableAffiliateEnabled(v *bool) *UserUpdateOne {
 	return _u
 }
 
+// SetEmailVerificationRequired sets the "email_verification_required" field.
+func (_u *UserUpdateOne) SetEmailVerificationRequired(v bool) *UserUpdateOne {
+	_u.mutation.SetEmailVerificationRequired(v)
+	return _u
+}
+
+// SetNillableEmailVerificationRequired sets the "email_verification_required" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableEmailVerificationRequired(v *bool) *UserUpdateOne {
+	if v != nil {
+		_u.SetEmailVerificationRequired(*v)
+	}
+	return _u
+}
+
+// SetEmailVerifiedAt sets the "email_verified_at" field.
+func (_u *UserUpdateOne) SetEmailVerifiedAt(v time.Time) *UserUpdateOne {
+	_u.mutation.SetEmailVerifiedAt(v)
+	return _u
+}
+
+// SetNillableEmailVerifiedAt sets the "email_verified_at" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableEmailVerifiedAt(v *time.Time) *UserUpdateOne {
+	if v != nil {
+		_u.SetEmailVerifiedAt(*v)
+	}
+	return _u
+}
+
+// ClearEmailVerifiedAt clears the value of the "email_verified_at" field.
+func (_u *UserUpdateOne) ClearEmailVerifiedAt() *UserUpdateOne {
+	_u.mutation.ClearEmailVerifiedAt()
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *UserUpdateOne) AddAPIKeyIDs(ids ...int64) *UserUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -3026,6 +3103,15 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if value, ok := _u.mutation.AffiliateEnabled(); ok {
 		_spec.SetField(user.FieldAffiliateEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.EmailVerificationRequired(); ok {
+		_spec.SetField(user.FieldEmailVerificationRequired, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.EmailVerifiedAt(); ok {
+		_spec.SetField(user.FieldEmailVerifiedAt, field.TypeTime, value)
+	}
+	if _u.mutation.EmailVerifiedAtCleared() {
+		_spec.ClearField(user.FieldEmailVerifiedAt, field.TypeTime)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

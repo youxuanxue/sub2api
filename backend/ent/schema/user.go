@@ -148,6 +148,15 @@ func (User) Fields() []ent.Field {
 		// (visible whenever global affiliate_enabled is on; toggle off for enterprise ToB accounts).
 		field.Bool("affiliate_enabled").
 			Default(true),
+
+		// TK: per-user Email Verification gate (代开号/要求客户验证邮箱后才解锁网关 API 调用).
+		// Default false so existing active B2B customers are 100% unaffected.
+		field.Bool("email_verification_required").
+			Default(false),
+		field.Time("email_verified_at").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
 	}
 }
 

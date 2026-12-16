@@ -2,6 +2,7 @@
     <TablePageLayout>
       <template #filters>
         <div class="flex flex-col gap-3">
+          <EmailVerificationGateBanner />
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-3">
               <SearchInput
@@ -1336,6 +1337,7 @@ const route = useRoute()
 const router = useRouter()
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import EmailVerificationGateBanner from '@/components/user/EmailVerificationGateBanner.vue'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import KeyUsageTrendDialog from '@/components/keys/KeyUsageTrendDialog.vue'
 	import DataTable from '@/components/common/DataTable.vue'

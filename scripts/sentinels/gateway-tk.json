@@ -12016,9 +12016,11 @@
     {
       "path": "backend/internal/service/api_key_auth_cache_impl.go",
       "must_contain": [
-        "apiKeyAuthSnapshotVersion = 30",
+        "apiKeyAuthSnapshotVersion = 31",
         "apiKey.QuotaNotifyEnabled",
         "snapshot.QuotaNotifyEnabled",
+        "apiKey.User.EmailVerificationRequired",
+        "snapshot.User.EmailVerificationRequired",
         "apiKey.Group.ForceOpenAIUltrafast",
         "snapshot.Group.ForceOpenAIUltrafast",
         "apiKey.Group.StickyRoutingMode",
@@ -21836,6 +21838,62 @@
         "parent_acc.deleted_at IS NULL"
       ],
       "rationale": "Companion SQL sort builder for effective account expiration (accounts.expires_at -> credentials.subscription_expires_at -> parent credentials.subscription_expires_at) with silent jsonpath parsing and NULLS LAST for both ASC and DESC."
+    },
+    {
+      "path": "backend/internal/server/middleware/api_key_auth_tk_email_verify.go",
+      "must_contain": [
+        "func abortIfUserEmailVerificationRequired(",
+        "func abortIfUserEmailVerificationRequiredGoogle(",
+        "apiKey.User.NeedsEmailVerificationGate()"
+      ],
+      "rationale": "Gateway API key auth (OpenAI/Anthropic and Gemini /v1beta) must enforce the per-user email verification gate (403 EMAIL_VERIFICATION_REQUIRED) when email_verification_required=true and email_verified_at IS NULL."
+    },
+    {
+      "path": "backend/internal/server/middleware/api_key_auth.go",
+      "must_contain": [
+        "if abortIfUserEmailVerificationRequired(c, apiKey) {"
+      ],
+      "rationale": "Primary API key auth middleware must invoke the companion email verification gate before admitting traffic."
+    },
+    {
+      "path": "backend/internal/server/middleware/api_key_auth_google.go",
+      "must_contain": [
+        "if abortIfUserEmailVerificationRequiredGoogle(c, apiKey) {"
+      ],
+      "rationale": "Google/Gemini API key auth middleware must invoke the companion email verification gate so /v1beta cannot bypass email verification."
+    },
+    {
+      "path": "backend/internal/server/middleware/backend_mode_guard.go",
+      "must_contain": [
+        "\"/auth/verify-email-link\""
+      ],
+      "rationale": "1-click signed email verification links must remain reachable even when backend_mode_enabled=true on enterprise ToB deployments."
+    },
+    {
+      "path": "backend/internal/repository/ops_repo_user_visible_failure_tk.go",
+      "must_contain": [
+        "opsClientEmailVerificationRequiredSQL",
+        "isClientEmailVerificationRequired403"
+      ],
+      "rationale": "Exclude local 403 EMAIL_VERIFICATION_REQUIRED policy rejections from client_visible_failure_count so unverified customers testing their API keys do not trigger P1 Feishu alerts."
+    },
+    {
+      "path": "backend/internal/service/user_email_verification_tk.go",
+      "must_contain": [
+        "func SignUserEmailVerifyToken(",
+        "func ParseUserEmailVerifyToken(",
+        "func (s *AuthService) VerifyUserEmailBySignedToken(",
+        "func (s *AuthService) ConfirmUserAccountEmailVerificationCode("
+      ],
+      "rationale": "Preserve 1-click HMAC-SHA256 email verification token signing/validation and 6-digit console OTP verification with immediate detached auth-cache invalidation."
+    },
+    {
+      "path": "backend/internal/service/admin_user_tk_email_verify.go",
+      "must_contain": [
+        "func (s *adminServiceImpl) SendUserEmailVerification(",
+        "func (s *adminServiceImpl) MarkUserEmailVerified("
+      ],
+      "rationale": "Preserve Admin User Management 1-click email verification send and manual mark-verified overrides."
     }
   ]
 }

@@ -74,13 +74,19 @@ type TKAuthServiceColdStartReady struct{}
 // build the underlying service, attach setter-injected deps, return.
 func ProvideTKAuthServiceColdStart(
 	auth *AuthService,
+	adminSvc AdminService,
 	api *APIKeyService,
+	emailSvc *EmailService,
 	settings *SettingService,
 	signupBonusIPCounter SignupBonusIPCounter,
 ) TKAuthServiceColdStartReady {
 	if auth != nil {
 		auth.SetTrialKeyIssuer(NewTrialKeyIssuer(api, settings))
 		auth.SetSignupBonusIPCounter(signupBonusIPCounter)
+		auth.SetAuthCacheInvalidator(api)
+	}
+	if setter, ok := adminSvc.(interface{ SetEmailService(*EmailService) }); ok {
+		setter.SetEmailService(emailSvc)
 	}
 	return TKAuthServiceColdStartReady{}
 }

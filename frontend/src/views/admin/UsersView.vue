@@ -294,7 +294,7 @@
           @sort="handleSort"
           @update:selected-keys="handleSelectedKeysUpdate"
         >
-          <template #cell-email="{ value }">
+          <template #cell-email="{ value, row }">
             <div class="flex items-center gap-2">
               <div
                 class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30"
@@ -303,7 +303,28 @@
                   {{ value.charAt(0).toUpperCase() }}
                 </span>
               </div>
-              <span class="min-w-0 [overflow-wrap:anywhere] font-medium text-gray-900 dark:text-white">{{ value }}</span>
+              <div class="min-w-0 flex flex-col items-start gap-0.5">
+                <span class="min-w-0 [overflow-wrap:anywhere] font-medium text-gray-900 dark:text-white">{{ value }}</span>
+                <span
+                  v-if="row.role !== 'admin' && row.email_verified"
+                  data-testid="user-email-verified-badge"
+                  :title="row.email_verified_at ? t('admin.users.emailVerify.verifiedAtTip', { time: formatDateTime(row.email_verified_at) }) : undefined"
+                  class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                >
+                  <Icon name="checkCircle" size="xs" class="h-3 w-3" />
+                  {{ t('admin.users.emailVerify.badgeVerified') }}
+                </span>
+                <button
+                  v-else-if="row.role !== 'admin' && row.email_verification_required && !row.email_verified"
+                  type="button"
+                  data-testid="user-email-pending-badge"
+                  class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-200/80 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                  @click.stop="handleEmailVerify(row)"
+                >
+                  <Icon name="lock" size="xs" class="h-3 w-3" />
+                  {{ t('admin.users.emailVerify.badgePending') }}
+                </button>
+              </div>
             </div>
           </template>
 
@@ -622,6 +643,29 @@
                 <span class="text-xs">{{ t('common.edit') }}</span>
               </button>
 
+              <!-- Verify Email Button (not for admin, shown whenever not yet verified) -->
+              <button
+                v-if="row.role !== 'admin' && !row.email_verified"
+                type="button"
+                data-testid="user-verify-email-action"
+                @click="handleEmailVerify(row)"
+                :class="[
+                  'flex flex-col items-center gap-0.5 rounded-lg p-1.5 transition-colors',
+                  row.email_verification_required
+                    ? 'text-amber-600 hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-900/20'
+                    : 'text-gray-500 hover:bg-teal-50 hover:text-teal-600 dark:hover:bg-teal-900/20 dark:hover:text-teal-400'
+                ]"
+              >
+                <Icon name="mail" size="sm" />
+                <span class="whitespace-nowrap text-xs">
+                  {{
+                    row.email_verification_required
+                      ? t('admin.users.emailVerify.resendAction')
+                      : t('admin.users.emailVerify.verifyAction')
+                  }}
+                </span>
+              </button>
+
               <!-- Toggle Status Button (not for admin) -->
               <button
                 v-if="row.role !== 'admin'"
@@ -702,6 +746,16 @@
               >
                 <Icon name="users" size="sm" class="text-gray-400" :stroke-width="2" />
                 {{ t('admin.users.groups') }}
+              </button>
+
+              <!-- Email Verification Gate (non-admin) -->
+              <button
+                v-if="user.role !== 'admin'"
+                @click="handleEmailVerify(user); closeActionMenu()"
+                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+              >
+                <Icon name="mail" size="sm" class="text-teal-500" :stroke-width="2" />
+                {{ t('admin.users.emailVerify.menuAction') }}
               </button>
 
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
@@ -785,6 +839,13 @@
     <UserCreateModal v-if="lazyMount('create', showCreateModal)" :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <InviteTrialModal v-if="lazyMount('invite', showInviteTrialModal)" :show="showInviteTrialModal" :seed="inviteSeed" @close="showInviteTrialModal = false" @success="loadUsers" />
     <UserEditModal v-if="lazyMount('edit', showEditModal)" :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
+    <UserEmailVerifyModal
+      v-if="lazyMount('emailVerify', showEmailVerifyModal)"
+      :show="showEmailVerifyModal"
+      :user="emailVerifyUser"
+      @close="closeEmailVerifyModal"
+      @success="loadUsers"
+    />
     <BulkEditUserModal
       :show="showBulkEditModal"
       :selected-ids="selectedIds"
@@ -843,6 +904,7 @@ import { STATUS_ACTIVE, STATUS_DISABLED } from '@/constants/channel'
 import UserCreateModal from '@/components/admin/user/UserCreateModal.vue'
 import InviteTrialModal from '@/components/admin/user/InviteTrialModal.vue'
 import UserEditModal from '@/components/admin/user/UserEditModal.vue'
+import UserEmailVerifyModal from '@/components/admin/user/UserEmailVerifyModal.vue'
 import BulkEditUserModal from '@/components/admin/user/BulkEditUserModal.vue'
 import UserPlatformQuotaModal from '@/components/admin/user/UserPlatformQuotaModal.vue'
 import UserApiKeysModal from '@/components/admin/user/UserApiKeysModal.vue'
@@ -1374,7 +1436,19 @@ const bulkDeleting = ref(false)
 const showApiKeysModal = ref(false)
 const showAttributesModal = ref(false)
 const showPlatformQuotaModal = ref(false)
+const showEmailVerifyModal = ref(false)
 const editingUser = ref<AdminUser | null>(null)
+const emailVerifyUser = ref<AdminUser | null>(null)
+
+const handleEmailVerify = (user: AdminUser) => {
+  emailVerifyUser.value = user
+  showEmailVerifyModal.value = true
+}
+
+const closeEmailVerifyModal = () => {
+  showEmailVerifyModal.value = false
+  emailVerifyUser.value = null
+}
 
 // Lazy-mount latch for action-triggered modals: a modal mounts the first time its show flag
 // goes true and then stays mounted, keeping first paint free of every modal's setup() while

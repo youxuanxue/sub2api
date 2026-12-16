@@ -90,6 +90,52 @@
         </label>
         <p class="input-hint">{{ t('admin.users.form.trustReportEnabledHint') }}</p>
       </div>
+      <div v-if="form.role !== 'admin'" class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-dark-600 dark:bg-dark-800/50 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input
+              v-model="form.email_verification_required"
+              type="checkbox"
+              class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              data-test="email-verification-required"
+            />
+            <span class="input-label mb-0">{{ t('admin.users.form.emailVerificationRequired') }}</span>
+          </label>
+          <div class="flex items-center gap-2">
+            <span
+              v-if="localEmailVerified"
+              class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+              data-test="edit-email-verified-badge"
+            >
+              <Icon name="checkCircle" size="xs" />
+              {{ t('admin.users.emailVerify.badgeVerified') }}
+            </span>
+            <span
+              v-else-if="form.email_verification_required"
+              class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+              data-test="edit-email-pending-badge"
+            >
+              <Icon name="lock" size="xs" />
+              {{ t('admin.users.emailVerify.badgePending') }}
+            </span>
+            <button
+              v-if="!localEmailVerified"
+              type="button"
+              data-testid="edit-user-mark-verified-btn"
+              :disabled="markingVerified || submitting"
+              class="btn btn-secondary btn-sm text-xs py-1 px-2.5"
+              @click="handleQuickMarkVerified"
+            >
+              {{
+                markingVerified
+                  ? t('admin.users.emailVerify.markingBtn')
+                  : t('admin.users.emailVerify.quickMarkVerified')
+              }}
+            </button>
+          </div>
+        </div>
+        <p class="input-hint">{{ t('admin.users.form.emailVerificationRequiredHint') }}</p>
+      </div>
       <div>
         <label class="flex items-center gap-2 cursor-pointer">
           <input
@@ -136,19 +182,35 @@ const props = defineProps<{ show: boolean, user: AdminUser | null }>()
 const emit = defineEmits(['close', 'success'])
 const { t } = useI18n(); const appStore = useAppStore(); const { copyToClipboard } = useClipboard()
 
-const submitting = ref(false); const passwordCopied = ref(false)
+const submitting = ref(false); const passwordCopied = ref(false); const markingVerified = ref(false); const localEmailVerified = ref(false)
 const roleOptions = computed(() => [
   { value: 'user', label: t('admin.users.roles.user') },
   { value: 'admin', label: t('admin.users.roles.admin') }
 ])
-const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', concurrency: 1, rpm_limit: 0, qa_capture_enabled: true, trust_report_enabled: true, affiliate_enabled: true, customAttributes: {} as UserAttributeValuesMap })
+const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', concurrency: 1, rpm_limit: 0, qa_capture_enabled: true, trust_report_enabled: true, affiliate_enabled: true, email_verification_required: false, customAttributes: {} as UserAttributeValuesMap })
 
 watch(() => props.user, (u) => {
   if (u) {
-    Object.assign(form, { email: u.email, password: '', username: u.username || '', notes: u.notes || '', role: u.role || 'user', concurrency: u.concurrency, rpm_limit: u.rpm_limit ?? 0, qa_capture_enabled: u.qa_capture_enabled !== false, trust_report_enabled: u.trust_report_enabled !== false, affiliate_enabled: u.affiliate_enabled !== false, customAttributes: {} })
+    Object.assign(form, { email: u.email, password: '', username: u.username || '', notes: u.notes || '', role: u.role || 'user', concurrency: u.concurrency, rpm_limit: u.rpm_limit ?? 0, qa_capture_enabled: u.qa_capture_enabled !== false, trust_report_enabled: u.trust_report_enabled !== false, affiliate_enabled: u.affiliate_enabled !== false, email_verification_required: u.email_verification_required === true, customAttributes: {} })
+    localEmailVerified.value = u.email_verified === true
     passwordCopied.value = false
   }
 }, { immediate: true })
+
+const handleQuickMarkVerified = async () => {
+  if (!props.user || markingVerified.value) return
+  markingVerified.value = true
+  try {
+    await adminAPI.users.markEmailVerified(props.user.id)
+    localEmailVerified.value = true
+    appStore.showSuccess(t('admin.users.emailVerify.markVerifiedSuccess'))
+    emit('success')
+  } catch (e: any) {
+    appStore.showError(e?.message || t('admin.users.failedToUpdate'))
+  } finally {
+    markingVerified.value = false
+  }
+}
 
 const generatePassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%^&*'
@@ -176,7 +238,7 @@ const handleUpdateUser = async () => {
   const userId = props.user.id
   submitting.value = true
   try {
-    const data: any = { email: form.email, username: form.username, notes: form.notes, role: form.role, concurrency: form.concurrency, rpm_limit: form.rpm_limit, qa_capture_enabled: form.qa_capture_enabled, trust_report_enabled: form.trust_report_enabled, affiliate_enabled: form.affiliate_enabled }
+    const data: any = { email: form.email, username: form.username, notes: form.notes, role: form.role, concurrency: form.concurrency, rpm_limit: form.rpm_limit, qa_capture_enabled: form.qa_capture_enabled, trust_report_enabled: form.trust_report_enabled, affiliate_enabled: form.affiliate_enabled, email_verification_required: form.role !== 'admin' ? form.email_verification_required : false }
     if (form.password.trim()) data.password = form.password.trim()
     // 提升为管理员属敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 验证并重试
     await stepUp.run(() => adminAPI.users.update(userId, data))

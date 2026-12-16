@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 30 // v30: carry per-API-key quota notification settings
+const apiKeyAuthSnapshotVersion = 31 // v31: carry per-user email verification gate fields
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -373,6 +373,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			TotalRecharged:             apiKey.User.TotalRecharged,
 			RPMLimit:                   apiKey.User.RPMLimit,
 			QACaptureEnabled:           apiKey.User.QACaptureEnabled,
+			EmailVerificationRequired:  apiKey.User.EmailVerificationRequired,
+			EmailVerifiedAt:            apiKey.User.EmailVerifiedAt,
 		},
 	}
 
@@ -497,6 +499,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			TotalRecharged:              snapshot.User.TotalRecharged,
 			RPMLimit:                    snapshot.User.RPMLimit,
 			QACaptureEnabled:            snapshot.User.QACaptureEnabled,
+			EmailVerificationRequired:   snapshot.User.EmailVerificationRequired,
+			EmailVerifiedAt:             snapshot.User.EmailVerifiedAt,
 			UserGroupRPMOverride:        snapshot.User.UserGroupRPMOverride,
 			UserGroupRPMOverrideGroupID: snapshot.User.UserGroupRPMOverrideGroupID,
 		},

@@ -188,6 +188,20 @@
         "registerTKModelLaunchEmailAdminRoutes(admin, h, settingService)"
       ],
       "rationale": "Admin router must wire the companion Model Launch Email Studio endpoints (/api/v1/admin/model-launch-emails/*); dropping this single call compiles cleanly while silently disabling the admin email studio."
+    },
+    {
+      "path": "backend/internal/server/routes/admin.go",
+      "must_contain": [
+        "registerTKUserEmailVerificationRoutes(users, h)"
+      ],
+      "rationale": "Admin user management router must wire /api/v1/admin/users/:id/email-verification/* companion routes."
+    },
+    {
+      "path": "backend/internal/server/routes/auth.go",
+      "must_contain": [
+        "registerTKAuthEmailVerifyRoutes(auth, h, rateLimiter)"
+      ],
+      "rationale": "Public auth router must wire 1-click signed email verification routes (/api/v1/auth/verify-email-link)."
     }
   ]
 }

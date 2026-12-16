@@ -39,6 +39,10 @@ type User struct {
 	TrustReportEnabled bool `json:"trust_report_enabled"`
 	// AffiliateEnabled 控制该客户控制台内是否展示「邀请返利」菜单与页面（默认 true，企业/ToB 客户可单独关闭）。
 	AffiliateEnabled bool `json:"affiliate_enabled"`
+	// EmailVerificationRequired 为 true 且 EmailVerified 为 false 时，客户需先完成邮箱验证才可调用网关 API。
+	EmailVerificationRequired bool       `json:"email_verification_required"`
+	EmailVerified             bool       `json:"email_verified"`
+	EmailVerifiedAt           *time.Time `json:"email_verified_at,omitempty"`
 
 	APIKeys       []APIKey           `json:"api_keys,omitempty"`
 	Subscriptions []UserSubscription `json:"subscriptions,omitempty"`
@@ -61,6 +65,9 @@ type AdminUser struct {
 	// Admin-only; when false, gateway QA middleware skips capture for this user
 	// even if site-wide qa_capture.enabled is on.
 	QACaptureEnabled bool `json:"qa_capture_enabled"`
+	// VerificationEmailSent / VerificationEmailError report optional post-create / send email delivery outcome to Admin UI.
+	VerificationEmailSent  *bool  `json:"verification_email_sent,omitempty"`
+	VerificationEmailError string `json:"verification_email_error,omitempty"`
 }
 
 type APIKey struct {

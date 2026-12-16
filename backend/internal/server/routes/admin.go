@@ -364,6 +364,7 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 		// TK: Invite-to-Trial — one-step batch provisioning + 试用方案 presets.
 		registerTKInviteTrialRoutes(users, h)
+		registerTKUserEmailVerificationRoutes(users, h)
 	}
 }
 

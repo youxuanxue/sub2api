@@ -59,7 +59,25 @@ export default {
     viewUsage: 'View Usage',
     checkDetailedLogs: 'Check detailed usage logs',
     redeemCode: 'Redeem Code',
-    addBalanceWithCode: 'Add balance with a code'
+    addBalanceWithCode: 'Add balance with a code',
+    emailVerifyGate: {
+      title: 'Verify Your Email to Unlock API Access',
+      description: 'Your account requires email verification before calling gateway APIs (HTTP 403 until verified). Click the 1-click activation link in your verification email, or request a 6-digit code below to unlock immediately.',
+      placeholderHint: 'Your account currently uses an internal placeholder email. Enter your real email address below to receive a verification code and activate access:',
+      currentEmailLabel: 'Verification Email',
+      changeEmailBtn: 'Change Email',
+      emailPlaceholder: 'Enter your real email address',
+      sendCodeBtn: 'Send Code',
+      resendCountdown: 'Resend in {seconds}s',
+      sendingBtn: 'Sending...',
+      codePlaceholder: '6-digit code',
+      confirmBtn: 'Verify & Unlock Account',
+      confirmingBtn: 'Verifying...',
+      codeSentSuccess: 'Verification email (with 1-click link & 6-digit code) sent to {email}',
+      verifySuccess: 'Email verified! Your account and API access are now unlocked.',
+      invalidEmail: 'Please enter a valid real email address',
+      invalidCode: 'Please enter the 6-digit verification code'
+    }
   },
 
   // Groups (shared)

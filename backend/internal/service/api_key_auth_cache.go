@@ -68,6 +68,11 @@ type APIKeyAuthUserSnapshot struct {
 	// Default true. Must travel with the auth snapshot so CaptureFromContext needs no DB round-trip.
 	QACaptureEnabled bool `json:"qa_capture_enabled"`
 
+	// EmailVerificationRequired and EmailVerifiedAt gate gateway API calls until the
+	// customer completes email verification. Carried on the snapshot for zero DB round-trips.
+	EmailVerificationRequired bool       `json:"email_verification_required,omitempty"`
+	EmailVerifiedAt           *time.Time `json:"email_verified_at,omitempty"`
+
 	// UserGroupRPMOverride 该 API Key 对应的 (user, group) 专属 RPM 覆盖值。
 	// nil = 无 override（回退到 group/user 级）；0 = 不限流；>0 = 专属上限。
 	UserGroupRPMOverride *int `json:"user_group_rpm_override,omitempty"`

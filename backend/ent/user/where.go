@@ -205,6 +205,16 @@ func AffiliateEnabled(v bool) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldAffiliateEnabled, v))
 }
 
+// EmailVerificationRequired applies equality check predicate on the "email_verification_required" field. It's identical to EmailVerificationRequiredEQ.
+func EmailVerificationRequired(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldEmailVerificationRequired, v))
+}
+
+// EmailVerifiedAt applies equality check predicate on the "email_verified_at" field. It's identical to EmailVerifiedAtEQ.
+func EmailVerifiedAt(v time.Time) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldEmailVerifiedAt, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreatedAt, v))
@@ -1513,6 +1523,66 @@ func AffiliateEnabledEQ(v bool) predicate.User {
 // AffiliateEnabledNEQ applies the NEQ predicate on the "affiliate_enabled" field.
 func AffiliateEnabledNEQ(v bool) predicate.User {
 	return predicate.User(sql.FieldNEQ(FieldAffiliateEnabled, v))
+}
+
+// EmailVerificationRequiredEQ applies the EQ predicate on the "email_verification_required" field.
+func EmailVerificationRequiredEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldEmailVerificationRequired, v))
+}
+
+// EmailVerificationRequiredNEQ applies the NEQ predicate on the "email_verification_required" field.
+func EmailVerificationRequiredNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldEmailVerificationRequired, v))
+}
+
+// EmailVerifiedAtEQ applies the EQ predicate on the "email_verified_at" field.
+func EmailVerifiedAtEQ(v time.Time) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtNEQ applies the NEQ predicate on the "email_verified_at" field.
+func EmailVerifiedAtNEQ(v time.Time) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtIn applies the In predicate on the "email_verified_at" field.
+func EmailVerifiedAtIn(vs ...time.Time) predicate.User {
+	return predicate.User(sql.FieldIn(FieldEmailVerifiedAt, vs...))
+}
+
+// EmailVerifiedAtNotIn applies the NotIn predicate on the "email_verified_at" field.
+func EmailVerifiedAtNotIn(vs ...time.Time) predicate.User {
+	return predicate.User(sql.FieldNotIn(FieldEmailVerifiedAt, vs...))
+}
+
+// EmailVerifiedAtGT applies the GT predicate on the "email_verified_at" field.
+func EmailVerifiedAtGT(v time.Time) predicate.User {
+	return predicate.User(sql.FieldGT(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtGTE applies the GTE predicate on the "email_verified_at" field.
+func EmailVerifiedAtGTE(v time.Time) predicate.User {
+	return predicate.User(sql.FieldGTE(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtLT applies the LT predicate on the "email_verified_at" field.
+func EmailVerifiedAtLT(v time.Time) predicate.User {
+	return predicate.User(sql.FieldLT(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtLTE applies the LTE predicate on the "email_verified_at" field.
+func EmailVerifiedAtLTE(v time.Time) predicate.User {
+	return predicate.User(sql.FieldLTE(FieldEmailVerifiedAt, v))
+}
+
+// EmailVerifiedAtIsNil applies the IsNil predicate on the "email_verified_at" field.
+func EmailVerifiedAtIsNil() predicate.User {
+	return predicate.User(sql.FieldIsNull(FieldEmailVerifiedAt))
+}
+
+// EmailVerifiedAtNotNil applies the NotNil predicate on the "email_verified_at" field.
+func EmailVerifiedAtNotNil() predicate.User {
+	return predicate.User(sql.FieldNotNull(FieldEmailVerifiedAt))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

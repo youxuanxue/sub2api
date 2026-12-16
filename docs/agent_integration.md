@@ -509,6 +509,8 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/users/:id/auth-identities` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/:id/balance` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/users/:id/balance-history` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/users/:id/email-verification/mark-verified` from `backend/internal/server/routes/admin_tk_user_email_verify_routes.go`
+- `POST /api/v1/admin/users/:id/email-verification/send` from `backend/internal/server/routes/admin_tk_user_email_verify_routes.go`
 - `GET /api/v1/admin/users/:id/platform-quotas` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/users/:id/platform-quotas` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/:id/platform-quotas/reset` from `backend/internal/server/routes/admin.go`
@@ -584,6 +586,8 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/auth/send-verify-code` from `backend/internal/server/routes/auth.go`
 - `POST /api/v1/auth/validate-invitation-code` from `backend/internal/server/routes/auth.go`
 - `POST /api/v1/auth/validate-promo-code` from `backend/internal/server/routes/auth.go`
+- `GET /api/v1/auth/verify-email-link` from `backend/internal/server/routes/auth_tk_email_verify.go`
+- `POST /api/v1/auth/verify-email-link` from `backend/internal/server/routes/auth_tk_email_verify.go`
 - `GET /api/v1/channel-monitor-v2/dimensions` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/channel-monitor-v2/errors` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/channel-monitor-v2/matrix` from `backend/internal/server/routes/user.go`
@@ -664,6 +668,8 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/user/aff/transfer` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/user/api-keys/:id/usage/daily` from `backend/internal/server/routes/user.go`
 - `POST /api/v1/user/auth-identities/bind/start` from `backend/internal/server/routes/user.go`
+- `POST /api/v1/user/email-verification/confirm` from `backend/internal/server/routes/user_tk_routes.go`
+- `POST /api/v1/user/email-verification/send-code` from `backend/internal/server/routes/user_tk_routes.go`
 - `GET /api/v1/user/mcp/authorize` from `backend/internal/server/routes/user.go`
 - `POST /api/v1/user/mcp/authorize` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/user/mcp/config` from `backend/internal/server/routes/user.go`
