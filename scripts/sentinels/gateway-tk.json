@@ -21957,6 +21957,68 @@
       "rationale": "Customer-facing Autopilot savings receipt endpoint (GET /api/v1/usage/autopilot-savings) and per-row UsageLog Autopilot trajectory/savings enrichment without leaking internal supplier UpstreamModel."
     },
     {
+      "path": "backend/internal/repository/user_repo.go",
+      "must_contain": [
+        "q = applyUserTierFilter(q, filters.Tier, time.Now().UTC())"
+      ],
+      "rationale": "ListWithFilters must apply the TokenKey 3-tier user partition filter before pagination count and row fetch."
+    },
+    {
+      "path": "backend/internal/repository/user_repo_tk_tier.go",
+      "must_contain": [
+        "func writeIsValuedUserExpr(",
+        "func applyUserTierFilter(",
+        "func (r *userRepository) CountUsersByTier(",
+        "func (r *userRepository) BatchUpdateUserStatus("
+      ],
+      "rationale": "SSOT SQL owner for the mathematical 3-tier user partition (active_paid, trial_watch, dormant), single-pass COUNT(*) FILTER tier-counts query, and transactional non-admin bulk status update with MCP grant revocation."
+    },
+    {
+      "path": "backend/internal/service/admin_user_tk_tier.go",
+      "must_contain": [
+        "func (s *adminServiceImpl) GetUserTierCounts(",
+        "func (s *adminServiceImpl) BulkUpdateUserStatus("
+      ],
+      "rationale": "Admin service owner for user tier badge counts and 1-click bulk status update with detached auth/billing cache invalidation."
+    },
+    {
+      "path": "backend/internal/handler/admin/user_handler_tk_tier.go",
+      "must_contain": [
+        "func (h *UserHandler) GetTierCounts(",
+        "func (h *UserHandler) BulkUpdateStatus("
+      ],
+      "rationale": "Admin HTTP handler owner for GET /api/v1/admin/users/tier-counts and POST /api/v1/admin/users/bulk-status."
+    },
+    {
+      "path": "backend/internal/service/nonstream_client_disconnect.go",
+      "code_only": true,
+      "must_contain": [
+        "func WithNonStreamDisconnectDrain(",
+        "func NonStreamDisconnectDrainFromContext(",
+        "func (d *NonStreamDisconnectDrain) DisconnectedAt("
+      ],
+      "rationale": "Bounded non-stream client-disconnect drain policy owner so in-flight non-streaming upstream requests settle and record usage billing instead of losing charges when downstream clients disconnect."
+    },
+    {
+      "path": "backend/internal/handler/gateway_nonstream_drain.go",
+      "code_only": true,
+      "must_contain": [
+        "func (h *GatewayHandler) prepareNonStreamDisconnectDrain(",
+        "func (t *nonStreamDrainTracker) markOpsClientClosed(",
+        "service.MarkOpsClientClosedRequest(c)",
+        "markClientClosedForwardRequest(c)",
+        "func logNonStreamDisconnectBilling("
+      ],
+      "rationale": "Non-stream client-disconnect drain handler lifecycle and TokenKey client-closed 499 Ops attribution (preventing false 502/P1 alerts when only the downstream client disconnected)."
+    },
+    {
+      "path": "backend/internal/handler/gateway_nonstream_drain_test.go",
+      "must_contain": [
+        "func TestNonStreamDrainOpsClientClosedAttribution_NoFalse5xxAlerts("
+      ],
+      "rationale": "Regression guard keeping client-closed 499 attribution and zero false 5xx/P1 Ops alerts intact during non-stream disconnect drain."
+    },
+    {
       "path": "backend/internal/pkg/openai/constants.go",
       "must_contain": [
         "//go:embed codex_gpt63_astra.json",

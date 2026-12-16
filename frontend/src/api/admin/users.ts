@@ -85,6 +85,23 @@ export interface AdminSendEmailVerificationResponse {
   email_error?: string
 }
 
+export type AdminUserTier = 'active_paid' | 'trial_watch' | 'dormant' | 'all'
+
+export interface AdminUserTierCounts {
+  all: number
+  active_paid: number
+  trial_watch: number
+  dormant: number
+}
+
+export interface BulkUpdateUserStatusResponse {
+  status: 'active' | 'disabled'
+  requested: number
+  affected: number
+  skipped_admin: number
+  updated_ids: number[]
+}
+
 /**
  * List all users with pagination
  * @param page - Page number (default: 1)
@@ -102,6 +119,7 @@ export async function list(
     search?: string
     group_name?: string         // fuzzy filter by allowed group name
     api_key_group_id?: number   // filter users by the group their API keys are bound to
+    tier?: AdminUserTier
     attributes?: Record<number, string>  // attributeId -> value
     include_subscriptions?: boolean
     sort_by?: string
@@ -120,6 +138,7 @@ export async function list(
     search: filters?.search,
     group_name: filters?.group_name,
     api_key_group_id: filters?.api_key_group_id,
+    tier: filters?.tier,
     include_subscriptions: filters?.include_subscriptions,
     sort_by: filters?.sort_by,
     sort_order: filters?.sort_order
@@ -261,6 +280,56 @@ export async function batchDisable(userIds: number[]): Promise<{ affected: numbe
   const { data } = await apiClient.post<{ affected: number }>('/admin/users/batch-disable', {
     user_ids: userIds
   })
+  return data
+}
+
+/** Fetch live user counts across all 4 tiers under the active filters. */
+export async function getTierCounts(
+  filters?: {
+    status?: 'active' | 'disabled'
+    role?: 'admin' | 'user'
+    search?: string
+    group_name?: string
+    api_key_group_id?: number
+    attributes?: Record<number, string>
+  },
+  options?: {
+    signal?: AbortSignal
+  }
+): Promise<AdminUserTierCounts> {
+  const params: Record<string, any> = {
+    status: filters?.status,
+    role: filters?.role,
+    search: filters?.search,
+    group_name: filters?.group_name,
+    api_key_group_id: filters?.api_key_group_id
+  }
+  if (filters?.attributes) {
+    for (const [attrId, value] of Object.entries(filters.attributes)) {
+      if (value) {
+        params[`attr[${attrId}]`] = value
+      }
+    }
+  }
+  const { data } = await apiClient.get<AdminUserTierCounts>('/admin/users/tier-counts', {
+    params,
+    signal: options?.signal
+  })
+  return data
+}
+
+/** Bulk disable or bulk enable non-admin users in one atomic operation. */
+export async function bulkUpdateStatus(
+  userIds: number[],
+  status: 'active' | 'disabled'
+): Promise<BulkUpdateUserStatusResponse> {
+  const { data } = await apiClient.post<BulkUpdateUserStatusResponse>(
+    '/admin/users/bulk-status',
+    {
+      user_ids: userIds,
+      status
+    }
+  )
   return data
 }
 
@@ -532,6 +601,8 @@ export const usersAPI = {
   markEmailVerified,
   findBlacklistedEmailUsers,
   batchDisable,
+  getTierCounts,
+  bulkUpdateStatus,
   toggleStatus,
   getUserApiKeys,
   getUserUsageStats,

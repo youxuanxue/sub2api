@@ -20,6 +20,11 @@ import (
 
 // User management implementations
 func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, filters UserListFilters, sortBy, sortOrder string) ([]User, int64, error) {
+	normalizedTier, tierErr := NormalizeUserTier(filters.Tier)
+	if tierErr != nil {
+		return nil, 0, tierErr
+	}
+	filters.Tier = normalizedTier
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize, SortBy: sortBy, SortOrder: sortOrder}
 	users, result, err := s.userRepo.ListWithFilters(ctx, params, filters)
 	if err != nil {

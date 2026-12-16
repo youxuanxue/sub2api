@@ -23,6 +23,8 @@ import (
 // or error) and does not fall through to the Anthropic path.
 func (h *GatewayHandler) tkMessagesGeminiPlatform(
 	c *gin.Context,
+	slotCtx context.Context,
+	nonStreamDrain *nonStreamDrainTracker,
 	reqLog *zap.Logger,
 	apiKey *service.APIKey,
 	subject middleware2.AuthSubject,
@@ -186,7 +188,7 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 			}
 		}
 		// 账号槽位/等待计数需要在超时或断开时安全回收
-		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+		accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 
 		tkRecordRoutingLatency(c, routingStart)
 
@@ -219,6 +221,8 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 		}
 		h.gatewayService.TKRecordProtocolOutcome(requestCtx, account, protocolrouter.Plan{}, reqModel, result, err)
 		tkRecordForwardResponseTail(c, forwardStart)
+		nonStreamDrain.noteForward(account, result, err)
+		nonStreamDrain.markOpsClientClosed(c, result, err)
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
 		}
@@ -279,6 +283,7 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 		}
 		setOpsForwardResultContext(c, result.UpstreamModel, reqModel)
 		setOpsClaudeUsageContext(c, result.Usage)
+		logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 
 		// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
 		userAgent := c.GetHeader("User-Agent")

@@ -8,6 +8,8 @@ const {
   listUsers,
   toggleStatus,
   deleteUser,
+  getTierCounts,
+  bulkUpdateStatus,
   showError,
   showSuccess,
   getAllGroups,
@@ -19,6 +21,8 @@ const {
   listUsers: vi.fn(),
   toggleStatus: vi.fn(),
   deleteUser: vi.fn(),
+  getTierCounts: vi.fn(),
+  bulkUpdateStatus: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
   getAllGroups: vi.fn(),
@@ -34,6 +38,8 @@ vi.mock('@/api/admin', () => ({
       list: listUsers,
       toggleStatus,
       delete: deleteUser,
+      getTierCounts,
+      bulkUpdateStatus,
       getPlatformQuotas
     },
     groups: {
@@ -192,6 +198,8 @@ describe('admin UsersView', () => {
     listUsers.mockReset()
     toggleStatus.mockReset()
     deleteUser.mockReset()
+    getTierCounts.mockReset()
+    bulkUpdateStatus.mockReset()
     showError.mockReset()
     showSuccess.mockReset()
     getAllGroups.mockReset()
@@ -206,6 +214,19 @@ describe('admin UsersView', () => {
       page: 1,
       page_size: 20,
       pages: 1
+    })
+    getTierCounts.mockResolvedValue({
+      all: 1,
+      active_paid: 1,
+      trial_watch: 0,
+      dormant: 0
+    })
+    bulkUpdateStatus.mockResolvedValue({
+      status: 'disabled',
+      requested: 1,
+      affected: 1,
+      skipped_admin: 0,
+      updated_ids: [42]
     })
     getAllGroups.mockResolvedValue([])
     getBatchUsersUsage.mockResolvedValue({ stats: {} })
@@ -802,5 +823,173 @@ describe('admin UsersView', () => {
     await verifyBtn.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-test="email-verify-modal"]').text()).toBe('pending@acme.com')
+  })
+
+  it('defaults to active_paid tier tab with live badge counts and switches tiers cleanly', async () => {
+    getTierCounts.mockResolvedValue({
+      all: 150,
+      active_paid: 28,
+      trial_watch: 19,
+      dormant: 103
+    })
+
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    const tabsBar = wrapper.get('[data-testid="user-tier-tabs"]')
+    expect(tabsBar.exists()).toBe(true)
+    expect(wrapper.get('[data-testid="user-tier-tab-active_paid"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="user-tier-count-active_paid"]').text()).toBe('28')
+    expect(wrapper.get('[data-testid="user-tier-count-trial_watch"]').text()).toBe('19')
+    expect(wrapper.get('[data-testid="user-tier-count-dormant"]').text()).toBe('103')
+    expect(wrapper.get('[data-testid="user-tier-count-all"]').text()).toBe('150')
+
+    expect(listUsers).toHaveBeenLastCalledWith(
+      1,
+      20,
+      expect.objectContaining({ tier: 'active_paid' }),
+      expect.any(Object)
+    )
+
+    // Select a row on active_paid, then switch to dormant -> selection clears & tier='dormant' requested
+    await wrapper.get('[data-test="select-42"]').trigger('click')
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('42')
+
+    await wrapper.get('[data-testid="user-tier-tab-dormant"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="user-tier-tab-dormant"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('')
+    expect(listUsers).toHaveBeenLastCalledWith(
+      1,
+      20,
+      expect.objectContaining({ tier: 'dormant' }),
+      expect.any(Object)
+    )
+    wrapper.unmount()
+  })
+
+  it('renders cross-tier search hint when active tier has zero matches and 1-click switches to all', async () => {
+    listUsers
+      .mockResolvedValueOnce({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+        pages: 0
+      })
+      .mockResolvedValueOnce({
+        items: [createAdminUser({ id: 99, email: 'dormant-match@scatter.io' })],
+        total: 3,
+        page: 1,
+        page_size: 20,
+        pages: 1
+      })
+    getTierCounts.mockResolvedValue({
+      all: 3,
+      active_paid: 0,
+      trial_watch: 1,
+      dormant: 2
+    })
+
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    const hint = wrapper.find('[data-testid="user-tier-switch-all-hint"]')
+    expect(hint.exists()).toBe(true)
+    expect(hint.text()).toContain('admin.users.tiers.crossTierMatchHint:3')
+
+    await wrapper.get('[data-testid="user-tier-switch-all-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="user-tier-tab-all"]').attributes('aria-selected')).toBe('true')
+    expect(listUsers).toHaveBeenLastCalledWith(
+      1,
+      20,
+      expect.objectContaining({ tier: 'all' }),
+      expect.any(Object)
+    )
+    expect(wrapper.find('[data-testid="user-tier-switch-all-hint"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('supports 1-click bulk disable and bulk enable on dormant/disabled selections', async () => {
+    listUsers.mockResolvedValue({
+      items: [
+        createAdminUser({ id: 51, email: 'd1@scatter.io', status: 'active' }),
+        createAdminUser({ id: 52, email: 'd2@scatter.io', status: 'active' })
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      pages: 1
+    })
+    getTierCounts.mockResolvedValue({
+      all: 10,
+      active_paid: 8,
+      trial_watch: 0,
+      dormant: 2
+    })
+    bulkUpdateStatus.mockResolvedValueOnce({
+      status: 'disabled',
+      requested: 2,
+      affected: 2,
+      skipped_admin: 0,
+      updated_ids: [51, 52]
+    })
+
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="user-tier-tab-dormant"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-test="select-51"]').trigger('click')
+    await wrapper.get('[data-test="select-52"]').trigger('click')
+
+    const bulkDisableBtn = wrapper.find('[data-testid="bulk-disable-users"]')
+    expect(bulkDisableBtn.exists()).toBe(true)
+    await bulkDisableBtn.trigger('click')
+
+    expect(wrapper.get('[data-test="delete-dialog"]').text()).toContain('admin.users.bulkStatus.disableConfirm:2')
+    const tierCountCallsBefore = getTierCounts.mock.calls.length
+
+    listUsers.mockResolvedValueOnce({
+      items: [
+        createAdminUser({ id: 51, email: 'd1@scatter.io', status: 'disabled' }),
+        createAdminUser({ id: 52, email: 'd2@scatter.io', status: 'disabled' })
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      pages: 1
+    })
+
+    await wrapper.get('[data-test="confirm-delete"]').trigger('click')
+    await flushPromises()
+
+    expect(bulkUpdateStatus).toHaveBeenCalledWith([51, 52], 'disabled')
+    expect(showSuccess).toHaveBeenCalledWith('admin.users.bulkStatus.disableSuccess:2')
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('')
+    expect(getTierCounts.mock.calls.length).toBeGreaterThan(tierCountCallsBefore)
+
+    // Now select a disabled row -> bulk-enable-users button appears and re-enables cleanly
+    bulkUpdateStatus.mockResolvedValueOnce({
+      status: 'active',
+      requested: 1,
+      affected: 1,
+      skipped_admin: 0,
+      updated_ids: [51]
+    })
+    await wrapper.get('[data-test="select-51"]').trigger('click')
+    const bulkEnableBtn = wrapper.find('[data-testid="bulk-enable-users"]')
+    expect(bulkEnableBtn.exists()).toBe(true)
+    await bulkEnableBtn.trigger('click')
+    await wrapper.get('[data-test="confirm-delete"]').trigger('click')
+    await flushPromises()
+
+    expect(bulkUpdateStatus).toHaveBeenLastCalledWith([51], 'active')
+    expect(showSuccess).toHaveBeenLastCalledWith('admin.users.bulkStatus.enableSuccess:1')
+    wrapper.unmount()
   })
 })
