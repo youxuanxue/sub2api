@@ -122,6 +122,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	defer inflightRelease()
 
 	fs := NewFailoverState(h.maxAccountSwitches, false)
+	tkAttachFreshPoolOverloadTracker(c)
 	for {
 		if failoverClientGone(c) {
 			return
@@ -170,6 +171,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		service.ObserveSelectedAccountPool(c.Request.Context(), account)
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicSecurityAuditError) {
 			return
 		}

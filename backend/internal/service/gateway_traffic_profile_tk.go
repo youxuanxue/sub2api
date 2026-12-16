@@ -951,9 +951,15 @@ func tkShouldClearStickyForTrafficProfile(ctx context.Context, account *Account)
 }
 
 // tkFilterCandidatesByTrafficProfile applies Kiro content-filter bypass
-// (never fail-open back to Kiro) and EnforceBypassKiro with the
-// fail_open_no_external safety valve for Direct scheduling candidates.
+// (never fail-open back to Kiro), EnforceBypassKiro with the
+// fail_open_no_external safety valve, and cross-pool overload escalation
+// (fail-open when no heterogeneous pool exists) for Direct scheduling candidates.
 func tkFilterCandidatesByTrafficProfile(ctx context.Context, candidates []*Account) []*Account {
+	filtered := tkFilterCandidatesByKiroAndTrafficProfile(ctx, candidates)
+	return tkFilterCandidatesByDegradedPools(ctx, filtered)
+}
+
+func tkFilterCandidatesByKiroAndTrafficProfile(ctx context.Context, candidates []*Account) []*Account {
 	if len(candidates) == 0 {
 		return candidates
 	}
@@ -995,9 +1001,15 @@ func tkFilterCandidatesByTrafficProfile(ctx context.Context, candidates []*Accou
 }
 
 // tkFilterCandidatePathsByTrafficProfile applies Kiro content-filter bypass
-// (never fail-open back to Kiro) and EnforceBypassKiro with the
-// fail_open_no_external safety valve for Candidate scheduling paths.
+// (never fail-open back to Kiro), EnforceBypassKiro with the
+// fail_open_no_external safety valve, and cross-pool overload escalation
+// (fail-open when no heterogeneous pool exists) for Candidate scheduling paths.
 func tkFilterCandidatePathsByTrafficProfile(ctx context.Context, paths []*candidateExecutionPath) []*candidateExecutionPath {
+	filtered := tkFilterCandidatePathsByKiroAndTrafficProfile(ctx, paths)
+	return tkFilterCandidatePathsByDegradedPools(ctx, filtered)
+}
+
+func tkFilterCandidatePathsByKiroAndTrafficProfile(ctx context.Context, paths []*candidateExecutionPath) []*candidateExecutionPath {
 	if len(paths) == 0 {
 		return paths
 	}

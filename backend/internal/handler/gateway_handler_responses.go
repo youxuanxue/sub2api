@@ -252,6 +252,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// CF sticky release uses sessionHash; consume the same key so the next
 	// Responses turn skips the filtered account even when Gemini prefixes selection.
 	requestCtx, guard := h.gatewayService.CheckKiroRefusals(requestCtx, apiKey.ID, reqModel, parsedReq)
+	requestCtx = tkAttachFreshPoolOverloadTrackerCtx(c, requestCtx)
 	c.Request = c.Request.WithContext(requestCtx)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(requestCtx, reqLog, "", apiKey.GroupID, sessionHash)
 	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
@@ -328,6 +329,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		service.ObserveSelectedAccountPool(requestCtx, account)
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.responsesSecurityAuditError) {
 			return
 		}

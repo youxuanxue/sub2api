@@ -460,6 +460,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	for {
 		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
+		tkAttachFreshPoolOverloadTracker(c)
 		tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 		var lastPolicyFailure compositePoolAttemptPolicyFailure
 		retryWithFallback := false
@@ -534,6 +535,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			account := selection.Account
+			service.ObserveSelectedAccountPool(c.Request.Context(), account)
 			if !trafficProfileLogged {
 				trafficProfileLogged = true
 				tkLogTrafficProfileDecision(c, schedAPIKey, subject.UserID, "/v1/messages", reqModel, account)

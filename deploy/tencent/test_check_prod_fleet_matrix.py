@@ -48,13 +48,22 @@ class ProdFleetMatrixCheckTest(unittest.TestCase):
         del data["layout"]
         self.assertEqual(self._with_matrix(mod, data), 1)
 
-    def test_cand_8g_memory_fails(self):
+    def test_cand_6g_memory_passes(self):
         mod = load_module()
         data = json.loads((ROOT / "candidate-usw-20261022.json").read_text())
         for app in data["apps"]:
             if app["name"] == "app-cand":
-                app["memory_limit"] = "8g"
-        self.assertEqual(self._with_matrix(mod, data), 1)
+                app["memory_limit"] = "6g"
+        self.assertEqual(self._with_matrix(mod, data), 0)
+
+    def test_cand_8g_memory_fails(self):
+        mod = load_module()
+        data = json.loads((ROOT / "candidate-usw-20261022.json").read_text())
+        for bad in ("7g", "8g", "8192m", "abcg"):
+            for app in data["apps"]:
+                if app["name"] == "app-cand":
+                    app["memory_limit"] = bad
+            self.assertEqual(self._with_matrix(mod, data), 1, msg=bad)
 
     def test_missing_memory_limit_fails(self):
         mod = load_module()

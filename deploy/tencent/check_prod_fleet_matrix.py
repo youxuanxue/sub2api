@@ -78,9 +78,12 @@ def main() -> int:
             mem = app.get("memory_limit")
             if isinstance(mem, str) and not MEM_RE.match(mem.strip()):
                 errors.append(f"apps[{index}].memory_limit must look like 3g or 512m")
-            # Cand host floor is 4C8G; keep container limit below host RAM (not the old 8g bluegreen default).
-            if name == "app-cand" and isinstance(mem, str) and mem.strip().lower() == "8g":
-                errors.append("apps[app-cand].memory_limit must not be 8g (host floor 4C8G; use 3g)")
+            elif name == "app-cand" and isinstance(mem, str):
+                # Cand host floor is 4C8G; keep container limit <= 6g below host RAM.
+                m_val = mem.strip().lower()
+                mib = int(m_val[:-1]) * 1024 if m_val.endswith("g") else int(m_val[:-1])
+                if mib > 6 * 1024:
+                    errors.append("apps[app-cand].memory_limit must stay <= 6g (host floor 4C8G)")
         ips = [a.get("private_ip") for a in apps if isinstance(a, dict)]
         if len(ips) != len(set(ips)):
             errors.append("apps private_ip values must be unique")

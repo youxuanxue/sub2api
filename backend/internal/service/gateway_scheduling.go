@@ -1461,6 +1461,7 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		return releaseProtocolSelectionOnPlanError(selection, err)
 	}
 	selection.Account = hydrated
+	ObserveSelectedAccountPool(ctx, hydrated)
 	selection.EffectiveGroup, _ = ctx.Value(ctxkey.Group).(*Group)
 	selection.SelectionCtx = ctx
 	selection = attachSelectionProfitGate(ctx, selection)

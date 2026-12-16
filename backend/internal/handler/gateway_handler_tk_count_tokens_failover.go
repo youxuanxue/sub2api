@@ -18,6 +18,7 @@ func (h *GatewayHandler) forwardCountTokensWithFailover(
 ) {
 	// 调用方（CountTokens handler）已保证 parsedReq 非空且 body 已解析；这里直接用。
 	fs := NewFailoverState(h.maxAccountSwitches, sessionHash != "")
+	tkAttachFreshPoolOverloadTracker(c)
 
 	// 原始 body/model 快照，用于换号重试前还原（见上方说明）。
 	originalBody := append([]byte(nil), parsedReq.Body.Bytes()...)
@@ -62,6 +63,7 @@ func (h *GatewayHandler) forwardCountTokensWithFailover(
 			continue
 		}
 		setOpsSelectedAccountFrom(c, account)
+		service.ObserveSelectedAccountPool(c.Request.Context(), account)
 
 		err = h.gatewayService.ForwardCountTokens(c.Request.Context(), c, account, parsedReq)
 		if err == nil {

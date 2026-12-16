@@ -219,6 +219,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	}
 	guardCtx, guard := h.gatewayService.CheckKiroRefusals(c.Request.Context(), apiKey.ID, reqModel, parsedReq)
 	c.Request = c.Request.WithContext(guardCtx)
+	tkAttachFreshPoolOverloadTracker(c)
 	recoveryExcludedAccountID := h.tkConsumeKiroSessionRecovery(c.Request.Context(), reqLog, "", apiKey.GroupID, selectionSessionHash)
 	tkSeedFailoverExcludedAccount(fs, &recoveryExcludedAccountID)
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
@@ -286,6 +287,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		service.ObserveSelectedAccountPool(c.Request.Context(), account)
 		if !trafficProfileLogged {
 			trafficProfileLogged = true
 			tkLogTrafficProfileDecision(c, schedAPIKey, subject.UserID, "/v1/chat/completions", reqModel, account)

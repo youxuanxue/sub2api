@@ -445,7 +445,10 @@ func (r *CandidateRequest) selectAccount(ctx context.Context, options candidateS
 		r.admissionPathsUsed = false
 		r.admissionPathsValid = false
 		r.admissionPaths = nil
-		return r.selectAccountOnce(ctx, options)
+		result, err = r.selectAccountOnce(ctx, options)
+	}
+	if err == nil && result != nil {
+		ObserveSelectedAccountPool(ctx, result.Account)
 	}
 	return result, err
 }
