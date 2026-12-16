@@ -29,6 +29,10 @@
             >
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
+            <button @click="showModelLaunchStudio = true" class="btn btn-secondary">
+              <Icon name="mail" size="md" class="mr-1 text-primary-600 dark:text-primary-400" />
+              {{ t('admin.announcements.modelLaunchStudio.openBtn') }}
+            </button>
             <button @click="openCreateDialog" class="btn btn-primary">
               <Icon name="plus" size="md" class="mr-1" />
               {{ t('admin.announcements.createAnnouncement') }}
@@ -252,6 +256,12 @@
       preview
       @close="previewAnnouncement = null"
     />
+
+    <ModelLaunchEmailStudioModal
+      :show="showModelLaunchStudio"
+      @close="showModelLaunchStudio = false"
+      @published="loadAnnouncements"
+    />
   </template>
 
 <script setup lang="ts">
@@ -277,6 +287,9 @@ import AnnouncementTargetingEditor from '@/components/admin/announcements/Announ
 import AnnouncementReadStatusDialog from '@/components/admin/announcements/AnnouncementReadStatusDialog.vue'
 import { STATUS_ACTIVE } from '@/constants/channel'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
+import ModelLaunchEmailStudioModal from '@/components/admin/tk/ModelLaunchEmailStudioModal.vue'
+
+const showModelLaunchStudio = ref(false)
 
 const { t } = useI18n()
 const appStore = useAppStore()

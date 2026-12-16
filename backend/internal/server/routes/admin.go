@@ -54,6 +54,7 @@ func RegisterAdminRoutes(
 
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)
+		registerTKModelLaunchEmailAdminRoutes(admin, h, settingService)
 
 		// OpenAI OAuth
 		registerOpenAIOAuthRoutes(admin, h)

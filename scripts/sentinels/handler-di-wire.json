@@ -180,6 +180,13 @@
         "require.Contains(t, cause, \"app-b\")"
       ],
       "rationale": "Regression that the evaluator pages on the hottest app node and names it for the Feishu 主因 line."
+    },
+    {
+      "path": "backend/internal/server/routes/admin.go",
+      "must_contain": [
+        "registerTKModelLaunchEmailAdminRoutes(admin, h, settingService)"
+      ],
+      "rationale": "Admin router must wire the companion Model Launch Email Studio endpoints (/api/v1/admin/model-launch-emails/*); dropping this single call compiles cleanly while silently disabling the admin email studio."
     }
   ]
 }

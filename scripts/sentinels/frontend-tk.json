@@ -2992,6 +2992,23 @@
         "action: 'copy-config'"
       ],
       "rationale": "Quickstart catalog must keep Antigravity CLI (agy) as a first-class coding client with copy-config guideMode. Removing the catalog entry hides the only TokenKey connection guide for agy while Gemini CLI remains CCS-oriented."
+    },
+    {
+      "path": "frontend/src/views/admin/AnnouncementsView.vue",
+      "must_contain": [
+        "ModelLaunchEmailStudioModal",
+        "showModelLaunchStudio"
+      ],
+      "rationale": "Admin Announcements view must retain the Model Launch Email Studio trigger button and companion modal so 5-skin model launch email presets, anti-bounce recipient audit, and test/broadcast controls survive upstream merges."
+    },
+    {
+      "path": "frontend/src/components/admin/tk/ModelLaunchEmailStudioModal.vue",
+      "must_contain": [
+        "modelLaunchEmailsAPI.previewRecipients",
+        "modelLaunchEmailsAPI.sendTestEmail",
+        "hydrateModelCardFromCatalog"
+      ],
+      "rationale": "Model Launch Email Studio companion modal must retain live pricing catalog hydration, dry-run anti-bounce recipient preview, and explicit self-test email send."
     }
   ]
 }
