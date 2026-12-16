@@ -184,4 +184,56 @@ describe('CNProviderQuotaCell', () => {
     expect(wrapper.findAllComponents(UsageProgressBar)[0].props('utilization')).toBe(91)
     expect(wrapper.get('[data-test="cn-provider-quota-probe"]').attributes('disabled')).toBeUndefined()
   })
+
+  it('displays official vs estimated source badges for NewAPI MiniMax Token Plan accounts', async () => {
+    const minimaxAcc = {
+      id: 578,
+      platform: 'newapi',
+      type: 'apikey',
+      credentials: { base_url: 'https://api.minimaxi.com/v1' },
+      extra: {}
+    } as Account
+
+    queryQuota.mockResolvedValue({ success: false, error: 'remains unavailable' })
+    const wrapper = mount(CNProviderQuotaCell, {
+      props: {
+        account: minimaxAcc,
+        usageOverride: {
+          updated_at: '2026-12-16T00:00:00Z',
+          five_hour: { utilization: 18, resets_at: null, remaining_seconds: 0, source: 'estimated' },
+          seven_day: { utilization: 32, resets_at: null, remaining_seconds: 0, source: 'estimated' },
+          seven_day_sonnet: null,
+          upstream_quota: {
+            provider: 'newapi',
+            source: 'estimated',
+            state: 'observed',
+            dimensions: [
+              { key: 'newapi_5h', window: '5h', utilization: 18, source: 'estimated' },
+              { key: 'newapi_7d', window: '7d', utilization: 32, source: 'estimated' },
+              { key: 'newapi_monthly', window: '1mo', utilization: 54, source: 'estimated' }
+            ]
+          }
+        }
+      }
+    })
+    await flushPromises()
+    const estBars = wrapper.findAllComponents(UsageProgressBar)
+    expect(estBars).toHaveLength(3)
+    expect(estBars.map(b => b.props('quotaSource'))).toEqual(['estimated', 'estimated', 'estimated'])
+
+    // Once coding_plan/remains official snapshot arrives in Extra, switches to official badge.
+    await wrapper.setProps({
+      account: {
+        ...minimaxAcc,
+        extra: {
+          minimax_5h_used_percent: 22,
+          minimax_weekly_used_percent: 40,
+          minimax_usage_updated_at: new Date().toISOString()
+        }
+      }
+    })
+    const officialBars = wrapper.findAllComponents(UsageProgressBar)
+    expect(officialBars).toHaveLength(2)
+    expect(officialBars.map(b => b.props('quotaSource'))).toEqual(['official', 'official'])
+  })
 })

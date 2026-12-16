@@ -5,8 +5,9 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import { isValidWildcardPattern } from '@/composables/useModelWhitelist'
+import { isNewApiVolcTokenPlanShape } from '@/composables/useTkAccountNewApiPlatform'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     channelTypeOptions: Array<{ value: number; label: string }>
     channelTypesLoading: boolean
@@ -32,6 +33,8 @@ withDefaults(
      * silently dropped by the parent submit path, so suppress both fields.
      */
     hideTransportCredentials?: boolean
+    /** True when credentials_status.has_volc_sk indicates a redacted read-only SK is stored on server. */
+    hasStoredVolcSk?: boolean
   }>(),
   {
     channelTypesError: null,
@@ -40,6 +43,7 @@ withDefaults(
     fetchModelsDisabled: false,
     fetchModelsLoading: false,
     hideTransportCredentials: false,
+    hasStoredVolcSk: false,
   }
 )
 
@@ -50,6 +54,17 @@ const emit = defineEmits<{
 const channelType = defineModel<number>('channelType', { required: true })
 const baseUrl = defineModel<string>('baseUrl', { required: true })
 const apiKey = defineModel<string>('apiKey', { required: true })
+const volcAk = defineModel<string>('volcAk', { default: '' })
+const volcSk = defineModel<string>('volcSk', { default: '' })
+
+const showVolcControlPlaneFields = computed(() =>
+  isNewApiVolcTokenPlanShape(
+    channelType.value,
+    baseUrl.value || props.selectedChannelTypeBaseUrl,
+    volcAk.value,
+    props.hasStoredVolcSk
+  )
+)
 
 // US-019: two forwarding-affecting transit credentials kept as raw fields:
 //   - status_code_mapping: rewrites upstream HTTP code → another code
@@ -147,6 +162,50 @@ function removeMapping(index: number): void {
         :placeholder="t('admin.accounts.newApiPlatform.apiKeyPlaceholder')"
       />
       <p v-if="variant === 'edit'" class="input-hint">{{ t('admin.accounts.newApiPlatform.apiKeyEditHint') }}</p>
+    </div>
+
+    <div
+      v-if="!hideTransportCredentials && showVolcControlPlaneFields"
+      data-testid="newapi-volc-control-plane-fields"
+      class="space-y-3 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-800/40 dark:bg-emerald-950/20"
+    >
+      <div>
+        <div class="text-xs font-medium text-emerald-900 dark:text-emerald-200">
+          {{ t('admin.accounts.newApiPlatform.volcControlPlaneTitle') }}
+        </div>
+        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          {{ t('admin.accounts.newApiPlatform.volcControlPlaneHint') }}
+        </p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="input-label">{{ t('admin.accounts.newApiPlatform.volcAk') }}</label>
+          <input
+            v-model="volcAk"
+            type="text"
+            data-testid="newapi-volc-ak-input"
+            autocomplete="off"
+            :class="variant === 'create' ? 'input mt-1' : 'input'"
+            :placeholder="t('admin.accounts.newApiPlatform.volcAkPlaceholder')"
+          />
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.accounts.newApiPlatform.volcSk') }}</label>
+          <input
+            v-model="volcSk"
+            type="password"
+            data-testid="newapi-volc-sk-input"
+            autocomplete="new-password"
+            :class="variant === 'create' ? 'input mt-1' : 'input'"
+            :placeholder="t('admin.accounts.newApiPlatform.volcSkPlaceholder')"
+          />
+          <p v-if="variant === 'edit'" class="input-hint">
+            {{ hasStoredVolcSk
+              ? t('admin.accounts.newApiPlatform.volcSkConfiguredHint')
+              : t('admin.accounts.newApiPlatform.volcSkEditHint') }}
+          </p>
+        </div>
+      </div>
     </div>
 
     <!--

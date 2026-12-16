@@ -24,6 +24,16 @@
         {{ displayPercent }}
       </span>
 
+      <!-- Dual-track quota source badge (官探 vs 估算 / Official vs Est.) -->
+      <span
+        v-if="quotaSourceLabel"
+        data-testid="quota-source-badge"
+        :class="['shrink-0 whitespace-nowrap rounded px-1 py-px text-[9px] font-medium leading-tight', quotaSourceClass]"
+        :title="quotaSourceTitle"
+      >
+        {{ quotaSourceLabel }}
+      </span>
+
       <!-- Reset time -->
       <span v-if="shouldShowResetTime" class="shrink-0 text-[10px] text-gray-400">
         {{ formatResetTime }}
@@ -54,6 +64,7 @@ const props = withDefaults(
     /** fixed: 最小宽度居中徽章；auto: 限宽截断左对齐（监控页组合标签） */
     labelWidth?: 'fixed' | 'auto'
     precisePercent?: boolean
+    quotaSource?: 'official' | 'estimated' | string | null
   }>(),
   { labelWidth: 'fixed' }
 )
@@ -105,6 +116,33 @@ const labelSizeClass = computed(() =>
     ? 'max-w-[72px] shrink-0 truncate rounded px-1 text-left text-[10px] font-medium'
     : 'min-w-[32px] shrink-0 whitespace-nowrap rounded px-1 text-center text-[10px] font-medium'
 )
+
+const quotaSourceLabel = computed(() => {
+  if (props.quotaSource === 'official') {
+    return t('admin.accounts.usageWindow.sourceOfficial')
+  }
+  if (props.quotaSource === 'estimated') {
+    return t('admin.accounts.usageWindow.sourceEstimated')
+  }
+  return ''
+})
+
+const quotaSourceClass = computed(() => {
+  if (props.quotaSource === 'official') {
+    return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+  }
+  return 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+})
+
+const quotaSourceTitle = computed(() => {
+  if (props.quotaSource === 'official') {
+    return t('admin.accounts.usageWindow.sourceOfficialHint')
+  }
+  if (props.quotaSource === 'estimated') {
+    return t('admin.accounts.usageWindow.sourceEstimatedHint')
+  }
+  return ''
+})
 
 // Progress bar color based on utilization
 const barClass = computed(() => {

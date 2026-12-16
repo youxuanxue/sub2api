@@ -3009,6 +3009,32 @@
         "hydrateModelCardFromCatalog"
       ],
       "rationale": "Model Launch Email Studio companion modal must retain live pricing catalog hydration, dry-run anti-bounce recipient preview, and explicit self-test email send."
+    },
+    {
+      "path": "frontend/src/components/account/UsageProgressBar.vue",
+      "must_contain": [
+        "data-testid=\"quota-source-badge\"",
+        "quotaSourceLabel"
+      ],
+      "rationale": "Admin usage progress bars must render compact official vs estimated dual-track quota source badges when quotaSource is present."
+    },
+    {
+      "path": "frontend/src/components/account/usage-cells/OpenAIUsageCell.vue",
+      "must_contain": [
+        "resolveWindowQuotaSource(usageInfo.five_hour, 'newapi_5h')",
+        "resolveWindowQuotaSource(usageInfo.seven_day, 'newapi_7d', 'newapi_weekly')",
+        ":quota-source=\"windowQuota.source\""
+      ],
+      "rationale": "NewAPI Token Plan 5h, 7d, and monthly progress bars in OpenAIUsageCell must propagate official/estimated source badges to UsageProgressBar."
+    },
+    {
+      "path": "frontend/src/i18n/tk/legacyMissing.tk.ts",
+      "must_contain": [
+        "\"sourceOfficial\":",
+        "\"sourceEstimated\":",
+        "\"volcControlPlaneTitle\":"
+      ],
+      "rationale": "Preserve zh/en locale keys for dual-track quota source badges (官探 vs 估算 / Official vs Est.) and Volcengine read-only control-plane AK/SK fields."
     }
   ]
 }

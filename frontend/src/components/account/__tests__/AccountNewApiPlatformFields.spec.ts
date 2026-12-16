@@ -183,4 +183,26 @@ describe('AccountNewApiPlatformFields', () => {
     await mappingToggle.trigger('click')
     expect(wrapper.emitted('update:restrictionMode')?.[0]?.[0]).toBe('mapping')
   })
+
+  it('renders optional Volcengine read-only AK/SK inputs only for Volcengine Token/Agent/Coding Plan accounts', async () => {
+    const ordinary = mountFields({
+      channelType: 14,
+      baseUrl: 'https://api.deepseek.com'
+    })
+    expect(ordinary.find('[data-testid="newapi-volc-control-plane-fields"]').exists()).toBe(false)
+
+    const volcPlan = mountFields({
+      channelType: 45,
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/plan/v3',
+      variant: 'edit',
+      hasStoredVolcSk: true
+    })
+    expect(volcPlan.find('[data-testid="newapi-volc-control-plane-fields"]').exists()).toBe(true)
+    expect(volcPlan.find('[data-testid="newapi-volc-ak-input"]').exists()).toBe(true)
+    expect(volcPlan.find('[data-testid="newapi-volc-sk-input"]').exists()).toBe(true)
+    expect(volcPlan.text()).toContain('admin.accounts.newApiPlatform.volcSkConfiguredHint')
+
+    await volcPlan.get('[data-testid="newapi-volc-ak-input"]').setValue('AKLT_READONLY')
+    expect(volcPlan.emitted('update:volcAk')?.[0]?.[0]).toBe('AKLT_READONLY')
+  })
 })

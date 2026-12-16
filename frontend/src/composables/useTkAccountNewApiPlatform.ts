@@ -44,6 +44,35 @@ export interface TkNewApiCredentialsBundle {
 export interface TkNewApiAccountSnapshot {
   channel_type?: number
   credentials?: Record<string, unknown> | null
+  credentials_status?: Record<string, boolean> | null
+}
+
+/**
+ * Recognizes Volcengine Ark Token / Agent / Coding Plan NewAPI accounts where
+ * optional read-only control-plane volc_ak / volc_sk inputs apply.
+ */
+export function isNewApiVolcTokenPlanShape(
+  _channelType: number,
+  baseUrl: string,
+  volcAk = '',
+  hasStoredVolcSk = false
+): boolean {
+  if (volcAk.trim() !== '' || hasStoredVolcSk) {
+    return true
+  }
+  const normalized = (baseUrl || '').trim().toLowerCase().replace(/\/+$/, '')
+  if (!normalized) {
+    return false
+  }
+  if (normalized === 'doubao-agent-plan' || normalized === 'doubao-coding-plan') {
+    return true
+  }
+  return (
+    normalized.includes('.volces.com/api/plan') ||
+    normalized.includes('.volces.com/api/coding') ||
+    normalized.startsWith('https://volces.com/api/plan') ||
+    normalized.startsWith('https://volces.com/api/coding')
+  )
 }
 
 /**
@@ -67,6 +96,9 @@ export function useTkAccountNewApiPlatform(options: UseTkAccountNewApiPlatformOp
   const channelType = ref<number>(0)
   const baseUrl = ref('')
   const apiKey = ref('')
+  const volcAk = ref('')
+  const volcSk = ref('')
+  const hasStoredVolcSk = ref(false)
   // 已过期：原 raw JSON textarea 的输入容器；保留 ref 仅为给 v-model 透传，
   // 不再在 UI 上渲染（结构化 selector 才是 credentials.model_mapping 的唯一来源）。
   const modelMapping = ref('')
@@ -249,6 +281,9 @@ export function useTkAccountNewApiPlatform(options: UseTkAccountNewApiPlatformOp
     channelType.value = 0
     baseUrl.value = ''
     apiKey.value = ''
+    volcAk.value = ''
+    volcSk.value = ''
+    hasStoredVolcSk.value = false
     modelMapping.value = ''
     statusCodeMapping.value = ''
     openaiOrganization.value = ''
@@ -274,6 +309,9 @@ export function useTkAccountNewApiPlatform(options: UseTkAccountNewApiPlatformOp
     channelType.value = account.channel_type ?? 0
     baseUrl.value = (credentials.base_url as string) ?? ''
     apiKey.value = ''
+    volcAk.value = typeof credentials.volc_ak === 'string' ? credentials.volc_ak : ''
+    volcSk.value = ''
+    hasStoredVolcSk.value = Boolean(account.credentials_status?.has_volc_sk || credentials.volc_sk)
     statusCodeMapping.value = typeof credentials.status_code_mapping === 'string'
       ? credentials.status_code_mapping
       : (credentials.status_code_mapping ? JSON.stringify(credentials.status_code_mapping) : '')
@@ -378,6 +416,15 @@ export function useTkAccountNewApiPlatform(options: UseTkAccountNewApiPlatformOp
       credentials.openai_organization = orgTrim
     }
 
+    const trimmedVolcAk = volcAk.value.trim()
+    if (trimmedVolcAk) {
+      credentials.volc_ak = trimmedVolcAk
+    }
+    const trimmedVolcSk = volcSk.value.trim()
+    if (trimmedVolcSk) {
+      credentials.volc_sk = trimmedVolcSk
+    }
+
     return { channelType: channelType.value, credentials }
   }
 
@@ -425,6 +472,9 @@ export function useTkAccountNewApiPlatform(options: UseTkAccountNewApiPlatformOp
     channelType,
     baseUrl,
     apiKey,
+    volcAk,
+    volcSk,
+    hasStoredVolcSk,
     modelMapping,
     statusCodeMapping,
     openaiOrganization,

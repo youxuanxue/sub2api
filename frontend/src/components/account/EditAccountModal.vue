@@ -120,6 +120,8 @@
           v-model:channelType="newapiChannelType"
           v-model:baseUrl="newapiBaseUrl"
           v-model:apiKey="newapiApiKey"
+          v-model:volcAk="newapiVolcAk"
+          v-model:volcSk="newapiVolcSk"
           v-model:modelMapping="newapiModelMapping"
           v-model:statusCodeMapping="newapiStatusCodeMapping"
           v-model:openaiOrganization="newapiOpenAIOrganization"
@@ -134,6 +136,7 @@
           :fetch-models-enabled="newapiFetchModelsEnabled"
           :fetch-models-disabled="newapiFetchModelsDisabled"
           :fetch-models-loading="newapiFetchModelsLoading"
+          :has-stored-volc-sk="newapiHasStoredVolcSk"
           variant="edit"
           @fetch-models="newapiHandleFetchUpstreamModels"
         />
@@ -3866,6 +3869,9 @@ const {
   channelType: newapiChannelType,
   baseUrl: newapiBaseUrl,
   apiKey: newapiApiKey,
+  volcAk: newapiVolcAk,
+  volcSk: newapiVolcSk,
+  hasStoredVolcSk: newapiHasStoredVolcSk,
   modelMapping: newapiModelMapping,
   statusCodeMapping: newapiStatusCodeMapping,
   openaiOrganization: newapiOpenAIOrganization,
@@ -5278,6 +5284,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
       newapiPopulateFromAccount({
         channel_type: newAccount.channel_type,
         credentials,
+        credentials_status: newAccount.credentials_status,
       })
       newapiBootstrap()
       if (!credentials.model_pricing_status) {
@@ -6132,6 +6139,7 @@ const handleSubmit = async () => {
         if (!bundle.credentials.model_mapping) delete newCredentials.model_mapping
         if (!bundle.credentials.status_code_mapping) delete newCredentials.status_code_mapping
         if (!bundle.credentials.openai_organization) delete newCredentials.openai_organization
+        if (!bundle.credentials.volc_ak) delete newCredentials.volc_ak
         // channel_type 上浮到顶层（admin_service.Update 通过 UpdateAccountInput.ChannelType 读取）
         updatePayload.channel_type = bundle.channelType
       } else {

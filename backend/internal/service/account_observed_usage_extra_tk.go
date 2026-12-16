@@ -38,6 +38,8 @@ func ObservedUsageWindowExtraKeys() []string {
 		newAPISevenDayUtilExtraKey,
 		newAPISevenDayResetExtraKey,
 		newAPISevenDaySampledExtraKey,
+		newAPIUsageWindowObservedExtraKey,
+		newAPIQuotaSourceExtraKey,
 
 		// OpenAI OAuth / Codex rolling windows
 		"codex_primary_used_percent",

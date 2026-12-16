@@ -361,6 +361,8 @@
           v-model:channelType="newapiChannelType"
           v-model:baseUrl="newapiBaseUrl"
           v-model:apiKey="newapiApiKey"
+          v-model:volcAk="newapiVolcAk"
+          v-model:volcSk="newapiVolcSk"
           v-model:modelMapping="newapiModelMapping"
           v-model:statusCodeMapping="newapiStatusCodeMapping"
           v-model:openaiOrganization="newapiOpenAIOrganization"
@@ -5024,6 +5026,8 @@ const {
   channelType: newapiChannelType,
   baseUrl: newapiBaseUrl,
   apiKey: newapiApiKey,
+  volcAk: newapiVolcAk,
+  volcSk: newapiVolcSk,
   modelMapping: newapiModelMapping,
   statusCodeMapping: newapiStatusCodeMapping,
   openaiOrganization: newapiOpenAIOrganization,

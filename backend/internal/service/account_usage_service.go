@@ -148,14 +148,19 @@ const (
 
 // UsageCache 封装账户使用量相关的缓存
 type UsageCache struct {
-	apiCache          sync.Map           // accountID -> *apiUsageCache
-	windowStatsCache  sync.Map           // windowStatsCacheKey -> *windowStatsCache
-	antigravityCache  sync.Map           // accountID -> *antigravityUsageCache
-	apiFlight         singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
-	antigravityFlight singleflight.Group // 防止同一 Antigravity 账号的并发请求击穿缓存
-	kiroFlight        singleflight.Group // Kiro 主动「查询」并发去重（仅 force=true 用，无正缓存）
-	openAIProbeCache  sync.Map           // accountID -> time.Time
-	grokProbeCache    sync.Map           // accountID -> last billing probe attempt
+	apiCache              sync.Map           // accountID -> *apiUsageCache
+	windowStatsCache      sync.Map           // windowStatsCacheKey -> *windowStatsCache
+	antigravityCache      sync.Map           // accountID -> *antigravityUsageCache
+	apiFlight             singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
+	antigravityFlight     singleflight.Group // 防止同一 Antigravity 账号的并发请求击穿缓存
+	kiroFlight            singleflight.Group // Kiro 主动「查询」并发去重（仅 force=true 用，无正缓存）
+	openAIProbeCache      sync.Map           // accountID -> time.Time
+	grokProbeCache        sync.Map           // accountID -> last billing probe attempt
+	volcProbeCache        sync.Map           // accountID -> volcProbeThrottleEntry
+	volcFlight            singleflight.Group // Volcengine OpenAPI V4 control-plane deduplication
+	tokenPlanMonthlyCache sync.Map           // accountID -> tokenPlanMonthlyStatsCacheEntry
+	tokenPlanPeerCapsMu   sync.Mutex
+	tokenPlanPeerCaps     *tokenPlanPeerCapsCacheState
 }
 
 // NewUsageCache 创建 UsageCache 实例
@@ -182,6 +187,7 @@ type WindowStats struct {
 type UsageProgress struct {
 	UtilizationUnknown bool         `json:"utilization_unknown,omitempty"` // Local statistics without an observed upstream quota.
 	Utilization        float64      `json:"utilization"`                   // 使用率百分比 (0-100+，100表示100%)
+	Source             string       `json:"source,omitempty"`              // "official" | "estimated" (domestic Token Plan dual-track)
 	ResetsAt           *time.Time   `json:"resets_at"`                     // 重置时间
 	RemainingSeconds   int          `json:"remaining_seconds"`             // 距重置剩余秒数
 	WindowStats        *WindowStats `json:"window_stats,omitempty"`        // 窗口期统计（从窗口开始到当前的使用量）
@@ -253,6 +259,7 @@ type UpstreamQuotaDimension struct {
 	Label       string     `json:"label,omitempty"`
 	Unit        string     `json:"unit,omitempty"`   // requests, tokens, credits, percent
 	Window      string     `json:"window,omitempty"` // 5h, 7d, 1d, 1m, monthly, trial
+	Source      string     `json:"source,omitempty"` // official, estimated
 	Used        *float64   `json:"used,omitempty"`
 	Limit       *float64   `json:"limit,omitempty"`
 	Remaining   *float64   `json:"remaining,omitempty"`
@@ -423,6 +430,8 @@ type AccountUsageService struct {
 	kiroUsageFetcher         kiroAccountInfoFetcher
 	agentIdentityWS          agentIdentityWSConnectionInvalidator
 	opsMonitoring            opsMonitoringStatusReader
+	volcOpenAPIClient        *http.Client
+	volcOpenAPIEndpoint      string
 }
 
 // NewAccountUsageService 创建AccountUsageService实例
@@ -630,6 +639,7 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *A
 	case accountUsageWindowAdapterLocal:
 		usage = s.buildLocalWindowUsage(ctx, account)
 		applyNewAPIUsageWindowSnapshot(account, usage)
+		s.applyNewAPIDualTrackQuotaActive(ctx, account, usage, forceProbe)
 	case accountUsageWindowAdapterGemini:
 		usage, err = s.getGeminiUsage(ctx, account)
 		if err == nil {
@@ -817,6 +827,7 @@ func (s *AccountUsageService) getPassiveUsageForAccount(ctx context.Context, acc
 	case accountUsageWindowAdapterLocal:
 		info := s.buildLocalWindowUsage(ctx, account)
 		applyNewAPIUsageWindowSnapshot(account, info)
+		s.applyNewAPIDualTrackQuotaPassive(ctx, account, info)
 		attachUpstreamQuotaForAccount(account, info)
 		return info, nil
 	case accountUsageWindowAdapterAnthropic:

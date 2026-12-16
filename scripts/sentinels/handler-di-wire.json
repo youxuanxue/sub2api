@@ -37,9 +37,10 @@
     {
       "path": "backend/internal/service/account_credentials_redact.go",
       "must_contain": [
-        "\"gemini_web\""
+        "\"gemini_web\"",
+        "\"volc_sk\""
       ],
-      "rationale": "The shared DTO/audit/merge credential owner must include browser sessions."
+      "rationale": "The shared DTO/audit/merge credential owner must include browser sessions and Volcengine control-plane read-only secret keys."
     },
     {
       "path": "ops/gemini-web/test_worker.py",

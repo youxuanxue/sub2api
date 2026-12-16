@@ -544,7 +544,15 @@ const en: LocaleOverlay = {
         "openaiOrganizationHint": "Sent as the OpenAI-Organization header on outbound requests. Leave empty to omit.",
         "jsonInvalid": "Must be valid JSON",
         "jsonObjectRequired": "Must be a JSON object",
-        "pleaseConfigureModelMapping": "newapi accounts must declare a non-empty model_mapping"
+        "pleaseConfigureModelMapping": "newapi accounts must declare a non-empty model_mapping",
+        "volcControlPlaneTitle": "Volcengine Control-Plane Quota Probe (Read-Only AK/SK, Optional)",
+        "volcControlPlaneHint": "Optional IAM read-only AK/SK for exact 5h / 7d / monthly quota probing via open.volcengineapi.com. If omitted or invalid, TokenKey automatically falls back to local usage_logs + 429 self-calibrated estimation.",
+        "volcAk": "Read-Only Access Key ID (volc_ak)",
+        "volcAkPlaceholder": "AKLT...",
+        "volcSk": "Read-Only Secret Access Key (volc_sk)",
+        "volcSkPlaceholder": "Optional read-only SK",
+        "volcSkEditHint": "Leave empty to keep current SK",
+        "volcSkConfiguredHint": "Read-only SK is configured on server; leave empty to keep it"
       },
       "kiroPlatform": {
         "tokenJsonLabel": "Kiro auth token JSON",
@@ -617,7 +625,11 @@ const en: LocaleOverlay = {
         "kiroCredits": "Credits",
         "kiroTrial": "Trial",
         "kiroTrialExpires": "Trial ends",
-        "kiroBonus": "Bonus"
+        "kiroBonus": "Bonus",
+        "sourceOfficial": "Official",
+        "sourceOfficialHint": "Exact quota from upstream official control-plane OpenAPI",
+        "sourceEstimated": "Est.",
+        "sourceEstimatedHint": "Estimated from local usage_logs rolling consumption and 429 self-calibrated token cap"
       },
       "openaiQuotaReset": {
         "additionalLimitsTitle": "Per-model limits"
@@ -1369,7 +1381,11 @@ const zh: LocaleOverlay = {
         "kiroCredits": "额度",
         "kiroTrial": "试用",
         "kiroTrialExpires": "试用到期",
-        "kiroBonus": "奖励"
+        "kiroBonus": "奖励",
+        "sourceOfficial": "官探",
+        "sourceOfficialHint": "来自上游官方管控面 OpenAPI 的精确配额数据",
+        "sourceEstimated": "估算",
+        "sourceEstimatedHint": "基于本地 usage_logs 滚动用量与 429 阈值自校准估算"
       },
       "openaiQuotaReset": {
         "additionalLimitsTitle": "分模型限额"
@@ -1421,7 +1437,15 @@ const zh: LocaleOverlay = {
         "openaiOrganizationHint": "在出站请求上设置 OpenAI-Organization 请求头。留空则不发送。",
         "jsonInvalid": "不是合法 JSON",
         "jsonObjectRequired": "必须是 JSON 对象",
-        "pleaseConfigureModelMapping": "newapi 账号必须声明非空 model_mapping"
+        "pleaseConfigureModelMapping": "newapi 账号必须声明非空 model_mapping",
+        "volcControlPlaneTitle": "火山引擎管控面精确配额探测（只读 AK/SK，可选）",
+        "volcControlPlaneHint": "可选填入火山引擎只读管控面 AK/SK，通过 open.volcengineapi.com 精确拉取 5h / 7d / 月度剩余配额（官探）；未配置或探测失败时自动无感降级为本地流水 + 429 自校准估算，绝不影响账号调度。",
+        "volcAk": "只读 Access Key ID (volc_ak)",
+        "volcAkPlaceholder": "AKLT...",
+        "volcSk": "只读 Secret Access Key (volc_sk)",
+        "volcSkPlaceholder": "可选只读 SK",
+        "volcSkEditHint": "留空表示保留当前 SK",
+        "volcSkConfiguredHint": "服务端已配置只读 SK，留空即保留现有密钥"
       },
       "kiroPlatform": {
         "tokenJsonLabel": "Kiro auth token JSON",

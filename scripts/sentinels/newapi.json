@@ -2161,6 +2161,75 @@
         "IsAnthropicTokenseaRelay()"
       ],
       "rationale": "Live tokensea traffic is supplier-managed newapi accounts on agent.tokensea.ai. The pre-send strip keys off that host. Typed openai/anthropic relay predicates must not return as a second menu."
+    },
+    {
+      "path": "backend/internal/service/newapi_volc_control_plane_quota_tk.go",
+      "must_contain": [
+        "func signVolcengineOpenAPIV4Request(",
+        "volcActionGetAFPUsage",
+        "volcActionGetCodingPlanUsage",
+        "func (s *AccountUsageService) maybeRefreshVolcControlPlaneQuota(",
+        "sanitizeVolcControlPlaneError("
+      ],
+      "rationale": "Track A official quota probing for Volcengine Token/Agent/Coding Plan accounts via HMAC-SHA256 OpenAPI V4 (GetAFPUsage with GetCodingPlanUsage fallback), 10-minute throttle, and redacted fail-open error handling."
+    },
+    {
+      "path": "backend/internal/service/newapi_token_plan_dual_quota_tk.go",
+      "must_contain": [
+        "func domesticTokenPlanFamily(",
+        "func calibrateDomesticTokenPlanCapFrom429(",
+        "func (s *AccountUsageService) applyNewAPIDualTrackQuotaActive(",
+        "func (s *AccountUsageService) applyNewAPIDualTrackQuotaPassive(",
+        "func (s *AccountUsageService) applyNewAPIDualTrackQuotaBatch("
+      ],
+      "rationale": "Track B domestic Token Plan (Volcengine / Aliyun Bailian / Baidu Qianfan / MiniMax) 429 cap self-calibration and O(1) batched usage_logs quota estimation with own-cap -> peer-median -> baseline fallback."
+    },
+    {
+      "path": "backend/internal/repository/account_repo_token_plan_peers_tk.go",
+      "must_contain": [
+        "func (r *accountRepository) ListNewAPIPeerAccountsForCalibration(",
+        "newapi_calibrated_5h_tokens",
+        "newapi_calibrated_7d_tokens",
+        "newapi_calibrated_monthly_tokens"
+      ],
+      "rationale": "Lightweight peer cap query for domestic Token Plan median calibration without full account relation hydration or raw secret reads."
+    },
+    {
+      "path": "backend/internal/service/newapi_token_plan_dual_quota_tk_test.go",
+      "must_contain": [
+        "func TestSignVolcengineOpenAPIV4Request_DeterministicSignature(",
+        "func TestVolcControlPlaneQuota_TrackASuccessFallbackAndThrottle(",
+        "func TestVolcControlPlaneQuota_FailsOpenWithoutLeakingSecretsAndFallsBackToTrackB(",
+        "func TestTrackB_429CalibrationEMAAndPeerMedianCascade(",
+        "func TestGetPassiveUsageBatch_100DomesticTokenPlanAccounts_O1BatchNoNPlus1("
+      ],
+      "rationale": "Executable regression coverage for Volcengine V4 signing, Coding Plan fallback, fail-open redaction, 429 EMA cap calibration, peer median cascade, and O(1) batch query bounds."
+    },
+    {
+      "path": "backend/internal/service/account_usage_service.go",
+      "must_contain": [
+        "s.applyNewAPIDualTrackQuotaActive(ctx, account, usage, forceProbe)",
+        "s.applyNewAPIDualTrackQuotaPassive(ctx, account, info)"
+      ],
+      "rationale": "Active and passive NewAPI usage paths must apply dual-track official/estimated Token Plan quota overlays before attachUpstreamQuotaForAccount."
+    },
+    {
+      "path": "backend/internal/service/account_usage_service_tk_passive_batch.go",
+      "must_contain": [
+        "s.loadTokenPlanMonthlyWindowStatsForPassive(ctx, accounts)",
+        "s.resolveTokenPlanPeerMedianCaps(ctx, accounts,",
+        "s.applyNewAPIDualTrackQuotaBatch(account, usage,"
+      ],
+      "rationale": "Admin accounts overview batch usage must preload monthly stats and peer median caps in O(1) and overlay dual-track Token Plan quotas consistently with single-account reads."
+    },
+    {
+      "path": "frontend/src/components/account/AccountNewApiPlatformFields.vue",
+      "must_contain": [
+        "isNewApiVolcTokenPlanShape(",
+        "showVolcControlPlaneFields",
+        "data-testid=\"newapi-volc-control-plane-fields\""
+      ],
+      "rationale": "NewAPI create/edit form must expose optional read-only volc_ak / volc_sk inputs when configuring Volcengine Token/Agent/Coding Plan accounts."
     }
   ]
 }

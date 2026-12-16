@@ -62,6 +62,7 @@ func mirrorMiniMaxRemainsToNewAPIUsageWindowExtra(tiers []CNQuotaTier, now time.
 	}
 	updates := map[string]any{
 		newAPIUsageWindowObservedExtraKey: 1.0,
+		newAPIQuotaSourceExtraKey:         QuotaSourceOfficial,
 	}
 	for _, tier := range tiers {
 		util := tier.UsedPercent / 100
