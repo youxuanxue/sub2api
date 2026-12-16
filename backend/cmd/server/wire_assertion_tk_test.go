@@ -195,3 +195,27 @@ func TestProvideTKAutoRouting_NilDepsAreNoOp(t *testing.T) {
 		_ = service.ProvideTKAutoRouting(nil, nil, nil, nil, nil)
 	})
 }
+
+type stubAutoRoutingLedgerRepo struct {
+	service.AutoRoutingLedgerRepository
+}
+
+func TestProvideTKAutoRoutingSettlement_WiresBothGateways(t *testing.T) {
+	gw := &service.GatewayService{}
+	openaiGw := &service.OpenAIGatewayService{}
+	require.False(t, gw.HasAutoRoutingLedgerRepo(), "baseline: bare GatewayService has no auto-routing ledger repo")
+	require.False(t, openaiGw.HasAutoRoutingLedgerRepo(), "baseline: bare OpenAIGatewayService has no auto-routing ledger repo")
+
+	repo := &stubAutoRoutingLedgerRepo{}
+	ready := service.ProvideTKAutoRoutingSettlement(gw, openaiGw, repo)
+	_ = ready
+
+	require.True(t, gw.HasAutoRoutingLedgerRepo(), "after Provide: GatewayService must have auto-routing ledger repo wired")
+	require.True(t, openaiGw.HasAutoRoutingLedgerRepo(), "after Provide: OpenAIGatewayService must have auto-routing ledger repo wired")
+}
+
+func TestProvideTKAutoRoutingSettlement_NilDepsAreNoOp(t *testing.T) {
+	require.NotPanics(t, func() {
+		_ = service.ProvideTKAutoRoutingSettlement(nil, nil, nil)
+	})
+}

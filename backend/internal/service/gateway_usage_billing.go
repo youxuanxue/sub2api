@@ -969,6 +969,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
+	s.tkStampAutoRoutingUsageLog(ctx, usageLog)
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	// 纯存储费不是一次模型请求，不记入账号请求统计。token 统计先去掉存储费，再按官方价加回。
@@ -988,6 +989,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	simpleModeKeyRateLimitOnly := simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.gateway")
+		s.tkRecordAutoRoutingLedger(ctx, usageLog, pricingAt)
 		logger.LegacyPrintf("service.gateway", "[SIMPLE MODE] Usage recorded (not billed): user=%d, tokens=%d", usageLog.UserID, usageLog.TotalTokens())
 		s.deferredService.ScheduleLastUsedUpdate(account.ID)
 		return nil
@@ -1019,6 +1021,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		return billingErr
 	}
 	writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.gateway")
+	s.tkRecordAutoRoutingLedger(ctx, usageLog, pricingAt)
 
 	return nil
 }

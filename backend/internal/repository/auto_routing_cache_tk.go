@@ -11,7 +11,10 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const tkAutoRoutingStickyKeyPrefix = "tk:auto_route:sticky:"
+const (
+	tkAutoRoutingStickyKeyPrefix = "tk:auto_route:sticky:"
+	tkAutoRoutingDigestKeyPrefix = "tk:auto_route:digest:"
+)
 
 type autoRoutingStickyCache struct {
 	rdb *redis.Client
@@ -60,4 +63,24 @@ func (c *autoRoutingStickyCache) SetStickyModel(ctx context.Context, sessionKey 
 		return fmt.Errorf("set auto routing sticky model: %w", err)
 	}
 	return nil
+}
+
+func tkAutoRoutingDigestKey(sessionKey string) string {
+	return tkAutoRoutingDigestKeyPrefix + strings.TrimSpace(sessionKey)
+}
+
+// CheckAndRecordPromptDigest detects rapid prompt retries/regenerations on the
+// same session within ttlSec without breaking callers that implement only
+// AutoRoutingStickyCache.
+func (c *autoRoutingStickyCache) CheckAndRecordPromptDigest(ctx context.Context, sessionKey, digest string, ttlSec int) (bool, error) {
+	if c == nil || c.rdb == nil || strings.TrimSpace(sessionKey) == "" || strings.TrimSpace(digest) == "" || ttlSec <= 0 {
+		return false, nil
+	}
+	key := tkAutoRoutingDigestKey(sessionKey)
+	prev, err := c.rdb.Get(ctx, key).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return false, fmt.Errorf("get auto routing prompt digest: %w", err)
+	}
+	_ = c.rdb.Set(ctx, key, strings.TrimSpace(digest), time.Duration(ttlSec)*time.Second).Err()
+	return strings.TrimSpace(prev) == strings.TrimSpace(digest), nil
 }

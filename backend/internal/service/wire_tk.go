@@ -41,6 +41,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTKKiroCacheBilling,
 	ProvideTKTrafficProfileRouting,
 	ProvideTKAutoRouting,
+	ProvideTKAutoRoutingSettlement,
 	ProvideTKAPIKeyQuotaNotify,
 )
 
@@ -514,6 +515,27 @@ func ProvideTKAutoRouting(
 		}
 	}
 	return TKAutoRoutingReady{}
+}
+
+// TKAutoRoutingSettlementReady is a wire sentinel proving that both
+// GatewayService and OpenAIGatewayService have been wired with the Stage 2.5
+// Autopilot dual-track savings & escalation ledger repository.
+type TKAutoRoutingSettlementReady struct{}
+
+// ProvideTKAutoRoutingSettlement attaches AutoRoutingLedgerRepository onto both
+// settlement pipelines post-construction so upstream constructor signatures stay untouched.
+func ProvideTKAutoRoutingSettlement(
+	gw *GatewayService,
+	openaiGw *OpenAIGatewayService,
+	ledgerRepo AutoRoutingLedgerRepository,
+) TKAutoRoutingSettlementReady {
+	if gw != nil {
+		gw.SetAutoRoutingLedgerRepo(ledgerRepo)
+	}
+	if openaiGw != nil {
+		openaiGw.SetAutoRoutingLedgerRepo(ledgerRepo)
+	}
+	return TKAutoRoutingSettlementReady{}
 }
 
 // TKAPIKeyQuotaNotifyReady is a wire sentinel proving that BalanceNotifyService

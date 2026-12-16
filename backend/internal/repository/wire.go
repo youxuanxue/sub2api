@@ -133,6 +133,7 @@ var ProviderSet = wire.NewSet(
 	NewOpenAISaturationCounterCache,
 	NewTrafficProfileCache,
 	NewAutoRoutingStickyCache,
+	NewAutoRoutingLedgerRepository,
 	NewInternal500CounterCache,
 	ProvideConcurrencyCache,
 	ProvideSessionLimitCache,
