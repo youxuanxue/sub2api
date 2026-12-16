@@ -71,10 +71,12 @@ import { apiClient } from '@/api/client'
 import { useTkTrustReportIframe } from '@/composables/useTkTrustReportIframe'
 import { useAppStore, useAuthStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 
 interface UserTrustReportPayload {
   configured: boolean
   public_enabled: boolean
+  customer_enabled?: boolean
   title: string
   updated_at: string
   html?: string
@@ -101,7 +103,10 @@ const {
 })
 
 const hasAccess = computed(
-  () => authStore.isAdmin || authStore.user?.trust_report_enabled === true,
+  () =>
+    authStore.isAdmin ||
+    (resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.trustReportCustomer) &&
+      authStore.user?.trust_report_enabled !== false),
 )
 
 async function fetchUserReport() {
@@ -130,7 +135,12 @@ async function fetchUserReport() {
 }
 
 watch(
-  () => [authStore.isAdmin, authStore.user?.trust_report_enabled] as const,
+  () =>
+    [
+      authStore.isAdmin,
+      appStore.cachedPublicSettings?.trust_report_customer_enabled,
+      authStore.user?.trust_report_enabled,
+    ] as const,
   () => {
     if (!hasAccess.value) {
       void router.replace('/dashboard')

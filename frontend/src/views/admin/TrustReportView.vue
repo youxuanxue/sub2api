@@ -12,6 +12,22 @@
               {{ reportTitle || t('trustReport.title') }}
             </h1>
             <span
+              v-if="customerEnabled"
+              data-testid="trust-report-customer-status-badge"
+              class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/30"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+              {{ t('trustReport.statusCustomerEnabled') }}
+            </span>
+            <span
+              v-else
+              data-testid="trust-report-customer-status-badge"
+              class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-gray-500/30"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>
+              {{ t('trustReport.statusCustomerHidden') }}
+            </span>
+            <span
               v-if="publicEnabled"
               data-testid="trust-report-status-badge"
               class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30"
@@ -42,7 +58,22 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <!-- Prominent Public Switch -->
+          <!-- Prominent Customer Console Switch -->
+          <div
+            class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 dark:border-blue-500/30 dark:bg-blue-500/10"
+            :class="{ 'pointer-events-none opacity-60': togglingCustomer }"
+          >
+            <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
+              {{ t('trustReport.showInCustomerConsole') }}
+            </span>
+            <Toggle
+              :model-value="customerEnabled"
+              data-testid="trust-report-customer-toggle"
+              @update:model-value="handleToggleCustomer"
+            />
+          </div>
+
+          <!-- Prominent Public Link Switch -->
           <div
             class="flex items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50/80 px-3.5 py-2 dark:border-dark-700 dark:bg-dark-800/70"
             :class="{ 'pointer-events-none opacity-60': toggling }"
@@ -150,6 +181,7 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 interface TrustReportAdminResponse {
   configured: boolean
   public_enabled: boolean
+  customer_enabled?: boolean
   bytes: number
   sha256: string
   updated_at: string
@@ -163,8 +195,10 @@ const adminSettingsStore = useAdminSettingsStore()
 
 const loading = ref(false)
 const toggling = ref(false)
+const togglingCustomer = ref(false)
 const configured = ref(false)
 const publicEnabled = ref(isFeatureFlagEnabled(FeatureFlags.trustReportPublic))
+const customerEnabled = ref(isFeatureFlagEnabled(FeatureFlags.trustReportCustomer))
 const reportBytes = ref(0)
 const reportUpdatedAt = ref('')
 const reportTitle = ref('')
@@ -205,6 +239,9 @@ async function fetchReport() {
     if (typeof data?.public_enabled === 'boolean') {
       publicEnabled.value = data.public_enabled
     }
+    if (typeof data?.customer_enabled === 'boolean') {
+      customerEnabled.value = data.customer_enabled
+    }
     reportBytes.value = data?.bytes ?? 0
     reportUpdatedAt.value = data?.updated_at ?? ''
     reportTitle.value = data?.title ?? ''
@@ -242,6 +279,33 @@ async function handleTogglePublic(nextVal: boolean) {
     appStore.showError(extractApiErrorMessage(err, t('trustReport.toggleFailed')))
   } finally {
     toggling.value = false
+  }
+}
+
+async function handleToggleCustomer(nextVal: boolean) {
+  if (togglingCustomer.value) return
+  const prevVal = customerEnabled.value
+  customerEnabled.value = nextVal
+  togglingCustomer.value = true
+  try {
+    const updated = await adminAPI.settings.updateSettings({
+      trust_report_customer_enabled: nextVal,
+    })
+    if (typeof updated?.trust_report_customer_enabled === 'boolean') {
+      customerEnabled.value = updated.trust_report_customer_enabled
+    }
+    await Promise.all([
+      appStore.fetchPublicSettings(true),
+      adminSettingsStore.fetch(true),
+    ])
+    appStore.showSuccess(
+      nextVal ? t('trustReport.customerEnabledToast') : t('trustReport.customerDisabledToast'),
+    )
+  } catch (err) {
+    customerEnabled.value = prevVal
+    appStore.showError(extractApiErrorMessage(err, t('trustReport.toggleCustomerFailed')))
+  } finally {
+    togglingCustomer.value = false
   }
 }
 

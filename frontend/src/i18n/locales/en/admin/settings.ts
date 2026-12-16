@@ -47,10 +47,12 @@ export default {
         },
         trustReport: {
           title: 'Trust & Eval Report',
-          description: 'Controls whether the unauthenticated public /trust link is accessible (logged-in customer console access is controlled per-user via User Management whitelist).',
+          description: 'Independently control the logged-in customer console Trust & Eval sidebar switch and the unauthenticated public /trust link (downstream relay resellers can be turned off per user).',
           configureLink: 'Preview report in Trust & Eval',
+          customerEnabled: 'Show Trust & Eval in Customer Console',
+          customerEnabledHint: 'When enabled, terminal customers see Trust & Eval in their logged-in sidebar (accounts turned off in User Edit stay hidden); when off, hidden for all customers.',
           enabled: 'Enable Public Link (/trust)',
-          enabledHint: 'When off, unauthenticated requests to /trust return 404; whitelisted end-customers can still view the report inside their logged-in console.',
+          enabledHint: 'When off, unauthenticated requests to /trust return 404; independent of logged-in customer console visibility.',
         },
         siteBillingMode: {
           title: 'Site Billing Mode',

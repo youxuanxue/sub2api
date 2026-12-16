@@ -275,27 +275,47 @@ func TestSettingService_GetPublicSettings_ExposesAllowUserViewErrorRequests(t *t
 
 func TestSettingService_GetPublicSettings_ExposesTrustReportPublicEnabled(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		values map[string]string
-		want   bool
+		name         string
+		values       map[string]string
+		wantPublic   bool
+		wantCustomer bool
 	}{
-		{name: "missing defaults to false", values: map[string]string{}, want: false},
-		{name: "explicit false", values: map[string]string{SettingKeyTrustReportPublicEnabled: "false"}, want: false},
-		{name: "explicit true", values: map[string]string{SettingKeyTrustReportPublicEnabled: "true"}, want: true},
+		{name: "missing defaults to false", values: map[string]string{}, wantPublic: false, wantCustomer: false},
+		{
+			name:         "explicit false",
+			values:       map[string]string{SettingKeyTrustReportPublicEnabled: "false", SettingKeyTrustReportCustomerEnabled: "false"},
+			wantPublic:   false,
+			wantCustomer: false,
+		},
+		{
+			name:         "independent public and customer switches",
+			values:       map[string]string{SettingKeyTrustReportPublicEnabled: "false", SettingKeyTrustReportCustomerEnabled: "true"},
+			wantPublic:   false,
+			wantCustomer: true,
+		},
+		{
+			name:         "both explicit true",
+			values:       map[string]string{SettingKeyTrustReportPublicEnabled: "true", SettingKeyTrustReportCustomerEnabled: "true"},
+			wantPublic:   true,
+			wantCustomer: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := NewSettingService(&settingPublicRepoStub{values: tc.values}, &config.Config{})
 
 			settings, err := svc.GetPublicSettings(context.Background())
 			require.NoError(t, err)
-			require.Equal(t, tc.want, settings.TrustReportPublicEnabled)
-			require.Equal(t, tc.want, svc.IsTrustReportPublicEnabled(context.Background()))
+			require.Equal(t, tc.wantPublic, settings.TrustReportPublicEnabled)
+			require.Equal(t, tc.wantCustomer, settings.TrustReportCustomerEnabled)
+			require.Equal(t, tc.wantPublic, svc.IsTrustReportPublicEnabled(context.Background()))
+			require.Equal(t, tc.wantCustomer, svc.IsTrustReportCustomerEnabled(context.Background()))
 
 			raw, err := svc.GetPublicSettingsForInjection(context.Background())
 			require.NoError(t, err)
 			payload, ok := raw.(*PublicSettingsInjectionPayload)
 			require.True(t, ok)
-			require.Equal(t, tc.want, payload.TrustReportPublicEnabled)
+			require.Equal(t, tc.wantPublic, payload.TrustReportPublicEnabled)
+			require.Equal(t, tc.wantCustomer, payload.TrustReportCustomerEnabled)
 		})
 	}
 }

@@ -45,6 +45,7 @@ const (
 // TrustReportStore abstracts persistence for the public trust report page.
 type TrustReportStore interface {
 	IsTrustReportPublicEnabled(ctx context.Context) bool
+	IsTrustReportCustomerEnabled(ctx context.Context) bool
 	GetTrustReportHTML(ctx context.Context) (string, error)
 	GetTrustReport(ctx context.Context) (html string, meta *service.TrustReportMeta, configured bool, err error)
 	SaveTrustReport(ctx context.Context, html, title string) (*service.TrustReportMeta, error)
@@ -62,13 +63,14 @@ func NewTrustReportHandler(store TrustReportStore) *TrustReportHandler {
 
 // TrustReportAdminResponse is the payload returned by GET/PUT /api/v1/admin/trust-report.
 type TrustReportAdminResponse struct {
-	Configured    bool   `json:"configured"`
-	PublicEnabled bool   `json:"public_enabled"`
-	Bytes         int    `json:"bytes"`
-	SHA256        string `json:"sha256"`
-	UpdatedAt     string `json:"updated_at"`
-	Title         string `json:"title"`
-	HTML          string `json:"html,omitempty"`
+	Configured      bool   `json:"configured"`
+	PublicEnabled   bool   `json:"public_enabled"`
+	CustomerEnabled bool   `json:"customer_enabled"`
+	Bytes           int    `json:"bytes"`
+	SHA256          string `json:"sha256"`
+	UpdatedAt       string `json:"updated_at"`
+	Title           string `json:"title"`
+	HTML            string `json:"html,omitempty"`
 }
 
 type trustReportPutRequest struct {
@@ -124,6 +126,7 @@ func (h *TrustReportHandler) AdminGet(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	publicEnabled := h.store.IsTrustReportPublicEnabled(ctx)
+	customerEnabled := h.store.IsTrustReportCustomerEnabled(ctx)
 
 	html, meta, configured, err := h.store.GetTrustReport(ctx)
 	if err != nil {
@@ -131,17 +134,22 @@ func (h *TrustReportHandler) AdminGet(c *gin.Context) {
 		return
 	}
 	if !configured || meta == nil {
-		response.Success(c, TrustReportAdminResponse{Configured: false, PublicEnabled: publicEnabled})
+		response.Success(c, TrustReportAdminResponse{
+			Configured:      false,
+			PublicEnabled:   publicEnabled,
+			CustomerEnabled: customerEnabled,
+		})
 		return
 	}
 
 	resp := TrustReportAdminResponse{
-		Configured:    true,
-		PublicEnabled: publicEnabled,
-		Bytes:         meta.Bytes,
-		SHA256:        meta.SHA256,
-		UpdatedAt:     meta.UpdatedAt,
-		Title:         meta.Title,
+		Configured:      true,
+		PublicEnabled:   publicEnabled,
+		CustomerEnabled: customerEnabled,
+		Bytes:           meta.Bytes,
+		SHA256:          meta.SHA256,
+		UpdatedAt:       meta.UpdatedAt,
+		Title:           meta.Title,
 	}
 	if includeHTML := strings.TrimSpace(c.Query("include_html")); includeHTML == "1" || strings.EqualFold(includeHTML, "true") {
 		resp.HTML = html
@@ -181,12 +189,13 @@ func (h *TrustReportHandler) AdminPut(c *gin.Context) {
 	}
 
 	response.Success(c, TrustReportAdminResponse{
-		Configured:    true,
-		PublicEnabled: h.store.IsTrustReportPublicEnabled(ctx),
-		Bytes:         meta.Bytes,
-		SHA256:        meta.SHA256,
-		UpdatedAt:     meta.UpdatedAt,
-		Title:         meta.Title,
+		Configured:      true,
+		PublicEnabled:   h.store.IsTrustReportPublicEnabled(ctx),
+		CustomerEnabled: h.store.IsTrustReportCustomerEnabled(ctx),
+		Bytes:           meta.Bytes,
+		SHA256:          meta.SHA256,
+		UpdatedAt:       meta.UpdatedAt,
+		Title:           meta.Title,
 	})
 }
 

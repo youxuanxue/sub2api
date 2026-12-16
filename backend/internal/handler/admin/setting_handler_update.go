@@ -402,6 +402,7 @@ type UpdateSettingsRequest struct {
 
 	AllowUserViewErrorRequests *bool `json:"allow_user_view_error_requests"`
 	TrustReportPublicEnabled   *bool `json:"trust_report_public_enabled"`
+	TrustReportCustomerEnabled *bool `json:"trust_report_customer_enabled"`
 }
 
 // UpdateSettings 更新系统设置

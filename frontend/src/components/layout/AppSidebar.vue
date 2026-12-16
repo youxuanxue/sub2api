@@ -745,7 +745,9 @@ const flagChannelMonitor = makeSidebarFlag(FeatureFlags.channelMonitor)
 const flagPayment = makeSidebarFlag(FeatureFlags.payment)
 const flagAvailableChannels = makeSidebarFlag(FeatureFlags.availableChannels)
 const flagSubscription = makeSidebarFlag(FeatureFlags.subscription)
-const flagUserTrustReport = () => authStore.user?.trust_report_enabled === true
+const flagGlobalTrustReportCustomer = makeSidebarFlag(FeatureFlags.trustReportCustomer)
+const flagUserTrustReport = () =>
+  flagGlobalTrustReportCustomer() && authStore.user?.trust_report_enabled !== false
 
 // 购买入口文案随站点计费模式切换：仅充值 → 「充值」，仅订阅 → 「订阅」，否则「充值/订阅」。
 const purchaseNavLabel = computed(() => {

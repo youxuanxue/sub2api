@@ -16,14 +16,19 @@ import (
 )
 
 type stubUserTrustReportStore struct {
-	publicEnabled bool
-	html          string
-	meta          *service.TrustReportMeta
-	configured    bool
+	publicEnabled   bool
+	customerEnabled bool
+	html            string
+	meta            *service.TrustReportMeta
+	configured      bool
 }
 
 func (s *stubUserTrustReportStore) IsTrustReportPublicEnabled(_ context.Context) bool {
 	return s.publicEnabled
+}
+
+func (s *stubUserTrustReportStore) IsTrustReportCustomerEnabled(_ context.Context) bool {
+	return s.customerEnabled
 }
 
 func (s *stubUserTrustReportStore) GetTrustReportHTML(_ context.Context) (string, error) {
@@ -38,7 +43,7 @@ func (s *stubUserTrustReportStore) SaveTrustReport(_ context.Context, _, _ strin
 	return s.meta, nil
 }
 
-func TestUserHandler_GetMyTrustReport_PerUserWhitelistGate(t *testing.T) {
+func TestUserHandler_GetMyTrustReport_GlobalAndPerUserGate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	repo := &userHandlerRepoStub{}
@@ -46,9 +51,10 @@ func TestUserHandler_GetMyTrustReport_PerUserWhitelistGate(t *testing.T) {
 	uh := NewUserHandler(userSvc, nil, nil, nil, nil, nil)
 
 	store := &stubUserTrustReportStore{
-		publicEnabled: false,
-		configured:    true,
-		html:          "<!doctype html><html><body>Verified Report</body></html>",
+		publicEnabled:   false,
+		customerEnabled: false,
+		configured:      true,
+		html:            "<!doctype html><html><body>Verified Report</body></html>",
 		meta: &service.TrustReportMeta{
 			Title:     "5D Report",
 			UpdatedAt: "2026-12-12T06:00:00Z",
@@ -76,7 +82,20 @@ func TestUserHandler_GetMyTrustReport_PerUserWhitelistGate(t *testing.T) {
 	recUnauth := callForUser(nil, false)
 	require.Equal(t, http.StatusUnauthorized, recUnauth.Code)
 
-	// 2) Relay reseller (TrustReportEnabled=false) -> 403 even if public link is toggled on
+	// 2) Global customer switch OFF -> 403 even for terminal customer with TrustReportEnabled=true
+	store.customerEnabled = false
+	store.publicEnabled = true
+	recGlobalOff := callForUser(&service.User{
+		ID:                 20,
+		Email:              "enduser@example.com",
+		Role:               service.RoleUser,
+		Status:             service.StatusActive,
+		TrustReportEnabled: true,
+	}, true)
+	require.Equal(t, http.StatusForbidden, recGlobalOff.Code)
+
+	// 3) Global customer switch ON, but Relay reseller (TrustReportEnabled=false) -> 403
+	store.customerEnabled = true
 	store.publicEnabled = true
 	recRelay := callForUser(&service.User{
 		ID:                 10,
@@ -87,7 +106,8 @@ func TestUserHandler_GetMyTrustReport_PerUserWhitelistGate(t *testing.T) {
 	}, true)
 	require.Equal(t, http.StatusForbidden, recRelay.Code)
 
-	// 3) Whitelisted end customer (TrustReportEnabled=true) -> 200 even when public link is OFF
+	// 4) Global customer switch ON + terminal customer (TrustReportEnabled=true) -> 200 even when public link is OFF
+	store.customerEnabled = true
 	store.publicEnabled = false
 	recEnd := callForUser(&service.User{
 		ID:                 20,
@@ -104,10 +124,12 @@ func TestUserHandler_GetMyTrustReport_PerUserWhitelistGate(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recEnd.Body.Bytes(), &env))
 	require.True(t, env.Data.Configured)
 	require.False(t, env.Data.PublicEnabled)
+	require.True(t, env.Data.CustomerEnabled)
 	require.Equal(t, "5D Report", env.Data.Title)
 	require.Contains(t, env.Data.HTML, "Verified Report")
 
-	// 4) Admin -> 200 regardless of TrustReportEnabled
+	// 5) Admin -> 200 regardless of global customer switch or per-user TrustReportEnabled
+	store.customerEnabled = false
 	recAdmin := callForUser(&service.User{
 		ID:                 30,
 		Email:              "admin@example.com",

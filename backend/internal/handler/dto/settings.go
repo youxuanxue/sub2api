@@ -384,7 +384,8 @@ type SystemSettings struct {
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
 
 	// 允许客户侧与公开访客查看评测与可信报告
-	TrustReportPublicEnabled bool `json:"trust_report_public_enabled"`
+	TrustReportPublicEnabled   bool `json:"trust_report_public_enabled"`
+	TrustReportCustomerEnabled bool `json:"trust_report_customer_enabled"`
 }
 
 type DefaultSubscriptionSetting struct {
@@ -488,7 +489,8 @@ type PublicSettings struct {
 
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
 
-	TrustReportPublicEnabled bool `json:"trust_report_public_enabled"`
+	TrustReportPublicEnabled   bool `json:"trust_report_public_enabled"`
+	TrustReportCustomerEnabled bool `json:"trust_report_customer_enabled"`
 }
 
 type LoginAgreementDocument struct {

@@ -141,11 +141,11 @@ const roleOptions = computed(() => [
   { value: 'user', label: t('admin.users.roles.user') },
   { value: 'admin', label: t('admin.users.roles.admin') }
 ])
-const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', concurrency: 1, rpm_limit: 0, qa_capture_enabled: true, trust_report_enabled: false, affiliate_enabled: true, customAttributes: {} as UserAttributeValuesMap })
+const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', concurrency: 1, rpm_limit: 0, qa_capture_enabled: true, trust_report_enabled: true, affiliate_enabled: true, customAttributes: {} as UserAttributeValuesMap })
 
 watch(() => props.user, (u) => {
   if (u) {
-    Object.assign(form, { email: u.email, password: '', username: u.username || '', notes: u.notes || '', role: u.role || 'user', concurrency: u.concurrency, rpm_limit: u.rpm_limit ?? 0, qa_capture_enabled: u.qa_capture_enabled !== false, trust_report_enabled: u.trust_report_enabled === true, affiliate_enabled: u.affiliate_enabled !== false, customAttributes: {} })
+    Object.assign(form, { email: u.email, password: '', username: u.username || '', notes: u.notes || '', role: u.role || 'user', concurrency: u.concurrency, rpm_limit: u.rpm_limit ?? 0, qa_capture_enabled: u.qa_capture_enabled !== false, trust_report_enabled: u.trust_report_enabled !== false, affiliate_enabled: u.affiliate_enabled !== false, customAttributes: {} })
     passwordCopied.value = false
   }
 }, { immediate: true })

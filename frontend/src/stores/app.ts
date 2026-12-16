@@ -389,6 +389,7 @@ export const useAppStore = defineStore('app', () => {
         allow_user_view_error_requests: false,
         mcp_enabled: false,
         trust_report_public_enabled: false,
+        trust_report_customer_enabled: false,
       })
     }
 
