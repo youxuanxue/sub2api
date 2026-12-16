@@ -8,25 +8,24 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-// shapeOpenAIChatToolsReasoningEffort pins reasoning_effort to none on Chat
-// Completions outbound bodies when the upstream model only accepts function
-// tools with effort none. Keeps the declared chat_completions route usable
-// without converting to Responses.
-func shapeOpenAIChatToolsReasoningEffort(body []byte, model string) ([]byte, error) {
-	if !openai.ChatCompletionsToolsRequireReasoningNone(model) {
-		return body, nil
-	}
-	if !chatBodyHasFunctionTools(body) {
-		return body, nil
-	}
+// pinChatToolsReasoningEffortNone pins every reasoning-effort field on a Chat
+// Completions body to "none". Callers decide which models/routes need it.
+func pinChatToolsReasoningEffortNone(body []byte) ([]byte, error) {
 	out := body
 	var err error
+	// Chat Completions uses the top-level reasoning_effort field. Set it
+	// unconditionally (even when absent) to match the established behavior of
+	// shapeOpenAIChatToolsReasoningEffort: a tools request on these models is
+	// only valid upstream with effort none.
 	if !strings.EqualFold(strings.TrimSpace(gjson.GetBytes(out, "reasoning_effort").String()), "none") {
 		out, err = sjson.SetBytes(out, "reasoning_effort", "none")
 		if err != nil {
 			return body, err
 		}
 	}
+	// Responses-derived bodies (and some providers) carry nested effort fields.
+	// Only rewrite fields already present so we never add effort semantics to a
+	// request that did not ask for reasoning.
 	for _, path := range []string{"reasoning.effort", "output_config.effort"} {
 		if !gjson.GetBytes(out, path).Exists() {
 			continue
@@ -40,6 +39,37 @@ func shapeOpenAIChatToolsReasoningEffort(body []byte, model string) ([]byte, err
 		}
 	}
 	return out, nil
+}
+
+// shapeOpenAIChatToolsReasoningEffort pins reasoning_effort to none on Chat
+// Completions outbound bodies when the upstream model only accepts function
+// tools with effort none. Keeps the declared chat_completions route usable
+// without converting to Responses.
+func shapeOpenAIChatToolsReasoningEffort(body []byte, model string) ([]byte, error) {
+	if !openai.ChatCompletionsToolsRequireReasoningNone(model) {
+		return body, nil
+	}
+	if !chatBodyHasFunctionTools(body) {
+		return body, nil
+	}
+	return pinChatToolsReasoningEffortNone(body)
+}
+
+// shapeResponsesToChatToolsReasoningEffort is the fallback twin of
+// shapeOpenAIChatToolsReasoningEffort for bodies converted from a /v1/responses
+// request. OpenAI rejects function tools with a non-none reasoning_effort on
+// /v1/chat/completions for the Sol/Luna families (prod 2026-12-16, e.g.
+// gpt-6.1-sol via the NewAPI bridge on account 139). Pin effort to none only
+// when tools are actually present; tool-free requests keep their effort so
+// reasoning-only calls are not downgraded.
+func shapeResponsesToChatToolsReasoningEffort(body []byte, model string) ([]byte, error) {
+	if !openai.ResponsesChatFallbackToolsRequireReasoningNone(model) {
+		return body, nil
+	}
+	if !chatBodyHasFunctionTools(body) {
+		return body, nil
+	}
+	return pinChatToolsReasoningEffortNone(body)
 }
 
 func chatBodyHasFunctionTools(body []byte) bool {

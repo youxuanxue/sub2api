@@ -396,6 +396,29 @@ func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
 	return IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
 }
 
+// ResponsesChatFallbackToolsRequireReasoningNone reports models whose
+// /v1/chat/completions upstream rejects function tools unless reasoning_effort
+// is none. It extends ChatCompletionsToolsRequireReasoningNone with the gpt-6.1
+// and gpt-5.6 Sol families: those use Responses natively, but when a Responses
+// request is downgraded to Chat Completions (NewAPI bridge / raw fallback) the
+// upstream demands effort=none for tool calls. OpenAI returns e.g. "Function
+// tools with reasoning_effort are not supported for gpt-6.1-sol in
+// /v1/chat/completions ... set reasoning_effort to 'none'" (prod 2026-12-16).
+//
+// Scope: Responses -> Chat fallback only. Native Responses effort validation
+// (ValidateGPT61SolReasoningEffort, which rejects none) is intentionally left
+// untouched, because the two endpoints have opposite effort rules.
+func ResponsesChatFallbackToolsRequireReasoningNone(model string) bool {
+	if ChatCompletionsToolsRequireReasoningNone(model) {
+		return true
+	}
+	if IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model) {
+		return true
+	}
+	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
+	return canonical == "gpt-5.6-sol" || strings.HasPrefix(canonical, "gpt-5.6-sol-")
+}
+
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject
 // top-level max_tokens and require max_completion_tokens instead (o-series and
 // GPT-5+/GPT-6+ reasoning families). gpt-4o and earlier keep max_tokens.
