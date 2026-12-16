@@ -28,13 +28,18 @@ func TestDeepSeekFlashSurfacePreservesProviderModelIdentity(t *testing.T) {
 				"deepseek-v4-pro",
 				"deepseek-v4-pro-0813",
 				"deepseek-v4.1-flash",
+				"deepseek-v4.1-flash-1017",
+				"deepseek-v4.1-flash-1214",
 			} {
 				require.NotContains(t, override.ModelMapping, model, override.BaseURL)
 			}
 		}
 		if override.ChannelType == newapiconstant.ChannelTypeVolcEngine && override.BaseURL == "https://ark.cn-beijing.volces.com/api/plan/v3" {
-			require.Equal(t, "deepseek-v4.1-flash", override.ModelMapping["deepseek-flash"], override.BaseURL)
-			require.Equal(t, "deepseek-v4.1-flash", override.ModelMapping["deepseek-v4.1-flash"], override.BaseURL)
+			require.Equal(t, "deepseek-v4.1-flash-1214", override.ModelMapping["deepseek-chat"], override.BaseURL)
+			require.Equal(t, "deepseek-v4.1-flash-1214", override.ModelMapping["deepseek-flash"], override.BaseURL)
+			require.Equal(t, "deepseek-v4.1-flash-1214", override.ModelMapping["deepseek-v4.1-flash"], override.BaseURL)
+			require.Equal(t, "deepseek-v4.1-flash-1214", override.ModelMapping["deepseek-v4.1-flash-1214"], override.BaseURL)
+			require.Equal(t, "deepseek-v4.1-flash", override.ModelMapping["deepseek-v4.1-flash-1017"], override.BaseURL)
 		}
 		if override.ChannelType == newapiconstant.ChannelTypeBaiduV2 && override.BaseURL == "https://qianfan.baidubce.com/v2/tokenplan/personal" {
 			require.Equal(t, "deepseek-v4.1-flash", override.ModelMapping["deepseek-flash"], override.BaseURL)
@@ -64,10 +69,15 @@ func TestDeepSeekFlashFallbackSharesCurrentPrice(t *testing.T) {
 	}
 	v41, err := billing.GetModelPricing("deepseek-v4.1-flash")
 	require.NoError(t, err)
+	v411214, err := billing.GetModelPricing("deepseek-v4.1-flash-1214")
+	require.NoError(t, err)
 	flashOwner, err := billing.GetModelPricing("deepseek-v4-flash")
 	require.NoError(t, err)
 	require.Equal(t, flashOwner.InputPricePerToken, v41.InputPricePerToken)
 	require.Equal(t, flashOwner.OutputPricePerToken, v41.OutputPricePerToken)
 	require.Equal(t, flashOwner.CacheReadPricePerToken, v41.CacheReadPricePerToken)
+	require.Equal(t, flashOwner.InputPricePerToken, v411214.InputPricePerToken)
+	require.Equal(t, flashOwner.OutputPricePerToken, v411214.OutputPricePerToken)
+	require.Equal(t, flashOwner.CacheReadPricePerToken, v411214.CacheReadPricePerToken)
 	require.Nil(t, billing.getFallbackPricing("deepseek-flash-unknown"))
 }

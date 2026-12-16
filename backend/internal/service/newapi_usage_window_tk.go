@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	newapiintegration "github.com/Wei-Shaw/sub2api/internal/integration/newapi"
 )
 
 // TK: NewAPI recoverable usage-window snapshots (monthly / weekly / 5h / 7d quota text).
@@ -178,8 +180,9 @@ func tkParseNewAPIUsageWindowResponse(haystack string, headers http.Header, now 
 	// a short request throttle. Preserve existing header precedence for other windows.
 	// MiniMax Token Plan must also ignore short Retry-After — the included quota
 	// does not recover in seconds.
+	hasBodyReset := ok && strings.Contains(haystack, "will reset at")
 	if retryAt := parseRetryAfterResetTime(headers, reference); retryAt != nil && retryAt.After(now) &&
-		(window != "monthly" || !ok) && !miniMaxQuota {
+		(window != "monthly" || !ok) && !hasBodyReset && !miniMaxQuota {
 		resetAt, ok = *retryAt, true
 	}
 	if !ok {
@@ -250,15 +253,22 @@ func (s *RateLimitService) tkTryHandleNewAPIUsageWindow429(ctx context.Context, 
 
 	// Plan owns the executed model. The fallback is already resolved by native
 	// transports; mapping it a second time can cool a different upstream model.
+	// Aliyun MaaS Token Plan shares one account-wide 5h/1w/1mo quota pool across
+	// all Chat, Responses, Video, and TTS models — cool the whole account on the
+	// first 429 rather than burning 4 model failovers to trip the >3 cascade.
 	model := strings.TrimSpace(protocolExecutionResolvedModel(ctx, tempUnschedulableModel(ctx, requestedModel)))
-	if model != "" {
+	if model != "" && !isNewAPIAliTokenPlanQuotaHit(account, msg) {
 		return s.persistNewAPIModelUsageWindow(ctx, account, hit, model)
+	}
+	resetAt := hit.ResetAt
+	if existing := AccountWideRateLimitResetAt(account, now); existing != nil && existing.After(resetAt) {
+		resetAt = *existing
 	}
 	if !s.persistNewAPIUsageWindowSnapshot(ctx, account, hit) {
 		return false // failed evidence write must not create an unmarked long lock
 	}
-	s.notifyAccountSchedulingBlocked(account, hit.ResetAt, "429", "newapi_"+hit.Window+"_window_exhausted")
-	if err := s.accountRepo.SetRateLimited(ctx, account.ID, hit.ResetAt); err != nil {
+	s.notifyAccountSchedulingBlocked(account, resetAt, "429", "newapi_"+hit.Window+"_window_exhausted")
+	if err := s.accountRepo.SetRateLimited(ctx, account.ID, resetAt); err != nil {
 		slog.Warn("newapi_usage_window_set_rate_limited_failed",
 			"account_id", account.ID, "window", hit.Window, "error", err)
 		return true
@@ -266,10 +276,24 @@ func (s *RateLimitService) tkTryHandleNewAPIUsageWindow429(ctx context.Context, 
 	slog.Info("newapi_account_usage_window_rate_limited",
 		"account_id", account.ID,
 		"window", hit.Window,
-		"reset_at", hit.ResetAt,
-		"reset_in", time.Until(hit.ResetAt).Truncate(time.Second),
+		"reset_at", resetAt,
+		"reset_in", time.Until(resetAt).Truncate(time.Second),
 	)
 	return true
+}
+
+func isNewAPIAliTokenPlanQuotaHit(account *Account, msg string) bool {
+	if account == nil || account.Platform != PlatformNewAPI {
+		return false
+	}
+	base := strings.TrimSpace(account.GetOpenAIBaseURL())
+	if base == "" {
+		base = strings.TrimSpace(account.GetCredential("base_url"))
+	}
+	if newapiintegration.IsAliTokenPlanBaseURL(account.ChannelType, base) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(msg), "your token-plan ")
 }
 
 func newAPIModelUsageWindow(reason string) string {

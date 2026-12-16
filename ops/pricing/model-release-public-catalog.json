@@ -147,6 +147,12 @@
       "notes": "public pricing page model id for V4.1 Flash"
     },
     {
+      "vendor": "deepseek",
+      "model_id": "deepseek-v4.1-flash-1214",
+      "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+      "notes": "Volc Agent Plan V4.1 Flash 1214 checkpoint"
+    },
+    {
       "vendor": "glm",
       "model_id": "glm-5.3",
       "source_url": "https://docs.z.ai/guides/overview/pricing",

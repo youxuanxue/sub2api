@@ -31,9 +31,11 @@ func TestVolcEnginePlanAliasesAndProviderIsolation(t *testing.T) {
 	for _, key := range volcEngineAgentPlanForbiddenModelMappingKeys {
 		forbidden[key] = struct{}{}
 	}
-	for alias, target := range newAPIVolcEngineAgentPlanModelAliases() {
+	aliases := newAPIVolcEngineAgentPlanModelAliases()
+	for alias, target := range aliases {
 		require.Equal(t, target, mapping[alias])
-		if _, retired := forbidden[target]; !retired {
+		_, targetAlsoAliased := aliases[target]
+		if _, retired := forbidden[target]; !retired && !targetAlsoAliased {
 			require.Equal(t, target, mapping[target], "aliases must resolve in one hop")
 		}
 		require.NotContains(t, display, alias)
@@ -43,18 +45,21 @@ func TestVolcEnginePlanAliasesAndProviderIsolation(t *testing.T) {
 			rawMapping[key] = value
 		}
 		billingAccount.Credentials["model_mapping"] = rawMapping
+		require.Equal(t, target, billingAccount.GetMappedModel(alias))
 		require.Equal(t, target, settleBillingOnAccountServedModel(billingAccount, alias, alias))
 	}
 	require.Contains(t, tkServedModelsManifestPresetIDsByChannelType(17), "glm-5.2")
 	require.Contains(t, tkServedModelsManifestPresetIDsByChannelType(25), "kimi-k2.6")
-	for _, model := range []string{"doubao-embedding-vision", "doubao-seedream-5-0-pro", "doubao-seed-2.1-lite", "deepseek-v4.1-flash"} {
+	for _, model := range []string{"doubao-embedding-vision", "doubao-seedream-5-0-pro", "doubao-seed-2.1-lite", "deepseek-v4.1-flash-1214"} {
 		require.Contains(t, display, model)
 		require.Equal(t, model, mapping[model])
 	}
 	require.Equal(t, "kimi-k2.8-preview", mapping["kimi-k2.8-preview"])
 	require.NotContains(t, display, "kimi-k2.8-preview")
-	require.Equal(t, "deepseek-v4.1-flash", mapping["deepseek-flash"])
-	require.Equal(t, "deepseek-v4.1-flash", mapping["deepseek-chat"])
+	require.Equal(t, "deepseek-v4.1-flash-1214", mapping["deepseek-flash"])
+	require.Equal(t, "deepseek-v4.1-flash-1214", mapping["deepseek-chat"])
+	require.Equal(t, "deepseek-v4.1-flash-1214", mapping["deepseek-v4.1-flash"])
+	require.Equal(t, "deepseek-v4.1-flash", mapping["deepseek-v4.1-flash-1017"])
 	require.Equal(t, "kimi-k2.8-preview", mapping["kimi-k2.8"])
 	require.Equal(t, "deepseek-v4-flash", mapping["deepseek-v4-flash"])
 	require.Equal(t, "ark-code-latest", mapping["ark-code-latest"])
