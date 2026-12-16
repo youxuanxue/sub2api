@@ -109,9 +109,14 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	if err != nil {
 		return nil, fmt.Errorf("marshal chat completions fallback request: %w", err)
 	}
-	chatBody, err = shapeOpenAIChatToolsReasoningEffort(chatBody, upstreamModel)
-	if err != nil {
-		return nil, err
+	shapedBody, shapedErr := shapeResponsesToChatToolsReasoningEffort(chatBody, upstreamModel)
+	if shapedErr != nil {
+		return nil, shapedErr
+	}
+	if !bytes.Equal(shapedBody, chatBody) {
+		chatBody = shapedBody
+		// Meter the pinned none effort rather than the client's original level.
+		reasoningEffort = extractOpenAIReasoningEffortFromBody(chatBody, upstreamModel)
 	}
 	chatBody, err = s.applyOpenAIFastPolicyToBody(ctx, account, upstreamModel, chatBody)
 	if err != nil {

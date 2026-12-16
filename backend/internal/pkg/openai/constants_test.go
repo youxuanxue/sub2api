@@ -125,6 +125,28 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 	require.NoError(t, ValidateGPT62ReasoningEffort("gpt-6-sol", "none"))
 }
 
+func TestResponsesChatFallbackToolsRequireReasoningNone(t *testing.T) {
+	// Every model seen in the prod 2026-12-16 "Function tools with
+	// reasoning_effort are not supported ... in /v1/chat/completions" 400s.
+	for _, model := range []string{
+		"gpt-6-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra",
+		"gpt-6.1-sol", "gpt-6.1", "gpt-6.1-sol-high", "gpt-6.1-terra",
+		"gpt-5.6-sol", "gpt-5.6-sol-max", "openai/GPT_5.6_SOL",
+	} {
+		require.True(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
+	}
+	// Non tool-effort-restricted models and unrelated families stay unchanged.
+	for _, model := range []string{
+		"gpt-6-astra", "gpt-5.4", "gpt-4o", "claude-sonnet-4-5", "",
+	} {
+		require.False(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
+	}
+	// The narrow raw-Chat predicate must stay untouched: gpt-6.1-sol/5.6-sol
+	// reject none on native Responses, so only the fallback predicate widens.
+	require.False(t, ChatCompletionsToolsRequireReasoningNone("gpt-6.1-sol"))
+	require.False(t, ChatCompletionsToolsRequireReasoningNone("gpt-5.6-sol"))
+}
+
 func TestRequiresChatMaxCompletionTokens(t *testing.T) {
 	for _, model := range []string{
 		"gpt-6.2-astra", "openai/GPT_6.2_ASTRA", "gpt-6.2-sol-high",

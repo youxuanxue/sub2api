@@ -288,6 +288,22 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 	if err != nil {
 		return nil, fmt.Errorf("marshal bridge chat fallback request: %w", err)
 	}
+	// Responses clients send reasoning.effort=<level> together with function
+	// tools. After converting to Chat Completions, OpenAI rejects that combo on
+	// the Sol/Luna families unless effort is none. The raw-Chat and
+	// Messages-chat fallback paths already pin this; this NewAPI bridge path
+	// must do the same (prod 2026-12-16 account 139 gpt-6.1-sol 400s).
+	var shapedErr error
+	shapedBody, shapedErr := shapeResponsesToChatToolsReasoningEffort(chatBody, upstreamModel)
+	if shapedErr != nil {
+		return nil, shapedErr
+	}
+	if !bytes.Equal(shapedBody, chatBody) {
+		chatBody = shapedBody
+		// Re-read the final outbound effort so usage logs and billing reflect
+		// the none we just pinned rather than the client's original level.
+		reasoningEffort = extractOpenAIReasoningEffortFromBody(chatBody, upstreamModel)
+	}
 	chatBody = applyNewAPIResponsesChatFallbackShape(upstreamModel, chatBody)
 	chatBody = applyNewAPIAliFixedSamplingShape(upstreamModel, chatBody)
 	var shapeErr error
