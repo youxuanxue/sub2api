@@ -252,6 +252,13 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/admin/groups/live-capability` from `backend/internal/server/routes/admin.go`
 - `PUT /api/v1/admin/groups/sort-order` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/groups/usage-summary` from `backend/internal/server/routes/admin.go`
+- `POST /api/v1/admin/model-launch-emails/drafts` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `DELETE /api/v1/admin/model-launch-emails/drafts/:id` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `POST /api/v1/admin/model-launch-emails/preview` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `POST /api/v1/admin/model-launch-emails/recipients-preview` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `POST /api/v1/admin/model-launch-emails/send` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `POST /api/v1/admin/model-launch-emails/send-test` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
+- `GET /api/v1/admin/model-launch-emails/state` from `backend/internal/server/routes/admin_tk_model_launch_email_routes.go`
 - `GET /api/v1/admin/openai/accounts/:id/quota` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/openai/accounts/:id/quota/refresh` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/openai/accounts/:id/referrals/invite` from `backend/internal/server/routes/admin.go`
