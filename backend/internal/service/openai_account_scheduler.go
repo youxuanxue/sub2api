@@ -1527,6 +1527,7 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 		return nil, 0, 0, 0, noAvailableOpenAISelectionError(req.RequestedModel, false, poolPlatform, openAISelectionFilterStats{}.summary(""))
 	}
 	filtered, filterStats := s.openAICandidates(ctx, accounts, req)
+	filtered = tkFilterCandidatesByDegradedPools(ctx, filtered)
 	if len(filtered) == 0 && req.RequireCompact && filterStats.reasons["compact_unsupported"] > 0 {
 		return nil, 0, 0, 0, ErrNoAvailableCompactAccounts
 	}

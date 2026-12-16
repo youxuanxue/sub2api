@@ -41,7 +41,10 @@
       "public_ip": "43.162.126.44",
       "ssm_instance_id": "mi-000c0168439c243a8",
       "weight": 1,
-      "memory_limit": "3g",
+      "memory_limit": "6g",
+      "env": {
+        "GOMEMLIMIT": "4GiB"
+      },
       "external_network": "tokenkey_tokenkey-network",
       "jobs": [
         "tokenkey-disk-metrics",
@@ -57,6 +60,9 @@
       "ssm_instance_id": "mi-080ed76dc6d97d8b5",
       "weight": 1,
       "memory_limit": "8g",
+      "env": {
+        "GOMEMLIMIT": "6GiB"
+      },
       "external_network": "tokenkey_tokenkey-network",
       "jobs": [
         "tokenkey-disk-metrics",

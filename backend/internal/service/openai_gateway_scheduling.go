@@ -835,6 +835,7 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsStickyHit(ctx 
 	if err != nil {
 		return nil, false, err
 	}
+	ObserveSelectedAccountPool(ctx, hydrated)
 
 	// 4. 设置粘性会话绑定（利润门下推迟到 handler 终检通过后再绑定，
 	// 终检否决的账号不得成为新的粘性目标；无门保持既有 eager 绑定与 TTL）
@@ -991,6 +992,7 @@ func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *i
 		compactTiers[fresh.ID] = compactTier
 	}
 
+	eligible = tkFilterCandidatesByDegradedPools(ctx, eligible)
 	if len(eligible) == 0 {
 		if len(windowDropped) > 0 {
 			return leastUtilizedOpenAIAccount(windowDropped, time.Now()), compactBlocked, filterStats
@@ -1247,6 +1249,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		candidates = append(candidates, acc)
 	}
 
+	candidates = tkFilterCandidatesByDegradedPools(ctx, candidates)
 	if len(candidates) == 0 {
 		return nil, openAICompatNoCandidateError(requestedModel, platform, false, accounts, excludedIDs, &openAICompatNoCandidateEval{
 			ctx:                ctx,
@@ -1729,6 +1732,7 @@ func (s *OpenAIGatewayService) newSelectionResult(ctx context.Context, groupID *
 		return releaseProtocolSelectionOnPlanError(selection, err)
 	}
 	selection.Account = hydrated
+	ObserveSelectedAccountPool(ctx, hydrated)
 	selection = attachSelectionProfitGate(ctx, selection)
 	return attachProtocolPlan(ctx, selection)
 }

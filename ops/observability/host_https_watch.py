@@ -319,7 +319,7 @@ JOB_LIMITS = {
     # watcher -- node1 is not one of the two hosts this script runs on. Kept
     # in the same limits table so both alert paths agree on what "healthy"
     # means for a job name, instead of drifting into two definitions.
-    "tokenkey-node1-db-mirror": (9 * 3600, 5400),
+    "tokenkey-node1-db-mirror": (12 * 3600, 21600),
 }
 
 

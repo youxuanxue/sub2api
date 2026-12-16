@@ -659,6 +659,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	}
 
 	fs := NewFailoverState(maxAccountSwitches, hasBoundSession)
+	tkAttachFreshPoolOverloadTracker(c)
 
 	// 单账号分组首次 503 就不设模型限流标记，避免设 29s 限流导致后续请求连续快速失败；
 	// 是否单账号分组在 antigravity 账号遇到 503 或模型限流预检查时才判定。
@@ -721,6 +722,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		service.ObserveSelectedAccountPool(c.Request.Context(), account)
 		if service.CandidateRequestFromContext(c.Request.Context()) == nil && apiKey.IsUniversal() && apiKey.Group != nil && apiKey.Group.Platform == service.PlatformNewAPI && !account.IsNewAPIVertexServiceAccount() && !account.IsNewAPIGeminiAPIKey() {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()

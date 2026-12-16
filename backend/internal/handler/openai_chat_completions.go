@@ -214,6 +214,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		}
 	}
 	ccPricingCtx = service.WithProtocolRouting(ccPricingCtx, h.protocolRouter, canonicalRequest)
+	ccPricingCtx = service.WithFreshPoolOverloadTracker(ccPricingCtx)
 	c.Request = c.Request.WithContext(ccPricingCtx)
 	service.BindResponseUsageCostBillingWithTier(c, pricingAt, clientRequestedUsageFields(c, channelMapping, reqModel, ""),
 		strings.TrimSpace(gjson.GetBytes(body, "service_tier").String()))
@@ -285,6 +286,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		account := selection.Account
+		service.ObserveSelectedAccountPool(selectionCtx, account)
 		if !trafficProfileLogged {
 			trafficProfileLogged = true
 			tkLogTrafficProfileDecision(c, apiKey, subject.UserID, "/v1/chat/completions", reqModel, account)
@@ -526,7 +528,8 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 						return
 					}
 					switchCount++
-					if h.gatewayService.ShouldStopOpenAIOAuth429Failover(account, failoverErr.StatusCode, switchCount, &oauth429FailoverState) {
+					if !service.ShouldBypassOAuth429StormForPoolEscalation(selectionCtx, service.RecordPoolOverloadAccountSwitch(selectionCtx, account, failoverErr, switchCount)) &&
+						h.gatewayService.ShouldStopOpenAIOAuth429Failover(account, failoverErr.StatusCode, switchCount, &oauth429FailoverState) {
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)
 						return
 					}

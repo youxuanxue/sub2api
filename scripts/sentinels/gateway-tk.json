@@ -193,7 +193,7 @@
         "\"tokenkey-cn-postgres-backup\": (3 * 3600, 3670),",
         "\"tokenkey-cn-postgres-archive-check\": (15 * 60, 300),",
         "\"tokenkey-qa-archive\": (9 * 3600, 1800),",
-        "\"tokenkey-node1-db-mirror\": (9 * 3600, 5400),",
+        "\"tokenkey-node1-db-mirror\": (12 * 3600, 21600),",
         "def qa_cleanup_backlog_fact(path: Path, now: float) -> dict | None:",
         "cleanup.get(\"oldest_receipt_blocked_hour_utc\")",
         "if name == \"tokenkey-qa-cleanup\" and fact[\"healthy\"] and not expected_paused:"
@@ -21779,6 +21779,46 @@
         "fmt.Fprintf(c.Writer, \"event: %s\\ndata: %s\\n\\n\", eventType, restored)"
       ],
       "rationale": "The shared Gemini stream records text for usage estimates, checks image output and emits Responses events."
+    },
+    {
+      "path": "backend/internal/handler/failover_loop.go",
+      "must_contain": [
+        "service.RecordPoolOverloadSwitch(ctx, accountID, platform, failoverErr, s.SwitchCount)"
+      ],
+      "rationale": "Cross-pool overload HA escalation: after consecutive distinct-account overload/5xx switches in the same supplier pool, remaining failover attempts must escalate to heterogeneous backup pools instead of exhausting all switches inside one degraded upstream tier."
+    },
+    {
+      "path": "backend/internal/service/gateway_traffic_profile_tk.go",
+      "must_contain": [
+        "return tkFilterCandidatesByDegradedPools(ctx, filtered)",
+        "return tkFilterCandidatePathsByDegradedPools(ctx, filtered)"
+      ],
+      "rationale": "Both Direct candidate selection and Universal CandidateRequest path selection must apply cross-pool overload escalation with fail-open safety when no heterogeneous backup pool exists."
+    },
+    {
+      "path": "backend/internal/service/openai_account_scheduler.go",
+      "must_contain": [
+        "filtered = tkFilterCandidatesByDegradedPools(ctx, filtered)"
+      ],
+      "rationale": "OpenAIGatewayService advanced scheduler must filter degraded supplier pools before SubscriptionPriority partitions ChatGPT OAuth vs API-key accounts, while failing open in pure OAuth groups."
+    },
+    {
+      "path": "backend/internal/handler/openai_gateway_handler.go",
+      "must_contain": [
+        "pricingCtx = service.WithFreshPoolOverloadTracker(pricingCtx)",
+        "msgPricingCtx = service.WithFreshPoolOverloadTracker(msgPricingCtx)",
+        "ctx = service.WithFreshPoolOverloadTracker(pricingCtx)",
+        "service.ShouldBypassOAuth429StormForPoolEscalation("
+      ],
+      "rationale": "OpenAIGatewayHandler Responses, Messages, and WebSocket failover loops must attach PoolOverloadTracker and allow one post-escalation hop to heterogeneous backup pools during OAuth 429 storms."
+    },
+    {
+      "path": "backend/internal/handler/openai_chat_completions.go",
+      "must_contain": [
+        "ccPricingCtx = service.WithFreshPoolOverloadTracker(ccPricingCtx)",
+        "service.ShouldBypassOAuth429StormForPoolEscalation("
+      ],
+      "rationale": "OpenAIGatewayHandler ChatCompletions failover loop must attach PoolOverloadTracker and escalate across heterogeneous supplier pools."
     }
   ]
 }
