@@ -236,6 +236,15 @@ func TestGetModelPricing_GLM53UsesBigModelPriceNotGLM5Floor(t *testing.T) {
 		"glm-5.3 official list is above the glm-5 family floor; exact owner must win")
 	require.False(t, svc.IsServedViaFamilyFloor("glm-5.3"),
 		"exact overlay owner must stop served_at_fallback")
+
+	got54, err := svc.GetModelPricing("glm-5.4")
+	require.NoError(t, err)
+	require.NotNil(t, got54)
+	require.InDelta(t, glmCNYPerMTokWithTax(8), got54.InputPricePerToken, 1e-12)
+	require.InDelta(t, glmCNYPerMTokWithTax(28), got54.OutputPricePerToken, 1e-12)
+	require.InDelta(t, glmCNYPerMTokWithTax(2), got54.CacheReadPricePerToken, 1e-12)
+	require.False(t, svc.IsServedViaFamilyFloor("glm-5.4"),
+		"glm-5.4 exact overlay owner must stop served_at_fallback")
 }
 
 func TestGetModelPricing_UnknownClaudeModelFallsBackToSonnet(t *testing.T) {

@@ -653,6 +653,13 @@ func (s *BillingService) tkInitFallbackPricingTables() {
 		SupportsCacheBreakdown: false,
 	}
 
+	s.fallbackPrices["glm-5.4"] = &ModelPricing{
+		InputPricePerToken:     1.4e-6, // $1.40 per MTok
+		OutputPricePerToken:    4.4e-6, // $4.40 per MTok
+		CacheReadPricePerToken: 0.26e-6,
+		SupportsCacheBreakdown: false,
+	}
+
 	s.fallbackPrices["qwen3-embedding-8b"] = &ModelPricing{
 		InputPricePerToken:     0.04e-6, // $0.04/MTok
 		OutputPricePerToken:    0,

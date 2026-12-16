@@ -39,6 +39,9 @@ func (s *BillingService) tkResolveFallbackOverlayPricing(modelLower string) *Mod
 			return pricing
 		}
 	}
+	if strings.Contains(modelLower, "glm-5.4") || strings.Contains(modelLower, "glm-5-4") {
+		return tkOverlayModelPricing("glm-5.4")
+	}
 	if strings.Contains(modelLower, "glm-5.3-flash") {
 		return tkOverlayModelPricing("glm-5.3-flash")
 	}
