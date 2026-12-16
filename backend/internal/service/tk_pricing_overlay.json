@@ -4517,10 +4517,7 @@
     "supports_vision": true,
     "supports_web_search": true,
     "web_search_billing_unit": "per_query",
-    "cache_read_input_token_cost": 1.5e-07,
-    "cache_read_input_token_cost_priority": 2.7e-07,
-    "input_cost_per_token_priority": 2.7e-06,
-    "output_cost_per_token_priority": 1.35e-05
+    "cache_read_input_token_cost": 1.5e-07
   },
   "gemini-omni-flash-preview": {
     "input_cost_per_audio_token": 1.5e-06,
