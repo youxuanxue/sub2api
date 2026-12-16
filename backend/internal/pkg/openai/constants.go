@@ -314,6 +314,13 @@ func GPT62ModelID(model string) string {
 	return ""
 }
 
+// IsGPT56SolModelSpelling recognizes gpt-5.6-sol and its effort/compact suffixes.
+// Single source of truth for this family's spelling across gateway predicates.
+func IsGPT56SolModelSpelling(model string) bool {
+	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
+	return canonical == "gpt-5.6-sol" || strings.HasPrefix(canonical, "gpt-5.6-sol-")
+}
+
 // IsGPT61SolModelSpelling recognizes the published model and local effort/compact
 // spellings. Invalid effort suffixes remain identifiable for request validation.
 func IsGPT61SolModelSpelling(model string) bool {
@@ -372,13 +379,21 @@ func IsGPT62AstraModelSpelling(model string) bool {
 	return GPT62ModelID(model) == "gpt-6.2-astra"
 }
 
+// GPT61ToolOnlySpelling is the single source of truth for the gpt-6.1 family
+// whose tool calls are only served by the Responses API. Both the native route
+// guard and the Responses->Chat fallback effort pin derive from this predicate;
+// add new 6.1 tool-only spellings here, not at each call site.
+func GPT61ToolOnlySpelling(model string) bool {
+	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)
+}
+
 // RequiresResponsesForToolCalls reports models whose tool calls are only
 // available through the Responses API on Chat Completions identity routes.
 // gpt-6.2-sol/astra are excluded: Chat can carry function tools when
 // reasoning_effort is none (gateway shapes that pin; see
 // ChatCompletionsToolsRequireReasoningNone).
 func RequiresResponsesForToolCalls(model string) bool {
-	return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)
+	return GPT61ToolOnlySpelling(model)
 }
 
 // ChatCompletionsToolsRequireReasoningNone reports models whose Chat Completions
@@ -409,14 +424,9 @@ func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
 // (ValidateGPT61SolReasoningEffort, which rejects none) is intentionally left
 // untouched, because the two endpoints have opposite effort rules.
 func ResponsesChatFallbackToolsRequireReasoningNone(model string) bool {
-	if ChatCompletionsToolsRequireReasoningNone(model) {
-		return true
-	}
-	if IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model) {
-		return true
-	}
-	canonical := CanonicalizeOpenAIModelAliasSpelling(model)
-	return canonical == "gpt-5.6-sol" || strings.HasPrefix(canonical, "gpt-5.6-sol-")
+	return ChatCompletionsToolsRequireReasoningNone(model) ||
+		GPT61ToolOnlySpelling(model) ||
+		IsGPT56SolModelSpelling(model)
 }
 
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject
