@@ -97,8 +97,56 @@ func (st *tkCodexFailureStreamState) onOutputStartedFailureSideEffects(
 		st.bareErrorAccountSideEffectsPending = true
 		return
 	}
-	s.handleOpenAIStreamTerminalAccountSideEffects(c, account, dataBytes, failedMessage, respHeader, canonicalModel)
+	effectHeader := st.mergePendingBareErrorCapacityHeaders(dataBytes, failedMessage, respHeader)
+	s.handleOpenAIStreamTerminalAccountSideEffects(c, account, dataBytes, failedMessage, effectHeader, canonicalModel)
 	st.bareErrorAccountSideEffectsPending = false
+}
+
+// mergePendingBareErrorCapacityHeaders preserves Retry-After / Retry-After-Ms
+// from a suppressed Codex bare error frame when the authoritative
+// response.failed frame that follows strips error.headers.
+func (st *tkCodexFailureStreamState) mergePendingBareErrorCapacityHeaders(dataBytes []byte, failedMessage string, respHeader http.Header) http.Header {
+	return mergeBareErrorCapacityHeaders(st.bareErrorAccountSideEffectsPending, st.bareErrorPayload, dataBytes, failedMessage, respHeader)
+}
+
+// mergeBareErrorCapacityHeaders is the shared SSOT helper for Codex SSE bare
+// error -> response.failed state machines (HTTP /v1/responses and WS HTTP
+// bridge). Both frames must classify as capacity signals before any retry hint
+// is forwarded, and caller respHeader is never mutated.
+func mergeBareErrorCapacityHeaders(pending bool, bareErrorPayload, terminalPayload []byte, terminalMessage string, respHeader http.Header) http.Header {
+	if !pending || len(bareErrorPayload) == 0 {
+		return respHeader
+	}
+	if !openAICapacityErrorHonorsRetryAfter(http.StatusServiceUnavailable, "", bareErrorPayload) {
+		return respHeader
+	}
+	if !openAICapacityErrorHonorsRetryAfter(http.StatusServiceUnavailable, terminalMessage, terminalPayload) {
+		return respHeader
+	}
+	if openAIErrorEnvelopeHeader(terminalPayload, "retry-after") != "" || openAIErrorEnvelopeHeader(terminalPayload, "retry-after-ms") != "" {
+		return respHeader
+	}
+	if respHeader != nil && (strings.TrimSpace(respHeader.Get("Retry-After")) != "" || strings.TrimSpace(respHeader.Get("Retry-After-Ms")) != "") {
+		return respHeader
+	}
+	raw := openAIErrorEnvelopeHeader(bareErrorPayload, "retry-after")
+	rawMs := openAIErrorEnvelopeHeader(bareErrorPayload, "retry-after-ms")
+	if raw == "" && rawMs == "" {
+		return respHeader
+	}
+	var merged http.Header
+	if respHeader != nil {
+		merged = respHeader.Clone()
+	} else {
+		merged = make(http.Header, 2)
+	}
+	if raw != "" {
+		merged.Set("Retry-After", raw)
+	}
+	if rawMs != "" {
+		merged.Set("Retry-After-Ms", rawMs)
+	}
+	return merged
 }
 
 func (st *tkCodexFailureStreamState) shouldFinalizeBareError(eventsLen int) bool {

@@ -23,10 +23,11 @@ const (
 	// Floor matches openAIOAuth429FallbackCooldown: a sub-second Retry-After
 	// would otherwise expire before the next request reaches selection.
 	openAIOAuth429PressureModelCooldownFloor = openAIOAuth429FallbackCooldown
-	// Cap reuses the capacity Retry-After cap. Sub-100% x-codex reset-after
-	// values describe a whole 5h/7d window; the long cooldown for those stays
-	// on the >=100% path (upstream #2258 policy).
-	openAIOAuth429PressureModelCooldownCap = openAICapacityRetryAfterModelCooldownCap
+	// Cap bounds burst-throttle 429 cooldowns at 60s (independent of the 6m
+	// 503/529 capacity Retry-After cap). Sub-100% x-codex reset-after values
+	// describe a whole 5h/7d window; the long cooldown for those stays on the
+	// >=100% path (upstream #2258 policy).
+	openAIOAuth429PressureModelCooldownCap = 60 * time.Second
 
 	openAIOAuth429PressureModelCooldownReason = "openai_oauth_429_rate_limit_pressure"
 )

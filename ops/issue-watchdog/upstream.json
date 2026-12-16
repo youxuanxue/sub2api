@@ -1571,7 +1571,7 @@
     {
       "upstream": "Wei-Shaw/sub2api#8479",
       "severity": "normal",
-      "summary": "OpenAI capacity errors (server_is_overloaded / 529) that carry Retry-After (HTTP header or error.headers.retry-after) now cool only the account+model pair for min(Retry-After, 3m). The request never sleeps the upstream delay, the account stays schedulable for other models, and an explicit temp-unsched model rule keeps its own window instead of stacking a second one.",
+      "summary": "OpenAI capacity errors (server_is_overloaded / 529) that carry Retry-After (HTTP header or error.headers.retry-after / retry-after-ms) now cool only the account+model pair for min(Retry-After, 6m). The request never sleeps the upstream delay, the account stays schedulable for other models, and an explicit temp-unsched model rule keeps its own window instead of stacking a second one.",
       "tokenkey_pr": "youxuanxue/sub2api#3035",
       "fixed_by": [
         "backend/internal/service/openai_capacity_retry_after_tk.go",
@@ -1580,7 +1580,7 @@
         "backend/internal/service/openai_capacity_retry_after_tk_test.go"
       ],
       "fixed_if_all_present": [
-        "backend/internal/service/openai_capacity_retry_after_tk.go:const openAICapacityRetryAfterModelCooldownCap = 60 * time.Second",
+        "backend/internal/service/openai_capacity_retry_after_tk.go:const openAICapacityRetryAfterModelCooldownCap = 6 * time.Minute",
         "backend/internal/service/openai_gateway_passthrough.go:s.tkApplyOpenAICapacityRetryAfterModelCooldown(ctx, account, statusCode, headers, payload, message, canonicalModel...)",
         "backend/internal/service/openai_capacity_retry_after_tk_test.go:func TestOpenAICapacityRetryAfter_CoolsAccountModelWithoutSleeping("
       ],
@@ -1588,7 +1588,7 @@
       "judgment": {
         "impact": "fixed",
         "tokenkey_status": "fixed_in_tokenkey",
-        "rationale": "Reproduced as unit regressions: a 309s Retry-After on server_is_overloaded writes one account+model cooldown capped at 3m, no SetOverloaded/TempUnschedulable, sibling model stays schedulable; 529 with Retry-After skips the account-wide handle529."
+        "rationale": "Reproduced as unit regressions: a 309s Retry-After on server_is_overloaded writes one account+model cooldown (honored in full under the 6m cap), no SetOverloaded/TempUnschedulable, sibling model stays schedulable; 529 with Retry-After skips the account-wide handle529."
       }
     },
     {

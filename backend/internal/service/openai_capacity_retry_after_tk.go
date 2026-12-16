@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,12 +14,13 @@ import (
 
 // openAICapacityRetryAfterModelCooldownCap bounds how long one upstream
 // capacity Retry-After may keep a single account+model pair out of selection.
-// server_is_overloaded Retry-After (often 301-330s) is advice for this request,
-// not an account quota window. 60s avoids an immediate rehit without parking a
-// small pool for the whole hint. Quota 429 cooldowns stay on their own owner.
-// The in-request same-account retry budget stays on maxRequestScopedRetryDelay
-// and must not sleep for the upstream delay.
-const openAICapacityRetryAfterModelCooldownCap = 60 * time.Second
+// OpenAI Codex server_is_overloaded responses advertise 300-360s Retry-After
+// windows; honoring up to 6 minutes prevents re-picking overloaded OAuth
+// credentials every 60s (especially mid-stream where failover is impossible)
+// while still bounding pathological multi-hour Retry-After hints. Quota 429
+// cooldowns stay on their own owner. The in-request same-account retry budget
+// stays on maxRequestScopedRetryDelay and must not sleep for the upstream delay.
+const openAICapacityRetryAfterModelCooldownCap = 6 * time.Minute
 
 const openAICapacityRetryAfterModelCooldownReason = "openai_capacity_retry_after"
 
@@ -30,9 +33,10 @@ func openAICapacityErrorHonorsRetryAfter(statusCode int, message string, payload
 	return statusCode == 529 || isOpenAIRequestScopedCapacityShed(message, payload)
 }
 
-// openAICapacityRetryAfterDuration reads a delay from the HTTP Retry-After
-// header or the error envelope's headers.retry-after. Missing, non-positive,
-// and unparseable values return false so callers keep today's behavior.
+// openAICapacityRetryAfterDuration reads a delay from HTTP Retry-After /
+// Retry-After-Ms headers or the error envelope's headers.retry-after /
+// headers.retry-after-ms. Missing, non-positive, and unparseable values return
+// false so callers keep today's behavior.
 func openAICapacityRetryAfterDuration(headers http.Header, payload []byte, now time.Time) (time.Duration, bool) {
 	if now.IsZero() {
 		now = time.Now()
@@ -40,17 +44,43 @@ func openAICapacityRetryAfterDuration(headers http.Header, payload []byte, now t
 	if resetAt := parseRetryAfterResetTime(headers, now); resetAt != nil && resetAt.After(now) {
 		return capOpenAICapacityRetryAfter(resetAt.Sub(now)), true
 	}
-	raw := openAIErrorEnvelopeRetryAfter(payload)
+	if headers != nil {
+		if delay, ok := parseOpenAICapacityRetryAfterMillis(headers.Get("Retry-After-Ms")); ok {
+			return capOpenAICapacityRetryAfter(delay), true
+		}
+	}
+	if raw := openAIErrorEnvelopeRetryAfter(payload); raw != "" {
+		header := http.Header{}
+		header.Set("Retry-After", raw)
+		if resetAt := parseRetryAfterResetTime(header, now); resetAt != nil && resetAt.After(now) {
+			return capOpenAICapacityRetryAfter(resetAt.Sub(now)), true
+		}
+	}
+	if rawMs := openAIErrorEnvelopeHeader(payload, "retry-after-ms"); rawMs != "" {
+		if delay, ok := parseOpenAICapacityRetryAfterMillis(rawMs); ok {
+			return capOpenAICapacityRetryAfter(delay), true
+		}
+	}
+	return 0, false
+}
+
+func parseOpenAICapacityRetryAfterMillis(raw string) (time.Duration, bool) {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return 0, false
 	}
-	header := http.Header{}
-	header.Set("Retry-After", raw)
-	resetAt := parseRetryAfterResetTime(header, now)
-	if resetAt == nil || !resetAt.After(now) {
+	millis, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(millis) || math.IsInf(millis, 0) || millis <= 0 {
 		return 0, false
 	}
-	return capOpenAICapacityRetryAfter(resetAt.Sub(now)), true
+	if millis >= float64(openAICapacityRetryAfterModelCooldownCap/time.Millisecond) {
+		return openAICapacityRetryAfterModelCooldownCap, true
+	}
+	delay := time.Duration(millis * float64(time.Millisecond))
+	if delay <= 0 {
+		return 0, false
+	}
+	return delay, true
 }
 
 func capOpenAICapacityRetryAfter(delay time.Duration) time.Duration {
@@ -61,7 +91,11 @@ func capOpenAICapacityRetryAfter(delay time.Duration) time.Duration {
 }
 
 func openAIErrorEnvelopeRetryAfter(payload []byte) string {
-	if len(payload) == 0 || !gjson.ValidBytes(payload) {
+	return openAIErrorEnvelopeHeader(payload, "retry-after")
+}
+
+func openAIErrorEnvelopeHeader(payload []byte, targetKey string) string {
+	if len(payload) == 0 || targetKey == "" || !gjson.ValidBytes(payload) {
 		return ""
 	}
 	for _, path := range []string{"error.headers", "response.error.headers"} {
@@ -71,7 +105,7 @@ func openAIErrorEnvelopeRetryAfter(payload []byte) string {
 		}
 		var found string
 		headers.ForEach(func(key, value gjson.Result) bool {
-			if !strings.EqualFold(strings.TrimSpace(key.String()), "retry-after") {
+			if !strings.EqualFold(strings.TrimSpace(key.String()), targetKey) {
 				return true
 			}
 			found = strings.TrimSpace(value.String())
