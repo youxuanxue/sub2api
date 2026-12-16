@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -15,6 +16,22 @@ import (
 // Limit the numeric capture before casting so malformed/oversized messages
 // cannot break evaluation. 18 digits fit int64; SUM(bigint) uses numeric.
 const opsCoalescedPrefixSQL = `^\[repeated x([1-9][0-9]{0,17}) in the preceding 60s\] `
+
+// opsClientSelfAPIKeyQuotaPrefixSQL matches local client 429 messages emitted
+// when a downstream customer's own TokenKey API key reaches its self-configured
+// total dollar quota or rolling 5h/1d/7d spending window (with or without the
+// 60s coalescer prefix). Valid in both PostgreSQL POSIX ERE (~*) and Go RE2.
+const opsClientSelfAPIKeyQuotaPrefixSQL = `^(\[repeated x[1-9][0-9]{0,17} in the preceding 60s\] )?api key (额度已用完|5小时限额已用完|日限额已用完|7天限额已用完|quota exhausted)`
+
+var opsClientSelfAPIKeyQuotaPrefixRE = regexp.MustCompile(`(?i)` + opsClientSelfAPIKeyQuotaPrefixSQL)
+
+func isClientSelfAPIKeyQuotaExhausted429(statusCode int, upstreamStatusCode *int, upstreamErrorMessage, errorMessage string) bool {
+	if statusCode != 429 || upstreamStatusCode != nil || upstreamErrorMessage != "" {
+		return false
+	}
+	return opsClientSelfAPIKeyQuotaPrefixRE.MatchString(errorMessage)
+}
+
 const opsFailureOccurrenceSQL = `CASE
   WHEN error_owner = 'client'
     AND error_phase IN ('request', 'auth') AND status_code >= 400
@@ -103,6 +120,11 @@ func buildUserVisibleFailureWhere(filter *service.OpsDashboardFilter, ownerScope
 		where += " AND COALESCE(status_code, 0) <> 499"
 		where += " AND LOWER(CONCAT_WS(' ', error_message, upstream_error_message)) NOT LIKE '%context canceled%'"
 		where += " AND LOWER(CONCAT_WS(' ', error_message, upstream_error_message)) NOT LIKE '%context cancelled%'"
+		// Customer self-configured per-API-key total dollar quota and rolling
+		// 5h/1d/7d spending limits (local HTTP 429 with no upstream hop) reflect
+		// customer budget policy rather than an integration defect. Keep raw rows
+		// in ops_error_logs, but exclude them from client_visible_failure_count.
+		where += " AND NOT (COALESCE(status_code, 0) = 429 AND upstream_status_code IS NULL AND COALESCE(upstream_error_message, '') = '' AND COALESCE(error_message, '') ~* '" + opsClientSelfAPIKeyQuotaPrefixSQL + "')"
 	default:
 		where += " AND COALESCE(error_owner, '') IN ('provider', 'platform')"
 	}

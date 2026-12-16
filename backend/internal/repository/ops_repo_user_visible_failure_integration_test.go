@@ -187,3 +187,83 @@ func TestUserVisibleFailureCoalescedOccurrences(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, n, "provider/platform metrics retain single-row semantics")
 }
+
+func TestUserVisibleFailureExcludesClientSelfAPIKeyQuota429s(t *testing.T) {
+	ctx := context.Background()
+	_, err := integrationDB.ExecContext(ctx, "TRUNCATE ops_error_logs RESTART IDENTITY CASCADE")
+	require.NoError(t, err)
+	repo, ok := NewOpsRepository(integrationDB).(*opsRepository)
+	require.True(t, ok)
+
+	var userID, keyID int64
+	suffix := time.Now().UnixNano()
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`,
+		fmt.Sprintf("key-quota-%d@example.com", suffix)).Scan(&userID))
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO api_keys (user_id, key, name) VALUES ($1, $2, 'self-capped-key') RETURNING id`,
+		userID, fmt.Sprintf("sk-kq-%d", suffix)).Scan(&keyID))
+	t.Cleanup(func() {
+		_, _ = integrationDB.ExecContext(context.Background(), "DELETE FROM users WHERE id=$1", userID)
+	})
+
+	end := time.Now().UTC()
+	start := end.Add(-5 * time.Minute)
+	insert := func(owner, phase string, status int, upstream any, upMsg any, message string) {
+		_, err := integrationDB.ExecContext(ctx, `INSERT INTO ops_error_logs
+		(user_id, api_key_id, error_phase, error_type, severity, status_code, error_owner,
+		 upstream_status_code, upstream_error_message, error_message, created_at, platform, requested_model)
+		VALUES ($1,$2,$3,'rate_limit_error','P1',$4,$5,$6,$7,$8,$9,'openai','gpt-5.5')`,
+			userID, keyID, phase, status, owner, upstream, upMsg, message, start.Add(time.Minute))
+		require.NoError(t, err)
+	}
+
+	cappedKey := &service.APIKey{Name: "test", QuotaUsed: 10, Quota: 10}
+	// Self-configured API key total quota & 5h/1d/7d window 429s (raw + coalesced + legacy/English).
+	for _, msg := range []string{
+		service.FormatAPIKeyQuotaExhaustedMessage(cappedKey),
+		"[repeated x7999 in the preceding 60s] " + service.FormatAPIKeyQuotaExhaustedMessage(cappedKey),
+		service.FormatAPIKeyRateLimitExceededMessage(cappedKey, service.APIKeyQuotaDim5h, 5, 5),
+		"[repeated x320 in the preceding 60s] " + service.FormatAPIKeyRateLimitExceededMessage(cappedKey, service.APIKeyQuotaDim1d, 20, 20),
+		service.FormatAPIKeyRateLimitExceededMessage(cappedKey, service.APIKeyQuotaDim7d, 100, 100),
+		"api key 额度已用完",
+		"api key 5小时限额已用完",
+		"api key 日限额已用完",
+		"api key 7天限额已用完",
+		"API key quota exhausted",
+		"[repeated x42 in the preceding 60s] API key quota exhausted",
+	} {
+		insert("client", "request", 429, nil, nil, msg)
+	}
+
+	// Genuine client errors (400/403/other 429) and routing/provider 429s MUST still count.
+	insert("client", "request", 400, nil, nil, "invalid JSON payload")
+	insert("client", "auth", 403, nil, nil, "Model gpt-99 not in whitelist")
+	insert("client", "request", 429, nil, nil, "Too many invalid authentication attempts; retry later")
+	insert("client", "request", 429, 429, "upstream rate limited", "API key 额度已用完")
+	insert("provider", "upstream", 429, 429, "upstream rate limited", "Too many requests")
+	insert("platform", "routing", 429, nil, nil, "No available accounts for this request")
+
+	filter := &service.OpsDashboardFilter{StartTime: start, EndTime: end, QueryMode: service.OpsQueryModeRaw}
+
+	clientCount, err := repo.CountUserVisibleFailures(ctx, filter, "client")
+	require.NoError(t, err)
+	require.EqualValues(t, 4, clientCount, "self-imposed API key quota 429s are excluded while 400/403/auth-429/upstream-429 still count")
+
+	clientBreakdown, err := repo.GetUserVisibleFailureBreakdown(ctx, filter, "client", 10)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, clientBreakdown.Failures)
+	for _, root := range clientBreakdown.Roots {
+		require.NotContains(t, root.Message, "额度已用完 (Key:")
+		require.NotContains(t, root.Message, "限额已用完")
+	}
+
+	systemCount, err := repo.CountUserVisibleFailures(ctx, filter, "system")
+	require.NoError(t, err)
+	require.EqualValues(t, 2, systemCount, "provider and platform routing 429s remain in system scope")
+
+	var rawRows int
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM ops_error_logs WHERE user_id = $1`, userID).Scan(&rawRows))
+	require.Equal(t, 17, rawRows, "raw ops_error_logs rows remain untouched for per-key troubleshooting")
+}
