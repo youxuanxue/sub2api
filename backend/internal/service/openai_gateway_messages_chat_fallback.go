@@ -93,7 +93,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 	if err != nil {
 		return nil, fmt.Errorf("marshal chat completions request: %w", err)
 	}
-	chatBody, err = shapeOpenAIChatToolsReasoningEffort(chatBody, upstreamModel)
+	chatBody, err = shapeResponsesToChatToolsReasoningEffort(chatBody, upstreamModel)
 	if err != nil {
 		return nil, err
 	}
