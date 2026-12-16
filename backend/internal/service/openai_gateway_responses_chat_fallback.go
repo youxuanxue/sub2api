@@ -443,20 +443,28 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 	}
 
 	if scan.Err != nil {
+		origErr := scan.Err
 		var inBand *chatStreamInBandError
+		synthesized := false
 		if !errors.As(scan.Err, &inBand) && !errors.Is(scan.Err, context.Canceled) && !errors.Is(scan.Err, context.DeadlineExceeded) {
 			inBand = &chatStreamInBandError{payload: []byte(`{"error":{"type":"server_error","code":"incomplete_response","message":"Incomplete upstream response"}}`)}
+			synthesized = true
 		}
 		if inBand != nil {
 			scan.Err = s.handleChatStreamFailure(c, resp, account, inBand.payload, outputStarted, upstreamModel)
 			var failover *UpstreamFailoverError
-			if !errors.As(scan.Err, &failover) && !clientDisconnected {
-				if outputStarted {
-					_, _ = fmt.Fprint(c.Writer, buildOpenAIResponseFailedSSE("", originalModel, 0, inBand.payload, "Upstream response failed"))
-					c.Writer.Flush()
-				} else {
-					status, kind := openAIStreamFailedClientResponse(inBand.payload, extractOpenAISSEErrorMessage(inBand.payload), "upstream_error")
-					writeOpenAIResponsesFallbackErrorWithSource(c, status, kind, extractOpenAISSEErrorMessage(inBand.payload), inBand.payload)
+			if !errors.As(scan.Err, &failover) {
+				if !clientDisconnected {
+					if outputStarted {
+						_, _ = fmt.Fprint(c.Writer, buildOpenAIResponseFailedSSE("", originalModel, 0, inBand.payload, "Upstream response failed"))
+						c.Writer.Flush()
+					} else {
+						status, kind := openAIStreamFailedClientResponse(inBand.payload, extractOpenAISSEErrorMessage(inBand.payload), "upstream_error")
+						writeOpenAIResponsesFallbackErrorWithSource(c, status, kind, extractOpenAISSEErrorMessage(inBand.payload), inBand.payload)
+					}
+				}
+				if synthesized && origErr != nil {
+					scan.Err = fmt.Errorf("%w: %w", scan.Err, origErr)
 				}
 			}
 		} else if outputStarted && !clientDisconnected && !errors.Is(scan.Err, context.Canceled) {
