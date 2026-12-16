@@ -3662,7 +3662,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						return key.Group.MaxReasoningEffort, key.Group.ReasoningEffortMappings, key.Group.MaxReasoningEffortOverLimit
 					}
 				}
-				max, mappings, overLimit, _ := openAIReasoningEffortPolicyForRequest(c, apiKey)
+				max, mappings, overLimit, _ := openAIWSReasoningEffortPolicyForAccount(c, apiKey, account)
 				return max, mappings, overLimit
 			},
 			TurnStarted: recordTurnStart,

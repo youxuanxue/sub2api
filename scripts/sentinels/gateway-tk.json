@@ -21955,6 +21955,34 @@
         "func (h *UsageHandler) enrichAutopilotUsageLogs("
       ],
       "rationale": "Customer-facing Autopilot savings receipt endpoint (GET /api/v1/usage/autopilot-savings) and per-row UsageLog Autopilot trajectory/savings enrichment without leaking internal supplier UpstreamModel."
+    },
+    {
+      "path": "backend/internal/pkg/openai/constants.go",
+      "must_contain": [
+        "//go:embed codex_gpt63_astra.json",
+        "var CodexGPT63AstraMetadata []byte",
+        "func GPT63ModelID(model string) string",
+        "IsGPT62AstraModelSpelling(model) || GPT63ModelID(model) != \"\""
+      ],
+      "rationale": "GPT-6.3 Astra official Codex v0.177.3 instructions template and variant normalization (#9376), while keeping RequiresResponsesForToolCalls restricted to gpt-6.1-sol/terra and serving GPT-6.3 Chat+tools via reasoning_effort=none shaping."
+    },
+    {
+      "path": "backend/internal/service/openai_codex_transform.go",
+      "must_contain": [
+        "func usesCacheableCodexDeveloperPrefix(model string) bool",
+        "func rewriteSystemMessagesToDeveloper(reqBody map[string]any) bool",
+        "func applyCacheableCodexDefault(body map[string]any, model string) bool"
+      ],
+      "rationale": "GPT-6.2/6.3 Codex OAuth must rewrite role:system in-place to role:developer inside input[] and insert synthesized default base prompts as a cacheable developer prefix instead of hoisting into turn-scoped top-level instructions (#9465), preventing 100% uncached prompt quota burn."
+    },
+    {
+      "path": "backend/internal/service/openai_reasoning_effort_policy.go",
+      "must_contain": [
+        "func enforceOpenAIWSGPT63PersistentCeiling(",
+        "func enforceOpenAIGPT63PersistentCeilingFromContext(",
+        "hooks.resolvedReasoningEffortPolicy()"
+      ],
+      "rationale": "GPT-6.3 Persistent reasoning ceiling enforcement across HTTP fallbacks and WebSocket v2 turns must consult TokenKey's dynamic CurrentReasoningEffortPolicy hook as well as static session fields."
     }
   ]
 }

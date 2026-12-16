@@ -1003,6 +1003,87 @@ func TestForwardAsChatCompletions_UpstreamRequestIgnoresClientCancel(t *testing.
 	require.NoError(t, upstream.lastReq.Context().Err())
 }
 
+func forwardOAuthChatCompletionsForUpstreamBodyWithModel(t *testing.T, body []byte, defaultMappedModel string) []byte {
+	t.Helper()
+
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	upstream := &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusBadRequest,
+		Header:     http.Header{"Content-Type": []string{"application/json"}, "x-request-id": []string{"rid_chat_system_promotion"}},
+		Body:       io.NopCloser(strings.NewReader(`{"error":{"type":"invalid_request_error","message":"stop before response parsing"}}`)),
+	}}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+	account := &Account{
+		ID:          4,
+		Name:        "openai-oauth",
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeOAuth,
+		Concurrency: 1,
+		Credentials: map[string]any{
+			"access_token":       "oauth-token",
+			"chatgpt_account_id": "chatgpt-acc",
+		},
+	}
+
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", defaultMappedModel)
+	require.Error(t, err)
+	require.Nil(t, result)
+	require.NotEmpty(t, upstream.lastBody)
+	return upstream.lastBody
+}
+
+func TestForwardAsChatCompletions_OAuthGPT62And63RewritesSystemToDeveloperInInput(t *testing.T) {
+	const systemPrompt = "Reusable developer guidance for cacheable prefix."
+	for _, tc := range []struct {
+		name  string
+		model string
+		body  string
+	}{
+		{
+			name:  "gpt-6.2-sol plain text system",
+			model: "gpt-6.2-sol",
+			body:  `{"model":"gpt-6.2-sol","messages":[{"role":"system","content":"` + systemPrompt + `"},{"role":"user","content":"hello"}],"stream":false}`,
+		},
+		{
+			name:  "gpt-6.3-astra plain text system",
+			model: "gpt-6.3-astra",
+			body:  `{"model":"gpt-6.3-astra","messages":[{"role":"system","content":"` + systemPrompt + `"},{"role":"user","content":"hello"}],"stream":false}`,
+		},
+		{
+			name:  "gpt-6.2-astra json_object system",
+			model: "gpt-6.2-astra",
+			body:  `{"model":"gpt-6.2-astra","messages":[{"role":"system","content":"` + systemPrompt + ` Return JSON."},{"role":"user","content":"hello"}],"response_format":{"type":"json_object"},"stream":false}`,
+		},
+		{
+			name:  "gpt-6.2-sol responses-shape system",
+			model: "gpt-6.2-sol",
+			body:  `{"model":"gpt-6.2-sol","input":[{"role":"system","content":"` + systemPrompt + `"},{"role":"user","content":"hello"}],"stream":false}`,
+		},
+		{
+			name:  "gpt-6.3-astra responses-shape developer",
+			model: "gpt-6.3-astra",
+			body:  `{"model":"gpt-6.3-astra","input":[{"role":"developer","content":"` + systemPrompt + `"},{"role":"user","content":"hello"}],"stream":false}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamBody := forwardOAuthChatCompletionsForUpstreamBodyWithModel(t, []byte(tc.body), tc.model)
+
+			require.True(t, gjson.GetBytes(upstreamBody, "instructions").Exists())
+			require.Equal(t, "", gjson.GetBytes(upstreamBody, "instructions").String())
+			require.Equal(t, int64(2), gjson.GetBytes(upstreamBody, "input.#").Int())
+			require.Equal(t, "developer", gjson.GetBytes(upstreamBody, "input.0.role").String())
+			require.Contains(t, gjson.GetBytes(upstreamBody, "input.0.content").String(), systemPrompt)
+			require.Equal(t, "user", gjson.GetBytes(upstreamBody, "input.1.role").String())
+			require.Equal(t, 1, strings.Count(string(upstreamBody), systemPrompt))
+		})
+	}
+}
+
 // TestBuildChatStreamErrorSSE verifies F4: the error chunk payload follows the
 // OpenAI chat streaming error convention so third-party clients stop retrying.
 func TestBuildChatStreamErrorSSE(t *testing.T) {

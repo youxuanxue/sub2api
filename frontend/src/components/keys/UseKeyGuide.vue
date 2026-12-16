@@ -1856,6 +1856,7 @@ function generateOpenCodeConfig(
       options: { store: false },
       variants: { none: {}, low: {}, medium: {}, high: {}, xhigh: {}, max: {} }
     },
+    'gpt-6.3-astra': { name: 'GPT-6.3 Astra', ...solAstraOptions },
     'gpt-6.2-sol': { name: 'GPT-6.2 Sol', ...solAstraOptions },
     'gpt-6.2-astra': { name: 'GPT-6.2 Astra', ...solAstraOptions },
     'gpt-6.1-sol': { name: 'GPT-6.1 Sol', ...solAstraOptions },

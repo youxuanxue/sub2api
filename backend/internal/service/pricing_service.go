@@ -1487,6 +1487,9 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 	}
 
 	// New upstream spellings resolve only prices present in the registry.
+	if base := openai.GPT63ModelID(model); base != "" {
+		return s.pricingData[base]
+	}
 	if openai.IsGPT62AstraModelSpelling(model) {
 		return s.pricingData["gpt-6.2-astra"]
 	}

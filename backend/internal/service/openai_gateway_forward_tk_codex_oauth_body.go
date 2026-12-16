@@ -13,7 +13,7 @@ func (s *OpenAIGatewayService) tkApplyCodexOAuthForwardBody(
 	c *gin.Context,
 	account *Account,
 	decoded map[string]any,
-	isCodexCLI, isCompactRequest, compatMessagesBridge bool,
+	isCodexCLI, isCompactRequest, compatMessagesBridge, skipDefaultInstructions, omitPromotedSystemMessages bool,
 	upstreamModel, promptCacheKey string,
 ) (newUpstreamModel, newPromptCacheKey string, modified bool, err error) {
 	newUpstreamModel = upstreamModel
@@ -21,11 +21,22 @@ func (s *OpenAIGatewayService) tkApplyCodexOAuthForwardBody(
 
 	codexResult := codexTransformResult{}
 	if compatMessagesBridge {
-		codexResult = applyCodexOAuthTransformWithOptions(decoded, codexOAuthTransformOptions{IsCodexCLI: isCodexCLI, IsCompact: isCompactRequest, SkipDefaultInstructions: true, PreserveToolCallIDs: true})
+		codexResult = applyCodexOAuthTransformWithOptions(decoded, codexOAuthTransformOptions{
+			IsCodexCLI:                          isCodexCLI,
+			IsCompact:                           isCompactRequest,
+			SkipDefaultInstructions:             true,
+			PreserveToolCallIDs:                 true,
+			OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
+		})
 		ensureCodexOAuthInstructionsField(decoded)
 		modified = true
 	} else {
-		codexResult = applyCodexOAuthTransform(decoded, isCodexCLI, isCompactRequest)
+		codexResult = applyCodexOAuthTransformWithOptions(decoded, codexOAuthTransformOptions{
+			IsCodexCLI:                          isCodexCLI,
+			IsCompact:                           isCompactRequest,
+			SkipDefaultInstructions:             skipDefaultInstructions,
+			OmitPromotedSystemMessagesFromInput: omitPromotedSystemMessages,
+		})
 	}
 	if codexResult.Error != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"type": "invalid_request_error", "message": codexResult.Error.Error()}})
