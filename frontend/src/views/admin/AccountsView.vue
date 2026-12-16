@@ -437,18 +437,36 @@
           <template #cell-created_at="{ value }">
             <span class="text-sm text-gray-500 dark:text-dark-400">{{ formatDateTime(value) }}</span>
           </template>
-          <template #cell-expires_at="{ row, value }">
+          <template #cell-expires_at="{ row }">
             <div class="flex flex-col items-start gap-1">
-              <span class="text-sm text-gray-500 dark:text-dark-400">{{ formatExpiresAt(value) }}</span>
-              <div v-if="isExpired(value) || (row.auto_pause_on_expired && value)" class="flex items-center gap-1">
+              <span
+                :class="[
+                  'text-sm',
+                  isExpired(row)
+                    ? 'font-medium text-red-600 dark:text-red-400'
+                    : isExpiringSoon(row)
+                      ? 'font-medium text-amber-600 dark:text-amber-400'
+                      : 'text-gray-500 dark:text-dark-400'
+                ]"
+              >{{ formatExpiresAt(row) }}</span>
+              <div
+                v-if="isExpired(row) || isExpiringSoon(row) || (row.auto_pause_on_expired && row.expires_at)"
+                class="flex flex-wrap items-center gap-1"
+              >
                 <span
-                  v-if="isExpired(value)"
-                  class="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                  v-if="isExpired(row)"
+                  class="inline-flex items-center rounded-md bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"
                 >
                   {{ t('admin.accounts.expired') }}
                 </span>
                 <span
-                  v-if="row.auto_pause_on_expired && value"
+                  v-else-if="isExpiringSoon(row)"
+                  class="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                >
+                  {{ t('admin.accounts.expiringInDays', { days: getAccountExpiryRemainingDays(row) }) }}
+                </span>
+                <span
+                  v-if="row.auto_pause_on_expired && row.expires_at"
                   class="inline-flex items-center rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
                 >
                   {{ t('admin.accounts.autoPauseOnExpired') }}
@@ -601,6 +619,12 @@ import { buildGrokUsageRefreshKey, buildAccountUsageRefreshKey } from '@/utils/a
 import { accountAuthorizationAction } from '@/utils/accountAuthorization'
 import { accountMatchesPlatformFilter } from '@/utils/accountPlatformFilters'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
+import {
+  EXPIRES_COL_VISIBLE_MIGRATION_KEY,
+  getAccountExpiryRemainingDays,
+  getAccountExpiryUrgency,
+  resolveAccountEffectiveExpiryMs
+} from '@/utils/accountEffectiveExpiry.tk'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import type { Account, AccountListItem, AccountPlatform, AccountSchedulerGroupScore, AccountType, Proxy as AccountProxy, AdminGroup, Group, WindowStats, AccountModelOption, UpstreamBillingProbeSnapshot } from '@/types'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -824,7 +848,6 @@ const DEFAULT_HIDDEN_COLUMNS = [
   'rate_multiplier',
   'last_used_at',
   'created_at',
-  'expires_at',
   'notes'
 ]
 const LEGACY_AUTO_SAVED_DEFAULT_HIDDEN_COLUMN_SETS = [
@@ -1035,11 +1058,18 @@ const loadSavedColumns = () => {
         localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
         localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, COLUMN_SETTINGS_VERSION)
       }
+      if (localStorage.getItem(EXPIRES_COL_VISIBLE_MIGRATION_KEY) !== '1') {
+        if (hiddenColumns.delete('expires_at')) {
+          localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
+        }
+        localStorage.setItem(EXPIRES_COL_VISIBLE_MIGRATION_KEY, '1')
+      }
     } else {
       DEFAULT_HIDDEN_COLUMNS.forEach(key => {
         hiddenColumns.add(key)
       })
       localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, COLUMN_SETTINGS_VERSION)
+      localStorage.setItem(EXPIRES_COL_VISIBLE_MIGRATION_KEY, '1')
     }
   } catch (e) {
     console.error('Failed to load saved columns:', e)
@@ -1053,6 +1083,7 @@ const saveColumnsToStorage = () => {
   try {
     localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
     localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, COLUMN_SETTINGS_VERSION)
+    localStorage.setItem(EXPIRES_COL_VISIBLE_MIGRATION_KEY, '1')
   } catch (e) {
     console.error('Failed to save columns:', e)
   }
@@ -1525,6 +1556,7 @@ const shouldReplaceAutoRefreshRow = (current: Account, next: Account) => {
     current.rate_limit_reset_at !== next.rate_limit_reset_at ||
     current.overload_until !== next.overload_until ||
     current.temp_unschedulable_until !== next.temp_unschedulable_until ||
+    current.parent_subscription_expires_at !== next.parent_subscription_expires_at ||
     buildAccountUsageRefreshKey(current) !== buildAccountUsageRefreshKey(next) ||
     buildGrokUsageRefreshKey(current) !== buildGrokUsageRefreshKey(next)
   )
@@ -2780,10 +2812,11 @@ const handleTempUnschedReset = async (updated: Account) => {
   patchAccountInList(updated)
   enterAutoRefreshSilentWindow()
 }
-const formatExpiresAt = (value: number | null) => {
-  if (!value) return '-'
+const formatExpiresAt = (account: Account) => {
+  const expiryMs = resolveAccountEffectiveExpiryMs(account)
+  if (expiryMs === null) return '-'
   return formatDateTime(
-    new Date(value * 1000),
+    new Date(expiryMs),
     {
       year: 'numeric',
       month: '2-digit',
@@ -2795,10 +2828,8 @@ const formatExpiresAt = (value: number | null) => {
     'sv-SE'
   )
 }
-const isExpired = (value: number | null) => {
-  if (!value) return false
-  return value * 1000 <= Date.now()
-}
+const isExpired = (account: Account) => getAccountExpiryUrgency(account) === 'expired'
+const isExpiringSoon = (account: Account) => getAccountExpiryUrgency(account) === 'soon'
 // 所绑定代理的有效期(逻辑同 /admin/proxies,见 utils/proxyExpiry)
 const proxyExpiryBadge = (p?: AccountProxy | null): string =>
   p ? proxyExpiryBadgeClass(p.expires_at, p.status) : ''

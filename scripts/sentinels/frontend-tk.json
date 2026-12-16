@@ -733,14 +733,16 @@
     {
       "path": "frontend/src/views/admin/AccountsView.vue",
       "must_contain": [
-        "const DEFAULT_HIDDEN_COLUMNS = [\n  'id',\n  'today_stats',\n  'proxy',\n  'scheduler_score',\n  'rate_multiplier',\n  'last_used_at',\n  'created_at',\n  'expires_at',\n  'notes'\n]",
+        "const DEFAULT_HIDDEN_COLUMNS = [\n  'id',\n  'today_stats',\n  'proxy',\n  'scheduler_score',\n  'rate_multiplier',\n  'last_used_at',\n  'created_at',\n  'notes'\n]",
         "const LEGACY_AUTO_SAVED_DEFAULT_HIDDEN_COLUMN_SETS = [\n  ['today_stats', 'proxy', 'notes', 'priority', 'rate_multiplier'],\n  ['today_stats', 'proxy', 'notes', 'priority', 'scheduler_score', 'rate_multiplier']\n]",
         "const COLUMN_SETTINGS_VERSION_KEY = 'account-column-settings-version'",
         "const COLUMN_SETTINGS_VERSION = '3'",
         "shouldMigrateLegacyDefaultColumns(parsed)",
-        "localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, COLUMN_SETTINGS_VERSION)"
+        "localStorage.setItem(COLUMN_SETTINGS_VERSION_KEY, COLUMN_SETTINGS_VERSION)",
+        "localStorage.getItem(EXPIRES_COL_VISIBLE_MIGRATION_KEY) !== '1'",
+        "resolveAccountEffectiveExpiryMs(account)"
       ],
-      "rationale": "Admin account-table default visible columns are TK operator workflow, not upstream defaults: platform/type, capacity, status, schedulable, groups, usage, and priority should be visible on a fresh profile, while scheduler_score stays hidden by default because showing it opts into heavy backend scoring. Legacy auto-saved defaults from version 1 or the scheduler-score migration version migrate once. The exact DEFAULT_HIDDEN_COLUMNS block pins the combined default so an upstream merge cannot silently hide priority or show scheduler_score again; the version-key and migration anchors keep old localStorage snapshots from resetting operators back to stale column sets after refresh."
+      "rationale": "Admin account-table default visible columns are TK operator workflow, not upstream defaults: platform/type, capacity, status, schedulable, groups, usage, priority, and expires_at should be visible on a fresh profile, while scheduler_score stays hidden by default because showing it opts into heavy backend scoring. Existing operator browsers migrate once via EXPIRES_COL_VISIBLE_MIGRATION_KEY to unhide expires_at non-destructively without resetting custom column choices, and #cell-expires_at renders effective subscription expiry (expires_at -> credentials.subscription_expires_at -> parent_subscription_expires_at)."
     },
     {
       "path": "frontend/src/views/admin/GroupsView.vue",
@@ -3032,9 +3034,19 @@
       "must_contain": [
         "\"sourceOfficial\":",
         "\"sourceEstimated\":",
-        "\"volcControlPlaneTitle\":"
+        "\"volcControlPlaneTitle\":",
+        "\"expiringInDays\":"
       ],
-      "rationale": "Preserve zh/en locale keys for dual-track quota source badges (官探 vs 估算 / Official vs Est.) and Volcengine read-only control-plane AK/SK fields."
+      "rationale": "Preserve zh/en locale keys for dual-track quota source badges (官探 vs 估算 / Official vs Est.), Volcengine read-only control-plane AK/SK fields, and <=3d account expiration countdown badges."
+    },
+    {
+      "path": "frontend/src/utils/accountEffectiveExpiry.tk.ts",
+      "must_contain": [
+        "export const EXPIRES_COL_VISIBLE_MIGRATION_KEY = 'tk-account-expires-col-visible-v1'",
+        "export function resolveAccountEffectiveExpiryMs(",
+        "export function getAccountExpiryUrgency("
+      ],
+      "rationale": "Shared effective-expiry resolver and <=3d urgency classifier for AccountsView (#cell-expires_at) plus the one-time localStorage column-visibility migration key."
     },
     {
       "path": "frontend/src/views/admin/UsersView.vue",

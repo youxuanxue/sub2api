@@ -484,3 +484,63 @@ func TestAccountHandlerListForwardsProxyName(t *testing.T) {
 		require.Equal(t, []service.AccountListOptions{{ProxyName: "Office proxy"}}, adminSvc.lastListAccounts.options)
 	}
 }
+
+func TestAccountHandlerListLiteForwardsExpiresAtSortAndPreservesSubscriptionExpiry(t *testing.T) {
+	router, adminSvc := setupAccountListRouter()
+	now := time.Now().UTC()
+	parentID := int64(701)
+	parentAccount := service.Account{
+		ID:          parentID,
+		Name:        "openai-parent",
+		Platform:    service.PlatformOpenAI,
+		Type:        service.AccountTypeOAuth,
+		Status:      service.StatusActive,
+		Schedulable: true,
+		Credentials: map[string]any{
+			"email":                   "parent@example.com",
+			"subscription_expires_at": "2026-12-17T05:34:23+00:00",
+			"access_token":            "secret-access-token",
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	shadowAccount := service.Account{
+		ID:              702,
+		Name:            "openai-shadow",
+		Platform:        service.PlatformOpenAI,
+		Type:            service.AccountTypeOAuth,
+		Status:          service.StatusActive,
+		Schedulable:     true,
+		ParentAccountID: &parentID,
+		QuotaDimension:  "spark",
+		Credentials:     map[string]any{},
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	adminSvc.accounts = []service.Account{parentAccount, shadowAccount}
+	adminSvc.accountsByID = map[int64]*service.Account{parentID: &parentAccount}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts?page=1&page_size=20&lite=1&sort_by=expires_at&sort_order=asc", nil)
+	router.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, 1, adminSvc.liteListCalls)
+	require.Equal(t, "expires_at", adminSvc.lastListAccounts.sortBy)
+	require.Equal(t, "asc", adminSvc.lastListAccounts.sortOrder)
+
+	var payload struct {
+		Data struct {
+			Items []struct {
+				ID                          int64          `json:"id"`
+				Credentials                 map[string]any `json:"credentials"`
+				ParentSubscriptionExpiresAt string         `json:"parent_subscription_expires_at"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
+	require.Len(t, payload.Data.Items, 2)
+	require.Equal(t, "2026-12-17T05:34:23+00:00", payload.Data.Items[0].Credentials["subscription_expires_at"])
+	require.NotContains(t, payload.Data.Items[0].Credentials, "access_token")
+	require.Equal(t, "2026-12-17T05:34:23+00:00", payload.Data.Items[1].ParentSubscriptionExpiresAt)
+}

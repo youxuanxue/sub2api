@@ -1808,6 +1808,9 @@ func accountListOrder(params pagination.PaginationParams) []func(*entsql.Selecto
 			s.OrderBy(tieOrder(s.C(dbaccount.FieldID)))
 		}}
 	}
+	if sortBy == "expires_at" {
+		return tkAccountEffectiveExpiresAtOrder(sortOrder)
+	}
 
 	field := dbaccount.FieldName
 	defaultOrder := true
@@ -1831,9 +1834,6 @@ func accountListOrder(params pagination.PaginationParams) []func(*entsql.Selecto
 		defaultOrder = false
 	case "last_used_at":
 		field = dbaccount.FieldLastUsedAt
-		defaultOrder = false
-	case "expires_at":
-		field = dbaccount.FieldExpiresAt
 		defaultOrder = false
 	case "created_at":
 		field = dbaccount.FieldCreatedAt
