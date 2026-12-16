@@ -288,4 +288,21 @@ describe('UsageProgressBar', () => {
     expect(percent.classes()).toContain('w-[32px]')
     expect(percent.classes()).toContain('text-right')
   })
+
+  it('renders compact official vs estimated dual-track quota source badges when provided', async () => {
+    const wrapper = mount(UsageProgressBar, {
+      props: { label: '5h', utilization: 25, color: 'indigo' }
+    })
+    expect(wrapper.find('[data-testid="quota-source-badge"]').exists()).toBe(false)
+
+    await wrapper.setProps({ quotaSource: 'official' })
+    const officialBadge = wrapper.get('[data-testid="quota-source-badge"]')
+    expect(officialBadge.text()).toBe('admin.accounts.usageWindow.sourceOfficial')
+    expect(officialBadge.classes()).toContain('bg-emerald-100')
+
+    await wrapper.setProps({ quotaSource: 'estimated' })
+    const estBadge = wrapper.get('[data-testid="quota-source-badge"]')
+    expect(estBadge.text()).toBe('admin.accounts.usageWindow.sourceEstimated')
+    expect(estBadge.classes()).toContain('bg-amber-100')
+  })
 })

@@ -320,6 +320,14 @@ func (s *RateLimitService) persistNewAPIModelUsageWindow(ctx context.Context, ac
 	}
 	setAccountModelRateLimitSnapshot(account, model, reset, reason, time.Now())
 	s.notifyAccountSchedulingBlocked(account, reset, tkNewAPIModelWindowReason, model+" · "+hit.Window)
+	if calUpdates := calibrateDomesticTokenPlanCapFrom429(ctx, s.usageRepo, account, hit.Window, time.Now()); len(calUpdates) > 0 {
+		if err := s.accountRepo.UpdateExtra(ctx, account.ID, calUpdates); err != nil {
+			slog.Warn("newapi_model_usage_window_calibration_persist_failed",
+				"account_id", account.ID, "window", hit.Window, "error", err)
+		} else {
+			applyExtraUpdatesInMemory(account, calUpdates)
+		}
+	}
 	// Historical account locks are ignored by the shared read predicate. Never
 	// clear persisted columns from this stale request snapshot: a concurrent
 	// no-model 429 may already have established a genuine account-wide lock.
@@ -372,6 +380,9 @@ func (s *RateLimitService) persistNewAPIUsageWindowSnapshot(ctx context.Context,
 		resetKey:                        float64(hit.ResetAt.Unix()),
 		sampledKey:                      now.Format(time.RFC3339Nano),
 	}
+	for k, v := range calibrateDomesticTokenPlanCapFrom429(ctx, s.usageRepo, account, hit.Window, now) {
+		updates[k] = v
+	}
 	if err := s.accountRepo.UpdateExtra(ctx, account.ID, updates); err != nil {
 		slog.Warn("newapi_usage_window_extra_persist_failed",
 			"account_id", account.ID, "window", hit.Window, "error", err)
@@ -409,15 +420,23 @@ func applyNewAPIUsageWindowSnapshot(account *Account, usage *UsageInfo) {
 	// window_lock = genuine cool (429 / remains exhausted). observed = proactive
 	// remains snapshot with partial remaining %. Either may render bars; Volc
 	// false locks have neither and stay hidden.
-	canRender := parseExtraFloat64(account.Extra[NewAPIAccountWindowLockExtraKey]) > 0 ||
+	hasWindowLock := parseExtraFloat64(account.Extra[NewAPIAccountWindowLockExtraKey]) > 0
+	canRender := hasWindowLock ||
 		parseExtraFloat64(account.Extra[newAPIUsageWindowObservedExtraKey]) > 0
-	apply := func(window, utilKey, resetKey, dimKey, dimLabel, dimWindow string, progress **UsageProgress) {
+	quotaSource, _ := account.Extra[newAPIQuotaSourceExtraKey].(string)
+	apply := func(window, utilKey, resetKey, sampledKey, dimKey, dimLabel, dimWindow string, progress **UsageProgress) {
 		if !canRender {
 			return
 		}
 		util := parseExtraFloat64(account.Extra[utilKey])
 		resetRaw := parseExtraFloat64(account.Extra[resetKey])
-		if util <= 0 && resetRaw <= 0 {
+		hasFreshZeroOfficial := false
+		if util <= 0 && resetRaw <= 0 && quotaSource == QuotaSourceOfficial && account.Extra[utilKey] != nil {
+			if ts := parseExtraSampledAt(account.Extra[sampledKey]); ts != nil && now.Sub(*ts) <= volcControlPlaneFreshTTL {
+				hasFreshZeroOfficial = true
+			}
+		}
+		if util <= 0 && resetRaw <= 0 && !hasFreshZeroOfficial {
 			return
 		}
 		var resetAt *time.Time
@@ -436,6 +455,9 @@ func applyNewAPIUsageWindowSnapshot(account *Account, usage *UsageInfo) {
 			}
 			(*progress).Utilization = utilization
 			(*progress).UtilizationUnknown = false
+			if quotaSource != "" {
+				(*progress).Source = quotaSource
+			}
 			if resetAt != nil {
 				(*progress).ResetsAt = resetAt
 				remaining := int(time.Until(*resetAt).Seconds())
@@ -447,7 +469,7 @@ func applyNewAPIUsageWindowSnapshot(account *Account, usage *UsageInfo) {
 		}
 		upsertNewAPIUsageWindowDimension(usage, UpstreamQuotaDimension{
 			Key: dimKey, Label: dimLabel, Unit: "percent", Window: dimWindow,
-			Utilization: &utilization, ResetsAt: resetAt,
+			Source: quotaSource, Utilization: &utilization, ResetsAt: resetAt,
 		})
 	}
 
@@ -474,10 +496,16 @@ func applyNewAPIUsageWindowSnapshot(account *Account, usage *UsageInfo) {
 			Key: "newapi_" + window + ":" + model, Label: model, Unit: "percent", Window: label, Utilization: &utilization, ResetsAt: &reset,
 		})
 	}
-	apply("monthly", newAPIMonthlyUtilExtraKey, newAPIMonthlyResetExtraKey, newAPIUpstreamMonthlyKey, "Monthly", "1mo", nil)
-	apply("weekly", newAPIWeeklyUtilExtraKey, newAPIWeeklyResetExtraKey, newAPIUpstreamWeeklyKey, "Weekly", "7d", &usage.SevenDay)
-	apply("5h", newAPIFiveHourUtilExtraKey, newAPIFiveHourResetExtraKey, newAPIUpstreamFiveHourKey, "5h", "5h", &usage.FiveHour)
-	apply("7d", newAPISevenDayUtilExtraKey, newAPISevenDayResetExtraKey, newAPIUpstreamSevenDayKey, "7d", "7d", &usage.SevenDay)
+	apply("monthly", newAPIMonthlyUtilExtraKey, newAPIMonthlyResetExtraKey, newAPIMonthlySampledExtraKey, newAPIUpstreamMonthlyKey, "Monthly", "1mo", nil)
+	apply("weekly", newAPIWeeklyUtilExtraKey, newAPIWeeklyResetExtraKey, newAPIWeeklySampledExtraKey, newAPIUpstreamWeeklyKey, "Weekly", "7d", &usage.SevenDay)
+	apply("5h", newAPIFiveHourUtilExtraKey, newAPIFiveHourResetExtraKey, newAPIFiveHourSampledExtraKey, newAPIUpstreamFiveHourKey, "5h", "5h", &usage.FiveHour)
+	apply("7d", newAPISevenDayUtilExtraKey, newAPISevenDayResetExtraKey, newAPISevenDaySampledExtraKey, newAPIUpstreamSevenDayKey, "7d", "7d", &usage.SevenDay)
+	if usage.UpstreamQuota != nil && quotaSource == QuotaSourceOfficial && !hasWindowLock && len(models) == 0 {
+		usage.UpstreamQuota.Source = QuotaSourceOfficial
+		usage.UpstreamQuota.State = "observed"
+		usage.UpstreamQuota.ErrorCode = ""
+		usage.UpstreamQuota.StatusCode = 0
+	}
 }
 
 func upsertNewAPIUsageWindowDimension(usage *UsageInfo, dimension UpstreamQuotaDimension) {
@@ -504,6 +532,9 @@ func buildNewAPIUpstreamQuota(account *Account, usage *UsageInfo) *UpstreamQuota
 	}
 	// Start from any dimensions already applied onto usage (applyNewAPIUsageWindowSnapshot).
 	if usage != nil && usage.UpstreamQuota != nil && len(usage.UpstreamQuota.Dimensions) > 0 {
+		if usage.UpstreamQuota.Source != "" {
+			info.Source = usage.UpstreamQuota.Source
+		}
 		info.State = usage.UpstreamQuota.State
 		if info.State == "" {
 			info.State = "observed"

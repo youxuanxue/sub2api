@@ -1528,6 +1528,7 @@ export interface WindowStats {
 export interface UsageProgress {
   utilization: number // Percentage (0-100+, 100 = 100%)
   utilization_unknown?: boolean // Local usage statistics without an observed quota
+  source?: 'official' | 'estimated' | string
   resets_at: string | null
   remaining_seconds: number
   window_stats?: WindowStats | null // 窗口期统计（从窗口开始到当前的使用量）
@@ -1602,6 +1603,7 @@ export interface UpstreamQuotaDimension {
   label?: string
   unit?: string
   window?: string
+  source?: 'official' | 'estimated' | string
   used?: number
   limit?: number
   remaining?: number

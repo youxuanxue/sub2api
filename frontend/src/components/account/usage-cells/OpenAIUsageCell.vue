@@ -14,6 +14,7 @@
         :label="codexQuotaWindowLabel(account.extra?.codex_5h_window_minutes, '5h')"
         :utilization="usageInfo.five_hour.utilization"
         :utilization-unknown="usageInfo.five_hour.utilization_unknown"
+        :quota-source="resolveWindowQuotaSource(usageInfo.five_hour, 'newapi_5h')"
         :window-stats-label="usesLocalUsageWindows(account) ? t('admin.accounts.usageWindow.rollingStats', { window: '5h' }) : undefined"
         :resets-at="usageInfo.five_hour.resets_at"
         :window-stats="usageInfo.five_hour.window_stats"
@@ -26,6 +27,7 @@
         :estimated-total-cost="sevenDayEstimatedTotalCost"
         :utilization="usageInfo.seven_day.utilization"
         :utilization-unknown="usageInfo.seven_day.utilization_unknown"
+        :quota-source="resolveWindowQuotaSource(usageInfo.seven_day, 'newapi_7d', 'newapi_weekly')"
         :window-stats-label="usesLocalUsageWindows(account) ? t('admin.accounts.usageWindow.rollingStats', { window: '7d' }) : undefined"
         :resets-at="usageInfo.seven_day.resets_at"
         :window-stats="usageInfo.seven_day.window_stats"
@@ -49,6 +51,7 @@
           :label="windowQuota.window || '1mo'"
           :utilization="windowQuota.utilization ?? 0"
           :utilization-unknown="windowQuota.utilization == null"
+          :quota-source="windowQuota.source"
           :resets-at="windowQuota.resets_at"
           color="amber"
         />
@@ -175,6 +178,23 @@ const hasOpenAIUsageFallback = computed(() => {
 })
 
 const sevenDayEstimatedTotalCost = computed(() => isOpenAIOAuth.value ? estimateWindowTotalCost(usageInfo.value?.seven_day) : null)
+
+function resolveWindowQuotaSource(
+  progress: { source?: string | null } | null | undefined,
+  ...dimensionKeys: string[]
+): string | undefined {
+  if (progress?.source) {
+    return progress.source
+  }
+  const dims = usageInfo.value?.upstream_quota?.dimensions ?? []
+  for (const key of dimensionKeys) {
+    const found = dims.find(dim => dim.key === key && dim.source)
+    if (found?.source) {
+      return found.source
+    }
+  }
+  return undefined
+}
 
 /** Upstream codex % missing/stale but local rolling window stats show activity — don't show「现在」. */
 function showNowWhenIdleForWindow(

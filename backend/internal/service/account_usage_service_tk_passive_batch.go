@@ -55,6 +55,8 @@ func (s *AccountUsageService) GetPassiveUsageBatch(ctx context.Context, accountI
 	s.prefetchWindowStatsForPassive(ctx, accounts)
 	localWindows := s.loadLocalWindowStatsForPassive(ctx, accounts)
 	openAIWindows := s.loadOpenAICodexWindowStatsForPassive(ctx, accounts)
+	tokenPlanMonthlyStats := s.loadTokenPlanMonthlyWindowStatsForPassive(ctx, accounts)
+	tokenPlanPeerCaps := s.resolveTokenPlanPeerMedianCaps(ctx, accounts, time.Now())
 
 	for _, account := range accounts {
 		if account == nil {
@@ -71,6 +73,7 @@ func (s *AccountUsageService) GetPassiveUsageBatch(ctx context.Context, accountI
 			now := time.Now()
 			usage = buildLocalWindowUsageFromStats(now, windows.fiveHour, windows.sevenDay)
 			applyNewAPIUsageWindowSnapshot(account, usage)
+			s.applyNewAPIDualTrackQuotaBatch(account, usage, tokenPlanMonthlyStats, tokenPlanPeerCaps, now)
 			attachUpstreamQuotaForAccount(account, usage)
 		} else if windows, ok := openAIWindows[account.ID]; ok {
 			usage = s.buildPassiveOpenAIUsage(ctx, account, &windows)

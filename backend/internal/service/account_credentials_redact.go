@@ -1,5 +1,7 @@
 package service
 
+import "strings"
+
 // SensitiveCredentialKeys 列出 Account.Credentials JSON map 中绝不允许返回到前端的子键。
 // dto 层做响应脱敏、service 层做更新合并都引用此清单——新增凭证类型时务必同步。
 var SensitiveCredentialKeys = []string{
@@ -11,6 +13,7 @@ var SensitiveCredentialKeys = []string{
 	"password", "sso_token", "sso", "sso-rw", "clearTextPassword",
 	// 云服务凭据
 	"aws_secret_access_key", "aws_session_token",
+	"volc_sk",
 	"service_account_json", "service_account", "private_key",
 }
 
@@ -41,12 +44,48 @@ func MergePreservingSensitiveCreds(existing, incoming map[string]any) map[string
 		out[k] = v
 	}
 	for _, key := range SensitiveCredentialKeys {
-		if _, hasIncoming := incoming[key]; hasIncoming {
+		if incomingVal, hasIncoming := incoming[key]; hasIncoming {
+			if key == "volc_sk" && isBlankOrMaskedSensitiveCredential(incomingVal) {
+				delete(out, key)
+				if existingVal, ok := existing[key]; ok {
+					out[key] = existingVal
+				}
+			}
 			continue
 		}
 		if existingVal, ok := existing[key]; ok {
 			out[key] = existingVal
 		}
 	}
+	if akRaw, hasAK := incoming["volc_ak"]; hasAK {
+		if akStr, ok := akRaw.(string); ok && strings.TrimSpace(akStr) == "" {
+			delete(out, "volc_ak")
+			if skRaw, hasSK := incoming["volc_sk"]; !hasSK || isBlankOrMaskedSensitiveCredential(skRaw) {
+				delete(out, "volc_sk")
+			}
+		}
+	}
 	return out
+}
+
+func isBlankOrMaskedSensitiveCredential(v any) bool {
+	if v == nil {
+		return true
+	}
+	s, ok := v.(string)
+	if !ok {
+		return false
+	}
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return true
+	}
+	allMask := true
+	for _, r := range trimmed {
+		if r != '*' && r != '•' {
+			allMask = false
+			break
+		}
+	}
+	return allMask && len(trimmed) >= 3
 }

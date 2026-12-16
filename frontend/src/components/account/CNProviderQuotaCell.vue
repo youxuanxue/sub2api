@@ -12,8 +12,9 @@
         :key="tier.window"
         data-test="cn-provider-quota-tier"
         :label="windowLabel(tier.window)"
-        :color="tier.window === 'weekly' ? 'emerald' : 'indigo'"
+        :color="tier.window === 'weekly' ? 'emerald' : (tier.window === 'monthly' ? 'amber' : 'indigo')"
         :utilization="tier.used_percent"
+        :quota-source="resolveTierQuotaSource(tier)"
         :resets-at="tier.reset_at"
       />
     </div>
@@ -64,12 +65,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { CNProviderQuotaProbeResult } from '@/api/admin/cnProviders'
-import type { Account } from '@/types'
-import { cnQuotaCellVisible, cnQuotaExtraProviderKey } from './credentialsBuilder'
+import type { Account, AccountUsageInfo } from '@/types'
+import { cnQuotaCellVisible, cnQuotaExtraProviderKey, isNewAPIMiniMaxTokenPlanAccount } from './credentialsBuilder'
 import UsageProgressBar from './UsageProgressBar.vue'
 
 const props = defineProps<{
   account: Account
+  usageOverride?: AccountUsageInfo | null
 }>()
 
 const { t } = useI18n()
@@ -121,7 +123,34 @@ const snapshotData = computed<CNProviderQuotaProbeResult | null>(() => {
   return { success: true, tiers } as CNProviderQuotaProbeResult
 })
 
-const data = computed(() => probeData.value ?? snapshotData.value)
+const isMiniMaxNewApiTokenPlan = computed(() => isNewAPIMiniMaxTokenPlanAccount(props.account))
+
+const estimatedFallbackData = computed<(CNProviderQuotaProbeResult & { _estimated?: boolean }) | null>(() => {
+  if (!isMiniMaxNewApiTokenPlan.value) return null
+  const dims = props.usageOverride?.upstream_quota?.dimensions
+  if (!dims?.length) return null
+  const tiers: Array<{ window: '5h' | 'weekly' | 'monthly'; used_percent: number; reset_at?: string; source?: string }> = []
+  for (const dim of dims) {
+    if (dim.utilization == null) continue
+    if (dim.key === 'newapi_5h') {
+      tiers.push({ window: '5h', used_percent: dim.utilization, reset_at: dim.resets_at || undefined, source: dim.source || 'estimated' })
+    } else if (dim.key === 'newapi_7d' || dim.key === 'newapi_weekly') {
+      tiers.push({ window: 'weekly', used_percent: dim.utilization, reset_at: dim.resets_at || undefined, source: dim.source || 'estimated' })
+    } else if (dim.key === 'newapi_monthly') {
+      tiers.push({ window: 'monthly', used_percent: dim.utilization, reset_at: dim.resets_at || undefined, source: dim.source || 'estimated' })
+    }
+  }
+  if (tiers.length === 0) return null
+  return { success: true, tiers, _estimated: true } as CNProviderQuotaProbeResult & { _estimated?: boolean }
+})
+
+const data = computed(() => probeData.value ?? snapshotData.value ?? estimatedFallbackData.value)
+
+function resolveTierQuotaSource(tier: { window: string; source?: string }): string | undefined {
+  if (tier.source) return tier.source
+  if (isMiniMaxNewApiTokenPlan.value) return 'official'
+  return undefined
+}
 
 // A list refresh replaces account.extra even when its quota snapshot is
 // unchanged. Keep a manual probe until the quota values or snapshot version

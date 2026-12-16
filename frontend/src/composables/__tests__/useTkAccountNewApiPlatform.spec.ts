@@ -370,4 +370,33 @@ describe('useTkAccountNewApiPlatform', () => {
       expect(hook.fetchModelsLoading.value).toBe(false)
     })
   })
+
+  describe('Volcengine control-plane read-only AK/SK credentials', () => {
+    it('populates volcAk + hasStoredVolcSk and preserves omitted volcSk on edit submit', () => {
+      const hook = useTkAccountNewApiPlatform({ isNewapi: () => true })
+      hook.populateFromAccount({
+        channel_type: 45,
+        credentials: {
+          base_url: 'https://ark.cn-beijing.volces.com/api/coding/v3',
+          volc_ak: 'AKLT_TEST',
+        },
+        credentials_status: {
+          has_api_key: true,
+          has_volc_sk: true,
+        },
+      })
+
+      expect(hook.volcAk.value).toBe('AKLT_TEST')
+      expect(hook.volcSk.value).toBe('')
+      expect(hook.hasStoredVolcSk.value).toBe(true)
+
+      const keepExisting = hook.buildSubmitBundle('edit')
+      expect(keepExisting?.credentials.volc_ak).toBe('AKLT_TEST')
+      expect('volc_sk' in (keepExisting?.credentials ?? {})).toBe(false)
+
+      hook.volcSk.value = 'SK_ROTATED'
+      const rotated = hook.buildSubmitBundle('edit')
+      expect(rotated?.credentials.volc_sk).toBe('SK_ROTATED')
+    })
+  })
 })
