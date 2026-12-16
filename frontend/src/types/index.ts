@@ -792,6 +792,8 @@ export interface CompositeRouteDecision {
   reason?: string
 }
 
+export type ApiKeyAutoRouteMode = '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
+
 export interface ApiKey {
   id: number
   user_id: number
@@ -799,6 +801,7 @@ export interface ApiKey {
   name: string
   group_id: number | null
   routing_mode?: KeyRoutingMode
+  auto_route_mode?: ApiKeyAutoRouteMode
   status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
   ip_whitelist: string[]
   ip_blacklist: string[]
@@ -845,12 +848,14 @@ export interface CreateApiKeyRequest {
   quota_notify_email?: string
   quota_notify_webhook_url?: string
   quota_notify_threshold_pct?: number
+  auto_route_mode?: ApiKeyAutoRouteMode
 }
 
 export interface UpdateApiKeyRequest {
   name?: string
   group_id?: number | null
   routing_mode?: KeyRoutingMode
+  auto_route_mode?: ApiKeyAutoRouteMode
   status?: 'active' | 'inactive'
   ip_whitelist?: string[]
   ip_blacklist?: string[]
@@ -2028,6 +2033,75 @@ export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
 
+export interface AutopilotUsageReceipt {
+  requested_model: string
+  routed_model: string
+  baseline_model?: string
+  route_mode?: string
+  route_tier?: string
+  route_reason?: string
+  classifier_source?: string
+  sticky_hit?: boolean
+  escalated?: boolean
+  health_avoided?: boolean
+  actual_cost?: number
+  baseline_cost?: number
+  saved_cost: number
+}
+
+export interface AutopilotModeSavings {
+  route_mode: string
+  request_count: number
+  actual_cost: number
+  baseline_cost: number
+  saved_cost: number
+  savings_pct: number
+}
+
+export interface AutopilotSavingsSummary {
+  total_requests: number
+  total_actual_cost: number
+  total_baseline_cost: number
+  total_saved_cost: number
+  savings_pct: number
+  health_avoided_count: number
+  sticky_protected_count: number
+  escalated_count: number
+  by_mode?: AutopilotModeSavings[]
+}
+
+export interface AutopilotRecentDecision {
+  id?: number
+  request_id: string
+  user_id: number
+  api_key_id: number
+  group_id?: number | null
+  requested_model: string
+  actual_routed_model: string
+  baseline_model: string
+  route_mode: string
+  route_tier: string
+  route_reason: string
+  classifier_source: string
+  complexity_score: number
+  sticky_hit: boolean
+  escalated: boolean
+  health_avoided: boolean
+  actual_cost: number
+  baseline_cost: number
+  saved_cost: number
+  routing_fee_mode: string
+  routing_fee_cost: number
+  created_at: string
+}
+
+export interface AutopilotSavingsResponse {
+  summary: AutopilotSavingsSummary
+  recent_decisions?: AutopilotRecentDecision[]
+  start_date?: string
+  end_date?: string
+}
+
 export interface UsageLog {
   id: number
   user_id: number
@@ -2092,6 +2166,9 @@ export interface UsageLog {
 
   // 计费模式
   billing_mode?: string | null
+
+  // TokenKey Autopilot per-request routing & savings receipt
+  autopilot?: AutopilotUsageReceipt
 
   created_at: string
 

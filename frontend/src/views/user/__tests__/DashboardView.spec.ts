@@ -9,6 +9,7 @@ const {
   getDashboardTrend,
   getDashboardModels,
   getByDateRange,
+  getAutopilotSavings,
   getMyPlatformQuotas,
   refreshUser,
 } = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const {
   getDashboardTrend: vi.fn(),
   getDashboardModels: vi.fn(),
   getByDateRange: vi.fn(),
+  getAutopilotSavings: vi.fn(),
   getMyPlatformQuotas: vi.fn(),
   refreshUser: vi.fn(),
 }))
@@ -47,6 +49,7 @@ vi.mock('@/api/usage', async (importOriginal) => {
       getDashboardTrend,
       getDashboardModels,
       getByDateRange,
+      getAutopilotSavings,
     },
   }
 })
@@ -62,6 +65,7 @@ describe('DashboardView (/dashboard)', () => {
     getDashboardTrend.mockResolvedValue({ trend: [{ date: '2026-12-13', requests: 10 }] })
     getDashboardModels.mockResolvedValue({ models: [{ model: 'gpt-5', requests: 10 }] })
     getByDateRange.mockResolvedValue({ items: [{ id: 1, model: 'gpt-5' }] })
+    getAutopilotSavings.mockResolvedValue({ summary: null })
     getMyPlatformQuotas.mockResolvedValue({ platform_quotas: [] })
   })
 
@@ -80,6 +84,7 @@ describe('DashboardView (/dashboard)', () => {
           UserDashboardCharts: { template: '<div data-testid="user-dashboard-charts" />' },
           UserDashboardRecentUsage: { template: '<div data-testid="user-dashboard-recent" />' },
           UserDashboardQuickActions: { template: '<div data-testid="user-dashboard-quick-actions" />' },
+          AutopilotSavingsCard: { template: '<div data-testid="autopilot-savings-card" />' },
         },
       },
     })

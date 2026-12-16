@@ -34,4 +34,7 @@ func registerTKUserRoutes(authenticated, user *gin.RouterGroup, h *handler.Handl
 	if h.APIKey != nil {
 		authenticated.GET("/me/api-keys/:id/capabilities", h.APIKey.GetCapabilities)
 	}
+	if h.Usage != nil {
+		authenticated.GET("/usage/autopilot-savings", h.Usage.GetAutopilotSavings)
+	}
 }

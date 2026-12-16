@@ -45,6 +45,21 @@
               </button>
             </div>
             <div class="flex items-center gap-1"><span>{{ t('admin.users.columns.created') }}: {{ formatDateTime(key.created_at) }}</span></div>
+            <div class="flex items-center gap-1">
+              <span>{{ t('keys.autopilotBadge') }}:</span>
+              <select
+                :value="key.auto_route_mode || ''"
+                :disabled="updatingKeyIds.has(key.id)"
+                @change="changeAutoRouteMode(key, ($event.target as HTMLSelectElement).value)"
+                class="rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700 focus:border-primary-500 focus:outline-none dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200"
+              >
+                <option value="">{{ t('admin.users.none') }}</option>
+                <option value="auto-code">auto-code</option>
+                <option value="auto">auto</option>
+                <option value="auto-quality">auto-quality</option>
+                <option value="auto-eco">auto-eco</option>
+              </select>
+            </div>
             <button
               type="button"
               @click="toggleQuotaNotifyEditor(key)"
@@ -158,7 +173,8 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
-import type { AdminUser, AdminGroup, ApiKey } from '@/types'
+import type { AdminUser, AdminGroup, ApiKey, ApiKeyAutoRouteMode } from '@/types'
+import { normalizeAutopilotMode } from '@/constants/autopilot.tk'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
@@ -274,6 +290,25 @@ const openGroupSelector = (key: ApiKey) => {
 const closeGroupSelector = () => {
   groupSelectorKeyId.value = null
   dropdownPosition.value = null
+}
+
+const changeAutoRouteMode = async (key: ApiKey, rawMode: string) => {
+  const mode: ApiKeyAutoRouteMode = normalizeAutopilotMode(rawMode)
+  updatingKeyIds.value.add(key.id)
+  try {
+    const result = await adminAPI.apiKeys.updateApiKey(key.id, {
+      auto_route_mode: mode
+    })
+    const idx = apiKeys.value.findIndex((k) => k.id === key.id)
+    if (idx !== -1 && result.api_key) {
+      apiKeys.value[idx] = result.api_key
+    }
+    appStore.showSuccess(t('keys.autopilotSaved'))
+  } catch (error: any) {
+    appStore.showError(error?.response?.data?.detail || t('keys.failedToSave'))
+  } finally {
+    updatingKeyIds.value.delete(key.id)
+  }
 }
 
 const toggleQuotaNotifyEditor = (key: ApiKey) => {

@@ -142,6 +142,12 @@ func (APIKey) Fields() []ent.Field {
 		field.Int("quota_notify_threshold_pct").
 			Default(80).
 			Comment("Warning threshold percentage (1-99, default 80) for per-API-key quota notifications"),
+
+		// ========== Autopilot smart routing mode (TokenKey) ==========
+		field.String("auto_route_mode").
+			MaxLen(32).
+			Default("").
+			Comment("Optional per-API-key default TokenKey Autopilot smart routing mode ('', 'auto', 'auto-code', 'auto-quality', 'auto-eco')"),
 	}
 }
 

@@ -56,11 +56,12 @@ type userAPIKeyStat struct {
 
 // UsageHandler handles usage-related requests
 type UsageHandler struct {
-	usageService   *service.UsageService
-	apiKeyService  *service.APIKeyService
-	opsService     *service.OpsService
-	settingService *service.SettingService
-	channelService *service.ChannelService
+	usageService          *service.UsageService
+	apiKeyService         *service.APIKeyService
+	opsService            *service.OpsService
+	settingService        *service.SettingService
+	channelService        *service.ChannelService
+	autoRoutingLedgerRepo service.AutoRoutingLedgerRepository
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -111,6 +112,7 @@ func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog)
 		}
 		out = append(out, *item)
 	}
+	h.enrichAutopilotUsageLogs(c.Request.Context(), records, out)
 	return out
 }
 

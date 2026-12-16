@@ -59,7 +59,8 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 		SetQuotaNotifyEnabled(key.QuotaNotifyEnabled).
 		SetQuotaNotifyEmail(key.QuotaNotifyEmail).
 		SetQuotaNotifyWebhookURL(key.QuotaNotifyWebhookURL).
-		SetQuotaNotifyThresholdPct(key.EffectiveQuotaNotifyThresholdPct())
+		SetQuotaNotifyThresholdPct(key.EffectiveQuotaNotifyThresholdPct()).
+		SetAutoRouteMode(key.AutoRouteMode)
 
 	// routing_mode: empty falls back to the schema default ("direct"); the
 	// service layer sets "universal" for new keys (see APIKeyService.Create).
@@ -167,6 +168,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldQuotaNotifyEmail,
 			apikey.FieldQuotaNotifyWebhookURL,
 			apikey.FieldQuotaNotifyThresholdPct,
+			apikey.FieldAutoRouteMode,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -344,6 +346,9 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 			SetQuotaNotifyEmail(key.QuotaNotifyEmail).
 			SetQuotaNotifyWebhookURL(key.QuotaNotifyWebhookURL).
 			SetQuotaNotifyThresholdPct(key.EffectiveQuotaNotifyThresholdPct())
+	}
+	if fields.AutoRouteMode {
+		builder.SetAutoRouteMode(key.AutoRouteMode)
 	}
 	if fields.GroupID {
 		if key.GroupID != nil {
@@ -961,6 +966,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		QuotaNotifyEmail:        m.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   m.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: m.QuotaNotifyThresholdPct,
+		AutoRouteMode:           m.AutoRouteMode,
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

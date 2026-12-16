@@ -78,7 +78,7 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 		return false
 	}
 	if !apiKey.IsUniversal() && !resolver.CandidateSchedulingEnabled() {
-		if !service.IsTKAutoRouteModel(peekUniversalModel(c, shape)) {
+		if !service.IsTKAutoRouteModel(peekUniversalModel(c, shape)) && apiKey.EffectiveAutoRouteVirtualModel() == "" {
 			return false
 		}
 	}
@@ -179,6 +179,8 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 			}
 			body = rewrittenBody
 			model = resolvedModel
+		} else if virtualModel := apiKey.EffectiveAutoRouteVirtualModel(); virtualModel != "" && isTKImplicitAutoRouteEligible(shape, requestPath, model, body) {
+			body, model = maybeApplyTKKeyAutoRoute(c, apiKey, resolver, shape, requestPath, virtualModel, model, body)
 		}
 		ctx := resolver.WithRequest(c.Request.Context(), shape, requestPath, model, body)
 		c.Request = c.Request.WithContext(ctx)

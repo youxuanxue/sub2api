@@ -13,6 +13,7 @@ const {
   getDashboardModels,
   getDashboardSnapshotV2,
   getDashboardAPIKeys,
+  getAutopilotSavings,
   listMyErrorRequests,
   list,
   getAvailable,
@@ -26,6 +27,7 @@ const {
   getDashboardModels: vi.fn(),
   getDashboardSnapshotV2: vi.fn(),
   getDashboardAPIKeys: vi.fn(),
+  getAutopilotSavings: vi.fn(),
   listMyErrorRequests: vi.fn(),
   list: vi.fn(),
   getAvailable: vi.fn(),
@@ -88,6 +90,7 @@ vi.mock('@/api', () => ({
     getDashboardModels,
     getDashboardSnapshotV2,
     getDashboardAPIKeys,
+    getAutopilotSavings,
     listMyErrorRequests,
   },
   keysAPI: {
@@ -216,6 +219,7 @@ function mountUsageView(options?: {
           'showStandardCost',
         ]),
         UserErrorRequestsTable: { name: 'UserErrorRequestsTable', props: ['rows', 'total', 'loading'], template: '<div />' },
+        AutopilotSavingsCard: true,
       },
     },
   })
@@ -228,6 +232,7 @@ describe('user UsageView', () => {
     getDashboardModels.mockReset()
     getDashboardSnapshotV2.mockReset()
     getDashboardAPIKeys.mockReset()
+    getAutopilotSavings.mockReset()
     listMyErrorRequests.mockReset()
     list.mockReset()
     getAvailable.mockReset()
@@ -237,6 +242,7 @@ describe('user UsageView', () => {
     showInfo.mockReset()
 
     query.mockResolvedValue({ items: [usageLog], total: 1, pages: 1 })
+    getAutopilotSavings.mockResolvedValue({ summary: null })
     getStats.mockResolvedValue({
       total_requests: 1,
       total_input_tokens: 10,

@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
@@ -1749,10 +1750,40 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 	shape UniversalShape,
 	forcedPlatform string,
 ) func(model string) bool {
+	return r.AutoRouteModelAdmitterForRequest(ctx, key, shape, "", nil, forcedPlatform)
+}
+
+// AutoRouteModelAdmitterForRequest builds the candidate model eligibility predicate
+// with the live request path and JSON body bound into protocolrouter so input
+// modality (image/PDF/audio) and protocol conversion plans are verified before
+// admitting a candidate model.
+func (r *UniversalRoutingResolver) AutoRouteModelAdmitterForRequest(
+	ctx context.Context,
+	key *APIKey,
+	shape UniversalShape,
+	requestPath string,
+	body []byte,
+	forcedPlatform string,
+) func(model string) bool {
 	if r == nil || key == nil {
 		return nil
 	}
 	cachedCtx := withUniversalCapabilityAccountCache(ctx)
+	var baseReq protocolrouter.CanonicalRequest
+	var hasBaseProfile bool
+	if strings.TrimSpace(requestPath) != "" && len(body) > 0 {
+		baseCtx := r.WithRequest(cachedCtx, shape, requestPath, TKAutoRouteModelGeneral, body)
+		baseReq, hasBaseProfile = ProtocolRoutingRequest(baseCtx)
+	}
+	evalContextForModel := func(effectiveModel string) context.Context {
+		if hasBaseProfile {
+			return r.WithRequestProfile(cachedCtx, shape, requestPath, effectiveModel, body, baseReq.Profile())
+		}
+		if strings.TrimSpace(requestPath) != "" && len(body) > 0 {
+			return r.WithRequest(cachedCtx, shape, requestPath, effectiveModel, body)
+		}
+		return cachedCtx
+	}
 	var groups []Group
 	if !key.IsUniversal() {
 		if key.Group == nil {
@@ -1814,7 +1845,7 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 		return lookup
 	}
 
-	compositeSupportsModel := func(groupID int64, effectiveModel string) (serves bool, evaluated bool) {
+	compositeSupportsModel := func(evalCtx context.Context, groupID int64, effectiveModel string) (serves bool, evaluated bool) {
 		if gw == nil || gw.accountRepo == nil {
 			return false, false
 		}
@@ -1849,7 +1880,7 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 			return false, true
 		}
 		for plat, platAccounts := range byPlatform {
-			if gw.universalAccountsSupportRequest(cachedCtx, platAccounts, true, plat, effectiveModel, shape) {
+			if gw.universalAccountsSupportRequest(evalCtx, platAccounts, true, plat, effectiveModel, shape) {
 				return true, true
 			}
 		}
@@ -1895,8 +1926,10 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 				}
 			}
 
+			evalCtx := evalContextForModel(effectiveModel)
+
 			if g.Platform == PlatformComposite {
-				if serves, evaluated := compositeSupportsModel(g.ID, effectiveModel); evaluated {
+				if serves, evaluated := compositeSupportsModel(evalCtx, g.ID, effectiveModel); evaluated {
 					if serves {
 						admitted = true
 						break
@@ -1912,7 +1945,7 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 
 			// Concrete-platform group: prefer cached strict check first to deduplicate account loads.
 			if gw != nil && gw.accountRepo != nil {
-				if serves, err := gw.UniversalGroupSupportsRequestStrict(cachedCtx, g.ID, g.Platform, effectiveModel, shape); err == nil {
+				if serves, err := gw.UniversalGroupSupportsRequestStrict(evalCtx, g.ID, g.Platform, effectiveModel, shape); err == nil {
 					if serves {
 						admitted = true
 						break
@@ -1921,7 +1954,7 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
 				}
 			}
 			if supportProvider != nil {
-				if serves, known := supportProvider(cachedCtx, &g.ID, g.Platform, effectiveModel, shape); known {
+				if serves, known := supportProvider(evalCtx, &g.ID, g.Platform, effectiveModel, shape); known {
 					if serves {
 						admitted = true
 						break

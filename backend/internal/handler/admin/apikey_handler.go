@@ -53,6 +53,7 @@ type AdminCreateUserAPIKeyRequest struct {
 	QuotaNotifyEmail        *string  `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string  `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int     `json:"quota_notify_threshold_pct"`
+	AutoRouteMode           *string  `json:"auto_route_mode"`
 }
 
 // AdminUpdateAPIKeyGroupRequest represents the request to update an API key.
@@ -64,6 +65,7 @@ type AdminUpdateAPIKeyGroupRequest struct {
 	QuotaNotifyEmail        *string `json:"quota_notify_email"`
 	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
 	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
+	AutoRouteMode           *string `json:"auto_route_mode"`
 }
 
 // UpdateGroup handles updating an API key's admin-managed fields.
@@ -102,7 +104,8 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		req.QuotaNotifyEnabled != nil ||
 		req.QuotaNotifyEmail != nil ||
 		req.QuotaNotifyWebhookURL != nil ||
-		req.QuotaNotifyThresholdPct != nil {
+		req.QuotaNotifyThresholdPct != nil ||
+		req.AutoRouteMode != nil {
 		if h.apiKeyUpdater == nil || result.APIKey == nil {
 			response.InternalError(c, "API key updater is not configured")
 			return
@@ -113,6 +116,7 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 			QuotaNotifyEmail:        req.QuotaNotifyEmail,
 			QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 			QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
+			AutoRouteMode:           req.AutoRouteMode,
 		})
 		if updateErr != nil {
 			response.ErrorFrom(c, updateErr)
@@ -163,6 +167,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		QuotaNotifyEmail:        req.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
+		AutoRouteMode:           req.AutoRouteMode,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -183,6 +188,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		"group_id":           req.GroupID,
 		"routing_mode":       req.RoutingMode,
 		"routing_preference": req.RoutingPreference,
+		"auto_route_mode":    req.AutoRouteMode,
 	}
 
 	executeAdminIdempotentJSON(c, "admin.users.api_keys.create", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {

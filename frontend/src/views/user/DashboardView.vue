@@ -41,10 +41,11 @@
       :loading="loadingCharts"
       :trend="trendData"
       :models="modelStats"
-      @dateRangeChange="loadCharts"
+      @dateRangeChange="onDashboardDateRangeChange"
       @granularityChange="loadCharts"
       @refresh="refreshAll"
     />
+    <AutopilotSavingsCard :summary="autopilotSavings" :loading="loadingAutopilot" />
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div class="lg:col-span-2"><UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" /></div>
       <div class="lg:col-span-1"><UserDashboardQuickActions /></div>
@@ -65,7 +66,8 @@ import UserDashboardStats from '@/components/user/dashboard/UserDashboardStats.v
 import UserDashboardCharts from '@/components/user/dashboard/UserDashboardCharts.vue'
 import UserDashboardRecentUsage from '@/components/user/dashboard/UserDashboardRecentUsage.vue'
 import UserDashboardQuickActions from '@/components/user/dashboard/UserDashboardQuickActions.vue'
-import type { UsageLog, TrendDataPoint, ModelStat, PlatformQuotaItem } from '@/types'
+import AutopilotSavingsCard from '@/components/user/AutopilotSavingsCard.tk.vue'
+import type { UsageLog, TrendDataPoint, ModelStat, PlatformQuotaItem, AutopilotSavingsSummary } from '@/types'
 import { getMyPlatformQuotas } from '@/api/user'
 import { formatDateLocalInput } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -82,6 +84,10 @@ const trendData = ref<TrendDataPoint[]>([])
 const modelStats = ref<ModelStat[]>([])
 const recentUsage = ref<UsageLog[]>([])
 const platformQuotas = ref<PlatformQuotaItem[] | null>(null)
+const autopilotSavings = ref<AutopilotSavingsSummary | null>(null)
+const loadingAutopilot = ref(false)
+let autopilotReqSeq = 0
+const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
 
 const startDate = ref(formatDateLocalInput(new Date(Date.now() - 6 * 86400000)))
 const endDate = ref(formatDateLocalInput(new Date()))
@@ -141,11 +147,37 @@ const loadPlatformQuotas = async () => {
   }
 }
 
+const loadAutopilotSavings = async () => {
+  const seq = ++autopilotReqSeq
+  loadingAutopilot.value = true
+  try {
+    const res = await usageAPI.getAutopilotSavings({
+      start_date: startDate.value,
+      end_date: endDate.value,
+      timezone: browserTimezone,
+    })
+    if (seq !== autopilotReqSeq) return
+    autopilotSavings.value = res.summary || null
+  } catch (error) {
+    if (seq !== autopilotReqSeq) return
+    console.warn('Failed to load autopilot savings:', error)
+    autopilotSavings.value = null
+  } finally {
+    if (seq === autopilotReqSeq) loadingAutopilot.value = false
+  }
+}
+
+const onDashboardDateRangeChange = () => {
+  void loadCharts()
+  void loadAutopilotSavings()
+}
+
 const refreshAll = () => {
   void loadStats()
   void loadCharts()
   void loadRecent()
   void loadPlatformQuotas()
+  void loadAutopilotSavings()
 }
 
 let lastFetchedAt = 0
