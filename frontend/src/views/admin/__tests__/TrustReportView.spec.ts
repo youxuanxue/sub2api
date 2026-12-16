@@ -279,6 +279,113 @@ describe('Admin TrustReportView', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('downloads formal PDF, WeChat long image, and opens Moments cards + copy modal', async () => {
+    const sampleHtml = '<!doctype html><html><body><h1>Promo Test</h1></body></html>'
+    hoisted.apiGetMock.mockImplementation((url: string) => {
+      if (url === '/admin/trust-report') {
+        return Promise.resolve({
+          data: {
+            configured: true,
+            public_enabled: true,
+            customer_enabled: true,
+            bytes: sampleHtml.length,
+            sha256: 'abc123',
+            updated_at: '2026-12-16T05:00:00Z',
+            title: 'TokenKey V4 Report',
+            html: sampleHtml,
+            promo: {
+              updated_at: '2026-12-16T05:00:00Z',
+              pdf_filename: 'TokenKey-正式解读版.pdf',
+              pdf_bytes: 1024,
+              long_image_filename: 'TokenKey-微信长图.png',
+              long_image_bytes: 2048,
+              moments_copy: '朋友圈推广测试文案 83.0%',
+              moments_cards: [{ filename: 'moments_01.png', title: '图1 · 总榜', bytes: 512 }],
+            },
+          },
+        })
+      }
+      if (url === '/admin/trust-report/promo/pdf') {
+        return Promise.resolve({ data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) })
+      }
+      if (url === '/admin/trust-report/promo/long-image') {
+        return Promise.resolve({ data: new Blob(['PNG'], { type: 'image/png' }) })
+      }
+      if (url === '/admin/trust-report/promo/moments') {
+        return Promise.resolve({
+          data: {
+            copy_text: '朋友圈推广测试文案 83.0%',
+            cards: [
+              {
+                filename: 'moments_01.png',
+                title: '图1 · 总榜',
+                png_b64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+              },
+            ],
+          },
+        })
+      }
+      return Promise.reject(new Error(`unexpected url ${url}`))
+    })
+
+    const createObjectUrlMock = vi.fn(() => 'blob:mock-url')
+    const revokeObjectUrlMock = vi.fn()
+    vi.stubGlobal('URL', {
+      createObjectURL: createObjectUrlMock,
+      revokeObjectURL: revokeObjectUrlMock,
+    })
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    try {
+      const wrapper = mount(AdminTrustReportView, { attachTo: document.body })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="trust-report-export-pdf"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="trust-report-export-long-image"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="trust-report-open-moments"]').exists()).toBe(true)
+
+      await wrapper.get('[data-testid="trust-report-export-pdf"]').trigger('click')
+      await flushPromises()
+      expect(hoisted.apiGetMock).toHaveBeenCalledWith('/admin/trust-report/promo/pdf', {
+        responseType: 'blob',
+      })
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(1)
+      expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.exportPdfSuccess')
+
+      await wrapper.get('[data-testid="trust-report-export-long-image"]').trigger('click')
+      await flushPromises()
+      expect(hoisted.apiGetMock).toHaveBeenCalledWith('/admin/trust-report/promo/long-image', {
+        responseType: 'blob',
+      })
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(2)
+      expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.exportLongSuccess')
+
+      await wrapper.get('[data-testid="trust-report-open-moments"]').trigger('click')
+      await flushPromises()
+      expect(hoisted.apiGetMock).toHaveBeenCalledWith('/admin/trust-report/promo/moments')
+
+      const modal = document.body.querySelector('[data-testid="trust-report-moments-modal"]')
+      expect(modal).not.toBeNull()
+      expect(modal?.textContent).toContain('朋友圈推广测试文案 83.0%')
+
+      const copyBtn = document.body.querySelector(
+        '[data-testid="trust-report-copy-moments-text"]',
+      ) as HTMLButtonElement
+      copyBtn.click()
+      await flushPromises()
+      expect(writeTextMock).toHaveBeenCalledWith('朋友圈推广测试文案 83.0%')
+      expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.copiedMomentsText')
+
+      wrapper.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('User TrustReportView (/trust-center)', () => {

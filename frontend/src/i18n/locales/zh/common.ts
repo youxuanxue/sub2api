@@ -482,7 +482,27 @@ export default {
     publicDisabledToast: '已关闭免登录公开链接 (/trust)',
     loadFailed: '加载评测与可信报告失败',
     toggleFailed: '更新免登录公开开关失败',
-    toggleCustomerFailed: '更新客户后台展示开关失败'
+    toggleCustomerFailed: '更新客户后台展示开关失败',
+    exportFormalPdf: '导出正式报告 PDF',
+    exportingFormalPdf: '正在导出 PDF...',
+    exportPdfSuccess: '正式版评测报告 PDF 已开始下载',
+    exportPdfFailed: '导出正式版报告 PDF 失败（请确认已同步本轮推广物料）',
+    exportWechatLong: '下载微信长图',
+    exportingWechatLong: '正在下载长图...',
+    exportLongSuccess: '微信客户触达长图已开始下载',
+    exportLongFailed: '下载微信长图失败（请确认已同步本轮推广物料）',
+    openMomentsPack: '朋友圈配图与文案',
+    momentsModalTitle: '朋友圈推广配图与配套文案',
+    momentsModalSubtitle: '已与当前在线评测报告自动对齐：一键复制文案 + 下载 3:4 高清散图直发朋友圈',
+    momentsCopyLabel: '朋友圈配套文案',
+    copyMomentsText: '一键复制文案',
+    copiedMomentsText: '朋友圈文案已复制到剪贴板',
+    copyMomentsFailed: '复制失败，请手动选中文本复制',
+    momentsCardsLabel: '朋友圈 3:4 高清配图',
+    downloadAllMoments: '一键下载全部配图',
+    downloadSingleCard: '下载此图',
+    momentsLoadFailed: '加载朋友圈配图与文案失败（请确认已同步本轮推广物料）',
+    downloadMomentsSuccess: '朋友圈配图已开始下载'
   },
 
   // Dashboard

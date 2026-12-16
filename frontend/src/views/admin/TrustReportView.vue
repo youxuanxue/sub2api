@@ -5,7 +5,7 @@
   >
     <!-- Top Control Bar -->
     <div class="card px-5 py-4">
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div class="min-w-0 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2.5">
             <h1 class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -57,70 +57,131 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <!-- Prominent Customer Console Switch -->
-          <div
-            class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 dark:border-blue-500/30 dark:bg-blue-500/10"
-            :class="{ 'pointer-events-none opacity-60': togglingCustomer }"
-          >
-            <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
-              {{ t('trustReport.showInCustomerConsole') }}
-            </span>
-            <Toggle
-              :model-value="customerEnabled"
-              data-testid="trust-report-customer-toggle"
-              @update:model-value="handleToggleCustomer"
-            />
-          </div>
-
-          <!-- Prominent Public Link Switch -->
-          <div
-            class="flex items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50/80 px-3.5 py-2 dark:border-dark-700 dark:bg-dark-800/70"
-            :class="{ 'pointer-events-none opacity-60': toggling }"
-          >
-            <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
-              {{ t('trustReport.showToCustomers') }}
-            </span>
-            <Toggle
-              :model-value="publicEnabled"
-              data-testid="trust-report-public-toggle"
-              @update:model-value="handleTogglePublic"
-            />
-          </div>
-
-          <a
-            v-if="publicEnabled"
-            href="/trust"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="trust-report-open-public"
-            class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-          >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-            </svg>
-            {{ t('trustReport.openPublicPage') }}
-          </a>
-
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-            data-testid="trust-report-refresh"
-            :disabled="loading"
-            @click="fetchReport"
-          >
-            <svg
-              class="h-4 w-4"
-              :class="{ 'animate-spin': loading }"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
+        <div class="flex flex-col gap-2.5 xl:items-end">
+          <!-- Row 1: Visibility Toggles & Public Link -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <!-- Prominent Customer Console Switch -->
+            <div
+              class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 dark:border-blue-500/30 dark:bg-blue-500/10"
+              :class="{ 'pointer-events-none opacity-60': togglingCustomer }"
             >
-              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-            </svg>
-            {{ t('trustReport.refreshPreview') }}
-          </button>
+              <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
+                {{ t('trustReport.showInCustomerConsole') }}
+              </span>
+              <Toggle
+                :model-value="customerEnabled"
+                data-testid="trust-report-customer-toggle"
+                @update:model-value="handleToggleCustomer"
+              />
+            </div>
+
+            <!-- Prominent Public Link Switch -->
+            <div
+              class="flex items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50/80 px-3.5 py-1.5 dark:border-dark-700 dark:bg-dark-800/70"
+              :class="{ 'pointer-events-none opacity-60': toggling }"
+            >
+              <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
+                {{ t('trustReport.showToCustomers') }}
+              </span>
+              <Toggle
+                :model-value="publicEnabled"
+                data-testid="trust-report-public-toggle"
+                @update:model-value="handleTogglePublic"
+              />
+            </div>
+
+            <a
+              v-if="publicEnabled"
+              href="/trust"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="trust-report-open-public"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+              </svg>
+              {{ t('trustReport.openPublicPage') }}
+            </a>
+          </div>
+
+          <!-- Row 2: Three Matched Promotion Deliverables + Refresh Preview -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-if="configured"
+              type="button"
+              data-testid="trust-report-export-pdf"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-slate-300 bg-slate-50/90 text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700"
+              :disabled="downloadingPdf"
+              @click="handleDownloadFormalPdf"
+            >
+              <svg
+                class="h-4 w-4 text-slate-700 dark:text-slate-300"
+                :class="{ 'animate-pulse': downloadingPdf }"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+              {{ downloadingPdf ? t('trustReport.exportingFormalPdf') : t('trustReport.exportFormalPdf') }}
+            </button>
+
+            <button
+              v-if="configured"
+              type="button"
+              data-testid="trust-report-export-long-image"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+              :disabled="downloadingLongImage"
+              @click="handleDownloadWechatLong"
+            >
+              <svg
+                class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                :class="{ 'animate-pulse': downloadingLongImage }"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              {{ downloadingLongImage ? t('trustReport.exportingWechatLong') : t('trustReport.exportWechatLong') }}
+            </button>
+
+            <button
+              v-if="configured"
+              type="button"
+              data-testid="trust-report-open-moments"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-indigo-200 bg-indigo-50/80 text-indigo-800 hover:bg-indigo-100/80 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+              @click="handleOpenMomentsModal"
+            >
+              <svg class="h-4 w-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+              </svg>
+              {{ t('trustReport.openMomentsPack') }}
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
+              data-testid="trust-report-refresh"
+              :disabled="loading"
+              @click="fetchReport"
+            >
+              <svg
+                class="h-4 w-4"
+                :class="{ 'animate-spin': loading }"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.5"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+              </svg>
+              {{ t('trustReport.refreshPreview') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -164,6 +225,121 @@
         </p>
       </div>
     </div>
+
+    <!-- WeChat Moments Cards & Copy Modal -->
+    <Teleport to="body">
+      <div
+        v-if="momentsModalOpen"
+        data-testid="trust-report-moments-modal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        @click.self="momentsModalOpen = false"
+      >
+        <div class="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-dark-700 dark:bg-dark-900">
+          <!-- Modal Header -->
+          <div class="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-4 dark:border-dark-700">
+            <div>
+              <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+                {{ t('trustReport.momentsModalTitle') }}
+              </h2>
+              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                {{ t('trustReport.momentsModalSubtitle') }}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="trust-report-close-moments"
+              class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-800 dark:hover:text-gray-200"
+              @click="momentsModalOpen = false"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Modal Content -->
+          <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            <div v-if="loadingMoments" class="flex items-center justify-center py-16">
+              <div class="h-7 w-7 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
+            </div>
+
+            <template v-else-if="momentsData">
+              <!-- Caption Copy Block -->
+              <div class="rounded-xl border border-gray-200 bg-gray-50/80 p-4 dark:border-dark-700 dark:bg-dark-800/70">
+                <div class="mb-2.5 flex items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-gray-900 dark:text-white">
+                    {{ t('trustReport.momentsCopyLabel') }}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="trust-report-copy-moments-text"
+                    class="btn btn-primary btn-sm inline-flex items-center gap-1.5"
+                    @click="handleCopyMomentsText"
+                  >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+                    </svg>
+                    {{ t('trustReport.copyMomentsText') }}
+                  </button>
+                </div>
+                <pre
+                  data-testid="trust-report-moments-copy-content"
+                  class="whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3.5 font-sans text-xs leading-relaxed text-gray-800 dark:border-dark-700 dark:bg-dark-900 dark:text-gray-200"
+                >{{ momentsData.copy_text }}</pre>
+              </div>
+
+              <!-- 3:4 Cards Grid -->
+              <div>
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-gray-900 dark:text-white">
+                    {{ t('trustReport.momentsCardsLabel') }} ({{ momentsData.cards.length }})
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="trust-report-download-all-moments"
+                    class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
+                    @click="handleDownloadAllMomentsCards"
+                  >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                    {{ t('trustReport.downloadAllMoments') }}
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div
+                    v-for="card in momentsData.cards"
+                    :key="card.filename"
+                    class="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50/70 dark:border-dark-700 dark:bg-dark-800/60"
+                  >
+                    <div class="aspect-[3/4] w-full overflow-hidden bg-slate-900/5">
+                      <img
+                        :src="`data:image/png;base64,${card.png_b64}`"
+                        :alt="card.title"
+                        class="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div class="flex items-center justify-between gap-2 border-t border-gray-200 px-3 py-2.5 dark:border-dark-700">
+                      <span class="truncate text-xs font-medium text-gray-800 dark:text-gray-200" :title="card.title">
+                        {{ card.title }}
+                      </span>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-xs shrink-0"
+                        @click="downloadBase64Png(card.png_b64, card.filename)"
+                      >
+                        {{ t('trustReport.downloadSingleCard') }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -178,6 +354,29 @@ import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 
+interface TrustReportPromoMeta {
+  updated_at: string
+  pdf_filename: string
+  pdf_bytes: number
+  long_image_filename: string
+  long_image_bytes: number
+  moments_copy: string
+  moments_cards: Array<{
+    filename: string
+    title: string
+    bytes: number
+  }>
+}
+
+interface TrustReportPromoMomentsPayload {
+  copy_text: string
+  cards: Array<{
+    filename: string
+    title: string
+    png_b64: string
+  }>
+}
+
 interface TrustReportAdminResponse {
   configured: boolean
   public_enabled: boolean
@@ -187,6 +386,7 @@ interface TrustReportAdminResponse {
   updated_at: string
   title: string
   html?: string
+  promo?: TrustReportPromoMeta
 }
 
 const { t } = useI18n()
@@ -204,6 +404,13 @@ const reportUpdatedAt = ref('')
 const reportTitle = ref('')
 const reportHtml = ref('')
 const previewVersion = ref(0)
+const promoMeta = ref<TrustReportPromoMeta | null>(null)
+
+const downloadingPdf = ref(false)
+const downloadingLongImage = ref(false)
+const momentsModalOpen = ref(false)
+const loadingMoments = ref(false)
+const momentsData = ref<TrustReportPromoMomentsPayload | null>(null)
 
 const {
   iframeRef,
@@ -229,6 +436,26 @@ const formattedBytes = computed(() => {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 })
 
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
+function downloadBase64Png(pngB64: string, filename: string) {
+  const bin = atob(pngB64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i)
+  }
+  triggerBlobDownload(new Blob([bytes], { type: 'image/png' }), filename)
+}
+
 async function fetchReport() {
   loading.value = true
   try {
@@ -245,6 +472,8 @@ async function fetchReport() {
     reportBytes.value = data?.bytes ?? 0
     reportUpdatedAt.value = data?.updated_at ?? ''
     reportTitle.value = data?.title ?? ''
+    promoMeta.value = data?.promo ?? null
+    momentsData.value = null
     resetIframeHeight()
     reportHtml.value = data?.html ?? ''
     previewVersion.value++
@@ -252,6 +481,91 @@ async function fetchReport() {
     appStore.showError(extractApiErrorMessage(err, t('trustReport.loadFailed')))
   } finally {
     loading.value = false
+  }
+}
+
+async function handleDownloadFormalPdf() {
+  if (downloadingPdf.value) return
+  downloadingPdf.value = true
+  try {
+    const { data } = await apiClient.get<Blob>('/admin/trust-report/promo/pdf', {
+      responseType: 'blob',
+    })
+    const filename =
+      promoMeta.value?.pdf_filename || 'TokenKey-大模型真实性与硬能力评测报告-正式解读版.pdf'
+    triggerBlobDownload(data, filename)
+    appStore.showSuccess(t('trustReport.exportPdfSuccess'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('trustReport.exportPdfFailed')))
+  } finally {
+    downloadingPdf.value = false
+  }
+}
+
+async function handleDownloadWechatLong() {
+  if (downloadingLongImage.value) return
+  downloadingLongImage.value = true
+  try {
+    const { data } = await apiClient.get<Blob>('/admin/trust-report/promo/long-image', {
+      responseType: 'blob',
+    })
+    const filename =
+      promoMeta.value?.long_image_filename || 'TokenKey-五维模型评测-微信客户触达长图.png'
+    triggerBlobDownload(data, filename)
+    appStore.showSuccess(t('trustReport.exportLongSuccess'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('trustReport.exportLongFailed')))
+  } finally {
+    downloadingLongImage.value = false
+  }
+}
+
+async function handleOpenMomentsModal() {
+  momentsModalOpen.value = true
+  if (momentsData.value) return
+  loadingMoments.value = true
+  try {
+    const { data } = await apiClient.get<TrustReportPromoMomentsPayload>(
+      '/admin/trust-report/promo/moments',
+    )
+    momentsData.value = data
+  } catch (err) {
+    momentsModalOpen.value = false
+    appStore.showError(extractApiErrorMessage(err, t('trustReport.momentsLoadFailed')))
+  } finally {
+    loadingMoments.value = false
+  }
+}
+
+async function handleCopyMomentsText() {
+  const text = momentsData.value?.copy_text || promoMeta.value?.moments_copy || ''
+  if (!text) return
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const el = document.createElement('textarea')
+      el.value = text
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand('copy')
+      document.body.removeChild(el)
+    }
+    appStore.showSuccess(t('trustReport.copiedMomentsText'))
+  } catch {
+    appStore.showError(t('trustReport.copyMomentsFailed'))
+  }
+}
+
+function handleDownloadAllMomentsCards() {
+  const cards = momentsData.value?.cards || []
+  cards.forEach((card, idx) => {
+    setTimeout(() => {
+      downloadBase64Png(card.png_b64, card.filename)
+    }, idx * 160)
+  })
+  if (cards.length > 0) {
+    appStore.showSuccess(t('trustReport.downloadMomentsSuccess'))
   }
 }
 
