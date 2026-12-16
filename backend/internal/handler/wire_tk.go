@@ -25,6 +25,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTKManagedBatchBackend,
 	ProvideTrialProvisionHandler,
 	ProvideTKManagedBatchHandler,
+	ProvideTKUsageHandlerAutopilot,
 )
 
 // ProvideTKManagedBatchBackend wires the durable repository boundary. The
@@ -71,6 +72,23 @@ func ProvideTKGatewayHandlerModelList(
 		openAI.SetUniversalCapabilityService(capabilities)
 	}
 	return TKGatewayHandlerModelListReady{}
+}
+
+// TKUsageHandlerAutopilotReady is a wire sentinel proving UsageHandler has been
+// wired with AutoRoutingLedgerRepository for GET /api/v1/usage/autopilot-savings
+// and per-row Autopilot usage receipt enrichment.
+type TKUsageHandlerAutopilotReady struct{}
+
+// ProvideTKUsageHandlerAutopilot attaches AutoRoutingLedgerRepository onto
+// UsageHandler post-construction so NewUsageHandler keeps its upstream signature.
+func ProvideTKUsageHandlerAutopilot(
+	h *UsageHandler,
+	ledgerRepo service.AutoRoutingLedgerRepository,
+) TKUsageHandlerAutopilotReady {
+	if h != nil {
+		h.SetAutoRoutingLedgerRepo(ledgerRepo)
+	}
+	return TKUsageHandlerAutopilotReady{}
 }
 
 // ProvideTKPricingCatalogHandler wraps the upstream-shape NewPricingCatalogHandler

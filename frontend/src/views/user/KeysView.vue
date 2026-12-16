@@ -159,6 +159,7 @@
           </template>
 
           <template #cell-group="{ row }">
+            <div class="flex flex-wrap items-center gap-1.5">
             <!-- 自动路由 Key 不绑定单一服务组。 -->
             <UniversalKeyBadge v-if="row.routing_mode === 'universal'" />
             <div v-else class="group/dropdown relative">
@@ -199,6 +200,17 @@
                   />
                 </svg>
               </button>
+            </div>
+            <span
+              v-if="row.auto_route_mode"
+              data-testid="key-autopilot-badge"
+              class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset"
+              :class="autopilotModeBadgeClass(row.auto_route_mode)"
+              :title="normalizeAutopilotMode(row.auto_route_mode) ? t('keys.autopilotModes.' + normalizeAutopilotMode(row.auto_route_mode) + 'Desc') : ''"
+            >
+              <span>⚡</span>
+              <span>{{ row.auto_route_mode }}</span>
+            </span>
             </div>
           </template>
 
@@ -650,6 +662,30 @@
           </Select>
         </div>
         </template>
+
+        <!-- Autopilot Smart Model Routing Section -->
+        <div class="space-y-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/35 p-3.5 dark:border-indigo-800/40 dark:bg-indigo-950/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="input-label mb-0 flex items-center gap-1.5" for="key-form-autopilot-mode">
+              <span>⚡</span>
+              <span>{{ t('keys.autopilotSection') }}</span>
+            </label>
+            <span class="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+              {{ t('usage.autopilot.zeroMarkupBadge') }}
+            </span>
+          </div>
+          <Select
+            id="key-form-autopilot-mode"
+            v-model="formData.auto_route_mode"
+            :options="autopilotModeOptions"
+          />
+          <p class="text-xs leading-5 text-gray-600 dark:text-gray-400">
+            {{ selectedAutopilotModeDesc }}
+          </p>
+          <p class="text-[11px] leading-4 text-gray-500 dark:text-gray-500">
+            {{ t('keys.autopilotHint') }}
+          </p>
+        </div>
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
@@ -1353,7 +1389,7 @@ import KeyUsageTrendDialog from '@/components/keys/KeyUsageTrendDialog.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, Group, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+	import type { ApiKey, ApiKeyAutoRouteMode, Group, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
@@ -1372,6 +1408,20 @@ import { isUniversalKey } from '@/utils/studioUniversalKey.tk'
 import { STATUS_ACTIVE } from '@/constants/channel'
 import { PLATFORM_ANTIGRAVITY } from '@/constants/gatewayPlatforms'
 import { getPublicPlatformStyleKey } from '@/utils/publicPlatforms'
+import { autopilotModeBadgeClass, normalizeAutopilotMode } from '@/constants/autopilot.tk'
+
+const autopilotModeOptions = computed(() => [
+  { value: '', label: t('keys.autopilotModes.off') },
+  { value: 'auto-code', label: t('keys.autopilotModes.auto-code') },
+  { value: 'auto', label: t('keys.autopilotModes.auto') },
+  { value: 'auto-quality', label: t('keys.autopilotModes.auto-quality') },
+  { value: 'auto-eco', label: t('keys.autopilotModes.auto-eco') },
+])
+
+const selectedAutopilotModeDesc = computed(() => {
+  const m = normalizeAutopilotMode(formData.value.auto_route_mode)
+  return m ? t(`keys.autopilotModes.${m}Desc`) : t('keys.autopilotModes.offDesc')
+})
 
 // Helper to format date for datetime-local input
 const formatDateTimeLocal = (isoDate: string): string => {
@@ -1607,6 +1657,7 @@ const formData = ref({
   // 自动路由默认开启；关闭后才绑定下方所选服务组。
   universal: true,
   group_id: null as number | null,
+  auto_route_mode: '' as ApiKeyAutoRouteMode,
   status: 'active' as 'active' | 'inactive',
   use_custom_key: false,
   custom_key: '',
@@ -1927,6 +1978,7 @@ const editKey = (key: ApiKey) => {
     name: key.name,
     universal: key.routing_mode === 'universal',
     group_id: key.group_id,
+    auto_route_mode: normalizeAutopilotMode(key.auto_route_mode),
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
     use_custom_key: false,
     custom_key: '',
@@ -2116,6 +2168,7 @@ const handleSubmit = async () => {
       const updates: UpdateApiKeyRequest = {
         name: formData.value.name,
         routing_mode: routingMode,
+        auto_route_mode: formData.value.auto_route_mode,
         group_id: effectiveGroupId,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
@@ -2143,7 +2196,8 @@ const handleSubmit = async () => {
         expiresInDays,
         rateLimitData,
         routingMode,
-        quotaNotifyData
+        quotaNotifyData,
+        formData.value.auto_route_mode
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -2190,6 +2244,7 @@ const closeModals = () => {
     name: '',
     universal: true,
     group_id: null,
+    auto_route_mode: '',
     status: 'active',
     use_custom_key: false,
     custom_key: '',

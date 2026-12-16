@@ -40,6 +40,7 @@ func provideTKCleanupHooks(
 	_ service.TKTrafficProfileRoutingReady,
 	_ service.TKAutoRoutingReady,
 	_ service.TKAutoRoutingSettlementReady,
+	_ handler.TKUsageHandlerAutopilotReady,
 	_ service.TKAPIKeyQuotaNotifyReady,
 ) tkCleanupHooks {
 	return tkCleanupHooks{

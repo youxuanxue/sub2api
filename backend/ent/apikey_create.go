@@ -391,6 +391,20 @@ func (_c *APIKeyCreate) SetNillableQuotaNotifyThresholdPct(v *int) *APIKeyCreate
 	return _c
 }
 
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (_c *APIKeyCreate) SetAutoRouteMode(v string) *APIKeyCreate {
+	_c.mutation.SetAutoRouteMode(v)
+	return _c
+}
+
+// SetNillableAutoRouteMode sets the "auto_route_mode" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableAutoRouteMode(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetAutoRouteMode(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -527,6 +541,10 @@ func (_c *APIKeyCreate) defaults() error {
 		v := apikey.DefaultQuotaNotifyThresholdPct
 		_c.mutation.SetQuotaNotifyThresholdPct(v)
 	}
+	if _, ok := _c.mutation.AutoRouteMode(); !ok {
+		v := apikey.DefaultAutoRouteMode
+		_c.mutation.SetAutoRouteMode(v)
+	}
 	return nil
 }
 
@@ -621,6 +639,14 @@ func (_c *APIKeyCreate) check() error {
 	}
 	if _, ok := _c.mutation.QuotaNotifyThresholdPct(); !ok {
 		return &ValidationError{Name: "quota_notify_threshold_pct", err: errors.New(`ent: missing required field "APIKey.quota_notify_threshold_pct"`)}
+	}
+	if _, ok := _c.mutation.AutoRouteMode(); !ok {
+		return &ValidationError{Name: "auto_route_mode", err: errors.New(`ent: missing required field "APIKey.auto_route_mode"`)}
+	}
+	if v, ok := _c.mutation.AutoRouteMode(); ok {
+		if err := apikey.AutoRouteModeValidator(v); err != nil {
+			return &ValidationError{Name: "auto_route_mode", err: fmt.Errorf(`ent: validator failed for field "APIKey.auto_route_mode": %w`, err)}
+		}
 	}
 	if len(_c.mutation.UserIDs()) == 0 {
 		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "APIKey.user"`)}
@@ -759,6 +785,10 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.QuotaNotifyThresholdPct(); ok {
 		_spec.SetField(apikey.FieldQuotaNotifyThresholdPct, field.TypeInt, value)
 		_node.QuotaNotifyThresholdPct = value
+	}
+	if value, ok := _c.mutation.AutoRouteMode(); ok {
+		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
+		_node.AutoRouteMode = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1303,6 +1333,18 @@ func (u *APIKeyUpsert) UpdateQuotaNotifyThresholdPct() *APIKeyUpsert {
 // AddQuotaNotifyThresholdPct adds v to the "quota_notify_threshold_pct" field.
 func (u *APIKeyUpsert) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsert {
 	u.Add(apikey.FieldQuotaNotifyThresholdPct, v)
+	return u
+}
+
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (u *APIKeyUpsert) SetAutoRouteMode(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldAutoRouteMode, v)
+	return u
+}
+
+// UpdateAutoRouteMode sets the "auto_route_mode" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateAutoRouteMode() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldAutoRouteMode)
 	return u
 }
 
@@ -1866,6 +1908,20 @@ func (u *APIKeyUpsertOne) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) UpdateQuotaNotifyThresholdPct() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateQuotaNotifyThresholdPct()
+	})
+}
+
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (u *APIKeyUpsertOne) SetAutoRouteMode(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetAutoRouteMode(v)
+	})
+}
+
+// UpdateAutoRouteMode sets the "auto_route_mode" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateAutoRouteMode() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateAutoRouteMode()
 	})
 }
 
@@ -2595,6 +2651,20 @@ func (u *APIKeyUpsertBulk) AddQuotaNotifyThresholdPct(v int) *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) UpdateQuotaNotifyThresholdPct() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateQuotaNotifyThresholdPct()
+	})
+}
+
+// SetAutoRouteMode sets the "auto_route_mode" field.
+func (u *APIKeyUpsertBulk) SetAutoRouteMode(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetAutoRouteMode(v)
+	})
+}
+
+// UpdateAutoRouteMode sets the "auto_route_mode" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateAutoRouteMode() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateAutoRouteMode()
 	})
 }
 

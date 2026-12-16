@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 31 // v31: carry per-user email verification gate fields
+const apiKeyAuthSnapshotVersion = 32 // v32: carry per-API-key Autopilot auto_route_mode
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -356,6 +356,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		QuotaNotifyEmail:        apiKey.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   apiKey.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: apiKey.QuotaNotifyThresholdPct,
+		AutoRouteMode:           apiKey.AutoRouteMode,
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -482,6 +483,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		QuotaNotifyEmail:        snapshot.QuotaNotifyEmail,
 		QuotaNotifyWebhookURL:   snapshot.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: snapshot.QuotaNotifyThresholdPct,
+		AutoRouteMode:           snapshot.AutoRouteMode,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

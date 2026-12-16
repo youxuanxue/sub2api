@@ -76,6 +76,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		service.TKTrafficProfileRoutingReady{},
 		service.TKAutoRoutingReady{},
 		service.TKAutoRoutingSettlementReady{},
+		handler.TKUsageHandlerAutopilotReady{},
 		service.TKAPIKeyQuotaNotifyReady{},
 	)
 

@@ -17,7 +17,8 @@ import type {
   UserErrorRequest,
   UserErrorRequestDetail,
   UserErrorListParams,
-  PlatformDashboardStats
+  PlatformDashboardStats,
+  AutopilotSavingsResponse
 } from '@/types'
 
 // ==================== Dashboard Types ====================
@@ -420,6 +421,37 @@ export async function getMyErrorDetail(id: number): Promise<UserErrorRequestDeta
   return data
 }
 
+export interface AutopilotSavingsParams {
+  start_date?: string
+  end_date?: string
+  period?: string
+  api_key_id?: number | null
+  timezone?: string
+  include_recent?: boolean
+  recent_limit?: number
+}
+
+export async function getAutopilotSavings(
+  params?: AutopilotSavingsParams,
+  options?: { signal?: AbortSignal }
+): Promise<AutopilotSavingsResponse> {
+  const cleanParams: Record<string, unknown> = {}
+  if (params) {
+    if (params.start_date) cleanParams.start_date = params.start_date
+    if (params.end_date) cleanParams.end_date = params.end_date
+    if (params.period) cleanParams.period = params.period
+    if (params.api_key_id != null && params.api_key_id > 0) cleanParams.api_key_id = params.api_key_id
+    if (params.timezone) cleanParams.timezone = params.timezone
+    if (params.include_recent !== undefined) cleanParams.include_recent = params.include_recent ? '1' : '0'
+    if (params.recent_limit != null && params.recent_limit > 0) cleanParams.recent_limit = params.recent_limit
+  }
+  const { data } = await apiClient.get<AutopilotSavingsResponse>('/usage/autopilot-savings', {
+    params: cleanParams,
+    signal: options?.signal
+  })
+  return data
+}
+
 export const usageAPI = {
   list,
   query,
@@ -427,6 +459,7 @@ export const usageAPI = {
   getStatsByDateRange,
   getByDateRange,
   getById,
+  getAutopilotSavings,
   // Dashboard
   getDashboardStats,
   getDashboardTrend,

@@ -180,6 +180,11 @@ func QuotaNotifyThresholdPct(v int) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldQuotaNotifyThresholdPct, v))
 }
 
+// AutoRouteMode applies equality check predicate on the "auto_route_mode" field. It's identical to AutoRouteModeEQ.
+func AutoRouteMode(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldAutoRouteMode, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldCreatedAt, v))
@@ -1363,6 +1368,71 @@ func QuotaNotifyThresholdPctLT(v int) predicate.APIKey {
 // QuotaNotifyThresholdPctLTE applies the LTE predicate on the "quota_notify_threshold_pct" field.
 func QuotaNotifyThresholdPctLTE(v int) predicate.APIKey {
 	return predicate.APIKey(sql.FieldLTE(FieldQuotaNotifyThresholdPct, v))
+}
+
+// AutoRouteModeEQ applies the EQ predicate on the "auto_route_mode" field.
+func AutoRouteModeEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeNEQ applies the NEQ predicate on the "auto_route_mode" field.
+func AutoRouteModeNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeIn applies the In predicate on the "auto_route_mode" field.
+func AutoRouteModeIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldAutoRouteMode, vs...))
+}
+
+// AutoRouteModeNotIn applies the NotIn predicate on the "auto_route_mode" field.
+func AutoRouteModeNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldAutoRouteMode, vs...))
+}
+
+// AutoRouteModeGT applies the GT predicate on the "auto_route_mode" field.
+func AutoRouteModeGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeGTE applies the GTE predicate on the "auto_route_mode" field.
+func AutoRouteModeGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeLT applies the LT predicate on the "auto_route_mode" field.
+func AutoRouteModeLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeLTE applies the LTE predicate on the "auto_route_mode" field.
+func AutoRouteModeLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeContains applies the Contains predicate on the "auto_route_mode" field.
+func AutoRouteModeContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeHasPrefix applies the HasPrefix predicate on the "auto_route_mode" field.
+func AutoRouteModeHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeHasSuffix applies the HasSuffix predicate on the "auto_route_mode" field.
+func AutoRouteModeHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeEqualFold applies the EqualFold predicate on the "auto_route_mode" field.
+func AutoRouteModeEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldAutoRouteMode, v))
+}
+
+// AutoRouteModeContainsFold applies the ContainsFold predicate on the "auto_route_mode" field.
+func AutoRouteModeContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldAutoRouteMode, v))
 }
 
 // HasUser applies the HasEdge predicate on the "user" edge.

@@ -83,7 +83,8 @@ type TKAutoRoutingSavingsSummary struct {
 type AutoRoutingLedgerRepository interface {
 	RecordDecisionSettlement(ctx context.Context, entry *TKAutoRoutingLedgerEntry) error
 	GetUserSavingsSummary(ctx context.Context, userID int64, apiKeyID *int64, startTime, endTime time.Time) (*TKAutoRoutingSavingsSummary, error)
-	ListRecentUserDecisions(ctx context.Context, userID int64, apiKeyID *int64, limit int) ([]TKAutoRoutingLedgerEntry, error)
+	ListRecentUserDecisions(ctx context.Context, userID int64, apiKeyID *int64, startTime, endTime time.Time, limit int) ([]TKAutoRoutingLedgerEntry, error)
+	GetUserDecisionsByRequestIDs(ctx context.Context, userID int64, requestIDs []string) (map[string]TKAutoRoutingLedgerEntry, error)
 }
 
 func normalizeTKAutoRoutingFeeMode(raw string) string {

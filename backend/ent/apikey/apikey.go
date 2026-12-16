@@ -74,6 +74,8 @@ const (
 	FieldQuotaNotifyWebhookURL = "quota_notify_webhook_url"
 	// FieldQuotaNotifyThresholdPct holds the string denoting the quota_notify_threshold_pct field in the database.
 	FieldQuotaNotifyThresholdPct = "quota_notify_threshold_pct"
+	// FieldAutoRouteMode holds the string denoting the auto_route_mode field in the database.
+	FieldAutoRouteMode = "auto_route_mode"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -137,6 +139,7 @@ var Columns = []string{
 	FieldQuotaNotifyEmail,
 	FieldQuotaNotifyWebhookURL,
 	FieldQuotaNotifyThresholdPct,
+	FieldAutoRouteMode,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -197,6 +200,10 @@ var (
 	DefaultQuotaNotifyWebhookURL string
 	// DefaultQuotaNotifyThresholdPct holds the default value on creation for the "quota_notify_threshold_pct" field.
 	DefaultQuotaNotifyThresholdPct int
+	// DefaultAutoRouteMode holds the default value on creation for the "auto_route_mode" field.
+	DefaultAutoRouteMode string
+	// AutoRouteModeValidator is a validator for the "auto_route_mode" field. It is called by the builders before save.
+	AutoRouteModeValidator func(string) error
 )
 
 // RoutingMode defines the type for the "routing_mode" enum field.
@@ -392,6 +399,11 @@ func ByQuotaNotifyWebhookURL(opts ...sql.OrderTermOption) OrderOption {
 // ByQuotaNotifyThresholdPct orders the results by the quota_notify_threshold_pct field.
 func ByQuotaNotifyThresholdPct(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldQuotaNotifyThresholdPct, opts...).ToFunc()
+}
+
+// ByAutoRouteMode orders the results by the auto_route_mode field.
+func ByAutoRouteMode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAutoRouteMode, opts...).ToFunc()
 }
 
 // ByUserField orders the results by user field.

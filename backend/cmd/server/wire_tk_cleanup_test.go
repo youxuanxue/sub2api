@@ -28,6 +28,7 @@ func TestProvideTKCleanupHooks_StopNilSafe(t *testing.T) {
 		service.TKTrafficProfileRoutingReady{},
 		service.TKAutoRoutingReady{},
 		service.TKAutoRoutingSettlementReady{},
+		handler.TKUsageHandlerAutopilotReady{},
 		service.TKAPIKeyQuotaNotifyReady{},
 	)
 	require.NotPanics(t, func() {

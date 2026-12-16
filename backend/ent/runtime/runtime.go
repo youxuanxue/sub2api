@@ -169,6 +169,12 @@ func init() {
 	apikeyDescQuotaNotifyThresholdPct := apikeyFields[25].Descriptor()
 	// apikey.DefaultQuotaNotifyThresholdPct holds the default value on creation for the quota_notify_threshold_pct field.
 	apikey.DefaultQuotaNotifyThresholdPct = apikeyDescQuotaNotifyThresholdPct.Default.(int)
+	// apikeyDescAutoRouteMode is the schema descriptor for auto_route_mode field.
+	apikeyDescAutoRouteMode := apikeyFields[26].Descriptor()
+	// apikey.DefaultAutoRouteMode holds the default value on creation for the auto_route_mode field.
+	apikey.DefaultAutoRouteMode = apikeyDescAutoRouteMode.Default.(string)
+	// apikey.AutoRouteModeValidator is a validator for the "auto_route_mode" field. It is called by the builders before save.
+	apikey.AutoRouteModeValidator = apikeyDescAutoRouteMode.Validators[0].(func(string) error)
 	accountMixin := schema.Account{}.Mixin()
 	accountMixinHooks1 := accountMixin[1].Hooks()
 	account.Hooks[0] = accountMixinHooks1[0]
