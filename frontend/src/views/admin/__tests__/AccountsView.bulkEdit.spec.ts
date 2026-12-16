@@ -374,6 +374,7 @@ describe('admin AccountsView bulk edit scope', () => {
       'usage',
       'priority',
       'upstream_billing_rate',
+      'expires_at',
       'actions'
     ])
     expect(columnKeys).not.toContain('id')
@@ -415,6 +416,7 @@ describe('admin AccountsView bulk edit scope', () => {
       'usage',
       'priority',
       'upstream_billing_rate',
+      'expires_at',
       'actions'
     ])
     expect(JSON.parse(localStorage.getItem('account-hidden-columns') || '[]')).toEqual([
@@ -425,7 +427,6 @@ describe('admin AccountsView bulk edit scope', () => {
       'rate_multiplier',
       'last_used_at',
       'created_at',
-      'expires_at',
       'notes'
     ])
     expect(localStorage.getItem('account-column-settings-version')).toBe('3')

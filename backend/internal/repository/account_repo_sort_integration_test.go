@@ -138,3 +138,113 @@ func (s *AccountRepoSuite) TestListWithFilters_SortByCurrentUpstreamBillingRateD
 		}
 	}
 }
+
+func (s *AccountRepoSuite) TestListWithFilters_SortByExpiresAtEffectiveAndNullsLast() {
+	directSoon := mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "direct-expires-soon",
+		Credentials: map[string]any{
+			// Direct accounts.expires_at must win over credentials.subscription_expires_at.
+			"subscription_expires_at": "2028-06-01T00:00:00Z",
+		},
+	})
+	_, err := s.client.Account.UpdateOneID(directSoon.ID).
+		SetExpiresAt(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)).
+		Save(s.ctx)
+	s.Require().NoError(err)
+
+	oauthParent := mustCreateAccount(s.T(), s.client, &service.Account{
+		Name:     "oauth-parent-dec17",
+		Platform: service.PlatformOpenAI,
+		Type:     service.AccountTypeOAuth,
+		Credentials: map[string]any{
+			"subscription_expires_at": "2026-12-17T05:34:23+00:00",
+		},
+	})
+	mustCreateAccount(s.T(), s.client, &service.Account{
+		Name:            "oauth-shadow-inherits-dec17",
+		Platform:        service.PlatformOpenAI,
+		Type:            service.AccountTypeOAuth,
+		ParentAccountID: &oauthParent.ID,
+		QuotaDimension:  "spark",
+	})
+	mustCreateAccount(s.T(), s.client, &service.Account{
+		Name:     "oauth-jan05-tz-offset",
+		Platform: service.PlatformOpenAI,
+		Type:     service.AccountTypeOAuth,
+		Credentials: map[string]any{
+			"subscription_expires_at": "2027-01-05T13:34:23.987654321+08:00",
+		},
+	})
+	directFar := mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "direct-expires-far",
+	})
+	_, err = s.client.Account.UpdateOneID(directFar.ID).
+		SetExpiresAt(time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)).
+		Save(s.ctx)
+	s.Require().NoError(err)
+
+	mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "null-no-expiry",
+	})
+	mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "null-malformed-text",
+		Credentials: map[string]any{
+			"subscription_expires_at": "not-a-timestamp",
+		},
+	})
+	mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "null-impossible-feb30",
+		Credentials: map[string]any{
+			"subscription_expires_at": "2026-02-30T00:00:00Z",
+		},
+	})
+
+	wantAsc := []string{
+		"direct-expires-soon",
+		"oauth-parent-dec17",
+		"oauth-shadow-inherits-dec17",
+		"oauth-jan05-tz-offset",
+		"direct-expires-far",
+		"null-no-expiry",
+		"null-malformed-text",
+		"null-impossible-feb30",
+	}
+	wantDesc := []string{
+		"direct-expires-far",
+		"oauth-jan05-tz-offset",
+		"oauth-shadow-inherits-dec17",
+		"oauth-parent-dec17",
+		"direct-expires-soon",
+		"null-impossible-feb30",
+		"null-malformed-text",
+		"null-no-expiry",
+	}
+
+	for _, lite := range []bool{false, true} {
+		for _, tc := range []struct {
+			order string
+			want  []string
+		}{
+			{order: "asc", want: wantAsc},
+			{order: "desc", want: wantDesc},
+		} {
+			params := pagination.PaginationParams{
+				Page:      1,
+				PageSize:  20,
+				SortBy:    "expires_at",
+				SortOrder: tc.order,
+			}
+			var accounts []service.Account
+			if lite {
+				accounts, _, err = s.repo.ListWithFiltersLite(s.ctx, params, "", "", "", "", 0, "", 0)
+			} else {
+				accounts, _, err = s.repo.ListWithFilters(s.ctx, params, "", "", "", "", 0, "", 0)
+			}
+			s.Require().NoError(err)
+			s.Require().Len(accounts, len(tc.want))
+			for i, wantName := range tc.want {
+				s.Require().Equal(wantName, accounts[i].Name, "lite=%v order=%s index=%d", lite, tc.order, i)
+			}
+		}
+	}
+}
