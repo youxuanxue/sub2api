@@ -11185,9 +11185,26 @@
       "must_contain": [
         "openAIStreamClientOutputStarted(in.c, in.clientOutputStarted)",
         "if !outputStarted && shouldFailover {",
-        "in.canonicalModel"
+        "in.canonicalModel",
+        "st.mergePendingBareErrorCapacityHeaders(dataBytes, failedMessage, respHeader)"
       ],
-      "rationale": "Retry eligibility follows committed client output, independently of configurable TTFT metrics. Empty reasoning and buffered structural events may still retry; emitted content must not. Terminal cooldowns retain the executed canonical model."
+      "rationale": "Retry eligibility follows committed client output, independently of configurable TTFT metrics. Empty reasoning and buffered structural events may still retry; emitted content must not. Terminal cooldowns retain the executed canonical model and preserve Retry-After from a suppressed Codex bare error frame when the subsequent response.failed frame strips error.headers."
+    },
+    {
+      "path": "backend/internal/service/openai_ws_http_bridge.go",
+      "must_contain": [
+        "effectHeader := mergeBareErrorCapacityHeaders(officialOpenAIResponses && bareErrorPending && eventType == \"response.failed\", bareErrorPayload, upstreamMessage, errMessage, resp.Header)",
+        "failureAccountSideEffectsApplied = s.handleOpenAIWSFailureAccountSideEffects(ctx, account, mappedModel, effectHeader, upstreamMessage)"
+      ],
+      "rationale": "WS HTTP bridge parity with HTTP /v1/responses: when officialOpenAIResponses suppresses a bare SSE error frame and defers account side effects to response.failed, preserve error.headers.retry-after / retry-after-ms so mid-stream or turn>=2 capacity sheds still apply model_rate_limits cooldown."
+    },
+    {
+      "path": "backend/internal/service/openai_capacity_retry_after_tk.go",
+      "must_contain": [
+        "const openAICapacityRetryAfterModelCooldownCap = 6 * time.Minute",
+        "func (s *OpenAIGatewayService) tkApplyOpenAICapacityRetryAfterModelCooldown("
+      ],
+      "rationale": "OpenAI Codex server_is_overloaded advertises ~300-360s Retry-After windows; honoring up to 6m avoids re-picking overloaded OAuth credentials every 60s on mid-stream SSE paths where failover is impossible while still bounding multi-hour hints."
     },
     {
       "rationale": "OpenAI Responses failures may fail over while output remains buffered, independently of TTFT measurement. Once real output is committed, the current stream must terminate without replay. Preserve the transient overload classifier and canonical-model cooldown attribution across native and passthrough paths.",
@@ -20074,7 +20091,7 @@
       "must_contain": [
         "func (s *OpenAIGatewayService) tkApplyOpenAIOAuth429PressureModelCooldown(",
         "s.rateLimitService.accountRepo.SetModelRateLimit(stateCtx, account.ID, model, resetAt, openAIOAuth429PressureModelCooldownReason)",
-        "openAIOAuth429PressureModelCooldownCap = openAICapacityRetryAfterModelCooldownCap",
+        "openAIOAuth429PressureModelCooldownCap = 60 * time.Second",
         "func (s *OpenAIGatewayService) tkOpenAIOAuth429AccountAttemptBudget() int {"
       ],
       "rationale": "OpenAI OAuth 'Rate limit exceeded' account-pressure 429 persists a short (default 30s, clamp 5-60s) account+model cooldown in model_rate_limits so every instance's candidate filter skips the throttled credential; the in-memory 5s block alone is dropped by isOpenAIAccountRequestRuntimeBlocked when no persisted cooldown exists. Storm (>= openAIOAuth429StormThreshold per window) cuts the OAuth 429 account-switch budget to one switch. The >=100% usage long cooldown, 503 overload and API-key accounts are untouched."
