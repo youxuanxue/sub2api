@@ -21819,6 +21819,23 @@
         "service.ShouldBypassOAuth429StormForPoolEscalation("
       ],
       "rationale": "OpenAIGatewayHandler ChatCompletions failover loop must attach PoolOverloadTracker and escalate across heterogeneous supplier pools."
+    },
+    {
+      "path": "backend/internal/repository/account_repo.go",
+      "must_contain": [
+        "return tkAccountEffectiveExpiresAtOrder(sortOrder)"
+      ],
+      "rationale": "Admin account sorting by expires_at must route through tkAccountEffectiveExpiresAtOrder so OpenAI OAuth subscription_expires_at, shadow parent inheritance, and NULLS LAST semantics survive upstream merges."
+    },
+    {
+      "path": "backend/internal/repository/account_repo_tk_expires_sort.go",
+      "must_contain": [
+        "func tkAccountEffectiveExpiresAtOrder(sortOrder string)",
+        "s.OrderExpr(entsql.Expr(expression + \" \" + direction + \" NULLS LAST\"))",
+        "jsonb_path_query_first_tz(",
+        "parent_acc.deleted_at IS NULL"
+      ],
+      "rationale": "Companion SQL sort builder for effective account expiration (accounts.expires_at -> credentials.subscription_expires_at -> parent credentials.subscription_expires_at) with silent jsonpath parsing and NULLS LAST for both ASC and DESC."
     }
   ]
 }

@@ -474,6 +474,7 @@ const en: LocaleOverlay = {
       }
     },
     "accounts": {
+      "expiringInDays": "Expires in {days}d",
       "accountEmail": "Account email",
       "accountEmailPlaceholder": "Account email (optional)",
       "accountEmailHint": "Used for CC userEmail backfill and ops identification. Auto-filled on OAuth success; you can also edit manually.",
@@ -1351,6 +1352,7 @@ const zh: LocaleOverlay = {
       }
     },
     "accounts": {
+      "expiringInDays": "{days} 天内到期",
       "accountEmail": "账号邮箱",
       "accountEmailPlaceholder": "账号邮箱（可选）",
       "accountEmailHint": "用于 CC userEmail 回填与运维识别；OAuth 授权成功时会自动写入，也可手动补全或修改。",
