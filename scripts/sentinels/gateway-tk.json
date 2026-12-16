@@ -21937,6 +21937,35 @@
         "func MergeObservatoryHealthIntoTKAutoRoutingConfig("
       ],
       "rationale": "Stage 3 pluggable System-1 discriminative decision classifier abstraction (Gemini Decision 2 / Jev) and atomic Observatory health override sync helper."
+    },
+    {
+      "path": "backend/internal/service/nonstream_client_disconnect.go",
+      "code_only": true,
+      "must_contain": [
+        "func WithNonStreamDisconnectDrain(",
+        "func NonStreamDisconnectDrainFromContext(",
+        "func (d *NonStreamDisconnectDrain) DisconnectedAt("
+      ],
+      "rationale": "Bounded non-stream client-disconnect drain policy owner so in-flight non-streaming upstream requests settle and record usage billing instead of losing charges when downstream clients disconnect."
+    },
+    {
+      "path": "backend/internal/handler/gateway_nonstream_drain.go",
+      "code_only": true,
+      "must_contain": [
+        "func (h *GatewayHandler) prepareNonStreamDisconnectDrain(",
+        "func (t *nonStreamDrainTracker) markOpsClientClosed(",
+        "service.MarkOpsClientClosedRequest(c)",
+        "markClientClosedForwardRequest(c)",
+        "func logNonStreamDisconnectBilling("
+      ],
+      "rationale": "Non-stream client-disconnect drain handler lifecycle and TokenKey client-closed 499 Ops attribution (preventing false 502/P1 alerts when only the downstream client disconnected)."
+    },
+    {
+      "path": "backend/internal/handler/gateway_nonstream_drain_test.go",
+      "must_contain": [
+        "func TestNonStreamDrainOpsClientClosedAttribution_NoFalse5xxAlerts("
+      ],
+      "rationale": "Regression guard keeping client-closed 499 attribution and zero false 5xx/P1 Ops alerts intact during non-stream disconnect drain."
     }
   ]
 }

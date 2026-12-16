@@ -82,7 +82,7 @@ func (h *GatewayHandler) ensureForwardErrorResponseForError(c *gin.Context, err 
 	// generic 502 here only corrupts access/ops semantics; there is no client left
 	// to receive it. Keep the established 499 classification used by failover and
 	// concurrency cancellation paths.
-	if isClientClosedRequest(c, err) {
+	if service.HasOpsClientClosedRequest(c) || isClientClosedRequest(c, err) {
 		markClientClosedForwardRequest(c)
 		return false
 	}
