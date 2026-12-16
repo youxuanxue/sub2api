@@ -947,6 +947,7 @@ type GatewayService struct {
 	tkTrafficProfileCache        TrafficProfileCache
 	tkTrafficProfileConfig       *tkTrafficProfileConfigStore
 	tkAutoRouter                 *TKAutoRouter
+	autoRoutingLedgerRepo        AutoRoutingLedgerRepository
 	tkPricingMissingNotifier     PricingMissingNotifier
 	tkPricingCatalog             *PricingCatalogService
 	kiroGateway                  *KiroGatewayService

@@ -406,6 +406,7 @@ type OpenAIGatewayService struct {
 	openaiCompatSessionResponses        sessionMemoryCache
 	openaiCompatAnthropicDigestSessions sessionMemoryCache
 	tkPricingMissingNotifier            PricingMissingNotifier
+	autoRoutingLedgerRepo               AutoRoutingLedgerRepository
 	tkPricingCatalog                    *PricingCatalogService
 	tkGroupUnsupportedCache             *tkGroupUnsupportedModelNegativeCache
 	tkSelectionFailureLogDedup          *tkOpenAICompatSelectionFailureLogDedup

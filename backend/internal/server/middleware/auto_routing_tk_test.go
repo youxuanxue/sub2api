@@ -190,3 +190,43 @@ func TestEmitTKAutoRouteDecisionLog_Fields(t *testing.T) {
 	require.Equal(t, int64(11), ctxMap["api_key_id"])
 	require.Equal(t, int64(22), ctxMap["user_id"])
 }
+
+func TestMaybeResolveUniversal_AutoRouteKeyScopeAndEscalationHeaders(t *testing.T) {
+	resolver := service.NewUniversalRoutingResolver(nil)
+	cache := newMiddlewareTestStickyCache()
+	router := service.NewTKAutoRouter(nil, cache, nil)
+	router.SetStaticConfig(service.TKAutoRoutingConfig{Enabled: true})
+	resolver.SetAutoRouter(router)
+
+	// 1. Single-group Anthropic key calling tokenkey/auto on simple prompt -> skips deepseek, picks claude-sonnet-5-5!
+	gid := int64(1747)
+	claudeKey := &service.APIKey{
+		ID:      55,
+		UserID:  16,
+		GroupID: &gid,
+		Group: &service.Group{
+			ID:       gid,
+			Platform: service.PlatformAnthropic,
+			Status:   service.StatusActive,
+		},
+	}
+	simpleBody := []byte(`{"model":"tokenkey/auto","messages":[{"role":"user","content":"Translate hello to Spanish"}]}`)
+	c1, w1 := newAutoRouteTestContext(http.MethodPost, "/v1/messages", simpleBody, nil)
+	require.False(t, MaybeResolveUniversal(c1, claudeKey, resolver))
+	require.Equal(t, "claude-sonnet-5-5", w1.Header().Get(service.TKAutoRouteHeaderRoutedModel))
+	require.Equal(t, service.TKAutoClassifierLayer1Rules, w1.Header().Get(service.TKAutoRouteHeaderClassifier))
+
+	// 2. Multi-turn user correction escalates to claude-opus-5-5 and sets X-TokenKey-Route-Escalated: true!
+	corrBody := []byte(`{"model":"tokenkey/auto","messages":[{"role":"user","content":"Fix regex"},{"role":"assistant","content":"Done"},{"role":"user","content":"不对，还是报错，重新写"}]}`)
+	c2, w2 := newAutoRouteTestContext(http.MethodPost, "/v1/messages", corrBody, map[string]string{"X-Session-Id": "esc-sess-1"})
+	require.False(t, MaybeResolveUniversal(c2, claudeKey, resolver))
+	require.Equal(t, "claude-opus-5-5", w2.Header().Get(service.TKAutoRouteHeaderRoutedModel))
+	require.Equal(t, "true", w2.Header().Get(service.TKAutoRouteHeaderEscalated))
+	require.Equal(t, service.TKAutoClassifierLayer0Escalation, w2.Header().Get(service.TKAutoRouteHeaderClassifier))
+
+	// 3. Non-text endpoint shapes (/v1/embeddings, /v1/images/generations) reject virtual auto models cleanly with 400.
+	embBody := []byte(`{"model":"tokenkey/auto","input":"hello"}`)
+	c3, w3 := newAutoRouteTestContext(http.MethodPost, "/v1/embeddings", embBody, nil)
+	require.True(t, MaybeResolveUniversal(c3, claudeKey, resolver))
+	require.Equal(t, http.StatusBadRequest, w3.Code)
+}

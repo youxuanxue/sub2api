@@ -38,7 +38,8 @@ func maybeApplyTKAutoRoute(
 	if !service.IsTKAutoRouteModel(requestedModel) {
 		return body, requestedModel, false
 	}
-	if c == nil || c.Request == nil || apiKey == nil || resolver == nil || len(body) == 0 || shape == service.ShapeGemini || shape == service.ShapeOpenAIImagesEdit {
+	if c == nil || c.Request == nil || apiKey == nil || resolver == nil || len(body) == 0 ||
+		(shape != service.ShapeOpenAIChat && shape != service.ShapeAnthropicMessages && shape != service.ShapeAnthropicCountTokens) {
 		writeUniversalRoutingUnsupportedRequestError(c, shape, requestedModel)
 		if c != nil {
 			c.Abort()
@@ -52,6 +53,10 @@ func maybeApplyTKAutoRoute(
 	}
 
 	ctx := c.Request.Context()
+	forcedPlatform := ""
+	if v, ok := ctx.Value(ctxkey.ForcePlatform).(string); ok {
+		forcedPlatform = strings.TrimSpace(v)
+	}
 	ua := c.GetHeader("User-Agent")
 	input := service.TKAutoRouteInput{
 		UserID:         userID,
@@ -63,6 +68,7 @@ func maybeApplyTKAutoRoute(
 		IsClaudeCode:   service.IsClaudeCodeClient(ctx),
 		SessionKey:     resolver.AutoRouteSessionHash(c, apiKey, shape, body),
 		Body:           body,
+		ModelAdmitted:  resolver.AutoRouteModelAdmitter(ctx, apiKey, shape, forcedPlatform),
 	}
 
 	decision, err := resolver.ResolveAutoRoute(ctx, input)
@@ -125,6 +131,12 @@ func applyTKAutoRouteHeaders(c *gin.Context, decision *service.TKAutoRouteDecisi
 	c.Header(service.TKAutoRouteHeaderRouteMode, decision.Mode)
 	c.Header(service.TKAutoRouteHeaderRouteTier, decision.Tier)
 	c.Header(service.TKAutoRouteHeaderRouteReason, decision.Reason)
+	if decision.ClassifierSource != "" {
+		c.Header(service.TKAutoRouteHeaderClassifier, decision.ClassifierSource)
+	}
+	if decision.Escalated {
+		c.Header(service.TKAutoRouteHeaderEscalated, "true")
+	}
 	if decision.HasEstSavedUSD {
 		c.Header(service.TKAutoRouteHeaderEstSavedUSD, fmt.Sprintf("%.6f", decision.EstSavedUSD))
 	}
@@ -169,9 +181,12 @@ func emitTKAutoRouteDecisionLog(
 		zap.String("route_mode", decision.Mode),
 		zap.String("route_tier", decision.Tier),
 		zap.String("route_reason", decision.Reason),
+		zap.String("classifier_source", decision.ClassifierSource),
 		zap.Int("complexity_score", decision.ComplexityScore),
 		zap.Strings("signals", signals),
 		zap.Bool("sticky_hit", decision.StickyHit),
+		zap.Bool("escalated", decision.Escalated),
+		zap.Bool("health_avoided", decision.HealthAvoided),
 		zap.Int64("duration_us", decision.Duration.Microseconds()),
 	}
 	if decision.HasEstSavedUSD {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,13 +24,17 @@ import (
 )
 
 const (
-	// Virtual model identifiers for TokenKey Smart Auto-Router MVP.
+	// Virtual model identifiers for TokenKey Smart Auto-Router.
 	TKAutoRouteModelGeneral = "tokenkey/auto"
 	TKAutoRouteModelCode    = "tokenkey/auto-code"
+	TKAutoRouteModelQuality = "tokenkey/auto-quality"
+	TKAutoRouteModelEco     = "tokenkey/auto-eco"
 
 	// Normalized auto-route modes.
-	TKAutoRouteModeAuto     = "auto"
-	TKAutoRouteModeAutoCode = "auto-code"
+	TKAutoRouteModeAuto        = "auto"
+	TKAutoRouteModeAutoCode    = "auto-code"
+	TKAutoRouteModeAutoQuality = "auto-quality"
+	TKAutoRouteModeAutoEco     = "auto-eco"
 
 	// Classification tiers (plus sticky lock tier).
 	TKAutoRouteTierSimple  = "simple"
@@ -43,18 +48,22 @@ const (
 	TKAutoRouteHeaderRouteTier   = "X-TokenKey-Route-Tier"
 	TKAutoRouteHeaderRouteReason = "X-TokenKey-Route-Reason"
 	TKAutoRouteHeaderEstSavedUSD = "X-TokenKey-Est-Saved-USD"
+	TKAutoRouteHeaderEscalated   = "X-TokenKey-Route-Escalated"
+	TKAutoRouteHeaderClassifier  = "X-TokenKey-Route-Classifier"
 
 	defaultTKAutoStickyTTLSec          = 900 // 15 minutes
+	defaultTKAutoRapidRetryTTLSec      = 90
 	defaultTKAutoStickyMinMessages     = 3
 	defaultTKAutoStickyMinPromptChars  = 8000
 	defaultTKAutoMinHealthScore        = 0.6
 	defaultTKAutoMaxTTFTMs             = 8000.0
 	defaultTKAutoBaselinePricePer1MUSD = 15.0
 
+	tkAutoStickyEscalatedPrefix     = "escalated:"
 	tkAutoRoutingConfigTTL          = 60 * time.Second
 	tkAutoScanMaxSystemBytes        = 1536
-	tkAutoScanMaxMsgHeadBytes       = 1024
-	tkAutoScanMaxMsgTailBytes       = 2048
+	tkAutoScanMaxMsgHeadBytes       = 1536
+	tkAutoScanMaxMsgTailBytes       = 2560
 	tkAutoFallbackHashMaxInputBytes = 2048
 )
 
@@ -91,16 +100,29 @@ var (
 		`lint|format|typo|grammar|proofread|rephrase|paraphrase|explain briefly|short explanation|` +
 		`what is|who is|define |hello|hi there|one-?liner)\b|` +
 		`翻译|总结|摘要|润色|错别字|语法检查|简短解释|简要说明|生成\s*commit|提交信息|格式化`)
+
+	tkAutoToolErrorOutputRe = regexp.MustCompile(`(?i)` +
+		`\b(?:exit code [1-9]\d*|exit status [1-9]\d*|compilation failed|build failed|tests? failed)\b|` +
+		`Traceback \(most recent call last\)|^FAIL\s+\S+|--- FAIL:|panic:|SyntaxError:|TypeError:|ReferenceError:|error TS\d+:`)
+
+	tkAutoUserCorrectionRe = regexp.MustCompile(`(?i)` +
+		`\b(?:that'?s wrong|still failing|still broken|doesn'?t work|didn'?t work|does not compile|tests? failed|try again|still getting (?:an? )?error|wrong answer|not working)\b|` +
+		`不对|回答错误|还是报错|依然报错|还是不行|没解决|重新写|重写一下|编译不过|测试没过|跑不通`)
 )
 
 // ParseTKAutoRouteMode parses a requested model name and returns the normalized
-// auto-route mode ("auto" or "auto-code") when it matches a virtual auto model.
+// auto-route mode ("auto", "auto-code", "auto-quality", or "auto-eco") when it
+// matches a virtual auto model.
 func ParseTKAutoRouteMode(model string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(model)) {
 	case TKAutoRouteModelGeneral:
 		return TKAutoRouteModeAuto, true
 	case TKAutoRouteModelCode:
 		return TKAutoRouteModeAutoCode, true
+	case TKAutoRouteModelQuality:
+		return TKAutoRouteModeAutoQuality, true
+	case TKAutoRouteModelEco:
+		return TKAutoRouteModeAutoEco, true
 	default:
 		return "", false
 	}
@@ -118,6 +140,13 @@ func IsTKAutoRouteModel(model string) bool {
 type AutoRoutingStickyCache interface {
 	GetStickyModel(ctx context.Context, sessionKey string) (string, error)
 	SetStickyModel(ctx context.Context, sessionKey string, model string, ttlSec int) error
+}
+
+// AutoRoutingPromptDigestCache is an optional extension implemented by Redis
+// sticky caches to detect rapid prompt retries/regenerations without breaking
+// minimal AutoRoutingStickyCache mocks.
+type AutoRoutingPromptDigestCache interface {
+	CheckAndRecordPromptDigest(ctx context.Context, sessionKey, digest string, ttlSec int) (bool, error)
 }
 
 // TKAutoModelHealth represents Observatory 5-dimension health overrides pushed
@@ -147,9 +176,13 @@ type TKAutoRoutingConfig struct {
 	StickyMinPromptChars    int                              `json:"sticky_min_prompt_chars,omitempty"`
 	DefaultMinHealthScore   *float64                         `json:"default_min_health_score,omitempty"`
 	MaxTTFTMs               *float64                         `json:"max_ttft_ms,omitempty"`
+	BaselineModel           string                           `json:"baseline_model,omitempty"`
 	BaselineModelPricePer1M *float64                         `json:"baseline_model_price_per_1m,omitempty"`
+	RoutingFeeMode          string                           `json:"routing_fee_mode,omitempty"`
+	RoutingFeePct           float64                          `json:"routing_fee_pct,omitempty"`
 	Modes                   map[string]TKAutoRouteTierModels `json:"modes,omitempty"`
 	HealthOverrides         map[string]TKAutoModelHealth     `json:"health_overrides,omitempty"`
+	Layer2                  *TKAutoLayer2Config              `json:"layer2,omitempty"`
 }
 
 func tkAutoFloat64Ptr(v float64) *float64 { return &v }
@@ -163,7 +196,9 @@ func DefaultTKAutoRoutingConfig() TKAutoRoutingConfig {
 		StickyMinPromptChars:    defaultTKAutoStickyMinPromptChars,
 		DefaultMinHealthScore:   tkAutoFloat64Ptr(defaultTKAutoMinHealthScore),
 		MaxTTFTMs:               tkAutoFloat64Ptr(defaultTKAutoMaxTTFTMs),
+		BaselineModel:           DefaultTKAutoBaselineModel,
 		BaselineModelPricePer1M: tkAutoFloat64Ptr(defaultTKAutoBaselinePricePer1MUSD),
+		RoutingFeeMode:          TKAutoRoutingFeeModeZeroMarkup,
 		Modes: map[string]TKAutoRouteTierModels{
 			TKAutoRouteModeAuto: {
 				Simple:  []string{"deepseek-v4.1-flash", "glm-5.3-flash", "gpt-6-luna"},
@@ -174,6 +209,16 @@ func DefaultTKAutoRoutingConfig() TKAutoRoutingConfig {
 				Simple:  []string{"deepseek-v4.1-flash", "glm-5.3-flash", "gpt-6-luna"},
 				Medium:  []string{"claude-sonnet-5-5", "gpt-6.1-sol", "claude-opus-5-5"},
 				Complex: []string{"claude-opus-5-5", "claude-sonnet-5-5", "gpt-6.1-sol"},
+			},
+			TKAutoRouteModeAutoQuality: {
+				Simple:  []string{"claude-sonnet-5-5", "gpt-6.1-sol", "claude-opus-5-5"},
+				Medium:  []string{"claude-opus-5-5", "gpt-6.2-astra", "claude-sonnet-5-5"},
+				Complex: []string{"claude-opus-5-5", "gpt-6.2-astra", "claude-sonnet-5-5"},
+			},
+			TKAutoRouteModeAutoEco: {
+				Simple:  []string{"glm-5.3-flash", "deepseek-v4.1-flash", "doubao-seed-2.1-pro"},
+				Medium:  []string{"deepseek-v4-pro", "qwen4-max", "kimi-k3", "glm-5.3"},
+				Complex: []string{"kimi-k3.1-pro", "claude-sonnet-5-5", "gpt-6.1-sol"},
 			},
 		},
 	}
@@ -225,6 +270,13 @@ func (c TKAutoRoutingConfig) baselinePricePer1M() float64 {
 		return defaultTKAutoBaselinePricePer1MUSD
 	}
 	return *c.BaselineModelPricePer1M
+}
+
+func (c TKAutoRoutingConfig) baselineModel() string {
+	if trimmed := strings.TrimSpace(c.BaselineModel); trimmed != "" && !IsTKAutoRouteModel(trimmed) {
+		return trimmed
+	}
+	return DefaultTKAutoBaselineModel
 }
 
 func cleanModelCandidates(models []string) []string {
@@ -306,10 +358,24 @@ func normalizeTKAutoRoutingConfig(in TKAutoRoutingConfig) TKAutoRoutingConfig {
 		}
 		out.BaselineModelPricePer1M = tkAutoFloat64Ptr(v)
 	}
+	if bm := strings.TrimSpace(in.BaselineModel); bm != "" && !IsTKAutoRouteModel(bm) {
+		out.BaselineModel = bm
+	}
+	out.RoutingFeeMode = normalizeTKAutoRoutingFeeMode(in.RoutingFeeMode)
+	if in.RoutingFeePct > 0 && !math.IsNaN(in.RoutingFeePct) && !math.IsInf(in.RoutingFeePct, 0) {
+		pct := in.RoutingFeePct
+		if pct > 100 {
+			pct = 100
+		}
+		out.RoutingFeePct = pct
+	}
+	if in.Layer2 != nil {
+		out.Layer2 = normalizeTKAutoLayer2Config(in.Layer2)
+	}
 
 	for rawMode, tiers := range in.Modes {
 		mode := strings.ToLower(strings.TrimSpace(rawMode))
-		if mode != TKAutoRouteModeAuto && mode != TKAutoRouteModeAutoCode {
+		if mode != TKAutoRouteModeAuto && mode != TKAutoRouteModeAutoCode && mode != TKAutoRouteModeAutoQuality && mode != TKAutoRouteModeAutoEco {
 			continue
 		}
 		merged := out.Modes[mode]
@@ -487,6 +553,10 @@ type TKAutoRouteInput struct {
 	IsClaudeCode   bool
 	SessionKey     string
 	Body           []byte
+	// ModelAdmitted optionally restricts candidate selection to models entitled
+	// under the caller's APIKey / Group scope (preventing cross-platform 403s on
+	// single-group legacy keys). Nil admits all configured candidates.
+	ModelAdmitted func(model string) bool
 }
 
 // TKAutoRouteFeatures captures deterministic request signals extracted in <0.5ms.
@@ -496,6 +566,9 @@ type TKAutoRouteFeatures struct {
 	MsgCount                  int
 	ToolCount                 int
 	HasToolResult             bool
+	ToolErrorCount            int
+	LastTurnHasToolError      bool
+	HasUserCorrectionSignal   bool
 	HasThinkingBlocks         bool
 	HasExplicitReasoningParam bool
 	HasStructuredOutput       bool
@@ -504,22 +577,33 @@ type TKAutoRouteFeatures struct {
 	HasCodeMarkers            bool
 	HasComplexReasoning       bool
 	HasSimpleTaskHint         bool
+	PromptDigest              string
+	BoundedPromptSlice        string
 }
 
 // TKAutoRouteDecision records the routing outcome, transparent headers, and
 // observability fields for a resolved virtual model request.
 type TKAutoRouteDecision struct {
-	RequestedModel  string
-	ResolvedModel   string
-	Mode            string
-	Tier            string
-	Reason          string
-	ComplexityScore int
-	Signals         []string
-	StickyHit       bool
-	EstSavedUSD     float64
-	HasEstSavedUSD  bool
-	Duration        time.Duration
+	RequestedModel     string
+	ResolvedModel      string
+	BaselineModel      string
+	BaselinePricePer1M float64
+	RoutingFeeMode     string
+	RoutingFeePct      float64
+	SessionKey         string
+	Mode               string
+	Tier               string
+	Reason             string
+	ClassifierSource   string
+	RecommendedEffort  string
+	ComplexityScore    int
+	Signals            []string
+	StickyHit          bool
+	Escalated          bool
+	HealthAvoided      bool
+	EstSavedUSD        float64
+	HasEstSavedUSD     bool
+	Duration           time.Duration
 }
 
 type tkAutoRouteDecisionContextKey struct{}
@@ -549,9 +633,10 @@ type TKAutoModelPriceLookup func(model string) (*ModelPricing, error)
 // Sticky Guard + Layer 1 Sub-Millisecond Multi-Feature Classifier + Observatory
 // health filtering).
 type TKAutoRouter struct {
-	configStore *tkAutoRoutingConfigStore
-	stickyCache AutoRoutingStickyCache
-	priceLookup TKAutoModelPriceLookup
+	configStore      *tkAutoRoutingConfigStore
+	stickyCache      AutoRoutingStickyCache
+	priceLookup      TKAutoModelPriceLookup
+	layer2Classifier TKAutoLayer2Classifier
 }
 
 // NewTKAutoRouter constructs a TKAutoRouter with optional config store, sticky
@@ -565,9 +650,10 @@ func NewTKAutoRouter(
 		store = newTKAutoRoutingConfigStore(nil)
 	}
 	return &TKAutoRouter{
-		configStore: store,
-		stickyCache: stickyCache,
-		priceLookup: priceLookup,
+		configStore:      store,
+		stickyCache:      stickyCache,
+		priceLookup:      priceLookup,
+		layer2Classifier: newHTTPTKAutoLayer2Classifier(),
 	}
 }
 
@@ -604,9 +690,63 @@ func (r *TKAutoRouter) SetPriceLookup(fn TKAutoModelPriceLookup) {
 	}
 }
 
-// Resolve resolves a virtual model (tokenkey/auto or tokenkey/auto-code) into a
-// concrete model via Layer 0 sticky guard + Layer 1 multi-feature classifier +
-// Observatory health overrides.
+// SetLayer2Classifier overrides the Stage 3 discriminative decision classifier (primarily for tests).
+func (r *TKAutoRouter) SetLayer2Classifier(classifier TKAutoLayer2Classifier) {
+	if r != nil {
+		r.layer2Classifier = classifier
+	}
+}
+
+func tkAutoAdmitsCandidate(admit func(string) bool, model string) bool {
+	if admit == nil {
+		return true
+	}
+	return admit(strings.TrimSpace(model))
+}
+
+func parseTKAutoStickyEntry(raw string) (model string, wasEscalated bool) {
+	trimmed := strings.TrimSpace(raw)
+	if after, ok := strings.CutPrefix(trimmed, tkAutoStickyEscalatedPrefix); ok {
+		return strings.TrimSpace(after), true
+	}
+	return trimmed, false
+}
+
+func isTKAutoAlreadyTopComplexCandidate(cfg TKAutoRoutingConfig, mode, model string, admit func(string) bool) bool {
+	topComplex, _, err := selectHealthyTKAutoCandidateWithScope(cfg, mode, TKAutoRouteTierComplex, admit)
+	if err != nil || topComplex == "" {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(topComplex), strings.TrimSpace(model))
+}
+
+func detectTKAutoEscalationReason(
+	cfg TKAutoRoutingConfig,
+	mode string,
+	f TKAutoRouteFeatures,
+	stickyModel string,
+	rapidRetry bool,
+	admit func(string) bool,
+) string {
+	switch {
+	case f.ToolErrorCount >= 2:
+		return "tool_error_loop"
+	case f.LastTurnHasToolError && stickyModel != "" && !isTKAutoAlreadyTopComplexCandidate(cfg, mode, stickyModel, admit):
+		return "tool_error_after_downgrade"
+	case f.MsgCount >= 3 && f.HasUserCorrectionSignal:
+		return "user_correction_retry"
+	case rapidRetry && stickyModel != "" && !isTKAutoAlreadyTopComplexCandidate(cfg, mode, stickyModel, admit):
+		return "rapid_regenerate_retry"
+	default:
+		return ""
+	}
+}
+
+// Resolve resolves a virtual model (tokenkey/auto, tokenkey/auto-code,
+// tokenkey/auto-quality, or tokenkey/auto-eco) into a concrete model via
+// Layer 0 sticky & anti-retry-tax escalation guard + Layer 1 multi-feature
+// classifier + optional Layer 2 System-1 decision classifier + Key-Scope &
+// Observatory health filtering.
 func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TKAutoRouteDecision, error) {
 	start := time.Now()
 	mode, ok := ParseTKAutoRouteMode(input.RequestedModel)
@@ -621,37 +761,107 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 	features := ExtractTKAutoRouteFeatures(input.Body, input.UserAgent, input.IsClaudeCode)
 	scopedStickyKey := buildTKAutoStickyKey(mode, input.APIKeyID, input.SessionKey)
 
-	// --- Layer 0: Cache-Aware Sticky Guard (<0.2ms) ---
+	var stickyModel string
+	var stickyWasEscalated bool
+	if scopedStickyKey != "" && r != nil && r.stickyCache != nil {
+		if rawSticky, err := r.stickyCache.GetStickyModel(ctx, scopedStickyKey); err == nil {
+			parsedModel, wasEsc := parseTKAutoStickyEntry(rawSticky)
+			if parsedModel != "" && !IsTKAutoRouteModel(parsedModel) {
+				stickyModel = parsedModel
+				stickyWasEscalated = wasEsc
+			}
+		}
+	}
+
+	rapidRetry := false
+	if scopedStickyKey != "" && features.PromptDigest != "" && r != nil && r.stickyCache != nil {
+		if dc, ok := r.stickyCache.(AutoRoutingPromptDigestCache); ok {
+			if repeated, err := dc.CheckAndRecordPromptDigest(ctx, scopedStickyKey, features.PromptDigest, defaultTKAutoRapidRetryTTLSec); err == nil {
+				rapidRetry = repeated
+			}
+		}
+	}
+
+	// --- Layer 0a: Persistent Escalated Session Lock (<0.1ms) ---
+	stickyBypassedDisabled := false
+	stickyBypassedUnentitled := false
+	if stickyWasEscalated && stickyModel != "" {
+		if tkAutoModelDisabled(cfg, stickyModel) || !tkAutoModelHealthy(cfg, stickyModel) {
+			stickyBypassedDisabled = true
+		} else if !tkAutoAdmitsCandidate(input.ModelAdmitted, stickyModel) {
+			stickyBypassedUnentitled = true
+		} else {
+			r.persistSticky(ctx, scopedStickyKey, tkAutoStickyEscalatedPrefix+stickyModel, cfg.StickyTTLSec)
+			decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
+				RequestedModel:   input.RequestedModel,
+				ResolvedModel:    stickyModel,
+				Mode:             mode,
+				Tier:             TKAutoRouteTierSticky,
+				Reason:           "session_escalated_sticky_lock",
+				ClassifierSource: TKAutoClassifierLayer0Escalation,
+				Signals:          append(tkAutoStickySignals(features), "escalated_sticky"),
+				StickyHit:        true,
+				Escalated:        true,
+				Duration:         time.Since(start),
+			})
+			return decision, nil
+		}
+	}
+
+	// --- Layer 0b: Session Auto-Escalation Circuit Breaker (Anti-Retry-Tax) ---
+	if escTrigger := detectTKAutoEscalationReason(cfg, mode, features, stickyModel, rapidRetry, input.ModelAdmitted); escTrigger != "" {
+		escModel, escNote, escErr := selectHealthyTKAutoCandidateWithScope(cfg, mode, TKAutoRouteTierComplex, input.ModelAdmitted)
+		if escErr != nil {
+			return nil, escErr
+		}
+		reason := "session_auto_escalation+" + escTrigger
+		if escNote != "" {
+			reason += "+" + escNote
+		}
+		escSignals := append(tkAutoStickySignals(features), escTrigger)
+		r.persistSticky(ctx, scopedStickyKey, tkAutoStickyEscalatedPrefix+escModel, cfg.StickyTTLSec)
+		decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
+			RequestedModel:    input.RequestedModel,
+			ResolvedModel:     escModel,
+			Mode:              mode,
+			Tier:              TKAutoRouteTierComplex,
+			Reason:            reason,
+			ClassifierSource:  TKAutoClassifierLayer0Escalation,
+			RecommendedEffort: "high",
+			Signals:           escSignals,
+			Escalated:         true,
+			HealthAvoided:     strings.Contains(escNote, "health_"),
+			Duration:          time.Since(start),
+		})
+		return decision, nil
+	}
+
+	// --- Layer 0c: Cache-Aware Sticky Guard (<0.2ms) ---
 	hasWarmCacheSignals := features.HasThinkingBlocks ||
 		features.HasToolResult ||
 		(features.MsgCount >= cfg.StickyMinMessages && features.PromptChars >= cfg.StickyMinPromptChars) ||
 		(mode == TKAutoRouteModeAutoCode && features.MsgCount >= cfg.StickyMinMessages)
 
-	stickyBypassedDisabled := false
-	if scopedStickyKey != "" && r != nil && r.stickyCache != nil {
-		if stickyModel, err := r.stickyCache.GetStickyModel(ctx, scopedStickyKey); err == nil {
-			stickyModel = strings.TrimSpace(stickyModel)
-			if stickyModel != "" && !IsTKAutoRouteModel(stickyModel) {
-				if hasWarmCacheSignals || (mode == TKAutoRouteModeAutoCode && features.MsgCount >= 2) {
-					if tkAutoModelDisabled(cfg, stickyModel) {
-						stickyBypassedDisabled = true
-					} else {
-						// Best-effort TTL refresh on sticky hit.
-						_ = r.stickyCache.SetStickyModel(ctx, scopedStickyKey, stickyModel, cfg.StickyTTLSec)
-						decision := &TKAutoRouteDecision{
-							RequestedModel: input.RequestedModel,
-							ResolvedModel:  stickyModel,
-							Mode:           mode,
-							Tier:           TKAutoRouteTierSticky,
-							Reason:         "cache_sticky_lock",
-							Signals:        tkAutoStickySignals(features),
-							StickyHit:      true,
-							Duration:       time.Since(start),
-						}
-						r.populateEstimatedSavings(cfg, features, decision)
-						return decision, nil
-					}
-				}
+	if !stickyWasEscalated && stickyModel != "" {
+		if hasWarmCacheSignals || (mode == TKAutoRouteModeAutoCode && features.MsgCount >= 2) {
+			if tkAutoModelDisabled(cfg, stickyModel) {
+				stickyBypassedDisabled = true
+			} else if !tkAutoAdmitsCandidate(input.ModelAdmitted, stickyModel) {
+				stickyBypassedUnentitled = true
+			} else {
+				_ = r.stickyCache.SetStickyModel(ctx, scopedStickyKey, stickyModel, cfg.StickyTTLSec)
+				decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
+					RequestedModel:   input.RequestedModel,
+					ResolvedModel:    stickyModel,
+					Mode:             mode,
+					Tier:             TKAutoRouteTierSticky,
+					Reason:           "cache_sticky_lock",
+					ClassifierSource: TKAutoClassifierLayer0Sticky,
+					Signals:          tkAutoStickySignals(features),
+					StickyHit:        true,
+					Duration:         time.Since(start),
+				})
+				return decision, nil
 			}
 		}
 	}
@@ -661,51 +871,114 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 	if stickyBypassedDisabled {
 		signals = append(signals, "sticky_bypassed_disabled")
 	}
+	if stickyBypassedUnentitled {
+		signals = append(signals, "sticky_bypassed_key_scope")
+	}
 
 	// Anthropic thinking/signature continuity protection when no Redis sticky
 	// lock exists: keep traffic on a healthy Claude model so signature blocks are
 	// never forwarded to a non-Anthropic provider.
 	if features.HasThinkingBlocks {
-		if claudeModel, ok := pickHealthyClaudeCandidate(cfg, mode); ok {
-			decision := &TKAutoRouteDecision{
-				RequestedModel:  input.RequestedModel,
-				ResolvedModel:   claudeModel,
-				Mode:            mode,
-				Tier:            TKAutoRouteTierComplex,
-				Reason:          "thinking_signature_affinity",
-				ComplexityScore: score,
-				Signals:         signals,
-				Duration:        time.Since(start),
-			}
+		if claudeModel, ok := pickHealthyClaudeCandidateWithScope(cfg, mode, input.ModelAdmitted); ok {
 			r.persistSticky(ctx, scopedStickyKey, claudeModel, cfg.StickyTTLSec)
-			r.populateEstimatedSavings(cfg, features, decision)
+			decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
+				RequestedModel:   input.RequestedModel,
+				ResolvedModel:    claudeModel,
+				Mode:             mode,
+				Tier:             TKAutoRouteTierComplex,
+				Reason:           "thinking_signature_affinity",
+				ClassifierSource: TKAutoClassifierLayer0Thinking,
+				ComplexityScore:  score,
+				Signals:          signals,
+				Duration:         time.Since(start),
+			})
 			return decision, nil
 		}
 	}
 
 	tier, baseReason := classifyTKAutoRouteTier(mode, features, score)
-	resolvedModel, healthNote := selectHealthyTKAutoCandidate(cfg, mode, tier)
+	classifierSource := TKAutoClassifierLayer1Rules
+	recommendedEffort := ""
+
+	// --- Optional Layer 2: System-1 Discriminative Decision Model (~231ms USW P50, 0 output tokens) ---
+	if r != nil && r.layer2Classifier != nil && cfg.Layer2.shouldConsult(mode, features) {
+		l2Res, l2Err := r.layer2Classifier.Classify(ctx, cfg.Layer2, TKAutoLayer2Input{
+			Mode:        mode,
+			PromptSlice: features.BoundedPromptSlice,
+			Features:    features,
+			Layer1Score: score,
+		})
+		minConf := defaultTKAutoLayer2MinConfidence
+		if cfg.Layer2.MinConfidence != nil {
+			minConf = *cfg.Layer2.MinConfidence
+		}
+		if l2Err == nil && l2Res != nil && l2Res.Tier != "" && l2Res.Confidence >= minConf {
+			tier = l2Res.Tier
+			classifierSource = l2Res.ClassifierSource
+			recommendedEffort = l2Res.RecommendedEffort
+			baseReason = "layer2_" + tier
+			signals = append(signals, "layer2_classified")
+		} else {
+			signals = append(signals, "layer2_fallback_layer1")
+			// Never degrade a timed-out/low-confidence Layer-2 call to "simple" (prevents Short-but-Hard under-routing).
+			if tier == TKAutoRouteTierSimple {
+				tier = TKAutoRouteTierMedium
+				baseReason = "layer2_timeout_conservative_medium"
+			}
+		}
+	}
+
+	resolvedModel, healthNote, selErr := selectHealthyTKAutoCandidateWithScope(cfg, mode, tier, input.ModelAdmitted)
+	if selErr != nil {
+		return nil, selErr
+	}
 	reason := baseReason
 	if stickyBypassedDisabled {
 		reason += "+sticky_disabled_reselect"
+	}
+	if stickyBypassedUnentitled {
+		reason += "+sticky_key_scope_reselect"
 	}
 	if healthNote != "" {
 		reason += "+" + healthNote
 	}
 
-	decision := &TKAutoRouteDecision{
-		RequestedModel:  input.RequestedModel,
-		ResolvedModel:   resolvedModel,
-		Mode:            mode,
-		Tier:            tier,
-		Reason:          reason,
-		ComplexityScore: score,
-		Signals:         signals,
-		Duration:        time.Since(start),
-	}
 	r.persistSticky(ctx, scopedStickyKey, resolvedModel, cfg.StickyTTLSec)
-	r.populateEstimatedSavings(cfg, features, decision)
+	decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
+		RequestedModel:    input.RequestedModel,
+		ResolvedModel:     resolvedModel,
+		Mode:              mode,
+		Tier:              tier,
+		Reason:            reason,
+		ClassifierSource:  classifierSource,
+		RecommendedEffort: recommendedEffort,
+		ComplexityScore:   score,
+		Signals:           signals,
+		HealthAvoided:     strings.Contains(healthNote, "health_"),
+		Duration:          time.Since(start),
+	})
 	return decision, nil
+}
+
+func (r *TKAutoRouter) finalizeDecision(
+	cfg TKAutoRoutingConfig,
+	input TKAutoRouteInput,
+	features TKAutoRouteFeatures,
+	decision *TKAutoRouteDecision,
+) *TKAutoRouteDecision {
+	if decision == nil {
+		return nil
+	}
+	decision.BaselineModel = cfg.baselineModel()
+	decision.BaselinePricePer1M = cfg.baselinePricePer1M()
+	decision.RoutingFeeMode = normalizeTKAutoRoutingFeeMode(cfg.RoutingFeeMode)
+	decision.RoutingFeePct = cfg.RoutingFeePct
+	decision.SessionKey = strings.TrimSpace(input.SessionKey)
+	if decision.ClassifierSource == "" {
+		decision.ClassifierSource = TKAutoClassifierLayer1Rules
+	}
+	r.populateEstimatedSavings(cfg, features, decision)
+	return decision
 }
 
 func (r *TKAutoRouter) persistSticky(ctx context.Context, scopedStickyKey, model string, ttlSec int) {
@@ -717,10 +990,6 @@ func (r *TKAutoRouter) persistSticky(ctx context.Context, scopedStickyKey, model
 
 func (r *TKAutoRouter) populateEstimatedSavings(cfg TKAutoRoutingConfig, features TKAutoRouteFeatures, decision *TKAutoRouteDecision) {
 	if r == nil || decision == nil || r.priceLookup == nil {
-		return
-	}
-	baselinePer1M := cfg.baselinePricePer1M()
-	if baselinePer1M <= 0 {
 		return
 	}
 	pricing, err := r.priceLookup(decision.ResolvedModel)
@@ -738,8 +1007,24 @@ func (r *TKAutoRouter) populateEstimatedSavings(cfg TKAutoRoutingConfig, feature
 	if estOutputTokens > 2000 {
 		estOutputTokens = 2000
 	}
-	estTotalTokens := estInputTokens + estOutputTokens
-	baselineCost := (float64(estTotalTokens) / 1_000_000.0) * baselinePer1M
+
+	var baselineCost float64
+	baselineModel := cfg.baselineModel()
+	if strings.EqualFold(strings.TrimSpace(decision.ResolvedModel), baselineModel) {
+		decision.EstSavedUSD = 0
+		decision.HasEstSavedUSD = true
+		return
+	}
+	if basePricing, baseErr := r.priceLookup(baselineModel); baseErr == nil && basePricing != nil && (basePricing.InputPricePerToken > 0 || basePricing.OutputPricePerToken > 0) {
+		baselineCost = (float64(estInputTokens) * basePricing.InputPricePerToken) + (float64(estOutputTokens) * basePricing.OutputPricePerToken)
+	} else {
+		baselinePer1M := cfg.baselinePricePer1M()
+		if baselinePer1M <= 0 {
+			return
+		}
+		estTotalTokens := estInputTokens + estOutputTokens
+		baselineCost = (float64(estTotalTokens) / 1_000_000.0) * baselinePer1M
+	}
 	routedCost := (float64(estInputTokens) * pricing.InputPricePerToken) + (float64(estOutputTokens) * pricing.OutputPricePerToken)
 	saved := baselineCost - routedCost
 	if saved < 0 || math.IsNaN(saved) || math.IsInf(saved, 0) {
@@ -831,14 +1116,22 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 						appendBoundedHeadGJSONText(&sysBuf, item, tkAutoScanMaxSystemBytes)
 					}
 				}
+				itemHasToolErr := false
 				if role == "tool" || itemType == "function_call_output" || itemType == "tool_result" {
 					f.HasToolResult = true
+					if item.Get("is_error").Bool() || tkAutoInspectResultErrorText(item) {
+						f.ToolErrorCount++
+						itemHasToolErr = true
+					}
 				}
 				if itemType == "thinking" || itemType == "redacted_thinking" {
 					f.HasThinkingBlocks = true
 				}
 				// Inspect structured content/parts arrays for tool_result, thinking/signature, multimodal.
-				inspectMessageItemSignals(item, &f)
+				if inspectMessageItemSignals(item, &f) {
+					itemHasToolErr = true
+				}
+				f.LastTurnHasToolError = itemHasToolErr
 
 				if headBuf.Len() < tkAutoScanMaxMsgHeadBytes && role != "system" && role != "developer" {
 					appendBoundedHeadGJSONText(&headBuf, item, tkAutoScanMaxMsgHeadBytes)
@@ -850,6 +1143,14 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 			if last1.Exists() {
 				var lastParts []string
 				collectTailStrings(last1, &lastParts, tkAutoScanMaxMsgTailBytes)
+				last1Role := strings.ToLower(strings.TrimSpace(last1.Get("role").String()))
+				if last1Role == "user" && len(lastParts) > 0 {
+					var lastUserBuf strings.Builder
+					writeBoundedTail(&lastUserBuf, lastParts, tkAutoScanMaxMsgTailBytes)
+					if lastUserText := strings.TrimSpace(lastUserBuf.String()); lastUserText != "" {
+						f.HasUserCorrectionSignal = tkAutoUserCorrectionRe.MatchString(lastUserText)
+					}
+				}
 				total := 0
 				for _, p := range lastParts {
 					total += len(p)
@@ -906,19 +1207,39 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 	if scanText != "" {
 		f.HasCodeMarkers = tkAutoCodeMarkerRe.MatchString(scanText)
 		f.HasComplexReasoning = tkAutoComplexKeywordRe.MatchString(scanText)
-		// Simple task hints are evaluated against user text (head+tail) to avoid
-		// system prompt instructions falsely triggering simple offload.
+		// Simple task hints and Layer-2 prompt slice focus on user text (head+tail <= 4KB)
+		// so boilerplate system prompts neither falsely trigger simple offload nor drown end-of-prompt instructions.
 		userText := joinBoundedScanBuffers(nil, &headBuf, &tailBuf)
 		if userText == "" {
 			userText = scanText
 		}
+		f.BoundedPromptSlice = userText
 		f.HasSimpleTaskHint = tkAutoSimpleKeywordRe.MatchString(userText)
+		sum := sha256.Sum256([]byte(strconv.Itoa(f.MsgCount) + "|" + tailBuf.String()))
+		f.PromptDigest = hex.EncodeToString(sum[:12])
 	}
 
 	return f
 }
 
-func inspectMessageItemSignals(item gjson.Result, f *TKAutoRouteFeatures) {
+func tkAutoInspectResultErrorText(item gjson.Result) bool {
+	for _, key := range []string{"output", "content", "error"} {
+		v := item.Get(key)
+		if !v.Exists() {
+			continue
+		}
+		if v.Type == gjson.String {
+			txt := truncateUTF8Prefix(v.String(), 1024)
+			if tkAutoToolErrorOutputRe.MatchString(txt) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func inspectMessageItemSignals(item gjson.Result, f *TKAutoRouteFeatures) bool {
+	sawToolErr := false
 	for _, field := range []string{"content", "parts"} {
 		arr := item.Get(field)
 		if !arr.Exists() || !arr.IsArray() {
@@ -934,6 +1255,10 @@ func inspectMessageItemSignals(item gjson.Result, f *TKAutoRouteFeatures) {
 				f.HasThinkingBlocks = true
 			case "tool_result":
 				f.HasToolResult = true
+				if part.Get("is_error").Bool() || tkAutoInspectResultErrorText(part) {
+					f.ToolErrorCount++
+					sawToolErr = true
+				}
 			case "image", "image_url", "input_image", "input_audio", "document":
 				f.HasMultimodal = true
 			}
@@ -949,6 +1274,7 @@ func inspectMessageItemSignals(item gjson.Result, f *TKAutoRouteFeatures) {
 			return true
 		})
 	}
+	return sawToolErr
 }
 
 func joinBoundedScanBuffers(sysBuf, headBuf, tailBuf *strings.Builder) string {
@@ -1044,6 +1370,12 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 	if f.HasComplexReasoning {
 		score += 3
 		signals = append(signals, "complex_keywords")
+		// Single-turn <6KB architectural/security/proof prompts without tools or code
+		// fences otherwise cap below score>=6; promote them cleanly in Layer 1.
+		if f.MsgCount <= 2 && f.ToolCount == 0 {
+			score += 3
+			signals = append(signals, "single_turn_complex_promote")
+		}
 	}
 	if f.HasStructuredOutput {
 		score++
@@ -1075,7 +1407,21 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 }
 
 func classifyTKAutoRouteTier(mode string, f TKAutoRouteFeatures, score int) (tier, reason string) {
-	if mode == TKAutoRouteModeAutoCode {
+	switch mode {
+	case TKAutoRouteModeAutoQuality:
+		if score >= 2 {
+			return TKAutoRouteTierComplex, "auto_quality_frontier"
+		}
+		return TKAutoRouteTierMedium, "auto_quality_verified"
+	case TKAutoRouteModeAutoEco:
+		if score >= 8 {
+			return TKAutoRouteTierComplex, "auto_eco_complex_upgrade"
+		}
+		if score >= 4 {
+			return TKAutoRouteTierMedium, "auto_eco_medium"
+		}
+		return TKAutoRouteTierSimple, "auto_eco_fast"
+	case TKAutoRouteModeAutoCode:
 		// Offload lightweight non-tool lint/commit/explain queries to fast tier.
 		lightweightNonTool := f.ToolCount == 0 &&
 			!f.HasToolResult &&
@@ -1091,16 +1437,16 @@ func classifyTKAutoRouteTier(mode string, f TKAutoRouteFeatures, score int) (tie
 			return TKAutoRouteTierComplex, "auto_code_complex"
 		}
 		return TKAutoRouteTierMedium, "auto_code_standard"
+	default:
+		// Balanced general auto-router ("auto").
+		if score >= 6 {
+			return TKAutoRouteTierComplex, "complexity_high"
+		}
+		if score >= 2 {
+			return TKAutoRouteTierMedium, "complexity_medium"
+		}
+		return TKAutoRouteTierSimple, "complexity_simple"
 	}
-
-	// Balanced general auto-router ("auto").
-	if score >= 6 {
-		return TKAutoRouteTierComplex, "complexity_high"
-	}
-	if score >= 2 {
-		return TKAutoRouteTierMedium, "complexity_medium"
-	}
-	return TKAutoRouteTierSimple, "complexity_simple"
 }
 
 func tkAutoModelDisabled(cfg TKAutoRoutingConfig, model string) bool {
@@ -1158,63 +1504,151 @@ func fallbackTierOrder(primary string) []string {
 	}
 }
 
-func selectHealthyTKAutoCandidate(cfg TKAutoRoutingConfig, mode, tier string) (model, healthNote string) {
+func rankAutoQualityCandidates(cfg TKAutoRoutingConfig, candidates []string) []string {
+	if len(candidates) <= 1 || len(cfg.HealthOverrides) == 0 {
+		return candidates
+	}
+	type ranked struct {
+		model  string
+		score  float64
+		ttftMs float64
+		idx    int
+	}
+	items := make([]ranked, 0, len(candidates))
+	for i, m := range candidates {
+		sc := 1.0
+		ttft := 5000.0
+		if h, ok := cfg.HealthOverrides[strings.ToLower(strings.TrimSpace(m))]; ok {
+			if h.Score != nil {
+				sc = *h.Score
+			}
+			if h.TTFTMs != nil && *h.TTFTMs > 0 {
+				ttft = *h.TTFTMs
+			}
+		}
+		items = append(items, ranked{model: m, score: sc, ttftMs: ttft, idx: i})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if math.Abs(items[i].score-items[j].score) > 1e-6 {
+			return items[i].score > items[j].score
+		}
+		if math.Abs(items[i].ttftMs-items[j].ttftMs) > 50.0 {
+			return items[i].ttftMs < items[j].ttftMs
+		}
+		return items[i].idx < items[j].idx
+	})
+	out := make([]string, len(items))
+	for i := range items {
+		out[i] = items[i].model
+	}
+	return out
+}
+
+func selectHealthyTKAutoCandidateWithScope(
+	cfg TKAutoRoutingConfig,
+	mode, tier string,
+	admit func(string) bool,
+) (model, healthNote string, err error) {
 	tiers, ok := cfg.Modes[mode]
 	if !ok {
 		tiers = DefaultTKAutoRoutingConfig().Modes[TKAutoRouteModeAuto]
 	}
 
 	primary := candidatesForTier(tiers, tier)
-	for i, candidate := range primary {
-		if tkAutoModelHealthy(cfg, candidate) {
-			if i > 0 {
-				return candidate, "health_reroute"
-			}
-			return candidate, ""
-		}
+	orderedPrimary := primary
+	if mode == TKAutoRouteModeAutoQuality {
+		orderedPrimary = rankAutoQualityCandidates(cfg, primary)
 	}
 
-	// All candidates in primary tier were unhealthy/disabled: try adjacent tiers.
+	skippedUnhealthy := false
+	skippedKeyScope := false
+	for _, candidate := range orderedPrimary {
+		if !tkAutoAdmitsCandidate(admit, candidate) {
+			skippedKeyScope = true
+			continue
+		}
+		if !tkAutoModelHealthy(cfg, candidate) {
+			skippedUnhealthy = true
+			continue
+		}
+		var notes []string
+		if skippedUnhealthy || (mode == TKAutoRouteModeAutoQuality && len(primary) > 0 && !strings.EqualFold(candidate, primary[0])) {
+			notes = append(notes, "health_reroute")
+		}
+		if skippedKeyScope {
+			notes = append(notes, "key_scope_filtered")
+		}
+		return candidate, strings.Join(notes, "+"), nil
+	}
+
+	// All admitted candidates in primary tier were unhealthy or filtered out by Key scope: try adjacent tiers.
 	for _, fbTier := range fallbackTierOrder(tier) {
-		for _, candidate := range candidatesForTier(tiers, fbTier) {
+		fbList := candidatesForTier(tiers, fbTier)
+		if mode == TKAutoRouteModeAutoQuality {
+			fbList = rankAutoQualityCandidates(cfg, fbList)
+		}
+		for _, candidate := range fbList {
+			if !tkAutoAdmitsCandidate(admit, candidate) {
+				continue
+			}
 			if tkAutoModelHealthy(cfg, candidate) {
-				return candidate, "health_tier_fallback_" + fbTier
+				if skippedUnhealthy && !skippedKeyScope {
+					return candidate, "health_tier_fallback_" + fbTier, nil
+				}
+				if skippedUnhealthy && skippedKeyScope {
+					return candidate, "health_tier_fallback_" + fbTier + "+key_scope_filtered", nil
+				}
+				return candidate, "key_scope_tier_fallback_" + fbTier, nil
 			}
+			skippedUnhealthy = true
 		}
 	}
 
-	// Safe fallback: prefer first non-disabled model in primary tier, else first
-	// non-disabled model anywhere, else primary[0] so we never emit an empty model.
-	for _, candidate := range primary {
-		if !tkAutoModelDisabled(cfg, candidate) {
-			return candidate, "all_unhealthy_safe_fallback"
+	// Safe fallback among Key-admitted non-disabled candidates.
+	for _, candidate := range orderedPrimary {
+		if tkAutoAdmitsCandidate(admit, candidate) && !tkAutoModelDisabled(cfg, candidate) {
+			return candidate, "all_unhealthy_safe_fallback", nil
 		}
 	}
 	for _, fbTier := range fallbackTierOrder(tier) {
 		for _, candidate := range candidatesForTier(tiers, fbTier) {
-			if !tkAutoModelDisabled(cfg, candidate) {
-				return candidate, "all_unhealthy_safe_fallback"
+			if tkAutoAdmitsCandidate(admit, candidate) && !tkAutoModelDisabled(cfg, candidate) {
+				return candidate, "all_unhealthy_safe_fallback", nil
 			}
 		}
 	}
-	if len(primary) > 0 {
-		return primary[0], "all_disabled_safe_fallback"
+
+	// If a Key-Scope predicate rejected EVERY configured candidate across all tiers,
+	// fail closed cleanly instead of rewriting to an unauthorized model that 403s downstream.
+	if admit != nil {
+		for _, candidate := range orderedPrimary {
+			if tkAutoAdmitsCandidate(admit, candidate) {
+				return candidate, "all_disabled_safe_fallback", nil
+			}
+		}
+		return "", "", ErrTKAutoRoutingDenied
+	}
+
+	if len(orderedPrimary) > 0 {
+		return orderedPrimary[0], "all_disabled_safe_fallback", nil
 	}
 	defaults := DefaultTKAutoRoutingConfig().Modes[TKAutoRouteModeAuto]
 	if len(defaults.Medium) > 0 {
-		return defaults.Medium[0], "default_safe_fallback"
+		return defaults.Medium[0], "default_safe_fallback", nil
 	}
-	return "claude-sonnet-5-5", "default_safe_fallback"
+	return "claude-sonnet-5-5", "default_safe_fallback", nil
 }
 
-func pickHealthyClaudeCandidate(cfg TKAutoRoutingConfig, mode string) (string, bool) {
+func pickHealthyClaudeCandidateWithScope(cfg TKAutoRoutingConfig, mode string, admit func(string) bool) (string, bool) {
 	tiers, ok := cfg.Modes[mode]
 	if !ok {
 		tiers = DefaultTKAutoRoutingConfig().Modes[TKAutoRouteModeAuto]
 	}
 	for _, list := range [][]string{tiers.Complex, tiers.Medium, tiers.Simple} {
 		for _, candidate := range list {
-			if strings.HasPrefix(strings.ToLower(candidate), "claude-") && tkAutoModelHealthy(cfg, candidate) {
+			if strings.HasPrefix(strings.ToLower(candidate), "claude-") &&
+				tkAutoAdmitsCandidate(admit, candidate) &&
+				tkAutoModelHealthy(cfg, candidate) {
 				return candidate, true
 			}
 		}
@@ -1302,6 +1736,241 @@ func (r *UniversalRoutingResolver) ResolveAutoRoute(ctx context.Context, input T
 		return nil, ErrTKAutoRoutingDenied
 	}
 	return router.Resolve(ctx, input)
+}
+
+// AutoRouteModelAdmitter returns a request-scoped predicate filtering auto-router
+// candidate models against the caller APIKey's actual group entitlement,
+// ModelAllowlist, Channel model restrictions, subscription usability, and live
+// platform/account capability span (including PlatformComposite concrete accounts).
+// Returns nil when no group/span constraint is wired (fail-open for bare unit tests).
+func (r *UniversalRoutingResolver) AutoRouteModelAdmitter(
+	ctx context.Context,
+	key *APIKey,
+	shape UniversalShape,
+	forcedPlatform string,
+) func(model string) bool {
+	if r == nil || key == nil {
+		return nil
+	}
+	cachedCtx := withUniversalCapabilityAccountCache(ctx)
+	var groups []Group
+	if !key.IsUniversal() {
+		if key.Group == nil {
+			return nil
+		}
+		if !key.Group.IsActive() {
+			return func(string) bool { return false }
+		}
+		groups = []Group{*key.Group}
+	} else {
+		if r.lister == nil {
+			return nil
+		}
+		span, err := r.span(cachedCtx, key.UserID)
+		if err != nil {
+			return nil
+		}
+		if len(span) == 0 {
+			return func(string) bool { return false }
+		}
+		for i := range span {
+			if !span[i].IsActive() || isUniversalProbeGroup(span[i]) {
+				continue
+			}
+			if usable, uErr := r.subscriptionGroupUsable(cachedCtx, key.UserID, &span[i]); uErr != nil || !usable {
+				continue
+			}
+			groups = append(groups, span[i])
+		}
+		if len(groups) == 0 {
+			return func(string) bool { return false }
+		}
+	}
+
+	_, supportProvider := r.providerSnapshot()
+	r.mu.RLock()
+	gw := r.candidateGateway
+	r.mu.RUnlock()
+
+	type channelCacheEntry struct {
+		lookup *channelLookup
+		loaded bool
+	}
+	channelMemo := make(map[int64]channelCacheEntry, len(groups))
+	compositeAccountsMemo := make(map[int64][]Account)
+
+	loadGroupChannel := func(groupID int64) *channelLookup {
+		if gw == nil || gw.channelService == nil {
+			return nil
+		}
+		if cached, ok := channelMemo[groupID]; ok && cached.loaded {
+			return cached.lookup
+		}
+		lookup, err := gw.channelService.lookupGroupChannel(cachedCtx, groupID)
+		if err != nil {
+			lookup = nil
+		}
+		channelMemo[groupID] = channelCacheEntry{lookup: lookup, loaded: true}
+		return lookup
+	}
+
+	compositeSupportsModel := func(groupID int64, effectiveModel string) (serves bool, evaluated bool) {
+		if gw == nil || gw.accountRepo == nil {
+			return false, false
+		}
+		accounts, ok := compositeAccountsMemo[groupID]
+		if !ok {
+			var err error
+			if lister, isBatch := gw.accountRepo.(candidateAccountLister); isBatch {
+				accounts, err = lister.ListCandidateAccounts(cachedCtx, []int64{groupID})
+			} else {
+				accounts, err = gw.accountRepo.ListAllWithFilters(cachedCtx, "", "", "", "", groupID, "", 0)
+			}
+			if err != nil {
+				return false, false
+			}
+			compositeAccountsMemo[groupID] = accounts
+		}
+		byPlatform := make(map[string][]Account, 4)
+		for i := range accounts {
+			acc := &accounts[i]
+			if !acc.Schedulable || (acc.Status != StatusActive && acc.Status != StatusError) {
+				continue
+			}
+			if forcedPlatform != "" && acc.Platform != forcedPlatform {
+				continue
+			}
+			if acc.Platform == "" || acc.Platform == PlatformComposite {
+				continue
+			}
+			byPlatform[acc.Platform] = append(byPlatform[acc.Platform], *acc)
+		}
+		if len(byPlatform) == 0 {
+			return false, true
+		}
+		for plat, platAccounts := range byPlatform {
+			if gw.universalAccountsSupportRequest(cachedCtx, platAccounts, true, plat, effectiveModel, shape) {
+				return true, true
+			}
+		}
+		return false, true
+	}
+
+	memo := make(map[string]bool, 8)
+	return func(candidateModel string) bool {
+		candidateModel = strings.TrimSpace(candidateModel)
+		if candidateModel == "" {
+			return false
+		}
+		lowerKey := strings.ToLower(candidateModel)
+		if res, ok := memo[lowerKey]; ok {
+			return res
+		}
+		admitted := false
+		for i := range groups {
+			g := &groups[i]
+			if forcedPlatform != "" && g.Platform != PlatformComposite && g.Platform != forcedPlatform {
+				continue
+			}
+			if !universalGroupAllowsShape(*g, shape) {
+				continue
+			}
+			if !g.ModelAllowlist.Allows(candidateModel) {
+				continue
+			}
+			effectiveModel := candidateModel
+			if !key.IsUniversal() && g.Platform == PlatformComposite && gw != nil && gw.compositeResolver != nil {
+				if dec, cErr := gw.compositeResolver.Resolve(cachedCtx, g.ID, effectiveModel, CompositeRouteEndpointMessages); cErr == nil && dec.Matched && dec.Source == CompositeRouteSourceExplicit {
+					effectiveModel = dec.UpstreamModel
+				}
+			}
+			if lookup := loadGroupChannel(g.ID); lookup != nil {
+				mapped := resolveMapping(lookup, g.ID, effectiveModel)
+				billingModel := billingModelForRestriction(mapped.BillingModelSource, candidateModel, mapped.MappedModel)
+				if billingModel != "" && checkRestricted(lookup, g.ID, billingModel) {
+					continue
+				}
+				if strings.TrimSpace(mapped.MappedModel) != "" {
+					effectiveModel = strings.TrimSpace(mapped.MappedModel)
+				}
+			}
+
+			if g.Platform == PlatformComposite {
+				if serves, evaluated := compositeSupportsModel(g.ID, effectiveModel); evaluated {
+					if serves {
+						admitted = true
+						break
+					}
+					continue
+				}
+				if tkAutoGroupPlatformMatchesModelFamily(g, effectiveModel) {
+					admitted = true
+					break
+				}
+				continue
+			}
+
+			// Concrete-platform group: prefer cached strict check first to deduplicate account loads.
+			if gw != nil && gw.accountRepo != nil {
+				if serves, err := gw.UniversalGroupSupportsRequestStrict(cachedCtx, g.ID, g.Platform, effectiveModel, shape); err == nil {
+					if serves {
+						admitted = true
+						break
+					}
+					continue
+				}
+			}
+			if supportProvider != nil {
+				if serves, known := supportProvider(cachedCtx, &g.ID, g.Platform, effectiveModel, shape); known {
+					if serves {
+						admitted = true
+						break
+					}
+					continue
+				}
+			}
+			if tkAutoGroupPlatformMatchesModelFamily(g, effectiveModel) {
+				admitted = true
+				break
+			}
+		}
+		memo[lowerKey] = admitted
+		return admitted
+	}
+}
+
+func tkAutoGroupPlatformMatchesModelFamily(g *Group, model string) bool {
+	if g == nil {
+		return true
+	}
+	platform := strings.ToLower(strings.TrimSpace(g.Platform))
+	lowerModel := strings.ToLower(strings.TrimSpace(model))
+	if platform == "" || platform == PlatformComposite || platform == PlatformNewAPI {
+		return true
+	}
+	if _, mapped := g.MessagesDispatchModelConfig.ExactModelMappings[model]; mapped {
+		return true
+	}
+	switch platform {
+	case PlatformAnthropic:
+		return strings.HasPrefix(lowerModel, "claude-")
+	case PlatformOpenAI:
+		return strings.HasPrefix(lowerModel, "gpt-") || strings.HasPrefix(lowerModel, "o1") || strings.HasPrefix(lowerModel, "o3") || strings.HasPrefix(lowerModel, "o4") || strings.HasPrefix(lowerModel, "codex")
+	case PlatformGemini, PlatformAntigravity:
+		return strings.HasPrefix(lowerModel, "gemini-") || strings.HasPrefix(lowerModel, "claude-")
+	case "deepseek":
+		return strings.HasPrefix(lowerModel, "deepseek-")
+	case "zhipu":
+		return strings.HasPrefix(lowerModel, "glm-")
+	case "kimi", "moonshot":
+		return strings.HasPrefix(lowerModel, "kimi-") || strings.HasPrefix(lowerModel, "moonshot-")
+	case "qwen", "dashscope":
+		return strings.HasPrefix(lowerModel, "qwen")
+	case "doubao", "volcengine":
+		return strings.HasPrefix(lowerModel, "doubao-")
+	default:
+		return true
+	}
 }
 
 // AutoRouteSessionHash computes a stable multi-turn conversation session key

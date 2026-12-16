@@ -21894,6 +21894,49 @@
         "func (s *adminServiceImpl) MarkUserEmailVerified("
       ],
       "rationale": "Preserve Admin User Management 1-click email verification send and manual mark-verified overrides."
+    },
+    {
+      "path": "backend/internal/handler/openai_gateway_handler.go",
+      "code_only": true,
+      "must_contain": [
+        "base = service.WithTKAutoRouteDecision(base, autoDecision)"
+      ],
+      "rationale": "Async usage-record worker context wrapper must carry TKAutoRouteDecision so RecordUsage can stamp RequestedModel/ModelMappingChain and persist Autopilot savings."
+    },
+    {
+      "path": "backend/internal/service/gateway_usage_billing.go",
+      "code_only": true,
+      "must_contain": [
+        "s.tkStampAutoRoutingUsageLog(ctx, usageLog)",
+        "s.tkRecordAutoRoutingLedger(ctx, usageLog, pricingAt)"
+      ],
+      "rationale": "Claude/Gemini settlement pipeline must stamp virtual requested_model + mapping chain before billing write and record settled Autopilot savings in tk_auto_routing_ledger."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_usage.go",
+      "code_only": true,
+      "must_contain": [
+        "s.tkStampAutoRoutingUsageLog(ctx, usageLog)",
+        "s.tkRecordAutoRoutingLedger(ctx, usageLog, pricingAt)"
+      ],
+      "rationale": "OpenAI-compatible settlement pipeline must stamp virtual requested_model + mapping chain before billing write and record settled Autopilot savings in tk_auto_routing_ledger."
+    },
+    {
+      "path": "backend/internal/service/gateway_auto_routing_settlement_tk.go",
+      "must_contain": [
+        "func stampTKAutoRoutingUsageLogFields(",
+        "func recordTKAutoRoutingLedgerSettlement(",
+        "func computeTKAutoExactBaselineCost("
+      ],
+      "rationale": "Shared SSOT owner for Autopilot dual-track counterfactual baseline_cost calculation and usage_logs requested_model stamping."
+    },
+    {
+      "path": "backend/internal/service/gateway_auto_routing_layer2_tk.go",
+      "must_contain": [
+        "type TKAutoLayer2Classifier interface",
+        "func MergeObservatoryHealthIntoTKAutoRoutingConfig("
+      ],
+      "rationale": "Stage 3 pluggable System-1 discriminative decision classifier abstraction (Gemini Decision 2 / Jev) and atomic Observatory health override sync helper."
     }
   ]
 }
