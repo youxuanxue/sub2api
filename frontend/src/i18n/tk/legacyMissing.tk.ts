@@ -775,6 +775,34 @@ const en: LocaleOverlay = {
       "loadFailed": "Failed to load tiers",
       "saveFailed": "Failed to save tier",
       "deleteFailed": "Failed to delete tier"
+    },
+    "users": {
+      "tiers": {
+        "activePaid": "Active / Paid",
+        "activePaidTooltip": "Active admins, paying customers, balance > $1.00, users with API usage, or active subscribers",
+        "trialWatch": "Trial Watch (≤14d)",
+        "trialWatchTooltip": "Registered within 14 days, balance ≤ $1.00, zero recharge, and no API usage yet",
+        "dormant": "Dormant / Archived",
+        "dormantTooltip": "Registered >14 days ago with zero recharge & zero API usage (balance ≤ $1.00), or disabled accounts",
+        "all": "All Users",
+        "allTooltip": "Show all non-deleted users across all tiers",
+        "crossTierMatchHint": "No matching users in this tier, but {count} matching user(s) were found in other tiers",
+        "viewAllMatching": "View all matching users ({count})",
+        "emptyTierTitle": "No users in this tier"
+      },
+      "bulkStatus": {
+        "disableAction": "Bulk Disable ({count})",
+        "enableAction": "Bulk Enable ({count})",
+        "disableTitle": "Bulk Disable Users",
+        "enableTitle": "Bulk Enable Users",
+        "disableConfirm": "Disable {count} selected user(s)? Their API keys and MCP grants will be deactivated immediately (admin accounts are automatically skipped).",
+        "enableConfirm": "Re-enable {count} selected user(s)? (admin accounts are automatically skipped)",
+        "disableConfirmBtn": "Disable",
+        "enableConfirmBtn": "Enable",
+        "disableSuccess": "Disabled {count} user(s)",
+        "enableSuccess": "Enabled {count} user(s)",
+        "failed": "Failed to bulk update user status"
+      }
     }
   },
   "quickstart": {
@@ -1653,6 +1681,34 @@ const zh: LocaleOverlay = {
       "loadFailed": "加载 Tier 失败",
       "saveFailed": "保存 Tier 失败",
       "deleteFailed": "删除 Tier 失败"
+    },
+    "users": {
+      "tiers": {
+        "activePaid": "活跃 / 付费",
+        "activePaidTooltip": "启用中的管理员、有充值记录、余额 > $1.00、已有 API 调用记录或有效订阅的核心用户",
+        "trialWatch": "试用观察 (14天内)",
+        "trialWatchTooltip": "近 14 天内新注册、余额 ≤ $1.00、零充值且尚未产生 API 调用的试用观察用户",
+        "dormant": "沉睡 / 归档",
+        "dormantTooltip": "注册满 14 天仍零充值零调用的沉睡散客（余额 ≤ $1.00），或已禁用归档账号",
+        "all": "全部用户",
+        "allTooltip": "展示所有未删除用户（不限分层）",
+        "crossTierMatchHint": "当前分层无匹配用户，但在其他分层找到 {count} 位匹配用户",
+        "viewAllMatching": "查看全部匹配用户 ({count})",
+        "emptyTierTitle": "当前分层暂无用户"
+      },
+      "bulkStatus": {
+        "disableAction": "批量禁用 ({count})",
+        "enableAction": "批量启用 ({count})",
+        "disableTitle": "批量禁用用户",
+        "enableTitle": "批量启用用户",
+        "disableConfirm": "确认批量禁用已选的 {count} 位用户？禁用后其 API Key 与 MCP 授权将立即失效（管理员账号会自动跳过）。",
+        "enableConfirm": "确认批量启用已选的 {count} 位用户？（管理员账号会自动跳过）",
+        "disableConfirmBtn": "确认禁用",
+        "enableConfirmBtn": "确认启用",
+        "disableSuccess": "已批量禁用 {count} 位用户",
+        "enableSuccess": "已批量启用 {count} 位用户",
+        "failed": "批量更新用户状态失败"
+      }
     }
   },
   "quickstart": {

@@ -21937,6 +21937,39 @@
         "func MergeObservatoryHealthIntoTKAutoRoutingConfig("
       ],
       "rationale": "Stage 3 pluggable System-1 discriminative decision classifier abstraction (Gemini Decision 2 / Jev) and atomic Observatory health override sync helper."
+    },
+    {
+      "path": "backend/internal/repository/user_repo.go",
+      "must_contain": [
+        "q = applyUserTierFilter(q, filters.Tier, time.Now().UTC())"
+      ],
+      "rationale": "ListWithFilters must apply the TokenKey 3-tier user partition filter before pagination count and row fetch."
+    },
+    {
+      "path": "backend/internal/repository/user_repo_tk_tier.go",
+      "must_contain": [
+        "func writeIsValuedUserExpr(",
+        "func applyUserTierFilter(",
+        "func (r *userRepository) CountUsersByTier(",
+        "func (r *userRepository) BatchUpdateUserStatus("
+      ],
+      "rationale": "SSOT SQL owner for the mathematical 3-tier user partition (active_paid, trial_watch, dormant), single-pass COUNT(*) FILTER tier-counts query, and transactional non-admin bulk status update with MCP grant revocation."
+    },
+    {
+      "path": "backend/internal/service/admin_user_tk_tier.go",
+      "must_contain": [
+        "func (s *adminServiceImpl) GetUserTierCounts(",
+        "func (s *adminServiceImpl) BulkUpdateUserStatus("
+      ],
+      "rationale": "Admin service owner for user tier badge counts and 1-click bulk status update with detached auth/billing cache invalidation."
+    },
+    {
+      "path": "backend/internal/handler/admin/user_handler_tk_tier.go",
+      "must_contain": [
+        "func (h *UserHandler) GetTierCounts(",
+        "func (h *UserHandler) BulkUpdateStatus("
+      ],
+      "rationale": "Admin HTTP handler owner for GET /api/v1/admin/users/tier-counts and POST /api/v1/admin/users/bulk-status."
     }
   ]
 }

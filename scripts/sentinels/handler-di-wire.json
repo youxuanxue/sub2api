@@ -202,6 +202,21 @@
         "registerTKAuthEmailVerifyRoutes(auth, h, rateLimiter)"
       ],
       "rationale": "Public auth router must wire 1-click signed email verification routes (/api/v1/auth/verify-email-link)."
+    },
+    {
+      "path": "backend/internal/server/routes/admin.go",
+      "must_contain": [
+        "registerTKUserTierRoutes(users, h)"
+      ],
+      "rationale": "Admin user management router must wire /api/v1/admin/users/tier-counts and /api/v1/admin/users/bulk-status companion routes."
+    },
+    {
+      "path": "backend/internal/server/routes/admin_tk_user_tier_routes.go",
+      "must_contain": [
+        "users.GET(\"/tier-counts\", h.Admin.User.GetTierCounts)",
+        "users.POST(\"/bulk-status\", h.Admin.User.BulkUpdateStatus)"
+      ],
+      "rationale": "Companion route definitions for admin user tier counts and 1-click bulk status toggle."
     }
   ]
 }
