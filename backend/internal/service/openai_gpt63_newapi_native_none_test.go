@@ -5,6 +5,7 @@ package service
 import (
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -88,4 +89,32 @@ func TestNewAPINativeResponsesNoneDowngrade(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "low", gjson.GetBytes(toolFreeBody, "reasoning.effort").String(),
 		"tool-free requests must also downgrade none->low on newapi")
+}
+
+// Guards the compact path against a downgrade/validate model mismatch. On
+// /v1/responses/compact an OpenAI account's upstream model is overridden by the
+// compact fallback model. The none->low downgrade and the GPT-6.3 validator
+// MUST use the same model: if the resolved model accepts none (gpt-6.1-terra)
+// but the fallback model rejects it (gpt-6.3-astra), downgrading on the former
+// and validating on the latter rethrows "does not support reasoning effort
+// none" as a gateway 400 (found in xj-review of this PR).
+func TestCompactFallbackModelUsedForBothDowngradeAndValidation(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.1-terra","reasoning":{"effort":"none"},"input":"hi"}`)
+	account := &Account{
+		ID:          1,
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "sk-x", "model_mapping": map[string]any{}},
+	}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}}
+	svc.cfg.Gateway.OpenAICompactModel = "gpt-6.3-astra"
+
+	c := adaptiveProtocolTestContext("/v1/responses/compact", body)
+	require.True(t, isOpenAIResponsesCompactPath(c), "test must exercise the compact path")
+
+	out, err := svc.normalizeOpenAIResponsesIngressEffort(c, account, body)
+	require.NoError(t, err,
+		"compact downgrade and GPT-6.3 validation must use the same (fallback) model")
+	require.Equal(t, "low", gjson.GetBytes(out, "reasoning.effort").String(),
+		"none must be downgraded on the compact fallback model before validation")
 }

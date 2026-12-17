@@ -41,6 +41,19 @@ func (s *OpenAIGatewayService) normalizeOpenAIResponsesIngressEffort(c *gin.Cont
 	requested := gjson.GetBytes(body, "model").String()
 	compact := isOpenAIResponsesCompactPath(c) && !shouldForwardOpenAIResponsesViaRawChatCompletions(account)
 	model := resolveOpenAIAccountUpstreamModelForRequest(account, requested, compact)
+	// The compact fallback override must happen BEFORE the none->low downgrade
+	// so that the downgrade predicate and the GPT-6.3 validator/normalizer use
+	// the same model. The original inline code resolved the fallback ahead of
+	// both steps; resolving it only for step 2 (as an earlier refactor did)
+	// makes step 1 downgrade on the resolved model while step 2 validates on
+	// the fallback model — if they differ in none acceptance, the validator
+	// rethrows the exact "does not support reasoning effort none" 400 on
+	// /v1/responses/compact. Keep the original account.IsOpenAI() scope.
+	if account.IsOpenAI() && compact {
+		if fallback := s.resolveOpenAICompactFallbackModel(account, requested); fallback != "" {
+			model = fallback
+		}
+	}
 
 	// Step 1: platform-independent none/minimal -> low downgrade.
 	if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, model); downgradeErr != nil {
@@ -50,14 +63,8 @@ func (s *OpenAIGatewayService) normalizeOpenAIResponsesIngressEffort(c *gin.Cont
 	}
 
 	// Step 2: GPT-6.3 Responses normalization stays scoped to OpenAI-platform
-	// accounts (unchanged behavior). It needs the compact fallback model that
-	// is resolved from the (possibly downgraded) body.
+	// accounts (unchanged behavior), using the same model step 1 downgraded on.
 	if account.IsOpenAI() {
-		if compact {
-			if fallback := s.resolveOpenAICompactFallbackModel(account, requested); fallback != "" {
-				model = fallback
-			}
-		}
 		normalized, err := normalizeGPT63ResponsesRequest(body, model)
 		if err != nil {
 			if StopOpenAICompactSSEKeepaliveCommitted(c) || (c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream")) {
