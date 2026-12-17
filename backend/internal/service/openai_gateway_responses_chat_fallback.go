@@ -69,6 +69,28 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 			responsesReq.Reasoning.Effort = gjson.GetBytes(body, "reasoning.effort").String()
 		}
 	}
+	// Codex CLI 0.177/0.178 sends reasoning.effort=none to disable reasoning.
+	// On GPT-6.1/6.2/6.3 the Responses->Chat fallback validator rejects none
+	// when the request carries no function tools, even though a tool-free
+	// reasoning-only call has legitimate reason to ask for disabled reasoning.
+	// Native Responses ingress already downgrades none/minimal to low before
+	// validation (forward.go), but that block is scoped to account.IsOpenAI(),
+	// so a NewAPI account (e.g. prod 139) reaches this validator untouched.
+	// Downgrade here for tool-free requests only: requests with function tools
+	// must keep none so shapeResponsesToChatToolsReasoningEffort can pin it.
+	if !chatBodyHasFunctionTools(body) {
+		if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, upstreamModel); downgradeErr != nil {
+			return nil, downgradeErr
+		} else if changed {
+			body = downgraded
+			// Re-parse so the Responses->Chat conversion below sees the
+			// downgraded effort regardless of which field carried it
+			// (reasoning.effort / reasoning_effort / output_config.effort).
+			if err := json.Unmarshal(body, &responsesReq); err != nil {
+				return nil, fmt.Errorf("reparse downgraded responses request: %w", err)
+			}
+		}
+	}
 	if err := validateGPT61CompatRequest(body, upstreamModel); err != nil {
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err

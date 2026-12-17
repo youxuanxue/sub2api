@@ -69,17 +69,19 @@ func TestGPT62IdentityEffortAndSampling(t *testing.T) {
 	}
 }
 
-func TestGPT62CompatHTTPRejectsDisabledReasoning(t *testing.T) {
+func TestGPT62CompatHTTPRejectsDisabledReasoningOnChatAndMessages(t *testing.T) {
+	// Explicit Chat Completions / Messages clients asking for none/minimal are
+	// rejected by the established validator contract. Tool-free Responses
+	// ingress downgrades none/minimal to low before validation instead, so it
+	// must not appear here (covered by TestGPT63AstraNoneNoToolsRawFallbackDowngrades).
 	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
-		for _, protocol := range []string{"chat", "responses", "messages"} {
+		for _, protocol := range []string{"chat", "messages"} {
 			for _, effort := range []string{"none", "minimal"} {
 				t.Run(model+protocol+effort, func(t *testing.T) {
 					var body string
 					switch protocol {
 					case "chat":
 						body = fmt.Sprintf(`{"model":"public","reasoning_effort":%q,"messages":[{"role":"user","content":"hi"}]}`, effort)
-					case "responses":
-						body = fmt.Sprintf(`{"model":"public","reasoning":{"effort":%q},"input":"hi"}`, effort)
 					case "messages":
 						body = fmt.Sprintf(`{"model":"public","output_config":{"effort":%q},"messages":[{"role":"user","content":"hi"}],"max_tokens":100}`, effort)
 					}
@@ -92,8 +94,6 @@ func TestGPT62CompatHTTPRejectsDisabledReasoning(t *testing.T) {
 					switch protocol {
 					case "chat":
 						_, err = svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(body), "")
-					case "responses":
-						_, err = svc.forwardResponsesViaRawChatCompletions(context.Background(), c, account, []byte(body))
 					case "messages":
 						_, err = svc.forwardAnthropicViaRawChatCompletions(context.Background(), c, account, []byte(body), "")
 					}

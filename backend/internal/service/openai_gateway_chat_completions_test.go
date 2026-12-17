@@ -1281,32 +1281,56 @@ func TestGPT61SolMessagesEffortAliasesPreserveIntent(t *testing.T) {
 }
 
 func TestGPT61SolOnlyChatFallbackRejectsToolsAndDisabledReasoning(t *testing.T) {
-	for _, responses := range []bool{false, true} {
-		bodies := []string{
-			`{"model":"public","max_tokens":100,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"lookup","input_schema":{"type":"object"}}]}`,
-			`{"model":"public","max_tokens":100,"messages":[{"role":"user","content":"hi"}],"thinking":{"type":"disabled"}}`,
-		}
-		if responses {
-			bodies = []string{
-				`{"model":"public","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`,
-				`{"model":"public","input":"hi","reasoning":{"effort":"none"}}`,
-			}
-		}
-		for _, body := range bodies {
+	// Tool-free Responses ingress is the exception: Codex sends effort=none to
+	// disable reasoning, and the Responses->Chat fallback downgrades it to low
+	// before validation. Every other shape below stays a 400 by contract.
+	for _, tc := range []struct {
+		name      string
+		responses bool
+		body      string
+		want400   bool
+	}{
+		{
+			name:    "messages tools",
+			body:    `{"model":"public","max_tokens":100,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"lookup","input_schema":{"type":"object"}}]}`,
+			want400: true,
+		},
+		{
+			name:    "messages thinking disabled",
+			body:    `{"model":"public","max_tokens":100,"messages":[{"role":"user","content":"hi"}],"thinking":{"type":"disabled"}}`,
+			want400: true,
+		},
+		{
+			name:      "responses tools",
+			responses: true,
+			body:      `{"model":"public","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`,
+			want400:   true,
+		},
+		{
+			name:      "responses tool-free none downgraded",
+			responses: true,
+			body:      `{"model":"public","input":"hi","reasoning":{"effort":"none"}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(tc.body))
 			account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public": "gpt-6.1-sol"}}}
 			svc := &OpenAIGatewayService{cfg: &config.Config{}}
 			var err error
-			if responses {
-				_, err = svc.forwardResponsesViaRawChatCompletions(context.Background(), c, account, []byte(body))
+			if tc.responses {
+				_, err = svc.forwardResponsesViaRawChatCompletions(context.Background(), c, account, []byte(tc.body))
 			} else {
-				_, err = svc.forwardAnthropicViaRawChatCompletions(context.Background(), c, account, []byte(body), "")
+				_, err = svc.forwardAnthropicViaRawChatCompletions(context.Background(), c, account, []byte(tc.body), "")
 			}
 			require.Error(t, err)
-			require.Equal(t, http.StatusBadRequest, rec.Code)
-			require.Contains(t, rec.Body.String(), "gpt-6.1-sol")
-		}
+			if tc.want400 {
+				require.Equal(t, http.StatusBadRequest, rec.Code)
+				require.Contains(t, rec.Body.String(), "gpt-6.1-sol")
+			} else {
+				require.NotContains(t, err.Error(), "does not support reasoning effort")
+			}
+		})
 	}
 }
