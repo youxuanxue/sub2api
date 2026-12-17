@@ -21755,9 +21755,9 @@
         "func TestShapeOpenAIChatToolsReasoningEffort(",
         "func TestGPT62RawChatToolsShapeReasoningNoneAndForward(",
         "func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(",
-        "NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools"
+        "func TestNewAPIBridgeRequiresResponsesForToolCallsFailover("
       ],
-      "rationale": "Focused regressions for Chat tools effort pin: helper unit, raw Chat forward, and the NewAPI/tokensea dispatch path that produced the prod Provider API 400."
+      "rationale": "Focused regressions for Chat tools effort pin and RequiresResponsesForToolCalls NewAPI bridge failover across /responses, /messages, and /chat/completions."
     },
     {
       "path": "backend/internal/service/openai_gateway_chat_completions_raw.go",
@@ -21787,9 +21787,10 @@
       "must_contain": [
         "func ChatCompletionsToolsRequireReasoningNone(model string) bool",
         "func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool",
-        "return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)"
+        "return IsGPT61SolModelSpelling(model) || IsGPT61TerraModelSpelling(model)",
+        "return GPT61ToolOnlySpelling(model) || IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)"
       ],
-      "rationale": "RequiresResponsesForToolCalls stays on gpt-6.1-sol/terra only; gpt-6.2-sol/astra Chat tools are served via reasoning_effort=none pin predicates instead of forced Responses."
+      "rationale": "RequiresResponsesForToolCalls covers gpt-6.1-sol/terra and gpt-6.2-sol/astra (live prod 2026-12-17 probe on account 139 proved /v1/chat/completions rejects tools for all effort values while /v1/responses returns 200)."
     },
     {
       "path": "backend/internal/service/gemini_chat_completions_compat_service.go",

@@ -9,6 +9,7 @@ import (
 	newapitypes "github.com/QuantumNous/new-api/types"
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -110,6 +111,11 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 	body, err = shapeOpenAIChatToolsReasoningEffort(body, bridgeModel)
 	if err != nil {
 		return nil, err
+	}
+	if openai.RequiresResponsesForToolCalls(bridgeModel) && chatBodyHasFunctionTools(body) {
+		return nil, s.rejectChatOnlyToolsRequiringResponses(bridgeModel, func(msg string) {
+			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", msg)
+		})
 	}
 	// Normalize thinking/Opus 5.5 temperature here; do not validateClaude55Request
 	// first — that would reject Sonnet/Haiku non-1 temperature before the pin.

@@ -24,6 +24,33 @@ import (
 
 const OpenAIResponsesToolsUnsupportedReason GatewayFailureReason = "openai_responses_tools_unsupported"
 
+// rejectChatOnlyToolsRequiringResponses rejects or triggers failover when a
+// model that requires /v1/responses for function tools lands on a Chat-only
+// execution path (raw Chat fallback, Messages->Chat, or NewAPI Chat bridge).
+// Managed gateways (s.accountRepo != nil) return an account-incompatible
+// UpstreamFailoverError without committing HTTP output so the failover loop can
+// pick a Responses-capable account; direct callers keep their JSON 400.
+func (s *OpenAIGatewayService) rejectChatOnlyToolsRequiringResponses(
+	upstreamModel string,
+	writeDirectError func(msg string),
+) error {
+	err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", normalizeKnownOpenAICodexModel(upstreamModel))
+	if s != nil && s.accountRepo != nil {
+		return applyGatewayFailoverSemantic(&UpstreamFailoverError{
+			StatusCode:       http.StatusBadRequest,
+			Stage:            GatewayFailureStageRequestCompatibility,
+			Scope:            GatewayFailureScopeRequest,
+			Reason:           OpenAIResponsesToolsUnsupportedReason,
+			ClientStatusCode: http.StatusBadRequest,
+			ClientMessage:    err.Error(),
+		}, gatewayFailoverProfileOpenAI, gatewayFailureSemanticAccountIncompatible)
+	}
+	if writeDirectError != nil {
+		writeDirectError(err.Error())
+	}
+	return err
+}
+
 // forwardResponsesViaRawChatCompletions serves /v1/responses clients through an
 // upstream that only supports /v1/chat/completions.
 func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
@@ -74,22 +101,9 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, err
 	}
 	if openai.RequiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0 {
-		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", normalizeKnownOpenAICodexModel(upstreamModel))
-		// A managed gateway can select another account. Do not commit an error or
-		// attempt a lossy Chat conversion before the existing failover loop runs.
-		// Direct/single-account callers have no selector and keep their JSON 400.
-		if s.accountRepo != nil {
-			return nil, applyGatewayFailoverSemantic(&UpstreamFailoverError{
-				StatusCode:       http.StatusBadRequest,
-				Stage:            GatewayFailureStageRequestCompatibility,
-				Scope:            GatewayFailureScopeRequest,
-				Reason:           OpenAIResponsesToolsUnsupportedReason,
-				ClientStatusCode: http.StatusBadRequest,
-				ClientMessage:    err.Error(),
-			}, gatewayFailoverProfileOpenAI, gatewayFailureSemanticAccountIncompatible)
-		}
-		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, s.rejectChatOnlyToolsRequiringResponses(upstreamModel, func(msg string) {
+			writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", msg)
+		})
 	}
 	customTools := apicompat.CustomToolNames(effectiveTools)
 	functionTools := apicompat.FunctionToolNames(effectiveTools)

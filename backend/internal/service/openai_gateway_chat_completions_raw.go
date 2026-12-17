@@ -106,9 +106,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 		grokCacheIdentity = resolveGrokCacheIdentity(c, body, "", upstreamModel)
 	}
 	if openai.RequiresResponsesForToolCalls(upstreamModel) && chatBodyHasFunctionTools(body) {
-		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", normalizeKnownOpenAICodexModel(upstreamModel))
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, s.rejectChatOnlyToolsRequiringResponses(upstreamModel, func(msg string) {
+			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", msg)
+		})
 	}
 	// 3. Rewrite model in body (no protocol conversion)
 	requestModel := upstreamModel

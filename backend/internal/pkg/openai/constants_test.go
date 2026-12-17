@@ -112,13 +112,13 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 			require.Error(t, ValidateGPT62ReasoningEffort(model, effort), model+"/"+effort)
 			require.Error(t, ValidateGPT61ReasoningEffort(model, effort), model+"/"+effort)
 		}
-		require.False(t, RequiresResponsesForToolCalls(model), model)
-		// Native Chat carries the client's effort for tools — prod 2026-12-16 showed
-		// these upstreams reject none and accept medium/low/high/xhigh (account 139).
+		// Live prod probes (2026-12-17, account 139 tokensea) proved gpt-6.2-sol/
+		// astra reject function tools on /v1/chat/completions for every effort
+		// value (low..xhigh, omitted, and none) and succeed on /v1/responses.
+		require.True(t, RequiresResponsesForToolCalls(model), model)
 		require.False(t, ChatCompletionsToolsRequireReasoningNone(model), model)
-		// Responses->Chat fallback still pins none (opposite endpoint rule).
-		require.True(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
-		require.True(t, ChatCompletionsAllowsReasoningNoneWithTools(model), model)
+		require.False(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
+		require.False(t, ChatCompletionsAllowsReasoningNoneWithTools(model), model)
 	}
 	require.True(t, RequiresResponsesForToolCalls("gpt-6.1-sol"))
 	require.True(t, RequiresResponsesForToolCalls("gpt-6.1-terra"))
@@ -130,26 +130,26 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 }
 
 func TestResponsesChatFallbackToolsRequireReasoningNone(t *testing.T) {
-	// Every Sol/Luna and GPT-6.2 model seen in the prod 2026-12-16 "Function tools
-	// with reasoning_effort are not supported ... in /v1/chat/completions" 400s.
+	// Only gpt-6-sol/luna and gpt-5.6-sol accept reasoning_effort="none" with
+	// function tools on /v1/chat/completions.
 	for _, model := range []string{
-		"gpt-6-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra",
-		"gpt-6.1-sol", "gpt-6.1", "gpt-6.1-sol-high", "gpt-6.1-terra",
+		"gpt-6-sol", "gpt-6-luna",
 		"gpt-5.6-sol", "gpt-5.6-sol-max", "openai/GPT_5.6_SOL",
 	} {
 		require.True(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
 	}
-	// gpt-6.3-astra (like gpt-6-astra) accepts tools with low..max on Chat and
-	// rejects "none" with 400 (prod 2026-12-17 account 139 /responses -> Chat).
+	// gpt-6.1-sol/terra and gpt-6.2-sol/astra reject "none" on Chat and require
+	// /v1/responses for tool calls (RequiresResponsesForToolCalls); gpt-6.3-astra
+	// (like gpt-6-astra) carries tools with low..max on Chat and rejects "none".
 	for _, model := range []string{
+		"gpt-6.1-sol", "gpt-6.1", "gpt-6.1-sol-high", "gpt-6.1-terra",
+		"gpt-6.2-sol", "gpt-6.2-astra",
 		"gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "openai/GPT_6.3_ASTRA",
 		"gpt-6-astra", "gpt-5.4", "gpt-4o", "claude-sonnet-4-5", "",
 	} {
 		require.False(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
 	}
-	// The native raw-Chat pin is narrow: only gpt-6-sol/luna. gpt-6.1-sol,
-	// 5.6-sol and gpt-6.2/6.3 must NOT be pinned on native Chat (they keep the
-	// client's effort); only the fallback predicate widens for Sol/6.2.
+	// The native raw-Chat pin is narrow: only gpt-6-sol/luna.
 	for _, model := range []string{"gpt-6.1-sol", "gpt-5.6-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
 		require.False(t, ChatCompletionsToolsRequireReasoningNone(model), model)
 	}

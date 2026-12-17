@@ -264,6 +264,14 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 	}
 
 	billingModel, upstreamModel := resolveOpenAICompatForwardModels(account, originalModel, "")
+	if openai.RequiresResponsesForToolCalls(upstreamModel) {
+		effectiveTools, toolErr := apicompat.EffectiveResponsesTools(&responsesReq)
+		if toolErr == nil && len(effectiveTools) > 0 {
+			return nil, s.rejectChatOnlyToolsRequiringResponses(upstreamModel, func(msg string) {
+				writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", msg)
+			})
+		}
+	}
 	// When protocolrouter plans ProtocolChatCompletions directly on a NewAPI
 	// account (e.g. account 139 tokensea), ForwardAsResponsesDispatched delegates
 	// to Forward (skipping its ingress downgrade) and Forward skips account.IsOpenAI().
