@@ -117,7 +117,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 ) (*OpenAIForwardResult, error) {
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
-	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+	if target, planned := protocolExecutionTarget(ctx); planned {
+		switch target {
+		case protocolrouter.ProtocolChatCompletions:
+			SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
+		case protocolrouter.ProtocolResponses:
+			SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
+		}
+	} else if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
 		SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
 	}
 	setCodexToolNameReverse(c, nil)
@@ -204,7 +211,16 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	if account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(routingModel) {
 		return nil, writeOpenCodeUnsupportedModelError(c, false, routingModel)
 	}
-	switch s.resolveUpstreamProtocolFor(ctx, account, inbound, routingModel) {
+	// A bound protocol plan is immutable (except force-chat overrides such as
+	// Volc Agent Plan / CloudWise). Once target == ProtocolResponses passed the
+	// switch above, legacy account flags (such as PlatformNewAPI or API-key
+	// accounts without legacy Extra.openai_responses_supported) must not
+	// reclassify a ChatToResponses plan back into raw Chat Completions.
+	upstreamProtocol := APIProtocolResponses
+	if !protocolExecutionBound(ctx) || isNewAPIVolcEngineAgentPlanAccount(account) || account.IsOpenAICloudwiseRelay() {
+		upstreamProtocol = s.resolveUpstreamProtocolFor(ctx, account, inbound, routingModel)
+	}
+	switch upstreamProtocol {
 	case APIProtocolAnthropic:
 		if convertResponsesShapeToAnthropic {
 			return s.forwardResponsesViaNativeAnthropic(ctx, c, account, body, "")
