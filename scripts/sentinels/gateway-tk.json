@@ -22041,9 +22041,20 @@
         "//go:embed codex_gpt63_astra.json",
         "var CodexGPT63AstraMetadata []byte",
         "func GPT63ModelID(model string) string",
-        "IsGPT62AstraModelSpelling(model) || GPT63ModelID(model) != \"\""
+        "func ValidateGPT63ReasoningEffort(model, effort string) error"
       ],
-      "rationale": "GPT-6.3 Astra official Codex v0.177.3 instructions template and variant normalization (#9376), while keeping RequiresResponsesForToolCalls restricted to gpt-6.1-sol/terra and serving GPT-6.3 Chat+tools via reasoning_effort=none shaping."
+      "must_not_contain": [
+        "IsGPT62AstraModelSpelling(model) || GPT63ModelID(model) != \"\"",
+        "IsGPT62AstraModelSpelling(model) ||\n\t\tGPT63ModelID(model) != \"\""
+      ],
+      "rationale": "GPT-6.3 Astra official Codex v0.177.3 instructions template and variant normalization (#9376), while keeping RequiresResponsesForToolCalls restricted to gpt-6.1-sol/terra and NEVER pinning reasoning_effort=none on GPT-6.3 across native Chat or Responses->Chat / Messages->Chat fallbacks (prod 2026-12-17 account 139 tokensea 400 regression)."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_chat_tools_reasoning_shape_tk_test.go",
+      "must_contain": [
+        "func TestGPT63ResponsesViaNewAPIBridgeChatToolsPreservesEffort("
+      ],
+      "rationale": "Regression guard ensuring Codex /v1/responses requests on gpt-6.3-astra with reasoning.effort=high + tools routed through NewAPI Responses->Chat fallback preserve high effort instead of overwriting to none."
     },
     {
       "path": "backend/internal/service/openai_codex_transform.go",
