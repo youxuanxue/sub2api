@@ -13,7 +13,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
+	"github.com/tidwall/gjson"
 )
 
 const SupportedProtocolsExtraKey = "supported_protocols"
@@ -299,6 +301,17 @@ func protocolAccountSnapshot(ctx context.Context, account *Account, requestedMod
 			// Converter legality is shared with execution and decided before selection.
 			modelAllowed[protocolrouter.ProtocolGeminiGenerateContent] = false
 		}
+	}
+	if request != nil && modelAllowed[protocolrouter.ProtocolChatCompletions] &&
+		openai.RequiresResponsesForToolCalls(resolvedModel) &&
+		protocolRequestHasFunctionTools(request) {
+		// GPT-6.1 (sol/terra) and GPT-6.2 (sol/astra) upstreams reject function
+		// tools on /v1/chat/completions under every reasoning_effort value
+		// (omitted, low..xhigh, and "none" all 400) while serving them on
+		// /v1/responses (prod 2026-12-17). Disabling ProtocolChatCompletions
+		// routes dual-stack accounts via ResponsesIdentity / MessagesToResponses /
+		// ChatToResponses and skips strictly Chat-only accounts at plan time.
+		modelAllowed[protocolrouter.ProtocolChatCompletions] = false
 	}
 	exactModel := resolvedModel
 	exactEndpoints, err := protocolExactEndpoints(account, exactModel, geminiProfile, stream)
@@ -664,4 +677,14 @@ func protocolProviderCapability(account *Account) protocolrouter.ProviderCapabil
 		return protocolrouter.ProviderCapabilityGeminiWeb
 	}
 	return protocolrouter.ProviderCapabilityGeneral
+}
+
+func protocolRequestHasFunctionTools(request *protocolrouter.CanonicalRequest) bool {
+	if request == nil {
+		return false
+	}
+	if request.Profile().Tools {
+		return true
+	}
+	return len(gjson.GetBytes(request.Body(), "functions").Array()) > 0
 }

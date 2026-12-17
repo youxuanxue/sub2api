@@ -22088,6 +22088,29 @@
         "if host != \"tokensea.ai\" && !strings.HasSuffix(host, \".tokensea.ai\") {"
       ],
       "rationale": "TokenSea relay detection must cover regional subdomains such as https://us-east.tokensea.ai in addition to https://agent.tokensea.ai so Anthropic body strips and multimodal preflight gates apply uniformly."
+    },
+    {
+      "path": "backend/internal/service/account_supported_protocols.go",
+      "must_contain": [
+        "openai.RequiresResponsesForToolCalls(resolvedModel)",
+        "protocolRequestHasFunctionTools(request)"
+      ],
+      "rationale": "Governed protocol routing must disable ProtocolChatCompletions when function tools are present on RequiresResponsesForToolCalls models (GPT-6.1/6.2) so dual-stack accounts route via ProtocolResponses (ResponsesIdentity / MessagesToResponses / ChatToResponses) and Chat-only accounts fail-close at plan time instead of wasting failover attempts or rejecting dual-stack ChatCompletions requests."
+    },
+    {
+      "path": "backend/internal/service/openai_gateway_chat_completions.go",
+      "must_contain": [
+        "upstreamProtocol := APIProtocolResponses\n\tif !protocolExecutionBound(ctx) || isNewAPIVolcEngineAgentPlanAccount(account) || account.IsOpenAICloudwiseRelay() {\n\t\tupstreamProtocol = s.resolveUpstreamProtocolFor(ctx, account, inbound, routingModel)\n\t}\n\tswitch upstreamProtocol {"
+      ],
+      "rationale": "Bound ChatToResponses plans on PlatformNewAPI / API-key accounts without legacy Extra.openai_responses_supported must remain immutable and never get reclassified back into raw Chat Completions by resolveUpstreamProtocolFor."
+    },
+    {
+      "path": "backend/internal/service/gpt62_tools_protocol_routing_tk_test.go",
+      "must_contain": [
+        "func TestProtocolRouting_GPT61AndGPT62ToolsRequireResponsesRoute(",
+        "func TestBoundResponsesPlansOnNewAPIBridgeAccountPreserveImmutableTarget("
+      ],
+      "rationale": "Regression guards covering GPT-6.1/6.2 tools protocol routing across /v1/responses, /v1/messages, and /v1/chat/completions plus bound ChatToResponses and MessagesToResponses execution on TokenSea NewAPI dual-stack accounts."
     }
   ]
 }
