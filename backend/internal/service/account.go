@@ -1607,13 +1607,23 @@ func (a *Account) IsOpenAIAinzyRelay() bool {
 }
 
 func isTokenseaRelayBaseURL(raw string) bool {
-	base := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(raw, "/")))
-	switch base {
-	case "https://agent.tokensea.ai", "https://agent.tokensea.ai/v1":
-		return true
-	default:
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
 		return false
 	}
+	u, err := url.Parse(trimmed)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if strings.HasPrefix(host, ".") {
+		return false
+	}
+	if host != "tokensea.ai" && !strings.HasSuffix(host, ".tokensea.ai") {
+		return false
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	return path == "" || strings.EqualFold(path, "/v1")
 }
 
 // IsOpenAICloudwiseRelay reports prod OpenAI apikey accounts whose upstream is

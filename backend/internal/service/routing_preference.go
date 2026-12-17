@@ -17,6 +17,9 @@ func candidatePreferenceRank(key *APIKey, account *Account, model string) int {
 		if account.ID == tokenseaAnthropicAccount136 || account.ID == tokenseaAnthropicAccount218 {
 			return 0
 		}
+		if isTokenseaRelayUpstream(account) {
+			return 0
+		}
 	}
 	return 1
 }
