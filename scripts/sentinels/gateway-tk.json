@@ -22111,6 +22111,13 @@
         "func TestBoundResponsesPlansOnNewAPIBridgeAccountPreserveImmutableTarget("
       ],
       "rationale": "Regression guards covering GPT-6.1/6.2 tools protocol routing across /v1/responses, /v1/messages, and /v1/chat/completions plus bound ChatToResponses and MessagesToResponses execution on TokenSea NewAPI dual-stack accounts."
+    },
+    {
+      "path": "backend/internal/service/candidate_selection_tk.go",
+      "must_contain": [
+        "r.tkOrderOpenAIOAuthPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)"
+      ],
+      "rationale": "HTTP CandidateRequest OpenAI OAuth pool selection must rank equivalent-priority healthy OAuth accounts by live concurrency ratio, 7d quota headroom, and LastUsedAt LRU on stateless/post-503 turns while silently spilling bursty single-account sticky concurrency (>=4 streams or >=40% load) onto idle OAuth peers before hammering one account into 503."
     }
   ]
 }
