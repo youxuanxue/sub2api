@@ -570,13 +570,14 @@ func TestChatToolConstraints_InvalidModeIsFieldLevel(t *testing.T) {
 	require.False(t, writeChatProviderRequestError(c, fmt.Errorf("plain")))
 }
 
-// TestResponsesBridgeChatFallbackPinsToolEffortNone reproduces the prod
-// 2026-12-16 incident: a /v1/responses request with reasoning.effort=high and
-// function tools, downgraded to Chat Completions through the NewAPI bridge
-// (account 139 tokensea), must send reasoning_effort=none upstream or OpenAI
-// returns 400 "Function tools with reasoning_effort are not supported ...".
+// TestResponsesBridgeChatFallbackPinsToolEffortNone verifies that models whose
+// /v1/chat/completions upstream accepts reasoning_effort=none with function
+// tools (gpt-5.6-sol, gpt-6-sol, gpt-6-luna) pin effort=none on the NewAPI
+// Responses->Chat bridge fallback. gpt-6.1-sol and gpt-6.2-sol/astra reject
+// "none" on Chat and are gated by RequiresResponsesForToolCalls instead
+// (covered by TestNewAPIBridgeRequiresResponsesForToolCallsFailover).
 func TestResponsesBridgeChatFallbackPinsToolEffortNone(t *testing.T) {
-	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6-sol"} {
+	for _, model := range []string{"gpt-5.6-sol", "gpt-6-sol", "gpt-6-luna"} {
 		t.Run(model, func(t *testing.T) {
 			previous := dispatchNewAPIChatCompletions
 			t.Cleanup(func() { dispatchNewAPIChatCompletions = previous })
