@@ -436,44 +436,57 @@ func GPT61ToolOnlySpelling(model string) bool {
 
 // RequiresResponsesForToolCalls reports models whose tool calls are only
 // available through the Responses API on Chat Completions identity routes.
-// gpt-6.2-sol/astra are excluded: Chat can carry function tools when
-// reasoning_effort is none (gateway shapes that pin; see
-// ChatCompletionsToolsRequireReasoningNone).
+// gpt-6.2-sol/astra and gpt-6.3 are excluded: their native Chat upstreams carry
+// function tools with the client's own reasoning effort (no none pin). Only the
+// gpt-6.1 family has no chat_completions tools path at all.
 func RequiresResponsesForToolCalls(model string) bool {
 	return GPT61ToolOnlySpelling(model)
 }
 
-// ChatCompletionsToolsRequireReasoningNone reports models whose Chat Completions
-// upstream rejects function tools unless reasoning_effort is none. Gateway Chat
-// outbound paths pin effort to none when tools/functions are present so the
-// declared chat_completions capability stays usable without switching protocols.
+// ChatCompletionsToolsRequireReasoningNone reports models whose NATIVE Chat
+// Completions upstream rejects function tools unless reasoning_effort is none.
+// Only gpt-6-sol/luna have this escape hatch.
+//
+// gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra were removed (2026-12-17): prod
+// showed their Chat upstreams REJECT none while accepting the client's
+// medium/low/high/xhigh with tools — pinning none produced 4306
+// "does not support 'none'" 400s on account 139 (tokensea). The Responses->Chat
+// fallback still pins none for those models via
+// ResponsesChatFallbackToolsRequireReasoningNone: the two endpoints have
+// opposite effort rules, so native Chat and fallback are deliberately split.
 func ChatCompletionsToolsRequireReasoningNone(model string) bool {
-	return IsGPT6SolOrLunaModelSpelling(model) || IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model) || GPT63ModelID(model) != ""
+	return IsGPT6SolOrLunaModelSpelling(model)
 }
 
-// ChatCompletionsAllowsReasoningNoneWithTools is the gpt-6.2/6.3 Chat tools escape
-// hatch: published docs reject none in general, but /v1/chat/completions allows
-// none when function tools are present.
+// ChatCompletionsAllowsReasoningNoneWithTools is the validator escape hatch for
+// models that reject reasoning_effort=none in general but accept it on Chat
+// Completions when function tools are present. Kept in sync with the
+// Responses->Chat fallback pin set: an outbound none pinned by that path must
+// pass validateGPT61RawEffort. Native Chat no longer pins any of these models.
 func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
 	return IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model) || GPT63ModelID(model) != ""
 }
 
 // ResponsesChatFallbackToolsRequireReasoningNone reports models whose
 // /v1/chat/completions upstream rejects function tools unless reasoning_effort
-// is none. It extends ChatCompletionsToolsRequireReasoningNone with the gpt-6.1
-// and gpt-5.6 Sol families: those use Responses natively, but when a Responses
-// request is downgraded to Chat Completions (NewAPI bridge / raw fallback) the
-// upstream demands effort=none for tool calls. OpenAI returns e.g. "Function
-// tools with reasoning_effort are not supported for gpt-6.1-sol in
-// /v1/chat/completions ... set reasoning_effort to 'none'" (prod 2026-12-16).
+// is none. When a Responses request is downgraded to Chat Completions (NewAPI
+// bridge / raw fallback / messages fallback) the Chat upstream demands
+// effort=none for tool calls. OpenAI returns e.g. "Function tools with
+// reasoning_effort are not supported for gpt-6.1-sol in /v1/chat/completions
+// ... set reasoning_effort to 'none'" (prod 2026-12-16).
 //
-// Scope: Responses -> Chat fallback only. Native Responses effort validation
-// (ValidateGPT61SolReasoningEffort, which rejects none) is intentionally left
-// untouched, because the two endpoints have opposite effort rules.
+// The set is intentionally a SUPERSET of the native-Chat pin set: it keeps
+// gpt-6.2-sol/astra and gpt-6.3-astra (which native Chat no longer pins) plus
+// the gpt-6.1 and gpt-5.6 Sol families. The two endpoints have opposite effort
+// rules, so the Responses->Chat fallback decision is owned here, not derived
+// from ChatCompletionsToolsRequireReasoningNone.
 func ResponsesChatFallbackToolsRequireReasoningNone(model string) bool {
-	return ChatCompletionsToolsRequireReasoningNone(model) ||
+	return IsGPT6SolOrLunaModelSpelling(model) ||
 		GPT61ToolOnlySpelling(model) ||
-		IsGPT56SolModelSpelling(model)
+		IsGPT56SolModelSpelling(model) ||
+		IsGPT62SolModelSpelling(model) ||
+		IsGPT62AstraModelSpelling(model) ||
+		GPT63ModelID(model) != ""
 }
 
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject

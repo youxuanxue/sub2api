@@ -84,7 +84,8 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 		require.Equal(t, base, NormalizeOpenAICompatRequestedModel(model))
 		require.True(t, shouldAutoInjectPromptCacheKeyForCompat(model))
 		require.False(t, openai.RequiresResponsesForToolCalls(model))
-		require.True(t, openai.ChatCompletionsToolsRequireReasoningNone(model))
+		require.False(t, openai.ChatCompletionsToolsRequireReasoningNone(model))
+		require.True(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(model))
 		require.True(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(model))
 		require.False(t, openai.IsGPT61SolModelSpelling(model))
 		require.False(t, isOpenAIGPT6AstraModel(model))
@@ -271,7 +272,8 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 	require.True(t, isOpenAICodexImageInputModel(dated))
 	require.True(t, shouldAutoInjectPromptCacheKeyForCompat(dated))
 	require.False(t, openai.RequiresResponsesForToolCalls(dated))
-	require.True(t, openai.ChatCompletionsToolsRequireReasoningNone(dated))
+	require.False(t, openai.ChatCompletionsToolsRequireReasoningNone(dated))
+	require.True(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(dated))
 	require.True(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(dated))
 	require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", dated))
 	for _, variant := range []string{dated, "openai/" + dated, "openai/" + base, "GPT_6.3_ASTRA"} {
@@ -507,13 +509,24 @@ func TestGPT63ResponsesToChatDropsSamplingAfterMapping(t *testing.T) {
 func TestGPT63RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const model = "gpt-6.3-astra"
-	for _, body := range []string{
-		`{"model":"public","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"ping","parameters":{"type":"object","properties":{}}}}]}`,
-		`{"model":"public","messages":[{"role":"user","content":"hi"}],"functions":[{"name":"ping","parameters":{"type":"object","properties":{}}}]}`,
+	// Native Chat keeps the client's effort (or leaves it absent) for tools.
+	// gpt-6.3 upstream rejects none and accepts medium/high/xhigh (prod 2026-12-16).
+	for _, tc := range []struct {
+		body       string
+		wantEffort string
+	}{
+		{
+			`{"model":"public","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"ping","parameters":{"type":"object","properties":{}}}}]}`,
+			"high",
+		},
+		{
+			`{"model":"public","messages":[{"role":"user","content":"hi"}],"functions":[{"name":"ping","parameters":{"type":"object","properties":{}}}]}`,
+			"",
+		},
 	} {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(tc.body))
 		upstream := &httpUpstreamRecorder{resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -521,13 +534,14 @@ func TestGPT63RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 		}}
 		svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
 		account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1, Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://api.openai.com", "model_mapping": map[string]any{"public": model}}}
-		result, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(body), "")
+		result, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, []byte(tc.body), "")
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		require.Equal(t, "none", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
+		require.Equal(t, tc.wantEffort, gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
 	}
 
-	// NewAPI/TokenSea chat dispatch must also pin reasoning_effort=none for gpt-6.3-astra tools.
+	// NewAPI/TokenSea native chat dispatch must also keep the client's effort
+	// for gpt-6.3-astra tools (the old pin-to-none contract caused 400s).
 	oldDispatch := dispatchNewAPIChatCompletions
 	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldDispatch })
 
@@ -563,7 +577,7 @@ func TestGPT63RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 	result, err := (&OpenAIGatewayService{}).ForwardAsChatCompletionsDispatched(context.Background(), c, newapiAcct, newapiBody, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.Equal(t, "none", gjson.GetBytes(capturedBody, "reasoning_effort").String())
+	require.Equal(t, "high", gjson.GetBytes(capturedBody, "reasoning_effort").String())
 	require.Len(t, gjson.GetBytes(capturedBody, "tools").Array(), 1)
 }
 

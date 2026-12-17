@@ -26,20 +26,31 @@ import (
 
 func TestShapeOpenAIChatToolsReasoningEffort(t *testing.T) {
 	t.Parallel()
-	body := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","reasoning":{"effort":"max"},"tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
-	got, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-6.2-sol")
+	// gpt-6-sol/luna native Chat still requires none when tools are present.
+	body := []byte(`{"model":"gpt-6-sol","reasoning_effort":"high","reasoning":{"effort":"max"},"tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
+	got, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-6-sol")
 	require.NoError(t, err)
 	require.Equal(t, "none", gjson.GetBytes(got, "reasoning_effort").String())
 	require.Equal(t, "none", gjson.GetBytes(got, "reasoning.effort").String())
+
+	// gpt-6.2/6.3 native Chat keep the client's effort with tools. Prod 2026-12-16
+	// showed these upstreams reject none (account 139, 4306 400s) and accept the
+	// client's medium/low/high/xhigh. Only the Responses->Chat fallback pins none.
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
+		kept, err := shapeOpenAIChatToolsReasoningEffort(body, model)
+		require.NoError(t, err, model)
+		require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String(), model)
+		require.Equal(t, "max", gjson.GetBytes(kept, "reasoning.effort").String(), model)
+	}
 
 	unchanged, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-6.1-sol")
 	require.NoError(t, err)
 	require.Equal(t, string(body), string(unchanged))
 
-	noTools := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
-	kept, err := shapeOpenAIChatToolsReasoningEffort(noTools, "gpt-6.2-sol")
+	noTools := []byte(`{"model":"gpt-6-sol","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
+	untouched, err := shapeOpenAIChatToolsReasoningEffort(noTools, "gpt-6-sol")
 	require.NoError(t, err)
-	require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String())
+	require.Equal(t, "high", gjson.GetBytes(untouched, "reasoning_effort").String())
 }
 
 func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
@@ -75,7 +86,11 @@ func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
 
 func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	// gpt-6-sol/luna native Chat pins none when tools are present; gpt-6.2 (the
+	// account-139 prod case) keeps its client effort. Same outbound path,
+	// opposite upstream effort rules — owned by ChatCompletionsToolsRequireNone.
 	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol", "gpt-6-luna"} {
+		wantNone := model == "gpt-6-sol" || model == "gpt-6-luna"
 		for _, effortField := range []string{`"reasoning_effort":"high"`, `"reasoning_effort":"medium"`, ``} {
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
@@ -95,8 +110,19 @@ func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 			result, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, body, "")
 			require.NoError(t, err, model+"/"+effortField)
 			require.NotNil(t, result)
-			require.Equal(t, "none", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String(), model)
 			require.Len(t, gjson.GetBytes(upstream.lastBody, "tools").Array(), 1)
+			outEffort := gjson.GetBytes(upstream.lastBody, "reasoning_effort").String()
+			if wantNone {
+				require.Equal(t, "none", outEffort, model+"/"+effortField)
+			} else {
+				// gpt-6.2 upstream accepts medium/high; no effort field means empty.
+				if effortField != "" {
+					want := strings.TrimSuffix(strings.TrimPrefix(effortField, `"reasoning_effort":"`), `"`)
+					require.Equal(t, want, outEffort, model+"/"+effortField)
+				} else {
+					require.Empty(t, outEffort, model+"/"+effortField)
+				}
+			}
 		}
 	}
 }
@@ -166,8 +192,9 @@ func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(t *tes
 	result, err := (&OpenAIGatewayService{}).ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.Equal(t, "none", gjson.GetBytes(capturedBody, "reasoning_effort").String(),
-		"NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools")
+	// Regression 2026-12-16: the old contract asserted "NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools", which produced 4306 upstream "does not support 'none'" 400s on account 139. The client's medium/high must now pass through unchanged on native Chat; only Responses->Chat fallback pins.
+	require.Equal(t, "high", gjson.GetBytes(capturedBody, "reasoning_effort").String(),
+		"NewAPI chat dispatch must keep client reasoning_effort for gpt-6.2-sol tools")
 	require.Len(t, gjson.GetBytes(capturedBody, "tools").Array(), 1)
 }
 
@@ -300,4 +327,36 @@ func TestResponsesNoneDowngradeThenGPT63ValidationPasses(t *testing.T) {
 	require.Equal(t, "low", gjson.GetBytes(normalized, "reasoning.effort").String())
 	// Input body is not mutated (downgrade returns a copy).
 	require.Equal(t, "none", gjson.GetBytes(original, "reasoning.effort").String())
+}
+
+// TestNativeChatVsResponsesFallbackEffortRulesAreSplit locks the 2026-12-17 fix:
+// gpt-6.2/6.3 native Chat MUST keep the client's effort (tokensea rejects none,
+// 4306 prod 400s), while the same models on the Responses->Chat fallback MUST
+// still pin none (their fallback Chat upstream demands it). Collapsing the two
+// predicates — as the earlier effort PRs did — reintroduces one bug or the other.
+func TestNativeChatVsResponsesFallbackEffortRulesAreSplit(t *testing.T) {
+	t.Parallel()
+	body := []byte(`{"model":"x","reasoning_effort":"medium","tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
+		t.Run(model, func(t *testing.T) {
+			native, err := shapeOpenAIChatToolsReasoningEffort(body, model)
+			require.NoError(t, err)
+			require.Equal(t, "medium", gjson.GetBytes(native, "reasoning_effort").String(),
+				"native Chat must not pin none on %s", model)
+
+			fallback, err := shapeResponsesToChatToolsReasoningEffort(body, model)
+			require.NoError(t, err)
+			require.Equal(t, "none", gjson.GetBytes(fallback, "reasoning_effort").String(),
+				"Responses->Chat fallback must still pin none on %s", model)
+		})
+	}
+	// gpt-6-astra is a distinct family: never pinned on either path.
+	for _, shape := range []func([]byte, string) ([]byte, error){
+		shapeOpenAIChatToolsReasoningEffort,
+		shapeResponsesToChatToolsReasoningEffort,
+	} {
+		got, err := shape(body, "gpt-6-astra")
+		require.NoError(t, err)
+		require.Equal(t, "medium", gjson.GetBytes(got, "reasoning_effort").String())
+	}
 }
