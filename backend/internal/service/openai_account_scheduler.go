@@ -1140,6 +1140,9 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 		if len(pool) == 0 || plan.topK <= 0 {
 			return nil
 		}
+		if tiered, handled := tkBuildOpenAIPriorityTieredSelectionOrder(pool, req, plan); handled {
+			return tiered
+		}
 		groupTopK := plan.topK
 		if groupTopK > len(pool) {
 			groupTopK = len(pool)
