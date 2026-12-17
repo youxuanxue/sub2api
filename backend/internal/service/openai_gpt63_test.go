@@ -85,8 +85,8 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 		require.True(t, shouldAutoInjectPromptCacheKeyForCompat(model))
 		require.False(t, openai.RequiresResponsesForToolCalls(model))
 		require.False(t, openai.ChatCompletionsToolsRequireReasoningNone(model))
-		require.True(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(model))
-		require.True(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(model))
+		require.False(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(model))
+		require.False(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(model))
 		require.False(t, openai.IsGPT61SolModelSpelling(model))
 		require.False(t, isOpenAIGPT6AstraModel(model))
 		require.True(t, configuredCodexSupportsPriorityServiceTier(model))
@@ -273,8 +273,8 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 	require.True(t, shouldAutoInjectPromptCacheKeyForCompat(dated))
 	require.False(t, openai.RequiresResponsesForToolCalls(dated))
 	require.False(t, openai.ChatCompletionsToolsRequireReasoningNone(dated))
-	require.True(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(dated))
-	require.True(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(dated))
+	require.False(t, openai.ResponsesChatFallbackToolsRequireReasoningNone(dated))
+	require.False(t, openai.ChatCompletionsAllowsReasoningNoneWithTools(dated))
 	require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", dated))
 	for _, variant := range []string{dated, "openai/" + dated, "openai/" + base, "GPT_6.3_ASTRA"} {
 		convertedVariant, err := apicompat.AnthropicToResponses(&apicompat.AnthropicRequest{

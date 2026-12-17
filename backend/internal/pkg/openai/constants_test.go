@@ -130,26 +130,26 @@ func TestGPT62IdentityAndEffort(t *testing.T) {
 }
 
 func TestResponsesChatFallbackToolsRequireReasoningNone(t *testing.T) {
-	// Every model seen in the prod 2026-12-16 "Function tools with
-	// reasoning_effort are not supported ... in /v1/chat/completions" 400s.
-	// The Responses->Chat fallback still pins none for all of them, including
-	// gpt-6.2/6.3 which native Chat no longer pins (opposite endpoint rules).
+	// Every Sol/Luna and GPT-6.2 model seen in the prod 2026-12-16 "Function tools
+	// with reasoning_effort are not supported ... in /v1/chat/completions" 400s.
 	for _, model := range []string{
-		"gpt-6-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
+		"gpt-6-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra",
 		"gpt-6.1-sol", "gpt-6.1", "gpt-6.1-sol-high", "gpt-6.1-terra",
 		"gpt-5.6-sol", "gpt-5.6-sol-max", "openai/GPT_5.6_SOL",
 	} {
 		require.True(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
 	}
-	// Non tool-effort-restricted models and unrelated families stay unchanged.
+	// gpt-6.3-astra (like gpt-6-astra) accepts tools with low..max on Chat and
+	// rejects "none" with 400 (prod 2026-12-17 account 139 /responses -> Chat).
 	for _, model := range []string{
+		"gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "openai/GPT_6.3_ASTRA",
 		"gpt-6-astra", "gpt-5.4", "gpt-4o", "claude-sonnet-4-5", "",
 	} {
 		require.False(t, ResponsesChatFallbackToolsRequireReasoningNone(model), model)
 	}
-	// The native raw-Chat pin is now narrow: only gpt-6-sol/luna. gpt-6.1-sol,
+	// The native raw-Chat pin is narrow: only gpt-6-sol/luna. gpt-6.1-sol,
 	// 5.6-sol and gpt-6.2/6.3 must NOT be pinned on native Chat (they keep the
-	// client's effort); only the fallback predicate widens.
+	// client's effort); only the fallback predicate widens for Sol/6.2.
 	for _, model := range []string{"gpt-6.1-sol", "gpt-5.6-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
 		require.False(t, ChatCompletionsToolsRequireReasoningNone(model), model)
 	}
@@ -178,8 +178,8 @@ func TestGPT63AstraIdentityAndEffort(t *testing.T) {
 		require.Empty(t, GPT62ModelID(id), id)
 		require.False(t, RequiresResponsesForToolCalls(id), id)
 		require.False(t, ChatCompletionsToolsRequireReasoningNone(id), id)
-		require.True(t, ResponsesChatFallbackToolsRequireReasoningNone(id), id)
-		require.True(t, ChatCompletionsAllowsReasoningNoneWithTools(id), id)
+		require.False(t, ResponsesChatFallbackToolsRequireReasoningNone(id), id)
+		require.False(t, ChatCompletionsAllowsReasoningNoneWithTools(id), id)
 	}
 	for _, id := range []string{"gpt-6.3", "gpt-6.3-foo", "gpt-6.3-astra-preview", "gpt-6.3-astra-ultra", "gpt-6.3-astra-persistent", "gpt-6.3-astra-2026", "gpt-6.2-astra"} {
 		require.Empty(t, GPT63ModelID(id), id)

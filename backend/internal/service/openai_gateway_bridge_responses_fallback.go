@@ -16,6 +16,7 @@ import (
 	newapiintegration "github.com/Wei-Shaw/sub2api/internal/integration/newapi"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -262,6 +263,22 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 		return nil, fmt.Errorf("missing model in request")
 	}
 
+	billingModel, upstreamModel := resolveOpenAICompatForwardModels(account, originalModel, "")
+	// When protocolrouter plans ProtocolChatCompletions directly on a NewAPI
+	// account (e.g. account 139 tokensea), ForwardAsResponsesDispatched delegates
+	// to Forward (skipping its ingress downgrade) and Forward skips account.IsOpenAI().
+	// Apply the explicit none/minimal -> low downgrade here before conversion so
+	// Codex CLI 0.177/0.178 reasoning=none requests on GPT-6.1/6.2/6.3 never leak
+	// an unsupported "none" effort to the upstream.
+	if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, upstreamModel); downgradeErr != nil {
+		return nil, downgradeErr
+	} else if changed {
+		body = downgraded
+		if err := json.Unmarshal(body, &responsesReq); err != nil {
+			return nil, fmt.Errorf("parse downgraded responses request: %w", err)
+		}
+	}
+
 	clientStream := responsesReq.Stream
 	reasoningEffort := extractOpenAIReasoningEffortFromBody(body, originalModel)
 	serviceTier := extractOpenAIServiceTierFromBody(body)
@@ -277,9 +294,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 		return nil, fmt.Errorf("convert responses to chat completions: %w", err)
 	}
 
-	billingModel, upstreamModel := resolveOpenAICompatForwardModels(account, originalModel, "")
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
 	chatReq.Model = upstreamModel
+	if openai.GPT62ModelID(upstreamModel) != "" || openai.GPT63ModelID(upstreamModel) != "" {
+		chatReq.Temperature = nil
+		chatReq.TopP = nil
+	}
 	if clientStream {
 		chatReq.StreamOptions = &apicompat.ChatStreamOptions{IncludeUsage: true}
 	}

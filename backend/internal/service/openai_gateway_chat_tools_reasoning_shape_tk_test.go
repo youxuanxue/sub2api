@@ -330,14 +330,15 @@ func TestResponsesNoneDowngradeThenGPT63ValidationPasses(t *testing.T) {
 }
 
 // TestNativeChatVsResponsesFallbackEffortRulesAreSplit locks the 2026-12-17 fix:
-// gpt-6.2/6.3 native Chat MUST keep the client's effort (tokensea rejects none,
-// 4306 prod 400s), while the same models on the Responses->Chat fallback MUST
-// still pin none (their fallback Chat upstream demands it). Collapsing the two
-// predicates — as the earlier effort PRs did — reintroduces one bug or the other.
+// gpt-6.2 native Chat keeps the client's effort while Responses->Chat fallback
+// still pins none, whereas gpt-6.3-astra (like gpt-6-astra) NEVER pins none on
+// either native Chat or Responses->Chat fallback because its Chat upstream
+// carries tools with low..max and always rejects "none" (prod 2026-12-17
+// account 139 /responses -> ResponsesToChat incident).
 func TestNativeChatVsResponsesFallbackEffortRulesAreSplit(t *testing.T) {
 	t.Parallel()
 	body := []byte(`{"model":"x","reasoning_effort":"medium","tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
-	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
 		t.Run(model, func(t *testing.T) {
 			native, err := shapeOpenAIChatToolsReasoningEffort(body, model)
 			require.NoError(t, err)
@@ -350,13 +351,139 @@ func TestNativeChatVsResponsesFallbackEffortRulesAreSplit(t *testing.T) {
 				"Responses->Chat fallback must still pin none on %s", model)
 		})
 	}
-	// gpt-6-astra is a distinct family: never pinned on either path.
-	for _, shape := range []func([]byte, string) ([]byte, error){
-		shapeOpenAIChatToolsReasoningEffort,
-		shapeResponsesToChatToolsReasoningEffort,
-	} {
-		got, err := shape(body, "gpt-6-astra")
-		require.NoError(t, err)
-		require.Equal(t, "medium", gjson.GetBytes(got, "reasoning_effort").String())
+	// gpt-6.3-astra and gpt-6-astra never pin none on either native Chat or
+	// Responses->Chat / Messages->Chat fallback.
+	for _, model := range []string{"gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "gpt-6-astra"} {
+		for _, shape := range []func([]byte, string) ([]byte, error){
+			shapeOpenAIChatToolsReasoningEffort,
+			shapeResponsesToChatToolsReasoningEffort,
+		} {
+			got, err := shape(body, model)
+			require.NoError(t, err, model)
+			require.Equal(t, "medium", gjson.GetBytes(got, "reasoning_effort").String(), model)
+		}
 	}
+}
+
+// TestGPT63ResponsesViaNewAPIBridgeChatToolsPreservesEffort reproduces the exact
+// 2026-12-17 customer incident: Codex UI selects model "gpt-6.3-astra" with
+// thinking depth "高" ("high") + function tools on /v1/responses, and pool
+// escalation routes via protocolrouter ProtocolChatCompletions to backup NewAPI
+// account 139 (tokensea, supported_protocols=["chat_completions"]).
+//
+// Outbound Chat Completions body MUST preserve reasoning_effort="high" (never
+// overwrite to "none"), strip temperature/top_p, and downgrade an explicit
+// Codex CLI reasoning.effort="none" to "low" even when ForwardAsResponsesDispatched
+// delegates through Forward -> forwardResponsesViaNewAPIBridgeChatCompletionsPrepared.
+func TestGPT63ResponsesViaNewAPIBridgeChatToolsPreservesEffort(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldDispatch := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldDispatch })
+
+	var capturedBody []byte
+	dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, _ bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		capturedBody = append([]byte(nil), body...)
+		c.Writer.Header().Set("Content-Type", "application/json")
+		c.Writer.WriteHeader(http.StatusOK)
+		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_63_bridge","object":"chat.completion","model":"gpt-6.3-astra","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}`))
+		return &bridge.DispatchOutcome{
+			Usage:         &newapidto.Usage{PromptTokens: 12, CompletionTokens: 4, TotalTokens: 16},
+			Model:         "gpt-6.3-astra",
+			UpstreamModel: "gpt-6.3-astra",
+			Stream:        false,
+		}, nil
+	}
+
+	account := &Account{
+		ID:          139,
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeOpenAI,
+		Credentials: map[string]any{"api_key": "sk-newapi", "base_url": "https://agent.tokensea.ai"},
+		Extra:       map[string]any{"supported_protocols": []any{"chat_completions"}},
+		Status:      StatusActive,
+		Schedulable: true,
+	}
+
+	t.Run("high effort with tools preserved and sampling stripped", func(t *testing.T) {
+		capturedBody = nil
+		body := []byte(`{"model":"gpt-6.3-astra","stream":false,"temperature":0.2,"top_p":0.9,"reasoning":{"effort":"high"},"input":"hello","tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{}}}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		result, err := (&OpenAIGatewayService{cfg: &config.Config{}}).forwardResponsesViaNewAPIBridgeChatCompletionsPrepared(context.Background(), c, account, body)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, "high", gjson.GetBytes(capturedBody, "reasoning_effort").String())
+		require.NotNil(t, result.ReasoningEffort)
+		require.Equal(t, "high", *result.ReasoningEffort)
+		require.Len(t, gjson.GetBytes(capturedBody, "tools").Array(), 1)
+		require.False(t, gjson.GetBytes(capturedBody, "temperature").Exists())
+		require.False(t, gjson.GetBytes(capturedBody, "top_p").Exists())
+	})
+
+	t.Run("explicit none with tools downgraded to low via prepared fallback", func(t *testing.T) {
+		capturedBody = nil
+		body := []byte(`{"model":"gpt-6.3-astra","stream":false,"reasoning":{"effort":"none"},"input":"hello","tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{}}}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		result, err := (&OpenAIGatewayService{cfg: &config.Config{}}).forwardResponsesViaNewAPIBridgeChatCompletionsPrepared(context.Background(), c, account, body)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, "low", gjson.GetBytes(capturedBody, "reasoning_effort").String())
+		require.NotNil(t, result.ReasoningEffort)
+		require.Equal(t, "low", *result.ReasoningEffort)
+	})
+
+	t.Run("raw responses to chat fallback preserves high effort with tools", func(t *testing.T) {
+		rawAcct := &Account{
+			ID:          2,
+			Platform:    PlatformOpenAI,
+			Type:        AccountTypeAPIKey,
+			Concurrency: 1,
+			Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://api.openai.com"},
+		}
+		upstream := &httpUpstreamRecorder{resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"id":"chat_63_raw_fb","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`)),
+		}}
+		body := []byte(`{"model":"gpt-6.3-astra","stream":false,"reasoning":{"effort":"high"},"input":"hello","tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{}}}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+		svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+
+		result, err := svc.forwardResponsesViaRawChatCompletions(context.Background(), c, rawAcct, body)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.Equal(t, "high", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
+		require.NotNil(t, result.ReasoningEffort)
+		require.Equal(t, "high", *result.ReasoningEffort)
+		require.Len(t, gjson.GetBytes(upstream.lastBody, "tools").Array(), 1)
+	})
+
+	t.Run("raw chat completions rejects explicit none even with tools", func(t *testing.T) {
+		rawAcct := &Account{
+			ID:       3,
+			Platform: PlatformOpenAI,
+			Type:     AccountTypeAPIKey,
+		}
+		body := []byte(`{"model":"gpt-6.3-astra","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+		svc := &OpenAIGatewayService{cfg: &config.Config{}}
+
+		_, err := svc.forwardAsRawChatCompletions(context.Background(), c, rawAcct, body, "")
+		require.ErrorContains(t, err, "does not support reasoning effort")
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+	})
 }
