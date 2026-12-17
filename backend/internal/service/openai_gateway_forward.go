@@ -17,33 +17,46 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// Forward forwards request to OpenAI API
-func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
-	beginUpstreamResponseModelObservation(c)
-	ClearActualOpenAIUpstreamEndpoint(c)
-	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
-		SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
+// normalizeOpenAIResponsesIngressEffort normalizes reasoning effort on an
+// inbound /v1/responses body before any GPT-6.3 validator or upstream forward.
+//
+// Order matters and is preserved from the old inline code:
+//  1. downgrade an explicit none/minimal to low on models whose Responses
+//     endpoint rejects disabled reasoning (Codex CLI 0.177/0.178 sends none).
+//     This used to be gated by account.IsOpenAI(), which let platform=newapi
+//     accounts (prod 139) skip it and leak none to the upstream -> 400. It is
+//     now keyed only on the model via ResponsesRejectsReasoningNone, i.e.
+//     platform-independent. Responses->Chat conversions re-pin effort to none
+//     when function tools are present (their own SSOT path), so lowering at
+//     Responses ingress cannot break those calls.
+//  2. normalize the GPT-6.3 Responses request (validator + field cleanup).
+//     This stays platform-scoped: it is an OpenAI-protocol normalization that
+//     resolves the account's upstream model and compact fallback.
+//  3. filter synthetic none placeholders for non-reasoning Codex models. This
+//     runs for every account, unchanged.
+func (s *OpenAIGatewayService) normalizeOpenAIResponsesIngressEffort(c *gin.Context, account *Account, body []byte) ([]byte, error) {
+	if account == nil {
+		return body, nil
 	}
+	requested := gjson.GetBytes(body, "model").String()
+	compact := isOpenAIResponsesCompactPath(c) && !shouldForwardOpenAIResponsesViaRawChatCompletions(account)
+	model := resolveOpenAIAccountUpstreamModelForRequest(account, requested, compact)
+
+	// Step 1: platform-independent none/minimal -> low downgrade.
+	if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, model); downgradeErr != nil {
+		return nil, downgradeErr
+	} else if changed {
+		body = downgraded
+	}
+
+	// Step 2: GPT-6.3 Responses normalization stays scoped to OpenAI-platform
+	// accounts (unchanged behavior). It needs the compact fallback model that
+	// is resolved from the (possibly downgraded) body.
 	if account.IsOpenAI() {
-		requested := gjson.GetBytes(body, "model").String()
-		compact := isOpenAIResponsesCompactPath(c) && !shouldForwardOpenAIResponsesViaRawChatCompletions(account)
-		model := resolveOpenAIAccountUpstreamModelForRequest(account, requested, compact)
 		if compact {
 			if fallback := s.resolveOpenAICompactFallbackModel(account, requested); fallback != "" {
 				model = fallback
 			}
-		}
-		// Codex CLI 0.177/0.178 sends reasoning.effort=none to disable reasoning.
-		// On GPT-6.1/6.2-sol and 6.2/6.3-astra the Responses upstream rejects
-		// none with a 400 (prod 2026-12-16). Downgrade an explicit none/minimal
-		// to low before the GPT-6.3 validator runs and before forwarding. Native
-		// Responses is the only path here: Responses->Chat conversions re-pin
-		// effort to none when function tools are present (Class A), so lowering
-		// it at ingress cannot break those calls.
-		if downgraded, changed, downgradeErr := downgradeResponsesReasoningNoneToLow(body, model); downgradeErr != nil {
-			return nil, downgradeErr
-		} else if changed {
-			body = downgraded
 		}
 		normalized, err := normalizeGPT63ResponsesRequest(body, model)
 		if err != nil {
@@ -57,11 +70,34 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		body = normalized
 	}
+
+	// Step 3: strip synthetic none placeholders for every account (unchanged).
 	filteredBody, filterErr := filterOpenAIResponsesNoneReasoningEffortForAccount(account, body)
 	if filterErr != nil {
 		return nil, filterErr
 	}
-	body = filteredBody
+	return filteredBody, nil
+}
+
+// Forward forwards request to OpenAI API
+func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
+	beginUpstreamResponseModelObservation(c)
+	ClearActualOpenAIUpstreamEndpoint(c)
+	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+		SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
+	}
+	// Platform-independent Responses ingress effort handling. The none->low
+	// downgrade used to live inside the account.IsOpenAI() block here, so a
+	// newapi account (prod 139) skipped it and leaked reasoning.effort=none to
+	// the Responses upstream (compute@tk.com 2026-12-17; QA proved the same
+	// request body succeeds on platform=openai and 400s on platform=newapi).
+	// The downgrade model set is owned by ResponsesRejectsReasoningNone, not by
+	// the account platform, so it must run before any validator for every
+	// account. See normalizeOpenAIResponsesIngressEffort for the full order.
+	body, ingressErr := s.normalizeOpenAIResponsesIngressEffort(c, account, body)
+	if ingressErr != nil {
+		return nil, ingressErr
+	}
 	clearGrokResponsesClientToolMapping(c)
 	clearOpenAIResponsesClientToolMapping(c)
 	clearOpenAIResponsesNamespaceNames(c)
