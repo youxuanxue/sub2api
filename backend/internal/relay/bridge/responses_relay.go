@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	appconstant "github.com/QuantumNous/new-api/constant"
@@ -127,6 +128,18 @@ func RunOpenAIResponsesRelay(c *gin.Context, info *relaycommon.RelayInfo) (*dto.
 			newAPIError := service.RelayErrorHandler(c.Request.Context(), httpResp, false)
 			service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 			return nil, newAPIError
+		}
+		// Guard against upstream SPA/HTML 200 responses on streaming Responses
+		// requests: without this check, the SSE scanner hits immediate EOF with
+		// zero events and returns nil error, hiding the failure from failover
+		// and trapping Codex in "Reconnecting 1/5" loops.
+		if info.IsStream && strings.Contains(strings.ToLower(httpResp.Header.Get("Content-Type")), "text/html") {
+			_ = httpResp.Body.Close()
+			return nil, types.NewErrorWithStatusCode(
+				fmt.Errorf("unexpected text/html 200 response for streaming /v1/responses request"),
+				types.ErrorCodeBadResponse,
+				http.StatusBadGateway,
+			)
 		}
 	}
 

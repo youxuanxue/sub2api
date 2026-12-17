@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,9 +117,35 @@ func bindChatUpstreamRequestContext(c *gin.Context, ctx context.Context, bounded
 	return func() { c.Request = request }
 }
 
+// normalizeBridgeV1RequestPath rewrites unprefixed TokenKey gateway routes
+// (e.g. /responses, /responses/compact, /chat/completions, /embeddings,
+// /images/generations) to their canonical /v1/* paths before new-api
+// GenRelayInfo builds upstream URLs. Without this, channel_type=1 OpenAI
+// adaptors forward /responses directly to <base_url>/responses (missing /v1),
+// which on relays like tokensea returns HTTP 200 HTML/empty EOF and causes
+// Codex "Reconnecting 1/5" loops (prod 2026-12-17, account 139).
+// Returns a restore func so caller access logs keep the original inbound path.
+func normalizeBridgeV1RequestPath(c *gin.Context) func() {
+	if c == nil || c.Request == nil || c.Request.URL == nil {
+		return func() {}
+	}
+	origPath := c.Request.URL.Path
+	switch {
+	case origPath == "/responses" || strings.HasPrefix(origPath, "/responses/"),
+		origPath == "/chat/completions" || strings.HasPrefix(origPath, "/chat/completions/"),
+		origPath == "/embeddings" || strings.HasPrefix(origPath, "/embeddings/"),
+		origPath == "/images/generations" || strings.HasPrefix(origPath, "/images/generations/"):
+		c.Request.URL.Path = "/v1" + origPath
+		return func() { c.Request.URL.Path = origPath }
+	default:
+		return func() {}
+	}
+}
+
 // DispatchChatCompletions runs the New API adaptor for OpenAI Chat Completions.
 func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelContextInput, body []byte) (*DispatchOutcome, *types.NewAPIError) {
 	ensureNewAPIDeps()
+	defer normalizeBridgeV1RequestPath(c)()
 	defer bindChatUpstreamRequestContext(c, ctx, in.BoundedChatAttempt)()
 	if err := installBodyStorage(c, body); err != nil {
 		return nil, types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
@@ -183,6 +210,7 @@ func DispatchChatCompletions(ctx context.Context, c *gin.Context, in ChannelCont
 // DispatchResponses runs the New API adaptor for OpenAI Responses API.
 func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput, body []byte) (*DispatchOutcome, *types.NewAPIError) {
 	ensureNewAPIDeps()
+	defer normalizeBridgeV1RequestPath(c)()
 	if err := installBodyStorage(c, body); err != nil {
 		return nil, types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 	}
@@ -229,6 +257,7 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 		UpstreamModel:   upstream,
 		Stream:          lo.FromPtrOr(req.Stream, false),
 		Duration:        dur,
+		FirstTokenMs:    firstTokenMs(relayInfo, lo.FromPtrOr(req.Stream, false)),
 		AdaptorRelayFmt: types.RelayFormatOpenAIResponses,
 		AdaptorAPIType:  apiType,
 	}
@@ -241,6 +270,7 @@ func DispatchResponses(_ context.Context, c *gin.Context, in ChannelContextInput
 // DispatchEmbeddings runs the New API adaptor for /v1/embeddings.
 func DispatchEmbeddings(_ context.Context, c *gin.Context, in ChannelContextInput, body []byte) (*DispatchOutcome, *types.NewAPIError) {
 	ensureNewAPIDeps()
+	defer normalizeBridgeV1RequestPath(c)()
 	if err := installBodyStorage(c, body); err != nil {
 		return nil, types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 	}
@@ -291,6 +321,7 @@ func DispatchEmbeddings(_ context.Context, c *gin.Context, in ChannelContextInpu
 // DispatchImageGenerations runs the New API adaptor for /v1/images/generations.
 func DispatchImageGenerations(_ context.Context, c *gin.Context, in ChannelContextInput, body []byte) (*DispatchOutcome, *types.NewAPIError) {
 	ensureNewAPIDeps()
+	defer normalizeBridgeV1RequestPath(c)()
 	if err := installBodyStorage(c, body); err != nil {
 		return nil, types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 	}
