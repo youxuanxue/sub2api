@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/engine/protocolrouter"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/relay/bridge"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -58,6 +59,11 @@ func (s *OpenAIGatewayService) ForwardAsAnthropicDispatched(
 	billingModel, upstreamModel := resolveOpenAICompatForwardModels(account, normalizedModel, defaultMappedModel)
 	upstreamModel = protocolExecutionResolvedModel(ctx, upstreamModel)
 	billingModel = settleOpenAIBillingFromUpstream(billingModel, upstreamModel)
+	if openai.RequiresResponsesForToolCalls(upstreamModel) && len(anthropicReq.Tools) > 0 {
+		return nil, s.rejectChatOnlyToolsRequiringResponses(upstreamModel, func(msg string) {
+			writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", msg)
+		})
+	}
 
 	// 3. Convert Anthropic → Chat Completions body
 	chatBody, err := anthropicToChatCompletionsBody(&anthropicReq, upstreamModel)

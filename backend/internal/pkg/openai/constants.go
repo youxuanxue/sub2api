@@ -436,11 +436,15 @@ func GPT61ToolOnlySpelling(model string) bool {
 
 // RequiresResponsesForToolCalls reports models whose tool calls are only
 // available through the Responses API on Chat Completions identity routes.
-// gpt-6.2-sol/astra and gpt-6.3 are excluded: their native Chat upstreams carry
-// function tools with the client's own reasoning effort (no none pin). Only the
-// gpt-6.1 family has no chat_completions tools path at all.
+// Live prod probes (2026-12-17, account 139 tokensea) proved that gpt-6.1-sol/
+// terra and gpt-6.2-sol/astra ALL reject function tools on /v1/chat/completions
+// regardless of reasoning_effort (low..xhigh or omitted -> "Function tools with
+// reasoning_effort are not supported ... use /v1/responses"; none -> "does not
+// support 'none'"), while succeeding on /v1/responses with HTTP 200.
+// gpt-6.3-astra is excluded: its Chat upstream carries function tools with the
+// client's low..max reasoning effort.
 func RequiresResponsesForToolCalls(model string) bool {
-	return GPT61ToolOnlySpelling(model)
+	return GPT61ToolOnlySpelling(model) || IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
 }
 
 // ChatCompletionsToolsRequireReasoningNone reports models whose NATIVE Chat
@@ -448,49 +452,36 @@ func RequiresResponsesForToolCalls(model string) bool {
 // Only gpt-6-sol/luna have this escape hatch.
 //
 // gpt-6.2-sol, gpt-6.2-astra and gpt-6.3-astra were removed (2026-12-17): prod
-// showed their Chat upstreams REJECT none while accepting the client's
-// medium/low/high/xhigh with tools — pinning none produced 4306
-// "does not support 'none'" 400s on account 139 (tokensea). For gpt-6.2, the
-// Responses->Chat fallback still pins none via
-// ResponsesChatFallbackToolsRequireReasoningNone; gpt-6.3-astra never pins none
-// on either native Chat or Responses->Chat fallback because its Chat upstream
-// carries tools with low/medium/high/xhigh/max and always rejects "none".
+// showed their Chat upstreams REJECT none (4306 "does not support 'none'" 400s
+// on account 139 tokensea). gpt-6.2-sol/astra require /v1/responses for tool
+// calls (RequiresResponsesForToolCalls); gpt-6.3-astra carries tools with
+// low/medium/high/xhigh/max on both native Chat and Responses->Chat fallback.
 func ChatCompletionsToolsRequireReasoningNone(model string) bool {
 	return IsGPT6SolOrLunaModelSpelling(model)
 }
 
 // ChatCompletionsAllowsReasoningNoneWithTools is the validator escape hatch for
 // models that reject reasoning_effort=none in general but accept it on Chat
-// Completions when function tools are present. Kept in sync with the
-// Responses->Chat fallback pin set: an outbound none pinned by that path must
-// pass validateGPT61RawEffort. gpt-6.3-astra is excluded because neither native
-// Chat nor Responses->Chat fallback pins none on GPT-6.3, and GPT-6.3 upstreams
-// reject reasoning_effort="none" even when function tools are present.
+// Completions when function tools are present. None of the GPT-6.1/6.2/6.3
+// validator families accept reasoning_effort="none" on Chat Completions even
+// when function tools are present (prod 2026-12-17 account 139 tokensea).
 func ChatCompletionsAllowsReasoningNoneWithTools(model string) bool {
-	return IsGPT62SolModelSpelling(model) || IsGPT62AstraModelSpelling(model)
+	return false
 }
 
 // ResponsesChatFallbackToolsRequireReasoningNone reports models whose
 // /v1/chat/completions upstream rejects function tools unless reasoning_effort
-// is none. When a Responses request is downgraded to Chat Completions (NewAPI
-// bridge / raw fallback / messages fallback) the Chat upstream demands
-// effort=none for tool calls. OpenAI returns e.g. "Function tools with
-// reasoning_effort are not supported for gpt-6.1-sol in /v1/chat/completions
-// ... set reasoning_effort to 'none'" (prod 2026-12-16).
+// is none AND accepts "none" with tools on Chat Completions.
 //
-// The set is intentionally a SUPERSET of the native-Chat pin set for Sol/6.2
-// families: it keeps gpt-6.2-sol/astra plus gpt-6.1 and gpt-5.6 Sol. However,
-// gpt-6.3-astra (like gpt-6-astra) MUST NOT be included: on /v1/chat/completions
-// (including account 139 tokensea Responses->Chat fallback), gpt-6.3-astra
-// natively accepts function tools with low/medium/high/xhigh/max and rejects
-// "none" with 400 (`gpt-6.3-astra does not support reasoning effort "none";
-// use low, medium, high, xhigh or max`, prod 2026-12-17).
+// Only gpt-6-sol/luna and gpt-5.6-sol belong here. gpt-6.1-sol/terra and
+// gpt-6.2-sol/astra MUST NOT be included because their Chat upstreams reject
+// reasoning_effort="none" with 400 (prod 2026-12-17 account 139); they are
+// gated by RequiresResponsesForToolCalls so Chat-only accounts failover to
+// Responses-capable accounts. gpt-6.3-astra (like gpt-6-astra) natively accepts
+// function tools with low..max on Chat and rejects "none" with 400.
 func ResponsesChatFallbackToolsRequireReasoningNone(model string) bool {
 	return IsGPT6SolOrLunaModelSpelling(model) ||
-		GPT61ToolOnlySpelling(model) ||
-		IsGPT56SolModelSpelling(model) ||
-		IsGPT62SolModelSpelling(model) ||
-		IsGPT62AstraModelSpelling(model)
+		IsGPT56SolModelSpelling(model)
 }
 
 // RequiresChatMaxCompletionTokens reports Chat Completions models that reject

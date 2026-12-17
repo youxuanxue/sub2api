@@ -55,9 +55,10 @@ func TestShapeOpenAIChatToolsReasoningEffort(t *testing.T) {
 
 func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
 	t.Parallel()
-	// Prod 2026-12-16: Responses->Chat fallback must pin effort none when tools
-	// are present, for the widened Sol/Luna predicate.
-	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6-sol", "gpt-6-luna"} {
+	// Only gpt-6-sol/luna and gpt-5.6-sol accept reasoning_effort=none with tools
+	// on /v1/chat/completions; gpt-6.1-sol/terra and gpt-6.2-sol/astra reject
+	// "none" and are routed via RequiresResponsesForToolCalls instead.
+	for _, model := range []string{"gpt-5.6-sol", "gpt-6-sol", "gpt-6-luna"} {
 		body := []byte(`{"model":"x","reasoning_effort":"high","tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
 		got, err := shapeResponsesToChatToolsReasoningEffort(body, model)
 		require.NoError(t, err, model)
@@ -66,19 +67,21 @@ func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
 
 	// Tool-free requests keep their effort: reasoning-only calls are not downgraded.
 	noTools := []byte(`{"model":"x","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
-	kept, err := shapeResponsesToChatToolsReasoningEffort(noTools, "gpt-6.1-sol")
+	kept, err := shapeResponsesToChatToolsReasoningEffort(noTools, "gpt-5.6-sol")
 	require.NoError(t, err)
 	require.Equal(t, "high", gjson.GetBytes(kept, "reasoning_effort").String())
 
-	// Models outside the predicate are untouched.
-	other := []byte(`{"model":"x","reasoning_effort":"high","tools":[{"type":"function","function":{"name":"lookup"}}]}`)
-	untouched, err := shapeResponsesToChatToolsReasoningEffort(other, "gpt-4o")
-	require.NoError(t, err)
-	require.Equal(t, string(other), string(untouched))
+	// Models outside the predicate (including gpt-6.1-sol, gpt-6.2-sol/astra, gpt-6.3-astra) are untouched.
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-4o"} {
+		other := []byte(`{"model":"x","reasoning_effort":"high","tools":[{"type":"function","function":{"name":"lookup"}}]}`)
+		untouched, err := shapeResponsesToChatToolsReasoningEffort(other, model)
+		require.NoError(t, err, model)
+		require.Equal(t, string(other), string(untouched), model)
+	}
 
 	// Nested Responses-style effort fields are pinned too when present.
 	nested := []byte(`{"model":"x","reasoning":{"effort":"max"},"tools":[{"type":"function","function":{"name":"lookup"}}]}`)
-	pinned, err := shapeResponsesToChatToolsReasoningEffort(nested, "gpt-6.1-sol")
+	pinned, err := shapeResponsesToChatToolsReasoningEffort(nested, "gpt-5.6-sol")
 	require.NoError(t, err)
 	require.Equal(t, "none", gjson.GetBytes(pinned, "reasoning.effort").String())
 	require.Equal(t, "none", gjson.GetBytes(pinned, "reasoning_effort").String())
@@ -86,11 +89,11 @@ func TestShapeResponsesToChatToolsReasoningEffort(t *testing.T) {
 
 func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	// gpt-6-sol/luna native Chat pins none when tools are present; gpt-6.2 (the
-	// account-139 prod case) keeps its client effort. Same outbound path,
-	// opposite upstream effort rules — owned by ChatCompletionsToolsRequireNone.
-	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol", "gpt-6-luna"} {
-		wantNone := model == "gpt-6-sol" || model == "gpt-6-luna"
+	// gpt-6-sol/luna native Chat pins none when tools are present and forwards;
+	// gpt-6.2-sol/astra require /v1/responses for tool calls (live prod probe
+	// 2026-12-17 on account 139 proved /v1/chat/completions rejects tools for all
+	// effort values including low, omitted, and none).
+	for _, model := range []string{"gpt-6-sol", "gpt-6-luna"} {
 		for _, effortField := range []string{`"reasoning_effort":"high"`, `"reasoning_effort":"medium"`, ``} {
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
@@ -111,19 +114,19 @@ func TestGPT62RawChatToolsShapeReasoningNoneAndForward(t *testing.T) {
 			require.NoError(t, err, model+"/"+effortField)
 			require.NotNil(t, result)
 			require.Len(t, gjson.GetBytes(upstream.lastBody, "tools").Array(), 1)
-			outEffort := gjson.GetBytes(upstream.lastBody, "reasoning_effort").String()
-			if wantNone {
-				require.Equal(t, "none", outEffort, model+"/"+effortField)
-			} else {
-				// gpt-6.2 upstream accepts medium/high; no effort field means empty.
-				if effortField != "" {
-					want := strings.TrimSuffix(strings.TrimPrefix(effortField, `"reasoning_effort":"`), `"`)
-					require.Equal(t, want, outEffort, model+"/"+effortField)
-				} else {
-					require.Empty(t, outEffort, model+"/"+effortField)
-				}
-			}
+			require.Equal(t, "none", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String(), model+"/"+effortField)
 		}
+	}
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		body := []byte(`{"reasoning_effort":"high","model":"public","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+		svc := &OpenAIGatewayService{cfg: &config.Config{}}
+		account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1, Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://api.openai.com", "model_mapping": map[string]any{"public": model}}}
+		_, err := svc.forwardAsRawChatCompletions(context.Background(), c, account, body, "")
+		require.ErrorContains(t, err, "requires Responses", model)
+		require.Equal(t, http.StatusBadRequest, rec.Code, model)
 	}
 }
 
@@ -155,21 +158,26 @@ func TestGPT61RawChatStillRequiresResponsesForTools(t *testing.T) {
 }
 
 func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(t *testing.T) {
-	// Prod incident path: NewAPI/tokensea chat identity with tools + non-none effort.
+	// Prod incident path: NewAPI/tokensea chat identity with tools.
+	// Live prod probe (2026-12-17, account 139) proved gpt-6.2-sol rejects
+	// function tools on /v1/chat/completions for every effort value (low..xhigh,
+	// omitted, none) and requires /v1/responses; gpt-6.3-astra keeps client effort.
 	gin.SetMode(gin.TestMode)
 	oldDispatch := dispatchNewAPIChatCompletions
 	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldDispatch })
 
+	var dispatchCalls int
 	var capturedBody []byte
 	dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, _ bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		dispatchCalls++
 		capturedBody = append([]byte(nil), body...)
 		c.Writer.Header().Set("Content-Type", "application/json")
 		c.Writer.WriteHeader(http.StatusOK)
-		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_bridge","object":"chat.completion","model":"gpt-6.2-sol","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`))
+		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_bridge","object":"chat.completion","model":"gpt-6.3-astra","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`))
 		return &bridge.DispatchOutcome{
 			Usage:         &newapidto.Usage{PromptTokens: 3, CompletionTokens: 1, TotalTokens: 4},
-			Model:         "gpt-6.2-sol",
-			UpstreamModel: "gpt-6.2-sol",
+			Model:         "gpt-6.3-astra",
+			UpstreamModel: "gpt-6.3-astra",
 			Stream:        false,
 		}, nil
 	}
@@ -183,18 +191,29 @@ func TestForwardAsChatCompletionsDispatched_ShapesGPT62ToolsReasoningNone(t *tes
 		Status:      StatusActive,
 		Schedulable: true,
 	}
-	body := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","stream":false,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"user","content":"hello"}]}`)
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
-	c.Request.Header.Set("Content-Type", "application/json")
 
-	result, err := (&OpenAIGatewayService{}).ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
+	// gpt-6.2-sol with tools must be rejected before dispatch on Chat-only NewAPI bridge.
+	body62 := []byte(`{"model":"gpt-6.2-sol","reasoning_effort":"high","stream":false,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"user","content":"hello"}]}`)
+	rec62 := httptest.NewRecorder()
+	c62, _ := gin.CreateTestContext(rec62)
+	c62.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body62))
+	c62.Request.Header.Set("Content-Type", "application/json")
+	_, err := (&OpenAIGatewayService{}).ForwardAsChatCompletionsDispatched(context.Background(), c62, account, body62, "", "")
+	require.ErrorContains(t, err, "requires Responses")
+	require.Equal(t, http.StatusBadRequest, rec62.Code)
+	require.Zero(t, dispatchCalls)
+
+	// gpt-6.3-astra with tools keeps client reasoning_effort="high" and dispatches cleanly.
+	body63 := []byte(`{"model":"gpt-6.3-astra","reasoning_effort":"high","stream":false,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"user","content":"hello"}]}`)
+	rec63 := httptest.NewRecorder()
+	c63, _ := gin.CreateTestContext(rec63)
+	c63.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body63))
+	c63.Request.Header.Set("Content-Type", "application/json")
+	result, err := (&OpenAIGatewayService{}).ForwardAsChatCompletionsDispatched(context.Background(), c63, account, body63, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	// Regression 2026-12-16: the old contract asserted "NewAPI chat dispatch must pin reasoning_effort=none for gpt-6.2-sol tools", which produced 4306 upstream "does not support 'none'" 400s on account 139. The client's medium/high must now pass through unchanged on native Chat; only Responses->Chat fallback pins.
-	require.Equal(t, "high", gjson.GetBytes(capturedBody, "reasoning_effort").String(),
-		"NewAPI chat dispatch must keep client reasoning_effort for gpt-6.2-sol tools")
+	require.Equal(t, 1, dispatchCalls)
+	require.Equal(t, "high", gjson.GetBytes(capturedBody, "reasoning_effort").String())
 	require.Len(t, gjson.GetBytes(capturedBody, "tools").Array(), 1)
 }
 
@@ -273,7 +292,7 @@ func TestDowngradeResponsesReasoningNoneToLow(t *testing.T) {
 // This mirrors the production composition in ForwardAsAnthropicDispatched.
 func TestAnthropicMessagesBridgePinsToolEffortNone(t *testing.T) {
 	t.Parallel()
-	for _, model := range []string{"gpt-5.6-sol", "gpt-6.1-sol", "gpt-6.2-sol"} {
+	for _, model := range []string{"gpt-5.6-sol", "gpt-6-sol", "gpt-6-luna"} {
 		t.Run(model, func(t *testing.T) {
 			// Anthropic request: opus thinking (high) + function tool.
 			req := &apicompat.AnthropicRequest{
@@ -338,22 +357,20 @@ func TestResponsesNoneDowngradeThenGPT63ValidationPasses(t *testing.T) {
 func TestNativeChatVsResponsesFallbackEffortRulesAreSplit(t *testing.T) {
 	t.Parallel()
 	body := []byte(`{"model":"x","reasoning_effort":"medium","tools":[{"type":"function","function":{"name":"lookup"}}],"messages":[{"role":"user","content":"hi"}]}`)
-	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
-		t.Run(model, func(t *testing.T) {
-			native, err := shapeOpenAIChatToolsReasoningEffort(body, model)
-			require.NoError(t, err)
-			require.Equal(t, "medium", gjson.GetBytes(native, "reasoning_effort").String(),
-				"native Chat must not pin none on %s", model)
+	// gpt-5.6-sol keeps client effort on native Chat while Responses/Messages->Chat
+	// fallback pins none.
+	t.Run("gpt-5.6-sol", func(t *testing.T) {
+		native, err := shapeOpenAIChatToolsReasoningEffort(body, "gpt-5.6-sol")
+		require.NoError(t, err)
+		require.Equal(t, "medium", gjson.GetBytes(native, "reasoning_effort").String())
 
-			fallback, err := shapeResponsesToChatToolsReasoningEffort(body, model)
-			require.NoError(t, err)
-			require.Equal(t, "none", gjson.GetBytes(fallback, "reasoning_effort").String(),
-				"Responses->Chat fallback must still pin none on %s", model)
-		})
-	}
-	// gpt-6.3-astra and gpt-6-astra never pin none on either native Chat or
-	// Responses->Chat / Messages->Chat fallback.
-	for _, model := range []string{"gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "gpt-6-astra"} {
+		fallback, err := shapeResponsesToChatToolsReasoningEffort(body, "gpt-5.6-sol")
+		require.NoError(t, err)
+		require.Equal(t, "none", gjson.GetBytes(fallback, "reasoning_effort").String())
+	})
+	// gpt-6.1-sol/terra, gpt-6.2-sol/astra, gpt-6.3-astra and gpt-6-astra never
+	// pin none on either native Chat or Responses->Chat / Messages->Chat fallback.
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "gpt-6-astra"} {
 		for _, shape := range []func([]byte, string) ([]byte, error){
 			shapeOpenAIChatToolsReasoningEffort,
 			shapeResponsesToChatToolsReasoningEffort,
@@ -486,4 +503,95 @@ func TestGPT63ResponsesViaNewAPIBridgeChatToolsPreservesEffort(t *testing.T) {
 		require.ErrorContains(t, err, "does not support reasoning effort")
 		require.Equal(t, http.StatusBadRequest, rec.Code)
 	})
+}
+
+// TestNewAPIBridgeRequiresResponsesForToolCallsFailover reproduces the prod
+// 2026-12-17 account 139 (tokensea, supported_protocols=["chat_completions"])
+// 400s on gpt-6.1-sol and gpt-6.2-sol with function tools across all three
+// NewAPI bridge Chat paths (/v1/responses -> Chat, /v1/messages -> Chat, and
+// /v1/chat/completions). Live upstream probes confirmed those models reject
+// function tools on /v1/chat/completions for every effort value (low..xhigh,
+// omitted, none) and succeed on /v1/responses. Managed gateways must return
+// OpenAIResponsesToolsUnsupportedReason failover without committing HTTP output
+// or dispatching to the incompatible Chat-only bridge account.
+func TestNewAPIBridgeRequiresResponsesForToolCallsFailover(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldDispatch := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldDispatch })
+
+	var dispatchCalls int
+	dispatchNewAPIChatCompletions = func(_ context.Context, _ *gin.Context, _ bridge.ChannelContextInput, _ []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		dispatchCalls++
+		return nil, nil
+	}
+
+	account := &Account{
+		ID:          139,
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeOpenAI,
+		Credentials: map[string]any{"api_key": "sk-newapi", "base_url": "https://agent.tokensea.ai"},
+		Extra:       map[string]any{"supported_protocols": []any{"chat_completions"}},
+		Status:      StatusActive,
+		Schedulable: true,
+	}
+
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"} {
+		for _, managed := range []bool{true, false} {
+			mode := "direct"
+			if managed {
+				mode = "managed_failover"
+			}
+			svc := &OpenAIGatewayService{cfg: &config.Config{}}
+			if managed {
+				svc.accountRepo = &accountRepoStub{}
+			}
+
+			assertResult := func(t *testing.T, rec *httptest.ResponseRecorder, c *gin.Context, err error) {
+				t.Helper()
+				require.Zero(t, dispatchCalls, "incompatible Chat-only bridge must never be called")
+				if managed {
+					var failover *UpstreamFailoverError
+					require.ErrorAs(t, err, &failover)
+					require.Equal(t, OpenAIResponsesToolsUnsupportedReason, failover.Reason)
+					require.True(t, failover.ShouldRetryNextAccount())
+					require.False(t, c.Writer.Written(), "managed failover must not commit HTTP response")
+					require.Empty(t, rec.Body.String())
+				} else {
+					require.ErrorContains(t, err, "requires Responses for tool calls")
+					require.Equal(t, http.StatusBadRequest, rec.Code)
+				}
+			}
+
+			t.Run(model+"/responses_bridge/"+mode, func(t *testing.T) {
+				dispatchCalls = 0
+				body := []byte(`{"model":"` + model + `","stream":false,"reasoning":{"effort":"high"},"input":"hello","tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{}}}]}`)
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
+				_, err := svc.forwardResponsesViaNewAPIBridgeChatCompletionsPrepared(context.Background(), c, account, body)
+				assertResult(t, rec, c, err)
+			})
+
+			t.Run(model+"/messages_bridge/"+mode, func(t *testing.T) {
+				dispatchCalls = 0
+				body := []byte(`{"model":"` + model + `","max_tokens":256,"messages":[{"role":"user","content":"hello"}],"tools":[{"name":"lookup","input_schema":{"type":"object","properties":{}}}]}`)
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+				_, err := svc.ForwardAsAnthropicDispatched(context.Background(), c, account, body, "", "")
+				assertResult(t, rec, c, err)
+			})
+
+			t.Run(model+"/chat_bridge/"+mode, func(t *testing.T) {
+				dispatchCalls = 0
+				body := []byte(`{"model":"` + model + `","reasoning_effort":"high","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`)
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+				_, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
+				assertResult(t, rec, c, err)
+			})
+		}
+	}
 }
