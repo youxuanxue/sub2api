@@ -98,6 +98,7 @@ func newTestTrustReportRouter(repo *fakeTrustReportSettingRepo) *gin.Engine {
 	r.PUT("/api/v1/admin/trust-report/promo", h.AdminPutPromo)
 	r.GET("/api/v1/admin/trust-report/promo/pdf", h.AdminDownloadPromoPDF)
 	r.GET("/api/v1/admin/trust-report/promo/long-image", h.AdminDownloadPromoLongImage)
+	r.GET("/api/v1/admin/trust-report/promo/table-image", h.AdminDownloadPromoTableImage)
 	r.GET("/api/v1/admin/trust-report/promo/moments", h.AdminGetPromoMoments)
 	return r
 }
@@ -355,6 +356,7 @@ func TestTrustReport_PromoBundleUploadAndDownload(t *testing.T) {
 	for _, p := range []string{
 		"/api/v1/admin/trust-report/promo/pdf",
 		"/api/v1/admin/trust-report/promo/long-image",
+		"/api/v1/admin/trust-report/promo/table-image",
 		"/api/v1/admin/trust-report/promo/moments",
 	} {
 		w404 := httptest.NewRecorder()
@@ -371,14 +373,17 @@ func TestTrustReport_PromoBundleUploadAndDownload(t *testing.T) {
 
 	fakePDF := []byte("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n")
 	fakePNG := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("IHDR-demo-image")...)
+	fakeTablePNG := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("IHDR-pure-table-image")...)
 	fakeCard := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("IHDR-moments-card-1")...)
 
 	promoBody := mustMarshalJSON(t, map[string]any{
-		"pdf_filename":        "TokenKey-正式评测报告.pdf",
-		"pdf_b64":             base64.StdEncoding.EncodeToString(fakePDF),
-		"long_image_filename": "TokenKey-微信长图.png",
-		"long_image_b64":      base64.StdEncoding.EncodeToString(fakePNG),
-		"moments_copy":        "把评测标尺拉长到全球最高 83 分，真实代差一目了然。",
+		"pdf_filename":         "TokenKey-正式评测报告.pdf",
+		"pdf_b64":              base64.StdEncoding.EncodeToString(fakePDF),
+		"long_image_filename":  "TokenKey-微信长图.png",
+		"long_image_b64":       base64.StdEncoding.EncodeToString(fakePNG),
+		"table_image_filename": "TokenKey-纯能力大表长图.png",
+		"table_image_b64":      base64.StdEncoding.EncodeToString(fakeTablePNG),
+		"moments_copy":         "把评测标尺拉长到全球最高 83 分，真实代差一目了然。",
 		"moments_cards": []map[string]string{
 			{
 				"filename": "moments_01_leaderboard.png",
@@ -402,6 +407,7 @@ func TestTrustReport_PromoBundleUploadAndDownload(t *testing.T) {
 	require.NotNil(t, env.Data.Promo)
 	require.Equal(t, len(fakePDF), env.Data.Promo.PDFBytes)
 	require.Equal(t, len(fakePNG), env.Data.Promo.LongImageBytes)
+	require.Equal(t, len(fakeTablePNG), env.Data.Promo.TableImageBytes)
 	require.Len(t, env.Data.Promo.MomentsCards, 1)
 
 	// Download PDF binary.
@@ -418,6 +424,14 @@ func TestTrustReport_PromoBundleUploadAndDownload(t *testing.T) {
 	require.Equal(t, http.StatusOK, wPNG.Code)
 	require.Equal(t, "image/png", wPNG.Header().Get("Content-Type"))
 	require.Equal(t, fakePNG, wPNG.Body.Bytes())
+
+	// Download WeChat pure leaderboard table PNG binary.
+	wTbl := httptest.NewRecorder()
+	r.ServeHTTP(wTbl, httptest.NewRequest(http.MethodGet, "/api/v1/admin/trust-report/promo/table-image", nil))
+	require.Equal(t, http.StatusOK, wTbl.Code)
+	require.Equal(t, "image/png", wTbl.Header().Get("Content-Type"))
+	require.Contains(t, wTbl.Header().Get("Content-Disposition"), "attachment; filename=\"tokenkey-wechat-eval-table.png\"")
+	require.Equal(t, fakeTablePNG, wTbl.Body.Bytes())
 
 	// Fetch Moments copy + 3:4 PNG cards JSON.
 	wMom := httptest.NewRecorder()

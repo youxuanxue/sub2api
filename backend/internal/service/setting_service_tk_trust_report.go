@@ -23,6 +23,8 @@ const (
 	SettingKeyTKTrustReportPromoPDF = "tk_trust_report_promo_pdf_b64"
 	// SettingKeyTKTrustReportPromoLongImage stores the base64-encoded WeChat outreach long PNG image.
 	SettingKeyTKTrustReportPromoLongImage = "tk_trust_report_promo_long_b64"
+	// SettingKeyTKTrustReportPromoTableImage stores the base64-encoded pure leaderboard table long PNG image for WeChat reference.
+	SettingKeyTKTrustReportPromoTableImage = "tk_trust_report_promo_table_b64"
 	// SettingKeyTKTrustReportPromoMoments stores JSON containing the Moments copy text + base64 3:4 PNG cards.
 	SettingKeyTKTrustReportPromoMoments = "tk_trust_report_promo_moments_json"
 	// SettingKeyTrustReportPublicEnabled controls whether unauthenticated /trust is publicly visible (default false).
@@ -52,13 +54,15 @@ type TrustReportPromoCardMeta struct {
 
 // TrustReportPromoMeta summarizes the 3 matched promotion deliverables attached to the active trust report.
 type TrustReportPromoMeta struct {
-	UpdatedAt         string                     `json:"updated_at"`
-	PDFFilename       string                     `json:"pdf_filename"`
-	PDFBytes          int                        `json:"pdf_bytes"`
-	LongImageFilename string                     `json:"long_image_filename"`
-	LongImageBytes    int                        `json:"long_image_bytes"`
-	MomentsCopy       string                     `json:"moments_copy"`
-	MomentsCards      []TrustReportPromoCardMeta `json:"moments_cards"`
+	UpdatedAt          string                     `json:"updated_at"`
+	PDFFilename        string                     `json:"pdf_filename"`
+	PDFBytes           int                        `json:"pdf_bytes"`
+	LongImageFilename  string                     `json:"long_image_filename"`
+	LongImageBytes     int                        `json:"long_image_bytes"`
+	TableImageFilename string                     `json:"table_image_filename,omitempty"`
+	TableImageBytes    int                        `json:"table_image_bytes,omitempty"`
+	MomentsCopy        string                     `json:"moments_copy"`
+	MomentsCards       []TrustReportPromoCardMeta `json:"moments_cards"`
 }
 
 // TrustReportPromoCardPayload carries a single Moments 3:4 PNG card (base64-encoded) and title.
@@ -76,13 +80,15 @@ type TrustReportPromoMomentsPayload struct {
 
 // TrustReportPromoSaveInput holds validated binary & text deliverables to persist atomically.
 type TrustReportPromoSaveInput struct {
-	PDFFilename       string
-	PDFBytes          []byte
-	LongImageFilename string
-	LongImageBytes    []byte
-	MomentsCopy       string
-	MomentsCards      []TrustReportPromoCardPayload
-	MomentsCardMetas  []TrustReportPromoCardMeta
+	PDFFilename        string
+	PDFBytes           []byte
+	LongImageFilename  string
+	LongImageBytes     []byte
+	TableImageFilename string
+	TableImageBytes    []byte
+	MomentsCopy        string
+	MomentsCards       []TrustReportPromoCardPayload
+	MomentsCardMetas   []TrustReportPromoCardMeta
 }
 
 // GetTrustReportHTML returns the published trust report HTML verbatim, or "" when not configured.
@@ -193,14 +199,20 @@ func (s *SettingService) SaveTrustReportPromo(ctx context.Context, in TrustRepor
 	if longFilename == "" {
 		longFilename = "TokenKey-五维模型评测-微信客户触达长图.png"
 	}
+	tableFilename := strings.TrimSpace(in.TableImageFilename)
+	if len(in.TableImageBytes) > 0 && tableFilename == "" {
+		tableFilename = "TokenKey-V4模型纯能力大表-微信参考长图.png"
+	}
 	meta := &TrustReportPromoMeta{
-		UpdatedAt:         time.Now().UTC().Format(time.RFC3339),
-		PDFFilename:       pdfFilename,
-		PDFBytes:          len(in.PDFBytes),
-		LongImageFilename: longFilename,
-		LongImageBytes:    len(in.LongImageBytes),
-		MomentsCopy:       strings.TrimSpace(in.MomentsCopy),
-		MomentsCards:      in.MomentsCardMetas,
+		UpdatedAt:          time.Now().UTC().Format(time.RFC3339),
+		PDFFilename:        pdfFilename,
+		PDFBytes:           len(in.PDFBytes),
+		LongImageFilename:  longFilename,
+		LongImageBytes:     len(in.LongImageBytes),
+		TableImageFilename: tableFilename,
+		TableImageBytes:    len(in.TableImageBytes),
+		MomentsCopy:        strings.TrimSpace(in.MomentsCopy),
+		MomentsCards:       in.MomentsCardMetas,
 	}
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {
@@ -214,12 +226,16 @@ func (s *SettingService) SaveTrustReportPromo(ctx context.Context, in TrustRepor
 	if err != nil {
 		return nil, err
 	}
-	if err := s.settingRepo.SetMultiple(ctx, map[string]string{
+	updates := map[string]string{
 		SettingKeyTKTrustReportPromoMeta:      string(metaJSON),
 		SettingKeyTKTrustReportPromoPDF:       base64.StdEncoding.EncodeToString(in.PDFBytes),
 		SettingKeyTKTrustReportPromoLongImage: base64.StdEncoding.EncodeToString(in.LongImageBytes),
 		SettingKeyTKTrustReportPromoMoments:   string(momentsJSON),
-	}); err != nil {
+	}
+	if len(in.TableImageBytes) > 0 {
+		updates[SettingKeyTKTrustReportPromoTableImage] = base64.StdEncoding.EncodeToString(in.TableImageBytes)
+	}
+	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
 		return nil, err
 	}
 	return meta, nil
@@ -280,6 +296,36 @@ func (s *SettingService) GetTrustReportPromoLongImage(ctx context.Context) ([]by
 		var meta TrustReportPromoMeta
 		if json.Unmarshal([]byte(rawMeta), &meta) == nil && strings.TrimSpace(meta.LongImageFilename) != "" {
 			filename = strings.TrimSpace(meta.LongImageFilename)
+		}
+	}
+	return data, filename, nil
+}
+
+// GetTrustReportPromoTableImage loads and decodes the stored pure leaderboard table long PNG image.
+func (s *SettingService) GetTrustReportPromoTableImage(ctx context.Context) ([]byte, string, error) {
+	if s == nil || s.settingRepo == nil {
+		return nil, "", nil
+	}
+	vals, err := s.settingRepo.GetMultiple(ctx, []string{
+		SettingKeyTKTrustReportPromoMeta,
+		SettingKeyTKTrustReportPromoTableImage,
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	b64 := strings.TrimSpace(vals[SettingKeyTKTrustReportPromoTableImage])
+	if b64 == "" {
+		return nil, "", nil
+	}
+	data, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return nil, "", err
+	}
+	filename := "TokenKey-V4模型纯能力大表-微信参考长图.png"
+	if rawMeta := strings.TrimSpace(vals[SettingKeyTKTrustReportPromoMeta]); rawMeta != "" {
+		var meta TrustReportPromoMeta
+		if json.Unmarshal([]byte(rawMeta), &meta) == nil && strings.TrimSpace(meta.TableImageFilename) != "" {
+			filename = strings.TrimSpace(meta.TableImageFilename)
 		}
 	}
 	return data, filename, nil

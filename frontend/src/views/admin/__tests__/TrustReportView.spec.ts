@@ -300,6 +300,8 @@ describe('Admin TrustReportView', () => {
               pdf_bytes: 1024,
               long_image_filename: 'TokenKey-微信长图.png',
               long_image_bytes: 2048,
+              table_image_filename: 'TokenKey-纯能力大表.png',
+              table_image_bytes: 1536,
               moments_copy: '朋友圈推广测试文案 83.0%',
               moments_cards: [{ filename: 'moments_01.png', title: '图1 · 总榜', bytes: 512 }],
             },
@@ -311,6 +313,9 @@ describe('Admin TrustReportView', () => {
       }
       if (url === '/admin/trust-report/promo/long-image') {
         return Promise.resolve({ data: new Blob(['PNG'], { type: 'image/png' }) })
+      }
+      if (url === '/admin/trust-report/promo/table-image') {
+        return Promise.resolve({ data: new Blob(['PNG-TABLE'], { type: 'image/png' }) })
       }
       if (url === '/admin/trust-report/promo/moments') {
         return Promise.resolve({
@@ -347,6 +352,7 @@ describe('Admin TrustReportView', () => {
 
       expect(wrapper.find('[data-testid="trust-report-export-pdf"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="trust-report-export-long-image"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="trust-report-export-table-image"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="trust-report-open-moments"]').exists()).toBe(true)
 
       await wrapper.get('[data-testid="trust-report-export-pdf"]').trigger('click')
@@ -364,6 +370,14 @@ describe('Admin TrustReportView', () => {
       })
       expect(createObjectUrlMock).toHaveBeenCalledTimes(2)
       expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.exportLongSuccess')
+
+      await wrapper.get('[data-testid="trust-report-export-table-image"]').trigger('click')
+      await flushPromises()
+      expect(hoisted.apiGetMock).toHaveBeenCalledWith('/admin/trust-report/promo/table-image', {
+        responseType: 'blob',
+      })
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(3)
+      expect(hoisted.showSuccessMock).toHaveBeenCalledWith('trustReport.exportTableSuccess')
 
       await wrapper.get('[data-testid="trust-report-open-moments"]').trigger('click')
       await flushPromises()

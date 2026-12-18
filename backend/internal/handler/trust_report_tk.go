@@ -63,6 +63,7 @@ type TrustReportPromoStore interface {
 	SaveTrustReportPromo(ctx context.Context, in service.TrustReportPromoSaveInput) (*service.TrustReportPromoMeta, error)
 	GetTrustReportPromoPDF(ctx context.Context) (data []byte, filename string, err error)
 	GetTrustReportPromoLongImage(ctx context.Context) (data []byte, filename string, err error)
+	GetTrustReportPromoTableImage(ctx context.Context) (data []byte, filename string, err error)
 	GetTrustReportPromoMoments(ctx context.Context) (*service.TrustReportPromoMomentsPayload, error)
 }
 
@@ -95,12 +96,14 @@ type trustReportPutRequest struct {
 }
 
 type trustReportPromoPutRequest struct {
-	PDFFilename       string                                `json:"pdf_filename"`
-	PDFBase64         string                                `json:"pdf_b64"`
-	LongImageFilename string                                `json:"long_image_filename"`
-	LongImageBase64   string                                `json:"long_image_b64"`
-	MomentsCopy       string                                `json:"moments_copy"`
-	MomentsCards      []service.TrustReportPromoCardPayload `json:"moments_cards"`
+	PDFFilename        string                                `json:"pdf_filename"`
+	PDFBase64          string                                `json:"pdf_b64"`
+	LongImageFilename  string                                `json:"long_image_filename"`
+	LongImageBase64    string                                `json:"long_image_b64"`
+	TableImageFilename string                                `json:"table_image_filename,omitempty"`
+	TableImageBase64   string                                `json:"table_image_b64,omitempty"`
+	MomentsCopy        string                                `json:"moments_copy"`
+	MomentsCards       []service.TrustReportPromoCardPayload `json:"moments_cards"`
 }
 
 func writeTrustReportHTML(c *gin.Context, status int, html string) {
@@ -285,6 +288,20 @@ func (h *TrustReportHandler) AdminPutPromo(c *gin.Context) {
 		return
 	}
 
+	var tableBytes []byte
+	if trimmedTable := strings.TrimSpace(req.TableImageBase64); trimmedTable != "" {
+		var tErr error
+		tableBytes, tErr = base64.StdEncoding.DecodeString(trimmedTable)
+		if tErr != nil || len(tableBytes) < 8 || !bytes.HasPrefix(tableBytes, pngMagicHeader) {
+			response.BadRequest(c, "table_image_b64 must be a valid base64-encoded PNG image")
+			return
+		}
+		if len(tableBytes) > service.MaxTrustReportPromoAssetBytes {
+			response.BadRequest(c, "WeChat table long image exceeds maximum size of 12 MiB")
+			return
+		}
+	}
+
 	momentsCopy := strings.TrimSpace(req.MomentsCopy)
 	if momentsCopy == "" {
 		response.BadRequest(c, "moments_copy must not be empty")
@@ -329,13 +346,15 @@ func (h *TrustReportHandler) AdminPutPromo(c *gin.Context) {
 	}
 
 	meta, err := ps.SaveTrustReportPromo(c.Request.Context(), service.TrustReportPromoSaveInput{
-		PDFFilename:       req.PDFFilename,
-		PDFBytes:          pdfBytes,
-		LongImageFilename: req.LongImageFilename,
-		LongImageBytes:    longBytes,
-		MomentsCopy:       momentsCopy,
-		MomentsCards:      cleanCards,
-		MomentsCardMetas:  cardMetas,
+		PDFFilename:        req.PDFFilename,
+		PDFBytes:           pdfBytes,
+		LongImageFilename:  req.LongImageFilename,
+		LongImageBytes:     longBytes,
+		TableImageFilename: req.TableImageFilename,
+		TableImageBytes:    tableBytes,
+		MomentsCopy:        momentsCopy,
+		MomentsCards:       cleanCards,
+		MomentsCardMetas:   cardMetas,
 	})
 	if err != nil {
 		response.InternalError(c, "Failed to save promotion bundle")
@@ -391,6 +410,27 @@ func (h *TrustReportHandler) AdminDownloadPromoLongImage(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Content-Disposition", formatAttachmentDisposition("tokenkey-wechat-eval-long.png", filename))
+	c.Data(http.StatusOK, "image/png", data)
+}
+
+// AdminDownloadPromoTableImage handles GET /api/v1/admin/trust-report/promo/table-image.
+func (h *TrustReportHandler) AdminDownloadPromoTableImage(c *gin.Context) {
+	ps := h.promoStore()
+	if ps == nil {
+		response.NotFound(c, "WeChat table long image has not been uploaded yet")
+		return
+	}
+	data, filename, err := ps.GetTrustReportPromoTableImage(c.Request.Context())
+	if err != nil {
+		response.InternalError(c, "Failed to load WeChat table long image")
+		return
+	}
+	if len(data) == 0 {
+		response.NotFound(c, "WeChat table long image has not been uploaded yet")
+		return
+	}
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Content-Disposition", formatAttachmentDisposition("tokenkey-wechat-eval-table.png", filename))
 	c.Data(http.StatusOK, "image/png", data)
 }
 

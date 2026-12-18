@@ -18,5 +18,6 @@ func registerTKTrustReportAdminRoutes(admin *gin.RouterGroup, settingService *se
 	admin.PUT("/trust-report/promo", h.AdminPutPromo)
 	admin.GET("/trust-report/promo/pdf", h.AdminDownloadPromoPDF)
 	admin.GET("/trust-report/promo/long-image", h.AdminDownloadPromoLongImage)
+	admin.GET("/trust-report/promo/table-image", h.AdminDownloadPromoTableImage)
 	admin.GET("/trust-report/promo/moments", h.AdminGetPromoMoments)
 }
