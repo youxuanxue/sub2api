@@ -87,7 +87,7 @@
 #        re-derives the policy into a second source of truth; a `#fragment` link
 #        silently rots when the target heading is reworded. Driven by
 #        `scripts/checks/approved-docs-index.py` (status vocabulary stays with
-#        `dev-rules/scripts/check_approved_docs.py`, which does not check membership).
+#        `.cc-switch/governance/scripts/check_approved_docs.py`, which does not check membership).
 #   gh CLI repository context    — a workflow job that calls repo-scoped `gh`
 #        subcommands without actions/checkout must pass GH_REPO, or gh fails at
 #        runtime with "fatal: not a git repository". Driven by

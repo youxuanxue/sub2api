@@ -50,7 +50,7 @@ jobs:
     steps:
       # fetch-depth: 0 so PR base..head plumbing resolves. submodules: recursive
       # because the no-web-impact gate lives in the dev-rules submodule
-      # (dev-rules/scripts/check_web_surface_alignment.py).
+      # (scripts/checks/check_web_surface_alignment.py).
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0

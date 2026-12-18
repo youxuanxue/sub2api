@@ -153,7 +153,7 @@ def resolves(captured: str, token: str, file_path: Path) -> bool:
          build-context prefixes like sub2api/scripts/... where the file
          actually lives at scripts/...
       2. The full token as a repo-rooted path. Handles submodule-nested
-         refs like dev-rules/scripts/check_approved_docs.py.
+         refs like .cc-switch/governance/scripts/check_approved_docs.py.
       3. The full token resolved relative to the scanning file's directory.
          Handles ../scripts/... invocations like the one in
          frontend/package.json.

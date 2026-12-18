@@ -1,6 +1,6 @@
 <!-- dev-rules:codex BEGIN — generated, do not edit by hand -->
 
-本节由 `dev-rules/sync.sh` 经 `dev-rules/scripts/gen_codex_agents.py` 确定性生成；请勿手工编辑标记之间的内容（手写说明放到标记之外）。
+本节由 CC Switch 治理托管；请勿手工编辑标记之间的内容（手写说明放到标记之外）。
 
 ## 工作宪法（单一事实来源）
 - 会话级硬纪律与身份：见 [`dev-rules/global/CLAUDE.md`](dev-rules/global/CLAUDE.md)。Codex 与 Claude Code、Cursor 共用同一份宪法。

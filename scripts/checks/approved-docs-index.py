@@ -8,7 +8,7 @@ check"):
      to find the owning contract for a topic. A doc that exists but is not linked
      from the index is effectively invisible: the next agent re-derives the policy
      from code or from skill prose, which is how a second source of truth gets
-     born. `dev-rules/scripts/check_approved_docs.py` validates the status
+     born. `.cc-switch/governance/scripts/check_approved_docs.py` validates the status
      vocabulary but not membership, so five approved docs had drifted out of the
      index before this gate existed.
 
