@@ -609,3 +609,167 @@ func TestResponsesBridgeChatFallbackPinsToolEffortNone(t *testing.T) {
 		})
 	}
 }
+
+func TestStripUnsupportedChatReasoningSampling(t *testing.T) {
+	nestedTools := `[{"type":"function","function":{"name":"set_temp","parameters":{"type":"object","properties":{"temperature":{"type":"number"}}}}}]`
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantKeep bool
+	}{
+		{
+			name: "gpt-6-luna temperature 0 stripped",
+			body: `{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}],"temperature":0,"top_p":0.9,"max_tokens":64}`,
+		},
+		{
+			name: "gpt-6-luna temperature 0.1 even with effort none stripped",
+			body: `{"model":"gpt-6-luna","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}],"temperature":0.1,"tools":` + nestedTools + `}`,
+		},
+		{
+			name: "openai/GPT_6_LUNA prefixed variant stripped",
+			body: `{"model":"openai/GPT_6_LUNA","messages":[{"role":"user","content":"hi"}],"temperature":1,"top_p":0.8}`,
+		},
+		{
+			name: "gpt-6-sol without effort stripped",
+			body: `{"model":"gpt-6-sol","messages":[{"role":"user","content":"hi"}],"temperature":0.7,"top_p":0.9}`,
+		},
+		{
+			name:     "gpt-6-sol with effort none keeps sampling",
+			body:     `{"model":"gpt-6-sol","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}],"temperature":0.7,"top_p":0.9}`,
+			wantKeep: true,
+		},
+		{
+			name: "gpt-5-mini and o3-mini stripped",
+			body: `{"model":"o3-mini","messages":[{"role":"user","content":"hi"}],"temperature":0.2}`,
+		},
+		{
+			name:     "gpt-5-chat-latest keeps sampling",
+			body:     `{"model":"gpt-5-chat-latest","messages":[{"role":"user","content":"hi"}],"temperature":0.2,"top_p":0.9}`,
+			wantKeep: true,
+		},
+		{
+			name:     "gpt-4o and glm-5.3 keep sampling",
+			body:     `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"temperature":0.2,"top_p":0.9}`,
+			wantKeep: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(tc.body)
+			original := bytes.Clone(raw)
+			got := stripUnsupportedChatReasoningSampling(raw)
+			require.Equal(t, original, raw, "input body must stay untouched")
+			if tc.wantKeep {
+				require.True(t, gjson.GetBytes(got, "temperature").Exists())
+			} else {
+				require.False(t, gjson.GetBytes(got, "temperature").Exists(), string(got))
+				require.False(t, gjson.GetBytes(got, "top_p").Exists(), string(got))
+				if strings.Contains(tc.body, "set_temp") {
+					require.True(t, gjson.GetBytes(got, "tools.0.function.parameters.properties.temperature").Exists())
+				}
+			}
+		})
+	}
+}
+
+func TestForwardAsChatCompletionsDispatched_StripsGPT6LunaTemperature(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldDispatch := dispatchNewAPIChatCompletions
+	t.Cleanup(func() { dispatchNewAPIChatCompletions = oldDispatch })
+
+	var capturedBody []byte
+	dispatchNewAPIChatCompletions = func(_ context.Context, c *gin.Context, _ bridge.ChannelContextInput, body []byte) (*bridge.DispatchOutcome, *newapitypes.NewAPIError) {
+		capturedBody = bytes.Clone(body)
+		c.Writer.Header().Set("Content-Type", "application/json")
+		c.Writer.WriteHeader(http.StatusOK)
+		_, _ = c.Writer.Write([]byte(`{"id":"chatcmpl_luna","object":"chat.completion","model":"gpt-6-luna","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14}}`))
+		return &bridge.DispatchOutcome{
+			Usage:         &newapidto.Usage{PromptTokens: 10, CompletionTokens: 4, TotalTokens: 14},
+			Model:         "gpt-6-luna",
+			UpstreamModel: "gpt-6-luna",
+			Stream:        false,
+		}, nil
+	}
+
+	account := &Account{
+		ID:          139,
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeOpenAI,
+		Credentials: map[string]any{"api_key": "sk-newapi", "base_url": "https://agent.tokensea.ai/v1"},
+		Extra:       map[string]any{"supported_protocols": []any{"chat_completions"}},
+		Status:      StatusActive,
+		Schedulable: true,
+	}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+
+	t.Run("plain chat with temperature 0 and max_tokens", func(t *testing.T) {
+		capturedBody = nil
+		body := []byte(`{"model":"gpt-6-luna","stream":false,"temperature":0,"top_p":0.9,"max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		result, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.False(t, gjson.GetBytes(capturedBody, "temperature").Exists())
+		require.False(t, gjson.GetBytes(capturedBody, "top_p").Exists())
+		require.EqualValues(t, 64, gjson.GetBytes(capturedBody, "max_completion_tokens").Int())
+		require.False(t, gjson.GetBytes(capturedBody, "max_tokens").Exists())
+	})
+
+	t.Run("chat with tools and temperature 0.1 pins none and strips sampling", func(t *testing.T) {
+		capturedBody = nil
+		body := []byte(`{"model":"gpt-6-luna","stream":false,"temperature":0.1,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"user","content":"hi"}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/chat/completions", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		result, err := svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, body, "", "")
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.Equal(t, "none", gjson.GetBytes(capturedBody, "reasoning_effort").String())
+		require.False(t, gjson.GetBytes(capturedBody, "temperature").Exists())
+	})
+}
+
+func TestForwardAsAnthropicDispatched_StripsGPT6LunaTemperature(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	var capturedBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var err error
+		capturedBody, err = io.ReadAll(r.Body)
+		require.NoError(t, err)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("data: {\"id\":\"chatcmpl_1\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-6-luna\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\ndata: [DONE]\n\n"))
+	}))
+	t.Cleanup(srv.Close)
+
+	account := &Account{
+		ID:          139,
+		Platform:    PlatformNewAPI,
+		Type:        AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeOpenAI,
+		Credentials: map[string]any{"api_key": "sk-newapi", "base_url": srv.URL},
+		Extra:       map[string]any{"supported_protocols": []any{"chat_completions"}},
+		Status:      StatusActive,
+		Schedulable: true,
+	}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+	body := []byte(`{"model":"gpt-6-luna","max_tokens":64,"temperature":0.2,"stream":false,"messages":[{"role":"user","content":"hi"}]}`)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	result, err := svc.ForwardAsAnthropicDispatched(context.Background(), c, account, body, "", "")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.NotEmpty(t, capturedBody)
+	require.False(t, gjson.GetBytes(capturedBody, "temperature").Exists())
+}

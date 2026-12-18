@@ -36,9 +36,11 @@ func normalizeChatProviderRequest(account *Account, targetURL string, body []byt
 	if err != nil {
 		return nil, err
 	}
-	// OpenAI reasoning Chat models reject max_tokens. Remap before Plan
-	// coalesce so Ali/Volc destinations that still want max_tokens can map back.
+	// OpenAI reasoning Chat models reject max_tokens and non-default
+	// temperature/top_p. Remap/strip before Plan coalesce so Ali/Volc
+	// destinations that keep their own sampling contracts are unaffected.
 	body = preferChatMaxCompletionTokens(body)
+	body = stripUnsupportedChatReasoningSampling(body)
 	if account == nil || account.Type != AccountTypeAPIKey {
 		return body, nil
 	}
@@ -92,6 +94,70 @@ func preferChatMaxCompletionTokens(body []byte) []byte {
 		return body
 	}
 	return next
+}
+
+// stripUnsupportedChatReasoningSampling omits top-level sampling fields
+// (temperature, top_p) on OpenAI reasoning Chat Completions models that only
+// accept default sampling (prod 2026-12-18: gpt-6-luna 400s on #139 TokenSea
+// "Unsupported value: 'temperature' does not support 0/0.1 with this model").
+//
+// Non-reasoning chat snapshots (e.g. gpt-5-chat-latest) and GPT-6 Sol / 5.1
+// with explicit reasoning_effort="none" retain sampling fields; GPT-6 Luna
+// (gpt-5-mini) always rejects non-default temperature even when effort is none.
+func stripUnsupportedChatReasoningSampling(body []byte) []byte {
+	if len(body) == 0 || !gjson.ValidBytes(body) {
+		return body
+	}
+	model := gjson.GetBytes(body, "model").String()
+	if !openai.RequiresChatMaxCompletionTokens(model) {
+		return body
+	}
+	canonical := canonicalChatSamplingModel(model)
+	if chatReasoningSamplingExempt(canonical, body) {
+		return body
+	}
+	out := body
+	for _, field := range []string{"temperature", "top_p"} {
+		if !gjson.GetBytes(out, field).Exists() {
+			continue
+		}
+		next, err := sjson.DeleteBytes(out, field)
+		if err != nil {
+			return body
+		}
+		out = next
+	}
+	return out
+}
+
+func canonicalChatSamplingModel(model string) string {
+	if canonical := openai.CanonicalizeOpenAIModelAliasSpelling(model); canonical != "" {
+		return canonical
+	}
+	canonical := strings.ToLower(strings.TrimSpace(model))
+	if slash := strings.LastIndexByte(canonical, '/'); slash >= 0 {
+		canonical = strings.TrimSpace(canonical[slash+1:])
+	}
+	return strings.ReplaceAll(canonical, "_", "-")
+}
+
+func chatReasoningSamplingExempt(canonical string, body []byte) bool {
+	if strings.Contains(canonical, "-chat") {
+		return true
+	}
+	// GPT-6 Sol (gpt-5.1) unlocks sampling parameters when reasoning effort is
+	// explicitly disabled ("none"). GPT-6 Luna (gpt-5-mini) never does.
+	if canonical == "gpt-6-sol-none" {
+		return true
+	}
+	if strings.HasPrefix(canonical, "gpt-6-sol") || canonical == "gpt-5.1" {
+		effort := strings.TrimSpace(gjson.GetBytes(body, "reasoning_effort").String())
+		if effort == "" {
+			effort = strings.TrimSpace(gjson.GetBytes(body, "reasoning.effort").String())
+		}
+		return strings.EqualFold(effort, "none")
+	}
+	return false
 }
 
 // coalescePlanChatTokenLimit collapses OpenAI-style dual output limits that
@@ -178,10 +244,11 @@ func clampJSONIntFieldMax(body []byte, path string, max int64) []byte {
 
 func normalizeBridgeChatProviderRequest(account *Account, in bridge.ChannelContextInput, body []byte) ([]byte, error) {
 	// TokenSea/OpenAI-compatible NewAPI Chat also needs the reasoning-model
-	// max_tokens remap; Plan destinations continue through the full normalizer.
+	// max_tokens remap and sampling strip; Plan destinations continue through
+	// the full normalizer.
 	if !newapiintegration.IsAliTokenPlanBaseURL(newapiconstant.ChannelTypeAli, in.BaseURL) &&
 		!newapiintegration.IsVolcEngineAgentPlanBaseURL(newapiconstant.ChannelTypeVolcEngine, in.BaseURL) {
-		return preferChatMaxCompletionTokens(body), nil
+		return stripUnsupportedChatReasoningSampling(preferChatMaxCompletionTokens(body)), nil
 	}
 	endpoint, err := bridge.ResolveTextEndpoint(in, newapitypes.RelayFormatOpenAI, gjson.GetBytes(body, "model").String())
 	if err != nil {
