@@ -126,8 +126,7 @@ git -C "$REPO_ROOT" fetch origin main --tags --quiet || { echo "[release-bump-an
 # the commit-ish / pathspec as an unknown pathspec (git 2.52: "pathspec
 # '--quiet' did not match any file"), which aborted the first live release run.
 git -C "$REPO_ROOT" worktree add --quiet --detach "$WT_DIR" origin/main
-# preflight (pre-commit hook) delegates generic checks to the dev-rules submodule.
-git -C "$WT_DIR" submodule update --quiet --init dev-rules
+# preflight delegates generic checks to .cc-switch/governance/templates/preflight.sh (committed in-repo).
 
 if [ "$ACTION" = "bump-and-tag" ]; then
   # Monotonic belt: the bump commit is pushed to origin/main BEFORE the tag

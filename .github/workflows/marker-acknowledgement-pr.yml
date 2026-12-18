@@ -55,7 +55,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-          submodules: recursive
 
       - name: upstream-override marker (PR body)
         env:
@@ -100,9 +99,9 @@ jobs:
           # contract alignment evidence OR carry a 'no-web-impact' token in the
           # PR description. The script lives in the dev-rules submodule.
           BASE_SHA='${{ github.event.pull_request.base.sha }}'
-          GATE=dev-rules/scripts/check_web_surface_alignment.py
+          GATE=scripts/checks/check_web_surface_alignment.py
           if [ ! -f "$GATE" ]; then
-            echo "::error::$GATE missing (dev-rules submodule not checked out?)."
+            echo "::error::$GATE missing."
             exit 1
           fi
           if ! python3 "$GATE" --base "$BASE_SHA" --pr-body "$PR_BODY"; then
