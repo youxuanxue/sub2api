@@ -87,7 +87,7 @@
 #        re-derives the policy into a second source of truth; a `#fragment` link
 #        silently rots when the target heading is reworded. Driven by
 #        `scripts/checks/approved-docs-index.py` (status vocabulary stays with
-#        `dev-rules/scripts/check_approved_docs.py`, which does not check membership).
+#        `.cc-switch/governance/scripts/check_approved_docs.py`, which does not check membership).
 #   gh CLI repository context    — a workflow job that calls repo-scoped `gh`
 #        subcommands without actions/checkout must pass GH_REPO, or gh fails at
 #        runtime with "fatal: not a git repository". Driven by
@@ -331,10 +331,9 @@ _archive_rehearsal_spawn_if_needed() {
     fi
 }
 
-# ---- Sections 1-8: delegate to dev-rules template ----------------------------
-if [ ! -x ./dev-rules/templates/preflight.sh ]; then
-    echo "FAIL: dev-rules submodule not initialized."
-    echo "      Run: git submodule update --init --recursive"
+# ---- Sections 1-8: delegate to CC Switch governance template -----------------
+if [ ! -x ./.cc-switch/governance/templates/preflight.sh ]; then
+    echo "FAIL: .cc-switch/governance/templates/preflight.sh missing."
     exit 1
 fi
 
@@ -465,20 +464,9 @@ if [ "${GITHUB_ACTIONS:-}" != "true" ] && _preflight_selected "bg:lint_changed";
     export PREFLIGHT_LINT_DEFERRED=1
     _bg_spawn lint_changed make -C backend lint-changed
 fi
-# Compatibility shims until the dev-rules template carries the project-needed
-# deleted-ref base and scans colocated Python tests outside tests/ directories.
-_dev_preflight_template="./dev-rules/templates/preflight.sh"
-if ! grep -q 'check_deleted_file_refs.py --base' "$_dev_preflight_template" 2>/dev/null || \
-   ! grep -q 'check_existence_only_tests.py --glob' "$_dev_preflight_template" 2>/dev/null; then
-    _dev_preflight_template="$(mktemp "${TMPDIR:-/tmp}/preflight-dev-rules.XXXXXX")"
-    sed \
-        -e 's|check_deleted_file_refs\.py >|check_deleted_file_refs.py --base "${PREFLIGHT_BASE:-origin/main}" >|' \
-        -e 's|"$PYTHON_BIN" dev-rules/scripts/check_existence_only_tests\.py >|"$PYTHON_BIN" -W ignore::SyntaxWarning dev-rules/scripts/check_existence_only_tests.py --glob "test_*.py" --glob "*_test.py" --glob "**/test_*.py" --glob "**/*_test.py" >|' \
-        ./dev-rules/templates/preflight.sh > "$_dev_preflight_template"
-    chmod +x "$_dev_preflight_template"
-fi
+_dev_preflight_template="./.cc-switch/governance/templates/preflight.sh"
 _template_started=$SECONDS
-PREFLIGHT_BASE="$template_base" PREFLIGHT_REPO_ROOT="$REPO_ROOT" "$_dev_preflight_template" "$_template_arg" >"$_preflight_bg_dir/generic.log" 2>&1
+PYTHONDONTWRITEBYTECODE=1 PREFLIGHT_BASE="$template_base" PREFLIGHT_REPO_ROOT="$REPO_ROOT" "$_dev_preflight_template" >"$_preflight_bg_dir/generic.log" 2>&1
 dev_status=$?
 if [ "$dev_status" -ne 0 ]; then cat "$_preflight_bg_dir/generic.log"; fi
 echo "preflight: shared rules status=$dev_status ($((SECONDS - _template_started))s)"

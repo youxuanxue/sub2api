@@ -15,7 +15,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 2>/dev/null || command -v python 2>/dev/null || echo python3)}"
-CHECK_SCRIPT="dev-rules/scripts/check_web_surface_alignment.py"
+CHECK_SCRIPT="scripts/checks/check_web_surface_alignment.py"
 
 if [ ! -f "$CHECK_SCRIPT" ]; then
     exit 0

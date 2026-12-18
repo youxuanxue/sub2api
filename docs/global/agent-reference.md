@@ -91,7 +91,7 @@ OAuth 和供应账号在 prod 本机调度。现网身份与发布入口见 [运
 - 非 trivial PR 出口先跑 `bash scripts/upstream/check-drift.sh`；若落后，先合 upstream 或明确记录本 PR 先发原因。
 - 上游删除、merge audit、merge button 与 override marker 由 [上游纪律](upstream-merge-discipline.md) 和 preflight 守卫；失败修复后重跑，不复制脚本判定表。
 - 根 README/通用 compose 保持 upstream 对齐；TokenKey Stage0/hcloud/smoke/image/domain/operator 操作归 `deploy/*` 或对应 skill。仅真实 build/release 契约需要时改根文件，优先短指针。
-- 改 dev-rules 时先 push 子模块，再提交父仓库指针与生成产物。
+- 治理规则由 CC Switch 托管在 `.cc-switch/governance/` 与 `.cursor/rules/`，随本仓库一起提交。
 - 修 upstream/claude-code issue 时，更新 `ops/issue-watchdog/upstream.json` 或 `anthropic.json` 的判断/证据和行为回归测试，不编辑生成 triage/fixes。commit 声明 `Upstream-Fixes: Wei-Shaw/sub2api#NNNN` 或 `Anthropic-Fixes: anthropics/claude-code#NNNN`；preflight 校验 ledger 与 `fixed_if_all_present` anchors。
 
 ## Issue watchdog

@@ -101,7 +101,7 @@ if [ -z "$PR_NUM" ]; then
   echo "[release-bump-via-pr] creating worktree: $WT_DIR"
   git -C "$REPO_ROOT" fetch origin main --tags --quiet
   git -C "$REPO_ROOT" worktree add --quiet --detach "$WT_DIR" origin/main
-  git -C "$WT_DIR" submodule update --quiet --init dev-rules
+  # Governance templates live in-repo under .cc-switch/governance/.
 
   WT_VERSION="$(tr -d '[:space:]' < "$WT_DIR/backend/cmd/server/VERSION")"
   if [ "$WT_VERSION" = "$NEXT_VERSION" ] \

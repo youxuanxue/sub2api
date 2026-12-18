@@ -35,7 +35,7 @@ and do not restore the retired document or edit the migration to rewrite it.
 This applies to the legacy references in `tk_006_add_qa_records_synth_fields.sql`
 and `tk_054_qwen_glm_dashscope_model_mapping.sql`.
 
-Status vocabulary is enforced by `dev-rules/scripts/check_approved_docs.py`:
+Status vocabulary is enforced by `.cc-switch/governance/scripts/check_approved_docs.py`:
 `draft`, `pending`, `approved`, `shipped`, `archived`.
 
 ## 模型交付阅读顺序（最高优先）
