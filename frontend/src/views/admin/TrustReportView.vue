@@ -105,7 +105,7 @@
             </a>
           </div>
 
-          <!-- Row 2: Three Matched Promotion Deliverables + Refresh Preview -->
+          <!-- Row 2: Matched Promotion Deliverables + Refresh Preview -->
           <div class="flex flex-wrap items-center gap-2">
             <button
               v-if="configured"
@@ -147,6 +147,27 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
               {{ downloadingLongImage ? t('trustReport.exportingWechatLong') : t('trustReport.exportWechatLong') }}
+            </button>
+
+            <button
+              v-if="configured"
+              type="button"
+              data-testid="trust-report-export-table-image"
+              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-sky-200 bg-sky-50/80 text-sky-800 hover:bg-sky-100/80 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+              :disabled="downloadingTableImage"
+              @click="handleDownloadWechatTable"
+            >
+              <svg
+                class="h-4 w-4 text-sky-600 dark:text-sky-400"
+                :class="{ 'animate-pulse': downloadingTableImage }"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5" />
+              </svg>
+              {{ downloadingTableImage ? t('trustReport.exportingWechatTable') : t('trustReport.exportWechatTable') }}
             </button>
 
             <button
@@ -360,6 +381,8 @@ interface TrustReportPromoMeta {
   pdf_bytes: number
   long_image_filename: string
   long_image_bytes: number
+  table_image_filename?: string
+  table_image_bytes?: number
   moments_copy: string
   moments_cards: Array<{
     filename: string
@@ -408,6 +431,7 @@ const promoMeta = ref<TrustReportPromoMeta | null>(null)
 
 const downloadingPdf = ref(false)
 const downloadingLongImage = ref(false)
+const downloadingTableImage = ref(false)
 const momentsModalOpen = ref(false)
 const loadingMoments = ref(false)
 const momentsData = ref<TrustReportPromoMomentsPayload | null>(null)
@@ -517,6 +541,24 @@ async function handleDownloadWechatLong() {
     appStore.showError(extractApiErrorMessage(err, t('trustReport.exportLongFailed')))
   } finally {
     downloadingLongImage.value = false
+  }
+}
+
+async function handleDownloadWechatTable() {
+  if (downloadingTableImage.value) return
+  downloadingTableImage.value = true
+  try {
+    const { data } = await apiClient.get<Blob>('/admin/trust-report/promo/table-image', {
+      responseType: 'blob',
+    })
+    const filename =
+      promoMeta.value?.table_image_filename || 'TokenKey-V4模型纯能力大表-微信参考长图.png'
+    triggerBlobDownload(data, filename)
+    appStore.showSuccess(t('trustReport.exportTableSuccess'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('trustReport.exportTableFailed')))
+  } finally {
+    downloadingTableImage.value = false
   }
 }
 

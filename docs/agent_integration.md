@@ -483,6 +483,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/admin/trust-report/promo/long-image` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
 - `GET /api/v1/admin/trust-report/promo/moments` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
 - `GET /api/v1/admin/trust-report/promo/pdf` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
+- `GET /api/v1/admin/trust-report/promo/table-image` from `backend/internal/server/routes/admin_tk_trust_report_routes.go`
 - `GET /api/v1/admin/usage` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/usage/billing-history` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/usage/cleanup-tasks` from `backend/internal/server/routes/admin.go`
