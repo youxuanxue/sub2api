@@ -102,6 +102,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropicDispatched(
 	// Pin after Anthropic→Chat conversion; sampling normalize owns Opus 5.5 /
 	// thinking temperature here (policy A), not validateClaude55Request.
 	chatBody = applyNewAPIAnthropicThinkingTemperature(account, chatModel, chatBody)
+	chatBody = stripUnsupportedChatReasoningSampling(chatBody)
 	if strings.TrimSpace(in.APIKey) == "" {
 		return nil, &NewAPIRelayError{Err: errBridgeMissingCredential("api_key")}
 	}

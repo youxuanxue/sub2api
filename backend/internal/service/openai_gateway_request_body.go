@@ -1872,7 +1872,9 @@ func normalizeGPT63ResponsesRequest(body []byte, model string) ([]byte, error) {
 }
 
 func normalizeGPT6ResponsesSampling(body []byte, model string) ([]byte, bool, error) {
-	if (!openai.IsGPT6SolFamilyModelSpelling(model) && openai.GPT62ModelID(model) == "" && openai.GPT63ModelID(model) == "") || gjson.GetBytes(body, "reasoning.effort").String() == "none" {
+	isLuna := strings.HasPrefix(openai.CanonicalizeOpenAIModelAliasSpelling(model), "gpt-6-luna")
+	if (!openai.IsGPT6SolFamilyModelSpelling(model) && openai.GPT62ModelID(model) == "" && openai.GPT63ModelID(model) == "") ||
+		(!isLuna && gjson.GetBytes(body, "reasoning.effort").String() == "none") {
 		return body, false, nil
 	}
 	out := body
