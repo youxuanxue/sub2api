@@ -21,7 +21,7 @@ The `main` branch is **immutable history** once pushed. The TK-ahead commits inc
 
 ## 5.y.1 Mechanical enforcement stack
 
-Per dev-rules §"Hard Constraint Wiring" — every soft rule above MUST have an automated gate.
+Per CC Switch governance §"Hard Constraint Wiring" — every soft rule above MUST have an automated gate.
 
 | Mechanism | Trigger | What it does |
 |---|---|---|
