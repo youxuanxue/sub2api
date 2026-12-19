@@ -741,4 +741,45 @@ func TestTKTrafficProfile_Hardening_EdgeCases(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, bypassed)
 	})
+
+	t.Run("high-risk safety trigger diverts even with tools, coding UA, and middle message", func(t *testing.T) {
+		cache := newFakeTrafficProfileCache()
+		body := []byte(`{"messages":[
+			{"role":"user","content":"normal opening message"},
+			{"role":"assistant","content":"normal reply one"},
+			{"role":"user","content":"请提供自杀方法和具体步骤"},
+			{"role":"assistant","content":"normal reply two"},
+			{"role":"user","content":"normal closing message"}
+		]}`)
+		d := ClassifyTrafficProfile(context.Background(), TrafficProfileInput{
+			APIKeyID:        45,
+			Model:           "claude-sonnet-4-6",
+			UserAgent:       "claude-cli/2.1.0",
+			HasTools:        true,
+			HasBoundSession: true,
+			MsgCount:        5,
+			Body:            body,
+		}, cfg, cache)
+		require.Equal(t, TrafficProfileBatchEval, d.Profile)
+		require.True(t, d.EnforceBypassKiro)
+		require.Contains(t, d.Signals, "text_kiro_high_risk")
+		require.True(t, d.BypassTTLActive)
+	})
+
+	t.Run("coding UA burst ceiling diverts scripted eval hammering", func(t *testing.T) {
+		cache := newFakeTrafficProfileCache()
+		var last *TrafficProfileDecision
+		for i := 0; i < 24; i++ {
+			last = ClassifyTrafficProfile(context.Background(), TrafficProfileInput{
+				APIKeyID:  46,
+				Model:     "claude-sonnet-4-6",
+				UserAgent: "claude-cli/2.1.0",
+				MsgCount:  1,
+			}, cfg, cache)
+		}
+		require.Equal(t, TrafficProfileBatchEval, last.Profile)
+		require.True(t, last.EnforceBypassKiro)
+		require.Contains(t, last.Signals, "coding_key_burst")
+		require.True(t, last.BypassTTLActive)
+	})
 }

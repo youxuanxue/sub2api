@@ -57,4 +57,12 @@ func TestTkSanitizeUpstreamProductWireMessage_VolcAgentPlanSubscriptionExpired(t
 	require.True(t, TkLooksLikeUpstreamProductLeakMessage("see https://ark.cn-beijing.volces.com/api/plan/v3"))
 	require.True(t, TkLooksLikeUpstreamProductLeakMessage("see https://help.aliyun.com/zh/model-studio/"))
 	require.True(t, TkLooksLikeUpstreamProductLeakMessage("see https://qianfan.baidubce.com/v2/coding"))
+
+	public, sanitized = TkSanitizeUpstreamProductWireMessage("field messages is required (request id: easytk-202612190453241031761798268d9d69AzsqRtj)")
+	require.False(t, sanitized)
+	require.Equal(t, "field messages is required", public)
+
+	public, sanitized = TkSanitizeUpstreamProductWireMessage("easytk_api_error: No available channel")
+	require.True(t, sanitized)
+	require.Equal(t, TkClientFacingUnsupportedMessage, public)
 }

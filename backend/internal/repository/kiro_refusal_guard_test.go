@@ -30,60 +30,64 @@ func TestKiroRefusalGuard(t *testing.T) {
 		}
 		return result
 	}
-	const scope = "729:opus"
+
+	// Session pauses immediately on the 1st refusal (30m) to stop rotating onto other Kiro accounts.
+	const scope = "key:729"
 	check := func(session string) string { return run(scope, session, "", "check") }
-	run(scope, "a", "1", "refusal")
-	run(scope, "a", "2", "refusal")
-	run(scope, "a", "3", "success")
-	run(scope, "a", "4", "refusal")
-	run(scope, "a", "5", "refusal")
-	require.Equal(t, "duplicate", run(scope, "a", "5", "refusal"))
-	require.Equal(t, "allow", check("a"))
-	run(scope, "a", "6", "refusal")
+	require.Equal(t, "session-opened", run(scope, "a", "1", "refusal"))
+	require.Equal(t, "duplicate", run(scope, "a", "1", "refusal"))
 	require.Equal(t, "session-blocked", check("a"))
 	require.Equal(t, "allow", check("b"))
-	advance(time.Second)
-	require.Equal(t, "recorded", run(scope, "a", "7", "refusal"))
-	require.Equal(t, "recorded", run(scope, "a", "8", "success"))
-	advance(298 * time.Second)
+	// Key has only 1 refusal so far; another session is still allowed until 3 refusals in 10m.
+	require.Equal(t, "session-opened", run(scope, "b", "2", "refusal"))
+	require.Equal(t, "allow", check("c"))
+	// 29m59s later session "a" is still paused; 1s later it expires.
+	advance(1799 * time.Second)
 	require.Equal(t, "session-blocked", check("a"))
+	// Wait past 10m window for refusals 1 and 2? No, advance 1s clears session "a" pause only;
+	// verify 10m sliding window expiry cleanly on a fresh scope below.
 	advance(time.Second)
 	require.Equal(t, "allow", check("a"))
 
-	// The first three refusals pause the session; the remaining requests
-	// were already dispatched and must still count toward the key threshold.
-	for i := range 20 {
-		outcome := "refusal"
-		if i >= 3 && i < 7 {
-			outcome = "success"
-		}
-		result := run("burst", "a", fmt.Sprint(i), outcome)
-		if i == 19 {
-			require.Equal(t, "alert:16/20", result)
-		}
-	}
-	require.Equal(t, "key-blocked", run("burst", "b", "", "check"))
+	// Cross-model key-level block trips on the 3rd refusal within 10m (24h cooldown)
+	// even if interleaved with successes.
+	const keyScope = "key:900"
+	require.Equal(t, "session-opened", run(keyScope, "s1", "r1", "refusal"))
+	require.Equal(t, "recorded", run(keyScope, "s2", "ok1", "success"))
+	require.Equal(t, "session-opened", run(keyScope, "s2", "r2", "refusal"))
+	require.Equal(t, "allow", run(keyScope, "s3", "", "check"))
+	// Advance 9 minutes (still within 10m window): 3rd refusal trips 24h key block!
+	advance(9 * time.Minute)
+	require.Equal(t, "alert:3/4", run(keyScope, "s3", "r3", "refusal"))
+	require.Equal(t, "key-blocked", run(keyScope, "s4", "", "check"))
+	require.Equal(t, "allow", run("key:901", "s4", "", "check"))
 
-	run(scope, "", "old", "success")
-	advance(30 * time.Second)
-	for i := range 19 {
-		outcome := "refusal"
-		if i < 4 {
-			outcome = "success"
-		}
-		require.Equal(t, "recorded", run(scope, "", fmt.Sprint(i), outcome))
-	}
-	// 15/20 does not trip. The oldest success expires exactly at 60s.
-	require.Equal(t, "allow", check(""))
-	advance(30 * time.Second)
+	// 24h block holds at 23h59m59s and clears at 24h.
+	advance(86399 * time.Second)
+	require.Equal(t, "key-blocked", run(keyScope, "s4", "late", "refusal"))
+	advance(time.Second)
+	require.Equal(t, "allow", run(keyScope, "s4", "", "check"))
+
+	// Refusals older than 10m age out cleanly.
+	const winScope = "key:902"
+	require.Equal(t, "recorded", run(winScope, "", "old1", "refusal"))
+	require.Equal(t, "recorded", run(winScope, "", "old2", "refusal"))
+	advance(601 * time.Second)
+	require.Equal(t, "recorded", run(winScope, "", "new1", "refusal"))
+	require.Equal(t, "allow", run(winScope, "", "", "check"))
+
+	// Concurrent 3rd refusal emits exactly one alert.
+	const concScope = "key:903"
+	require.Equal(t, "recorded", run(concScope, "", "c0", "refusal"))
+	require.Equal(t, "recorded", run(concScope, "", "c1", "refusal"))
 	var wg sync.WaitGroup
-	results := make(chan string, 12)
+	results := make(chan string, 10)
 	for i := range cap(results) {
 		wg.Add(1)
-		go func() {
+		go func(idx int) {
 			defer wg.Done()
-			results <- run(scope, "", fmt.Sprintf("new%d", i), "refusal")
-		}()
+			results <- run(concScope, "", fmt.Sprintf("burst%d", idx), "refusal")
+		}(i)
 	}
 	wg.Wait()
 	close(results)
@@ -91,12 +95,5 @@ func TestKiroRefusalGuard(t *testing.T) {
 	for result := range results {
 		counts[result]++
 	}
-	require.Equal(t, map[string]int{"alert:16/20": 1, "key-blocked": 11}, counts)
-	require.Equal(t, "key-blocked", check("b"))
-	require.Equal(t, "allow", run("730:opus", "", "", "check"))
-	require.Equal(t, "allow", run("729:sonnet", "", "", "check"))
-	advance(299 * time.Second)
-	require.Equal(t, "key-blocked", run(scope, "", "late", "refusal"))
-	advance(time.Second)
-	require.Equal(t, "allow", check(""))
+	require.Equal(t, map[string]int{"alert:3/3": 1, "key-blocked": 9}, counts)
 }

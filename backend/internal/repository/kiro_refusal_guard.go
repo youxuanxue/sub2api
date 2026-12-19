@@ -5,8 +5,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// KEYS are scoped to a key/model, plus an optional explicit session.
+// KEYS are scoped cross-model to an API key, plus an optional explicit session.
 // Only the caller receiving "alert" owns the notification.
+// Hardened policy:
+//   - Session: 1 refusal pauses that session from Kiro for 30m (1800s),
+//     preventing poison-rotation onto other Kiro accounts.
+//   - Key (cross-model): 3 refusals within a 10m (600s) sliding window block
+//     the key from Kiro for 24h (86400s) and emit a single alert.
 var kiroRefusalGuard = redis.NewScript(`
 local all, refused, blocked, streak, paused = unpack(KEYS)
 if redis.call('EXISTS', blocked) == 1 then return 'key-blocked' end
@@ -20,11 +25,11 @@ if outcome == 'check' then return 'allow' end
 local clock = redis.call('TIME')
 local now = tonumber(clock[1])*1000 + math.floor(tonumber(clock[2])/1000)
 local function trim(k)
-  redis.call('ZREMRANGEBYSCORE', k, '-inf', now-60000)
+  redis.call('ZREMRANGEBYSCORE', k, '-inf', now-600000)
 end
 local function add(k)
   redis.call('ZADD', k, now, id)
-  redis.call('EXPIRE', k, 60)
+  redis.call('EXPIRE', k, 600)
 end
 trim(all)
 if redis.call('ZSCORE', all, id) then return 'duplicate' end
@@ -36,8 +41,8 @@ if outcome == 'refusal' then
   if streak then
     trim(streak)
     add(streak)
-    if redis.call('ZCARD', streak) >= 3 then
-      redis.call('SET', paused, 1, 'EX', 300)
+    if redis.call('ZCARD', streak) >= 1 then
+      redis.call('SET', paused, 1, 'EX', 1800)
       result = 'session-opened'
     end
   end
@@ -46,8 +51,8 @@ elseif streak then
 end
 local n = redis.call('ZCARD', all)
 local r = redis.call('ZCARD', refused)
-if n >= 20 and r*5 >= n*4 then
-  redis.call('SET', blocked, 1, 'EX', 300)
+if r >= 3 then
+  redis.call('SET', blocked, 1, 'EX', 86400)
   return 'alert:' .. r .. '/' .. n
 end
 return result
