@@ -506,6 +506,7 @@ func (r *CandidateRequest) selectAccountOnce(ctx context.Context, options candid
 			r.orderAffinityFallback(pool, loads, counts, failureCounts)
 			r.tkOrderOpenAIOAuthPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)
 			r.tkOrderKiroPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)
+			r.tkOrderNewAPIPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)
 		}
 		var waiting []*candidateExecutionPath
 		for _, path := range pool {
