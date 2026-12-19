@@ -41,6 +41,7 @@ var tkUpstreamProductLeakNeedles = []string{
 	"bailian.console.aliyun.com",
 	"qianfan.baidubce.com",
 	"cloud.baidu.com",
+	"easytk",
 }
 
 // TkLooksLikeUpstreamProductLeakMessage reports whether msg would expose
@@ -100,8 +101,12 @@ func TkAnnotateUpstreamProductOps(c *gin.Context, errType string, status int, in
 // before any client writer runs); the wire copy drops only this exact trailing
 // form. Other relays' "(request id: ...)" envelopes are left unchanged.
 var tkSupplierRequestIDSuffix = regexp.MustCompile(`\s*Request id: [0-9A-Za-z]{16,}\s*$`)
+var tkEasyTKRequestIDSuffix = regexp.MustCompile(`(?i)\s*\(request id:\s*easytk-[^)]*\)\s*`)
 
 func tkStripSupplierRequestIDSuffix(message string) string {
+	if strings.Contains(strings.ToLower(message), "easytk-") {
+		message = tkEasyTKRequestIDSuffix.ReplaceAllString(message, "")
+	}
 	if !strings.Contains(message, "Request id: ") {
 		return message
 	}

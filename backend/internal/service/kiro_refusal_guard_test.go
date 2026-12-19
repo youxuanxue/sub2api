@@ -41,6 +41,7 @@ func TestKiroRefusalClassification(t *testing.T) {
 	require.Equal(t, []string{"check", "success"}, cache.outcomes)
 	cache.err = nil
 	ctx, g = s.CheckKiroRefusals(ctx, 729, "claude-opus-5-5", &ParsedRequest{ExplicitStickyKey: StickyKey{Source: StickyKeySourceClientSessionID, Value: "private"}})
+	require.Equal(t, "key:729", g.scope, "scope must be cross-model per API key")
 	require.NotEmpty(t, g.session)
 	require.NotContains(t, g.session, "private")
 	require.Empty(t, tkFilterCandidatePathsByTrafficProfile(ctx, []*candidateExecutionPath{{account: a}}))
@@ -66,10 +67,10 @@ func TestKiroRefusalFeishu(t *testing.T) {
 	}))
 	defer server.Close()
 	g := &KiroRefusalGuard{keyID: 729, model: "claude-opus-5-5", settings: &SettingService{settingRepo: refusalSettings{url: server.URL}}}
-	g.notify("16/20")
+	g.notify("1h", "3/4")
 	select {
 	case payload := <-body:
-		for _, field := range []string{"729", "claude-opus-5-5", "16/20"} {
+		for _, field := range []string{"729", "claude-opus-5-5", "3/4", "1h"} {
 			require.Contains(t, payload, field)
 		}
 	case <-time.After(time.Second):

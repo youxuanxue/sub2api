@@ -37,7 +37,7 @@ func (s *GatewayService) CheckKiroRefusals(ctx context.Context, keyID int64, mod
 		return ctx, nil
 	}
 	g := &KiroRefusalGuard{store: store, settings: s.settingService, keyID: keyID, model: model,
-		scope: fmt.Sprintf("%d:%x", keyID, sha256.Sum256([]byte(model))), id: req.RequestID}
+		scope: fmt.Sprintf("key:%d", keyID), id: req.RequestID}
 	var session string
 	if u := ParseMetadataUserID(req.MetadataUserID); u != nil {
 		session = u.SessionID
@@ -75,7 +75,7 @@ func noteKiroRefusalFilter(ctx context.Context, remaining int) {
 	}
 }
 
-const KiroRefusalCooldownMessage = "Repeated content rejections. This model is temporarily restricted for up to 5 minutes."
+const KiroRefusalCooldownMessage = "Repeated content rejections. This key is temporarily diverted from Kiro."
 
 func (g *KiroRefusalGuard) Limited(err error) bool {
 	return g != nil && g.filteredAll.Load() && (errors.Is(err, ErrUniversalCapacityUnavailable) || errors.Is(err, ErrNoAvailableAccounts))
@@ -101,15 +101,19 @@ func (g *KiroRefusalGuard) Record(ctx context.Context, account *Account, success
 		g.id = uuid.NewString()
 	}
 	result := g.run(context.WithoutCancel(ctx), outcome)
-	if counts, opened := strings.CutPrefix(result, "alert:"); opened {
-		slog.Warn("gateway.kiro_key_refusal_cooldown", "api_key_id", g.keyID, "model", g.model, "refusals", counts)
-		go g.notify(counts)
+	if rest, opened := strings.CutPrefix(result, "alert:"); opened {
+		tier, counts := "1h", rest
+		if t, c, ok := strings.Cut(rest, ":"); ok && t != "" && c != "" {
+			tier, counts = t, c
+		}
+		slog.Warn("gateway.kiro_key_refusal_cooldown", "api_key_id", g.keyID, "model", g.model, "refusals", counts, "cooldown", tier)
+		go g.notify(tier, counts)
 	} else if result == "session-opened" {
-		slog.Warn("gateway.kiro_session_refusal_cooldown", "api_key_id", g.keyID, "model", g.model)
+		slog.Warn("gateway.kiro_session_refusal_cooldown", "api_key_id", g.keyID, "model", g.model, "cooldown", "30m")
 	}
 }
 
-func (g *KiroRefusalGuard) notify(counts string) {
+func (g *KiroRefusalGuard) notify(tier, counts string) {
 	if g.settings == nil {
 		return
 	}
@@ -123,7 +127,7 @@ func (g *KiroRefusalGuard) notify(counts string) {
 	if !cfg.Feishu.Enabled || strings.TrimSpace(cfg.Feishu.WebhookURL) == "" {
 		return
 	}
-	body := fmt.Sprintf("Key ID: %d\nModel: %s\nRefusals (60s): %s\nKiro cooldown: 5 min", g.keyID, escapeFeishuText(g.model), counts)
+	body := fmt.Sprintf("Key ID: %d\nModel: %s\nRefusals (10m, cross-model): %s\nKiro cooldown: %s", g.keyID, escapeFeishuText(g.model), counts, escapeFeishuText(tier))
 	payload := feishuCardPayload(cfg.Feishu, time.Now, "orange", "Kiro content refusal guard", body)
 	if err := sendFeishuPayload(ctx, nil, cfg.Feishu, payload); err != nil {
 		slog.Warn("gateway.kiro_refusal_alert_failed", "api_key_id", g.keyID)
