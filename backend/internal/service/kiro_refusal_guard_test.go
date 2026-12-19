@@ -67,10 +67,10 @@ func TestKiroRefusalFeishu(t *testing.T) {
 	}))
 	defer server.Close()
 	g := &KiroRefusalGuard{keyID: 729, model: "claude-opus-5-5", settings: &SettingService{settingRepo: refusalSettings{url: server.URL}}}
-	g.notify("16/20")
+	g.notify("1h", "3/4")
 	select {
 	case payload := <-body:
-		for _, field := range []string{"729", "claude-opus-5-5", "16/20"} {
+		for _, field := range []string{"729", "claude-opus-5-5", "3/4", "1h"} {
 			require.Contains(t, payload, field)
 		}
 	case <-time.After(time.Second):

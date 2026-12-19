@@ -38,35 +38,50 @@ func TestKiroRefusalGuard(t *testing.T) {
 	require.Equal(t, "duplicate", run(scope, "a", "1", "refusal"))
 	require.Equal(t, "session-blocked", check("a"))
 	require.Equal(t, "allow", check("b"))
-	// Key has only 1 refusal so far; another session is still allowed until 3 refusals in 10m.
 	require.Equal(t, "session-opened", run(scope, "b", "2", "refusal"))
 	require.Equal(t, "allow", check("c"))
-	// 29m59s later session "a" is still paused; 1s later it expires.
 	advance(1799 * time.Second)
 	require.Equal(t, "session-blocked", check("a"))
-	// Wait past 10m window for refusals 1 and 2? No, advance 1s clears session "a" pause only;
-	// verify 10m sliding window expiry cleanly on a fresh scope below.
 	advance(time.Second)
 	require.Equal(t, "allow", check("a"))
 
-	// Cross-model key-level block trips on the 3rd refusal within 10m (24h cooldown)
-	// even if interleaved with successes.
+	// Graduated decay cooldown on cross-model key strikes (3 refusals in 10m):
+	// Strike 1 -> 1h, Strike 2 (within 24h) -> 6h, Strike 3+ -> 24h; resets after 24h clean.
 	const keyScope = "key:900"
 	require.Equal(t, "session-opened", run(keyScope, "s1", "r1", "refusal"))
 	require.Equal(t, "recorded", run(keyScope, "s2", "ok1", "success"))
 	require.Equal(t, "session-opened", run(keyScope, "s2", "r2", "refusal"))
 	require.Equal(t, "allow", run(keyScope, "s3", "", "check"))
-	// Advance 9 minutes (still within 10m window): 3rd refusal trips 24h key block!
 	advance(9 * time.Minute)
-	require.Equal(t, "alert:3/4", run(keyScope, "s3", "r3", "refusal"))
+	require.Equal(t, "alert:1h:3/4", run(keyScope, "s3", "r3", "refusal"))
 	require.Equal(t, "key-blocked", run(keyScope, "s4", "", "check"))
 	require.Equal(t, "allow", run("key:901", "s4", "", "check"))
-
-	// 24h block holds at 23h59m59s and clears at 24h.
-	advance(86399 * time.Second)
-	require.Equal(t, "key-blocked", run(keyScope, "s4", "late", "refusal"))
+	// Strike 1 holds at 59m59s and heals at 1h.
+	advance(3599 * time.Second)
+	require.Equal(t, "key-blocked", run(keyScope, "s4", "late1", "refusal"))
 	advance(time.Second)
 	require.Equal(t, "allow", run(keyScope, "s4", "", "check"))
+
+	// Strike 2 within 24h -> 6h cooldown.
+	require.Equal(t, "session-opened", run(keyScope, "t1", "x1", "refusal"))
+	require.Equal(t, "session-opened", run(keyScope, "t2", "x2", "refusal"))
+	require.Equal(t, "alert:6h:3/3", run(keyScope, "t3", "x3", "refusal"))
+	advance(21599 * time.Second)
+	require.Equal(t, "key-blocked", run(keyScope, "t4", "late2", "refusal"))
+	advance(time.Second)
+	require.Equal(t, "allow", run(keyScope, "t4", "", "check"))
+
+	// Strike 3 within 24h -> 24h cooldown; after 24h clean, strike counter expires -> resets to 1h.
+	require.Equal(t, "session-opened", run(keyScope, "u1", "y1", "refusal"))
+	require.Equal(t, "session-opened", run(keyScope, "u2", "y2", "refusal"))
+	require.Equal(t, "alert:24h:3/3", run(keyScope, "u3", "y3", "refusal"))
+	advance(86399 * time.Second)
+	require.Equal(t, "key-blocked", run(keyScope, "u4", "late3", "refusal"))
+	advance(time.Second)
+	require.Equal(t, "allow", run(keyScope, "u4", "", "check"))
+	require.Equal(t, "session-opened", run(keyScope, "v1", "z1", "refusal"))
+	require.Equal(t, "session-opened", run(keyScope, "v2", "z2", "refusal"))
+	require.Equal(t, "alert:1h:3/3", run(keyScope, "v3", "z3", "refusal"))
 
 	// Refusals older than 10m age out cleanly.
 	const winScope = "key:902"
@@ -95,5 +110,5 @@ func TestKiroRefusalGuard(t *testing.T) {
 	for result := range results {
 		counts[result]++
 	}
-	require.Equal(t, map[string]int{"alert:3/3": 1, "key-blocked": 9}, counts)
+	require.Equal(t, map[string]int{"alert:1h:3/3": 1, "key-blocked": 9}, counts)
 }

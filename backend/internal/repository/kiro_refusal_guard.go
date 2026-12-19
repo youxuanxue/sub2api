@@ -7,13 +7,14 @@ import (
 
 // KEYS are scoped cross-model to an API key, plus an optional explicit session.
 // Only the caller receiving "alert" owns the notification.
-// Hardened policy:
+// Hardened graduated-decay policy:
 //   - Session: 1 refusal pauses that session from Kiro for 30m (1800s),
 //     preventing poison-rotation onto other Kiro accounts.
-//   - Key (cross-model): 3 refusals within a 10m (600s) sliding window block
-//     the key from Kiro for 24h (86400s) and emit a single alert.
+//   - Key (cross-model): 3 refusals within a 10m (600s) sliding window trigger
+//     a graduated cooldown (1st strike -> 1h, 2nd -> 6h, 3rd+ -> 24h).
+//     The strike counter expires after 24h clean so keys automatically heal.
 var kiroRefusalGuard = redis.NewScript(`
-local all, refused, blocked, streak, paused = unpack(KEYS)
+local all, refused, blocked, strikes, streak, paused = unpack(KEYS)
 if redis.call('EXISTS', blocked) == 1 then return 'key-blocked' end
 local id, outcome = unpack(ARGV)
 if paused and redis.call('EXISTS', paused) == 1 then
@@ -52,15 +53,24 @@ end
 local n = redis.call('ZCARD', all)
 local r = redis.call('ZCARD', refused)
 if r >= 3 then
-  redis.call('SET', blocked, 1, 'EX', 86400)
-  return 'alert:' .. r .. '/' .. n
+  local s = redis.call('INCR', strikes)
+  redis.call('EXPIRE', strikes, 86400)
+  redis.call('DEL', all, refused)
+  local ttl, label = 3600, '1h'
+  if s == 2 then
+    ttl, label = 21600, '6h'
+  elseif s >= 3 then
+    ttl, label = 86400, '24h'
+  end
+  redis.call('SET', blocked, 1, 'EX', ttl)
+  return 'alert:' .. label .. ':' .. r .. '/' .. n
 end
 return result
 `)
 
 func (c *gatewayCache) KiroRefusalGuard(ctx context.Context, scope, session, id, outcome string) (string, error) {
 	base := "kiro:refusal:{" + scope + "}"
-	keys := []string{base + ":all", base + ":refused", base + ":blocked"}
+	keys := []string{base + ":all", base + ":refused", base + ":blocked", base + ":strikes"}
 	if session != "" {
 		keys = append(keys, base+":streak:"+session, base+":paused:"+session)
 	}
