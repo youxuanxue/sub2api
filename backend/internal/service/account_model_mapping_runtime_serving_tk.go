@@ -72,6 +72,11 @@ func ensureAntigravityDefaultPassthroughs(result map[string]string) map[string]s
 				continue
 			}
 		}
+		if strings.HasPrefix(wireID, "gemini-helium") {
+			if _, hasBase := result["gemini-helium"]; !hasBase {
+				continue
+			}
+		}
 		if _, exists := result[wireID]; !exists {
 			result[wireID] = target
 		}

@@ -37,6 +37,7 @@ func TestDefaultModels_StructuralMetadata(t *testing.T) {
 		"gemini-4-carbon",
 		"gemini-4-hydrogen",
 		"gemini-4-neon",
+		"gemini-helium",
 		"gemini-3-flash",
 		"gemini-3.1-flash-image",
 		"nano-2",

@@ -333,7 +333,8 @@ describe('useModelWhitelist', () => {
       expect.objectContaining({ from: 'gemini-4-argon', to: 'gemini-4-argon-high' }),
       expect.objectContaining({ from: 'gemini-4-carbon', to: 'gemini-4-carbon-high' }),
       expect.objectContaining({ from: 'gemini-4-hydrogen', to: 'gemini-4-hydrogen-medium' }),
-      expect.objectContaining({ from: 'gemini-4-neon', to: 'gemini-4-neon-medium' })
+      expect.objectContaining({ from: 'gemini-4-neon', to: 'gemini-4-neon-medium' }),
+      expect.objectContaining({ from: 'gemini-helium', to: 'gemini-helium-medium' })
     ]))
   })
 

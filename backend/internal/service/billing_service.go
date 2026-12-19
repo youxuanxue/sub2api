@@ -658,6 +658,9 @@ func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
 	if p := s.tkResolveFallbackTableFamilyPricing(modelLower); p != nil {
 		return p
 	}
+	if strings.Contains(modelLower, "gemini-helium") {
+		return s.fallbackPrices["gemini-helium"]
+	}
 	if strings.Contains(modelLower, "gemini-4-neon") {
 		return s.fallbackPrices["gemini-4-neon"]
 	}

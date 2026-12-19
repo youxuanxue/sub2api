@@ -267,6 +267,15 @@ func (s *BillingService) tkInitFallbackPricingTables() {
 		CacheReadPricePerTokenPriority: 0.15e-6,
 		SupportsCacheBreakdown:         false,
 	}
+	s.fallbackPrices["gemini-helium"] = &ModelPricing{
+		InputPricePerToken:             1.5e-6, // $1.50 per MTok Standard
+		InputPricePerTokenPriority:     1.5e-6, // equal to Standard until Helium Priority $ published
+		OutputPricePerToken:            7.5e-6, // $7.50 per MTok
+		OutputPricePerTokenPriority:    7.5e-6,
+		CacheReadPricePerToken:         0.075e-6, // $0.075 per MTok
+		CacheReadPricePerTokenPriority: 0.075e-6,
+		SupportsCacheBreakdown:         false,
+	}
 	s.fallbackPrices["gemini-4-carbon"] = &ModelPricing{
 		InputPricePerToken:             4e-6,    // $4 per MTok Standard from 2026-12-01
 		InputPricePerTokenPriority:     7.2e-6,  // $7.20 per MTok
@@ -721,6 +730,9 @@ func (s *BillingService) tkResolveFallbackTableFamilyPricing(modelLower string) 
 	}
 	if strings.Contains(modelLower, "gemini-3.1-pro") || strings.Contains(modelLower, "gemini-3-1-pro") {
 		return s.fallbackPrices["gemini-3.1-pro"]
+	}
+	if strings.Contains(modelLower, "gemini-helium") {
+		return s.fallbackPrices["gemini-helium"]
 	}
 	if strings.Contains(modelLower, "gemini-4-neon") {
 		return s.fallbackPrices["gemini-4-neon"]
