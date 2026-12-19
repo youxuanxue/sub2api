@@ -19,7 +19,7 @@ func TestAntigravityOAuthMappingForAccountTests(t *testing.T) {
 	doc, err := AccountModelMappingFloorForOps(context.Background(), "")
 	require.NoError(t, err)
 	floor := doc.Platforms[accountModelMappingPlatformAntigravityOAuth]
-	require.Len(t, floor, 21)
+	require.Len(t, floor, 28)
 	svc := &AntigravityGatewayService{}
 	for _, plan := range []string{"Pro", "Abnormal", ""} {
 		account := &Account{Platform: PlatformAntigravity, Type: AccountTypeOAuth,
