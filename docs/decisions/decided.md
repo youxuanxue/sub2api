@@ -64,7 +64,7 @@
 - **Chat 声明用整形兑现 tools**（2026-12-08）：对 `gpt-6-sol`/`gpt-6-luna`/`gpt-6.2-sol`/`gpt-6.2-astra`，Chat 出站若带 function tools，把 `reasoning_effort`（及冲突的 nested effort）钉成 `none`，仍走 chat identity，不改 Plan 强制 Responses。`gpt-6.1-sol`/`terra` 仍要求 Responses。无 tools 时 `gpt-6.2` 继续拒绝 none/minimal。
 - **image-oai-0.7 不可恢复仍补 GPT 组**（2026-12-02）：17 个 `gpt-api-or*` 上游实测均为 `credit_balance_exhausted`，不 clear-error、不改 schedulable，保留该供应源并追加 `GPT`。
 - **NVIDIA Build 只留 kimi-k3.1-pro**（2026-11-19）：上游 kimi-k3 / glm-5.3 已 410 EOL，glm-5.3-flash 超时，kimi-k3.1-pro 直连 200。SSOT `nvidiaBuildModelTargets` + `tk_served_models.json` + bundle。
-- **Gemini 裸名映射**：只给实测可访问的账号加，档位 wire 不上公开目录。Neon 与 Hydrogen 裸名 → medium（2026-11-20 / 11-13）；Argon / Carbon 裸名默认 high（2026-11-21 更新；显式档位按请求）。
+- **Gemini 裸名映射**：只给实测可访问的账号加，档位 wire 不上公开目录。Neon、Hydrogen 与 Helium 裸名 → medium（2026-11-20 / 11-13 / 12-19）；Argon / Carbon 裸名默认 high（2026-11-21 更新；显式档位按请求）。
 - **Antigravity Claude 进 claude 组**（2026-11-14）：可调度 Ultra 与已 advertise Claude 5.5 的 Pro；裸名 → `-medium`，档位透传，`mixed_scheduling=true`，挂 `claude` + `Google-Antigravity`；其余账号与 SSOT floor 不动。
 - **去掉 typed tokensea relay 地板**（2026-11-12）：删 openai / anthropic 上的 relay 识别、地板、目录与调度特例；`agent.tokensea.ai` 请求体剥离按 host 保留。
 

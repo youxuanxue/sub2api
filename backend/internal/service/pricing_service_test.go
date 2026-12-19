@@ -630,13 +630,13 @@ func TestPricingService_GeminiFlashThinkingTiersUseBasePricing(t *testing.T) {
 		OutputCostPerToken:      7.5e-6,
 		CacheReadInputTokenCost: 0.15e-6,
 	}
-	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"} {
+	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"} {
 		svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{baseModel: basePricing}}
 		tiers := []string{"", "-high", "-low", "-medium"}
 		if baseModel == "gemini-3.6-flash" {
 			tiers = append(tiers, "-tiered")
 		}
-		if baseModel == "gemini-4-hydrogen" || baseModel == "gemini-4-neon" {
+		if baseModel == "gemini-4-hydrogen" || baseModel == "gemini-4-neon" || baseModel == "gemini-helium" {
 			tiers = append(tiers, "-xhigh")
 		}
 		for _, tier := range tiers {
@@ -652,7 +652,7 @@ func TestPricingService_GeminiFlashThinkingTiersUseBasePricing(t *testing.T) {
 func TestPricingService_GeminiFlashTierSpecificPricingTakesPrecedence(t *testing.T) {
 	basePricing := &LiteLLMModelPricing{InputCostPerToken: 1.5e-6}
 	tierPricing := &LiteLLMModelPricing{InputCostPerToken: 2e-6}
-	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"} {
+	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"} {
 		t.Run(baseModel, func(t *testing.T) {
 			svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
 				baseModel:          basePricing,
@@ -795,6 +795,35 @@ func TestBillingService_Gemini4NeonBillsStandardRate(t *testing.T) {
 	require.InDelta(t, 15.0, priority.OutputCost, 1e-9)
 	require.InDelta(t, 0.15, priority.CacheReadCost, 1e-9)
 	require.InDelta(t, 18.15, priority.TotalCost, 1e-9)
+}
+
+func TestBillingService_GeminiHeliumBillsStandardRate(t *testing.T) {
+	svc := NewBillingService(&config.Config{}, nil)
+	tokens := UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}
+
+	for _, model := range []string{
+		"gemini-helium",
+		"gemini-helium-low",
+		"gemini-helium-medium",
+		"gemini-helium-high",
+		"gemini-helium-xhigh",
+	} {
+		t.Run(model, func(t *testing.T) {
+			cost, err := svc.CalculateCost(model, tokens, 1)
+			require.NoError(t, err)
+			require.InDelta(t, 1.5, cost.InputCost, 1e-9)
+			require.InDelta(t, 7.5, cost.OutputCost, 1e-9)
+			require.InDelta(t, 0.075, cost.CacheReadCost, 1e-9)
+			require.InDelta(t, 9.075, cost.TotalCost, 1e-9)
+		})
+	}
+
+	priority, err := svc.CalculateCostWithServiceTier("gemini-helium", tokens, 1, "priority")
+	require.NoError(t, err)
+	require.InDelta(t, 1.5, priority.InputCost, 1e-9)
+	require.InDelta(t, 7.5, priority.OutputCost, 1e-9)
+	require.InDelta(t, 0.075, priority.CacheReadCost, 1e-9)
+	require.InDelta(t, 9.075, priority.TotalCost, 1e-9)
 }
 
 func TestDefaultPricingIncludesGemini36FlashRates(t *testing.T) {
@@ -1434,6 +1463,29 @@ func TestDefaultPricingIncludesGemini4NeonRates(t *testing.T) {
 	require.Zero(t, pricing.LongContextInputTokenThreshold)
 	require.Zero(t, pricing.CacheStorageCostPerTokenPerHour)
 	require.Contains(t, pricingSvc.ListModelNamesByProvider("gemini"), "gemini-4-neon")
+}
+
+func TestDefaultPricingIncludesGeminiHeliumRates(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
+	require.NoError(t, err)
+
+	pricingSvc := &PricingService{}
+	pricingData, err := pricingSvc.parsePricingSensorData(data)
+	require.NoError(t, err)
+	pricingSvc.pricingData = pricingData
+
+	pricing := pricingSvc.GetModelPricing("gemini-helium")
+	require.NotNil(t, pricing)
+	require.Equal(t, "gemini", pricing.LiteLLMProvider)
+	require.InDelta(t, 1.5e-6, pricing.InputCostPerToken, 1e-15)
+	require.InDelta(t, 7.5e-6, pricing.OutputCostPerToken, 1e-15)
+	require.InDelta(t, 0.075e-6, pricing.CacheReadInputTokenCost, 1e-15)
+	require.InDelta(t, 1.5e-6, pricing.InputCostPerTokenPriority, 1e-15)
+	require.InDelta(t, 7.5e-6, pricing.OutputCostPerTokenPriority, 1e-15)
+	require.InDelta(t, 0.075e-6, pricing.CacheReadInputTokenCostPriority, 1e-15)
+	require.Zero(t, pricing.LongContextInputTokenThreshold)
+	require.Zero(t, pricing.CacheStorageCostPerTokenPerHour)
+	require.Contains(t, pricingSvc.ListModelNamesByProvider("gemini"), "gemini-helium")
 }
 
 func TestDefaultPricingIncludesGrok47FastRates(t *testing.T) {

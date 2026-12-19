@@ -2056,6 +2056,12 @@ function generateOpenCodeConfig(
       modalities: { input: ['text', 'image', 'video', 'audio', 'pdf'], output: ['text'] },
       options: { thinking: { budgetTokens: 24576, type: 'enabled' } }
     },
+    'gemini-helium': {
+      name: 'Gemini Helium',
+      limit: { context: 1048576, output: 262144 },
+      modalities: { input: ['text', 'image', 'video', 'audio', 'pdf'], output: ['text'] },
+      options: { thinking: { budgetTokens: 24576, type: 'enabled' } }
+    },
     'gemini-3.1-flash-image': {
       name: 'Gemini 3.1 Flash Image',
       limit: { context: 1048576, output: 65536 },

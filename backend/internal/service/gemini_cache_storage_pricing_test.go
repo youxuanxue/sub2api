@@ -53,6 +53,8 @@ func TestBuiltinGeminiCacheStoragePrice(t *testing.T) {
 		{"models/gemini-4-hydrogen", 0},
 		{"gemini-4-neon", 0},
 		{"models/gemini-4-neon", 0},
+		{"gemini-helium", 0},
+		{"models/gemini-helium", 0},
 		{"gemini-embedding-001", 0},
 		{"gemini-unknown-model", 0},
 		{"claude-sonnet-5-5", 0},

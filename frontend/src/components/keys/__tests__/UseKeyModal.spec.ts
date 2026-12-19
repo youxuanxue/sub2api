@@ -323,6 +323,7 @@ describe('UseKeyModal — preserved snippet correctness', () => {
     expect(models['gemini-3.8-flash'].name).toBe('Gemini 3.8 Flash')
     expect(models['gemini-4-argon'].name).toBe('Gemini 4 Argon')
     expect(models['gemini-4-neon'].name).toBe('Gemini 4 Neon')
+    expect(models['gemini-helium'].name).toBe('Gemini Helium')
     expect(models['gemini-3.1-flash-image']).toBeDefined()
     expect(models['gemini-pro-agent']).toBeUndefined()
     expect(models['gemini-2.5-flash']).toBeUndefined()

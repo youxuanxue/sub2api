@@ -123,6 +123,12 @@
       "notes": "public API id; Antigravity wires gemini-4-neon-{low,medium,high,xhigh}; bare name maps to medium; Standard $3/$15/$0.15; Priority stored equal to Standard until Neon Priority $ published; Batch/Flex/Contributor not stored"
     },
     {
+      "vendor": "google",
+      "model_id": "gemini-helium",
+      "source_url": "https://aistudio.google.com/docs/pricing#gemini-helium",
+      "notes": "public API id; Antigravity wires gemini-helium-{low,medium,high,xhigh}; bare name maps to medium; Standard $1.50/$7.50/$0.075; Priority stored equal to Standard until Helium Priority $ published; Batch/Flex not stored"
+    },
+    {
       "vendor": "doubao",
       "model_id": "doubao-seed-2.1-pro",
       "source_url": "https://seed.bytedance.com/zh/blog/seed2-1-officially-released-advancing-ai-productivity",
