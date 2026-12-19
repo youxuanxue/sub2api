@@ -97,6 +97,7 @@ vi.mock('@/stores', () => ({
 
 import AdminTrustReportView from '../TrustReportView.vue'
 import UserTrustReportView from '../../user/TrustReportView.vue'
+import { prepareTrustReportSrcdoc } from '@/composables/useTkTrustReportIframe'
 
 describe('Admin TrustReportView', () => {
   beforeEach(() => {
@@ -496,5 +497,23 @@ describe('SettingsView & FeaturesPanel trust_report_public_enabled wiring', () =
 
   it('registers .trust-report-page flex-fill under html.tk-admin-ui-zoom so zoomed-out admin shell leaves no bottom dead band', () => {
     expect(adminZoomCssSource).toContain('html.tk-admin-ui-zoom .trust-report-page')
+  })
+
+  it('injects the host SPA CSP nonce into executable srcdoc <script> tags while skipping application/json blocks', () => {
+    const raw =
+      '<!doctype html><html><body><script type="application/json">{"a":1}</script><script>window.__ok=1;</script><script nonce="existing">ok()</script></body></html>'
+    expect(prepareTrustReportSrcdoc(raw)).toBe(raw)
+
+    const hostScript = document.createElement('script')
+    hostScript.setAttribute('nonce', 'hostNonce42==')
+    document.head.appendChild(hostScript)
+    try {
+      const prepared = prepareTrustReportSrcdoc(raw)
+      expect(prepared).toContain('<script type="application/json">{"a":1}</script>')
+      expect(prepared).toContain('<script nonce="hostNonce42==">window.__ok=1;</script>')
+      expect(prepared).toContain('<script nonce="existing">ok()</script>')
+    } finally {
+      hostScript.remove()
+    }
   })
 })
