@@ -1015,6 +1015,17 @@ func TestIsPublicCatalogModelSupported(t *testing.T) {
 		}
 	})
 
+	t.Run("gemini-helium is published on antigravity at the standard rate surface", func(t *testing.T) {
+		_, inAG := supportedAntigravityCatalogModels["gemini-helium"]
+		assert.True(t, inAG)
+		assert.True(t, isPublicCatalogModelSupported("antigravity", "gemini-helium"))
+		assert.False(t, isPublicCatalogModelSupported("gemini", "gemini-helium"))
+		for _, wire := range []string{"gemini-helium-low", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh", "gemini-helium-disabled"} {
+			_, leaked := supportedAntigravityCatalogModels[wire]
+			assert.False(t, leaked, "tier wire %s must not join the public catalog", wire)
+		}
+	})
+
 	t.Run("grok allowlist is text-only 4.3/4.5/4.6/4.7", func(t *testing.T) {
 		require.Equal(t, []string{"grok-4.3", "grok-4.5", "grok-4.6", "grok-4.7"},
 			supportedCatalogModelIDsFromMap(supportedGrokCatalogModels))

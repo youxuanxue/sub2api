@@ -654,8 +654,9 @@ func AntigravityOAuthModelMapping() map[string]string {
 	out := identityModelMapping([]string{
 		"gemini-3-flash", "gemini-3.1-flash-image", "gemini-nano-banana-3",
 		"gemini-4-hydrogen-sonar", "gemini-4-hydrogen-tiered-high", "gemini-4-hydrogen-tiered-xhigh",
+		"gemini-helium-tiered-high", "gemini-helium-tiered-xhigh",
 	})
-	for _, family := range []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"} {
+	for _, family := range []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"} {
 		out[family] = family + "-medium"
 	}
 	mergeAntigravityThinkingWireFloor(out, nil)

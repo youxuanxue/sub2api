@@ -223,6 +223,12 @@ var supportedAntigravityCatalogModels = map[string]struct{}{
 	// one token price. Tier wires stay off this public list. Native Gemini
 	// catalog stays off. Do not apply the floor to non-advertising accounts.
 	"gemini-4-neon": {},
+	// gemini-helium: 2026-12-19 sync-upstream on schedulable Antigravity OAuth
+	// accounts 245/275/655 advertises gemini-helium-{low,medium,high,xhigh} and
+	// tiered-{high,xhigh} (1M context, 262K max output). Bare name maps to
+	// -medium; four tiers share one Standard token price ($1.50/$7.50/$0.075).
+	// Tier wires stay off this public list. Native Gemini catalog stays off.
+	"gemini-helium": {},
 	// Nano Banana 2 is Flash; Pro aliases belong to Gemini Web.
 	"nano-2":        {},
 	"nano-banana-2": {},

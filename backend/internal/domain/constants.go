@@ -149,6 +149,8 @@ const AntigravityGemini31ProAgentModel = "gemini-pro-agent"
 // 裸名仍锁 medium；显式档位含 xhigh。
 // 2026-11-20：gemini-4-neon 同 Hydrogen 四档（含 xhigh）单价相同；官方默认思考档
 // 是 high，裸名仍锁 medium。
+// 2026-12-19：gemini-helium（Gemini Helium，Hydrogen 继任者）四档（含 xhigh）同价，
+// 官方标准价 $1.50/$7.50/$0.075，裸名锁 medium。
 var DefaultAntigravityModelMapping = map[string]string{
 	"claude-sonnet-4-5":      "claude-sonnet-4-5",
 	"gemini-3.8-flash":       "gemini-3.8-flash-high",
@@ -156,6 +158,7 @@ var DefaultAntigravityModelMapping = map[string]string{
 	"gemini-4-carbon":        "gemini-4-carbon-high",
 	"gemini-4-hydrogen":      "gemini-4-hydrogen-medium",
 	"gemini-4-neon":          "gemini-4-neon-medium",
+	"gemini-helium":          "gemini-helium-medium",
 	"gemini-3-flash":         "gemini-3-flash", // upstream advertises this literal id on Ultra
 	"gemini-3.1-flash-image": "gemini-3.1-flash-image",
 	"nano-2":                 "gemini-3.1-flash-image",
@@ -198,17 +201,18 @@ var antigravityThinkingWireBases = []string{
 	"gemini-4-carbon",
 	"gemini-4-hydrogen",
 	"gemini-4-neon",
+	"gemini-helium",
 }
 
 // AntigravityThinkingWireFloorEntries returns identity mappings for non-public
 // AG thinking-tier wire IDs. Callers merge these into account floors / empty
 // default serving maps without advertising them on /v1/models or pricing menus.
-// Hydrogen and Neon also have -xhigh; other families do not.
+// Hydrogen, Neon, and Helium also have -xhigh; other families do not.
 func AntigravityThinkingWireFloorEntries() map[string]string {
 	out := make(map[string]string)
 	for _, base := range antigravityThinkingWireBases {
 		suffixes := []string{"-low", "-medium", "-high"}
-		if base == "gemini-4-hydrogen" || base == "gemini-4-neon" {
+		if base == "gemini-4-hydrogen" || base == "gemini-4-neon" || base == "gemini-helium" {
 			suffixes = append(suffixes, "-xhigh")
 		}
 		for _, suffix := range suffixes {

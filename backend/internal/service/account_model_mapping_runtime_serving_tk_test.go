@@ -284,3 +284,19 @@ func TestAntigravityPassthroughsInjectNeonWiresOnlyWithBareName(t *testing.T) {
 		"gemini-3.8-flash": "gemini-3.8-flash-high",
 	}), "gemini-4-neon-high")
 }
+
+func TestAntigravityPassthroughsInjectHeliumWiresOnlyWithBareName(t *testing.T) {
+	t.Parallel()
+	got := ensureAntigravityDefaultPassthroughs(map[string]string{
+		"gemini-helium": "gemini-helium-medium",
+	})
+	require.Equal(t, "gemini-helium-medium", got["gemini-helium"])
+	for _, wire := range []string{
+		"gemini-helium-low", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh",
+	} {
+		require.Equal(t, wire, got[wire])
+	}
+	require.NotContains(t, ensureAntigravityDefaultPassthroughs(map[string]string{
+		"gemini-3.8-flash": "gemini-3.8-flash-high",
+	}), "gemini-helium-high")
+}
