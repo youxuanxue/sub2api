@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -15,25 +17,34 @@ const (
 	// (default true; set to literal "false" in settings to disable without restart).
 	SettingKeyCandidateNewAPIIdleLRUEnabled = "candidate_newapi_idle_lru_enabled"
 
+	// SettingKeyCandidateNewAPIStickySpillRatio is an opt-in runtime threshold
+	// in (0, 1) (default 0 = disabled, preserving existing sticky affinity up to
+	// full concurrency). When set e.g. to "0.40", sticky PlatformNewAPI accounts
+	// with >=2 in-flight streams and loadRatio >= 0.40 spill excess concurrent
+	// bursts onto cooler same-band peers (e.g. 2/5 Volcengine, 4/10 Alibaba;
+	// high-capacity concurrency=1000 relays stay untouched until 400 streams).
+	SettingKeyCandidateNewAPIStickySpillRatio = "candidate_newapi_sticky_spill_ratio"
+
 	tkCandidateNewAPIIdleLRUCacheTTL  = 60 * time.Second
 	tkCandidateNewAPIIdleLRUErrorTTL  = 5 * time.Second
 	tkCandidateNewAPIIdleLRUDBTimeout = 5 * time.Second
 
-	// Load-balancing and burst-spillover fence for NewAPI pools (e.g. Volcengine
-	// concurrency=5, Alibaba concurrency=10): keep low-concurrency multi-turn
-	// Prompt Cache affinity sticky, while fanning out bursts once a single
-	// account reaches >=2 concurrent streams AND >=40% load (2/5 Volc, 4/10 Ali)
-	// whenever a cooler same-band peer exists. High-capacity relays (e.g.
-	// TokenSea concurrency=1000) stay untouched until 400 concurrent streams.
 	tkNewAPIStickySpillMinConcurrency = 2
-	tkNewAPIStickySpillLoadRatio      = 0.40
 	tkNewAPIStickySpillMinSlotRelief  = 1
 	tkNewAPILRUBucketSeconds          = int64(5)
 )
 
+type tkFloatCacheEntry struct {
+	value     float64
+	expiresAt int64
+}
+
 var (
 	tkCandidateNewAPIIdleLRUCache atomic.Value // *tkOptOutFlagCacheEntry
 	tkCandidateNewAPIIdleLRUSF    singleflight.Group
+
+	tkCandidateNewAPISpillRatioCache atomic.Value // *tkFloatCacheEntry
+	tkCandidateNewAPISpillRatioSF    singleflight.Group
 )
 
 func (s *SettingService) IsCandidateNewAPIIdleLRUEnabled(ctx context.Context) bool {
@@ -51,6 +62,45 @@ func (s *SettingService) IsCandidateNewAPIIdleLRUEnabled(ctx context.Context) bo
 	})
 }
 
+func (s *SettingService) GetCandidateNewAPIStickySpillRatio(ctx context.Context) float64 {
+	if s == nil || s.settingRepo == nil {
+		return 0
+	}
+	now := time.Now().UnixNano()
+	if raw := tkCandidateNewAPISpillRatioCache.Load(); raw != nil {
+		if entry, ok := raw.(*tkFloatCacheEntry); ok && entry.expiresAt > now {
+			return entry.value
+		}
+	}
+	v, _, _ := tkCandidateNewAPISpillRatioSF.Do(SettingKeyCandidateNewAPIStickySpillRatio, func() (any, error) {
+		readCtx, cancel := context.WithTimeout(ctx, tkCandidateNewAPIIdleLRUDBTimeout)
+		defer cancel()
+		rawVal, err := s.settingRepo.GetValue(readCtx, SettingKeyCandidateNewAPIStickySpillRatio)
+		if err != nil {
+			tkCandidateNewAPISpillRatioCache.Store(&tkFloatCacheEntry{
+				value:     0,
+				expiresAt: time.Now().Add(tkCandidateNewAPIIdleLRUErrorTTL).UnixNano(),
+			})
+			return 0.0, nil
+		}
+		parsed := 0.0
+		if trimmed := strings.TrimSpace(rawVal); trimmed != "" {
+			if f, parseErr := strconv.ParseFloat(trimmed, 64); parseErr == nil && f > 0 && f < 1 && !math.IsNaN(f) && !math.IsInf(f, 0) {
+				parsed = f
+			}
+		}
+		tkCandidateNewAPISpillRatioCache.Store(&tkFloatCacheEntry{
+			value:     parsed,
+			expiresAt: time.Now().Add(tkCandidateNewAPIIdleLRUCacheTTL).UnixNano(),
+		})
+		return parsed, nil
+	})
+	if f, ok := v.(float64); ok {
+		return f
+	}
+	return 0
+}
+
 func (r *CandidateRequest) tkIsNewAPIIdleLRUEnabled(ctx context.Context) bool {
 	if r == nil || r.resolver == nil || r.resolver.candidateGateway == nil {
 		return true
@@ -58,17 +108,27 @@ func (r *CandidateRequest) tkIsNewAPIIdleLRUEnabled(ctx context.Context) bool {
 	return r.resolver.candidateGateway.settingService.IsCandidateNewAPIIdleLRUEnabled(ctx)
 }
 
+func (r *CandidateRequest) tkNewAPIStickySpillRatio(ctx context.Context) float64 {
+	if r == nil || r.resolver == nil || r.resolver.candidateGateway == nil {
+		return 0
+	}
+	return r.resolver.candidateGateway.settingService.GetCandidateNewAPIStickySpillRatio(ctx)
+}
+
 func tkIsNewAPICandidateAccount(account *Account) bool {
 	return account != nil && account.Platform == PlatformNewAPI
 }
 
-func tkShouldSpillStickyNewAPI(stickyAcc *Account, stickyLoad *AccountLoadInfo, minPeerInFlight int, hasPeer bool) bool {
+func tkShouldSpillStickyNewAPI(stickyAcc *Account, stickyLoad *AccountLoadInfo, minPeerInFlight int, hasPeer bool, spillRatio float64) bool {
+	if spillRatio <= 0 || spillRatio >= 1 {
+		return false
+	}
 	if !hasPeer || stickyAcc == nil || stickyLoad == nil || stickyAcc.Concurrency <= 0 {
 		return false
 	}
 	inFlight := stickyLoad.CurrentConcurrency
 	ratio := float64(inFlight) / float64(stickyAcc.Concurrency)
-	if inFlight < tkNewAPIStickySpillMinConcurrency || ratio < tkNewAPIStickySpillLoadRatio {
+	if inFlight < tkNewAPIStickySpillMinConcurrency || ratio < spillRatio {
 		return false
 	}
 	return (inFlight - minPeerInFlight) >= tkNewAPIStickySpillMinSlotRelief
@@ -98,9 +158,10 @@ func tkNewAPIPeerBetter(loads map[int64]*AccountLoadInfo, a, b *Account) bool {
 	return false
 }
 
-// tkOrderNewAPIPoolByIdleAndLRU spreads stateless requests and concurrent bursts
-// across healthy same-band PlatformNewAPI accounts by lowest occupancy ratio
-// and LRU, while preserving single-stream Prompt Cache stickiness.
+// tkOrderNewAPIPoolByIdleAndLRU spreads non-sticky requests across healthy
+// same-band PlatformNewAPI accounts by lowest occupancy ratio and LRU, while
+// keeping sticky sessions pinned by default (opt-in burst spillover via
+// candidate_newapi_sticky_spill_ratio).
 func (r *CandidateRequest) tkOrderNewAPIPoolByIdleAndLRU(
 	ctx context.Context,
 	pool []*candidateExecutionPath,
@@ -113,17 +174,18 @@ func (r *CandidateRequest) tkOrderNewAPIPoolByIdleAndLRU(
 	if !r.tkIsNewAPIIdleLRUEnabled(ctx) {
 		return
 	}
+	spillRatio := r.tkNewAPIStickySpillRatio(ctx)
 	for start := 0; start < len(pool); {
 		end := start + 1
 		for end < len(pool) && tkCandidatePathSameBandIgnoringSticky(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
 			end++
 		}
-		tkOrderNewAPIBand(pool[start:end], loads)
+		tkOrderNewAPIBand(pool[start:end], loads, spillRatio)
 		start = end
 	}
 }
 
-func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo) {
+func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, spillRatio float64) {
 	if len(band) <= 1 {
 		return
 	}
@@ -156,7 +218,7 @@ func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountL
 
 	spillSticky := false
 	if stickyPath != nil {
-		spillSticky = tkShouldSpillStickyNewAPI(stickyPath.account, stickyLoad, minPeerInFlight, hasPeer)
+		spillSticky = tkShouldSpillStickyNewAPI(stickyPath.account, stickyLoad, minPeerInFlight, hasPeer, spillRatio)
 	}
 
 	positions := make([]int, 0, len(band))
