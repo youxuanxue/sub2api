@@ -39,7 +39,7 @@
       <iframe
         v-else-if="configured && reportHtml"
         ref="iframeRef"
-        :srcdoc="reportHtml"
+        :srcdoc="iframeSrcdoc"
         :title="reportTitle || t('trustReport.title')"
         data-testid="trust-center-iframe"
         class="trust-report-iframe block w-full flex-1 border-0 rounded-xl bg-slate-50 dark:bg-slate-950"
@@ -68,7 +68,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { apiClient } from '@/api/client'
-import { useTkTrustReportIframe } from '@/composables/useTkTrustReportIframe'
+import {
+  prepareTrustReportSrcdoc,
+  useTkTrustReportIframe,
+} from '@/composables/useTkTrustReportIframe'
 import { useAppStore, useAuthStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
@@ -92,6 +95,7 @@ const configured = ref(false)
 const publicEnabled = ref(false)
 const reportTitle = ref('')
 const reportHtml = ref('')
+const iframeSrcdoc = computed(() => prepareTrustReportSrcdoc(reportHtml.value))
 
 const {
   iframeRef,

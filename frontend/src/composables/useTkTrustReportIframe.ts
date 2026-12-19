@@ -5,6 +5,26 @@ export interface UseTkTrustReportIframeOptions {
 }
 
 /**
+ * Reads the active SPA document's CSP script nonce (if present) and attaches it
+ * to executable `<script>` tags inside a same-origin `:srcdoc` trust report HTML
+ * document. Because `:srcdoc` iframes inherit the parent document's strict
+ * `script-src 'self' 'nonce-...'` CSP, omitting the nonce silently blocks all
+ * interactive report scripts (ZH/EN toggle, vendor filters, search, efficiency charts).
+ */
+export function prepareTrustReportSrcdoc(html: string): string {
+  if (!html || typeof document === 'undefined') return html
+  const hostScript = document.querySelector<HTMLScriptElement>('script[nonce]')
+  const nonce = (hostScript?.nonce || hostScript?.getAttribute('nonce') || '').trim()
+  if (!nonce || !/^[A-Za-z0-9+/=_-]+$/.test(nonce)) return html
+
+  return html.replace(/<script(\b[^>]*)>/gi, (full, attrs: string = '') => {
+    if (/\bnonce\s*=/i.test(attrs)) return full
+    if (/\btype\s*=\s*["']application\/json["']/i.test(attrs)) return full
+    return `<script nonce="${nonce}"${attrs}>`
+  })
+}
+
+/**
  * Keeps same-origin `:srcdoc` Trust & Eval Report iframes sized seamlessly to
  * their rendered document height while falling back to zoom-compensated
  * viewport flex-fill while loading, in JSDOM tests (`scrollHeight === 0`), or

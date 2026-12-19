@@ -220,7 +220,7 @@
         v-else-if="configured && reportHtml"
         :key="previewVersion"
         ref="iframeRef"
-        :srcdoc="reportHtml"
+        :srcdoc="iframeSrcdoc"
         :title="reportTitle || t('trustReport.title')"
         data-testid="trust-report-admin-iframe"
         class="trust-report-iframe block w-full flex-1 border-0 rounded-xl bg-slate-50 dark:bg-slate-950"
@@ -370,7 +370,10 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api'
 import { apiClient } from '@/api/client'
 import Toggle from '@/components/common/Toggle.vue'
-import { useTkTrustReportIframe } from '@/composables/useTkTrustReportIframe'
+import {
+  prepareTrustReportSrcdoc,
+  useTkTrustReportIframe,
+} from '@/composables/useTkTrustReportIframe'
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
@@ -426,6 +429,7 @@ const reportBytes = ref(0)
 const reportUpdatedAt = ref('')
 const reportTitle = ref('')
 const reportHtml = ref('')
+const iframeSrcdoc = computed(() => prepareTrustReportSrcdoc(reportHtml.value))
 const previewVersion = ref(0)
 const promoMeta = ref<TrustReportPromoMeta | null>(null)
 

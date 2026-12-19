@@ -1,7 +1,7 @@
 {
   "algorithm": "sha256(git-ls-files:path,size,content)",
   "file_count": 825,
-  "hash": "ec6686497eb33d7e0525eab58fd5b27fdba1ffa93fe96d550c209b924a2a6e39",
+  "hash": "f9af7fb7fd653e4c8f5055ba48d4720865681b81d0e0b859d43bda892827c1f9",
   "schema": 1,
   "source": "frontend/"
 }
