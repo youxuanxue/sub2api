@@ -17351,8 +17351,10 @@
         "func normalizeBridgeChatProviderRequest(",
         "normalizeStrictChatDeveloperRoles(account, targetURL, body)",
         "body = preferChatMaxCompletionTokens(body)",
-        "return preferChatMaxCompletionTokens(body), nil",
+        "body = stripUnsupportedChatReasoningSampling(body)",
+        "return stripUnsupportedChatReasoningSampling(preferChatMaxCompletionTokens(body)), nil",
         "func preferChatMaxCompletionTokens(body []byte) []byte",
+        "func stripUnsupportedChatReasoningSampling(body []byte) []byte",
         "openai.RequiresChatMaxCompletionTokens(",
         "func coalescePlanChatTokenLimit(",
         "body = coalescePlanChatTokenLimit(body)",
@@ -17425,7 +17427,10 @@
         "func TestChatProviderConstraints_ForwardRawAndAliAdaptor(",
         "func TestChatProviderConstraints_InvalidSelectionDoesNotSend(",
         "func TestChatProviderConstraints_ResponsesFallback(",
-        "func TestChatToolConstraints_InvalidModeIsFieldLevel("
+        "func TestChatToolConstraints_InvalidModeIsFieldLevel(",
+        "func TestStripUnsupportedChatReasoningSampling(",
+        "func TestForwardAsChatCompletionsDispatched_StripsGPT6LunaTemperature(",
+        "func TestForwardAsAnthropicDispatched_StripsGPT6LunaTemperature("
       ],
       "rationale": "Plan Chat request compatibility must share the destination-scoped tool/role/token-limit owner across raw and adaptor paths; Volc sampling/kimi-k3 max_tokens regressions stay wired; OpenAI reasoning Chat max_tokens remap regressions stay wired. See docs/approved/chat-plan-parameter-compatibility.md."
     },
