@@ -33,8 +33,10 @@ const (
 
 // KiroModelTemporarilyRestrictedError is raised when Kiro returns a terminal
 // policy stopReason whose refusal explanation indicates that the Kiro account's
-// access to the requested model has been temporarily restricted (for example,
-// "Your access to this model has been temporarily restricted due to excessive content refusals.").
+// access to the requested model has been restricted (for example,
+// "Your access to this model has been temporarily restricted due to excessive content refusals."
+// or the permanent variant "Your access to this model is restricted. You can continue using
+// other available models. Contact support if you believe this is a mistake.").
 // Unlike a caller-induced content filter, this is an account-scoped model
 // restriction that cools down the (account, model) pair and fails over to
 // another eligible account.
@@ -95,6 +97,7 @@ func isKiroModelTemporarilyRestrictedText(text string) bool {
 		return false
 	}
 	return strings.Contains(lower, "access to this model has been temporarily restricted") ||
+		strings.Contains(lower, "access to this model is restricted") ||
 		strings.Contains(lower, "temporarily restricted due to excessive content refusals") ||
 		(strings.Contains(lower, "kiro model ") && strings.Contains(lower, "temporarily restricted"))
 }
