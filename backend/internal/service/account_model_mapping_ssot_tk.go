@@ -421,6 +421,9 @@ func accountModelMappingForbiddenPrefixesByScope() map[string][]string {
 func kiroExclusiveModelIDs() []string {
 	out := make([]string, 0)
 	for id := range supportedKiroCatalogModels {
+		if !strings.HasPrefix(id, "claude-") {
+			continue
+		}
 		if _, native := supportedAnthropicCatalogModels[id]; !native {
 			out = append(out, id)
 		}

@@ -109,6 +109,27 @@ func KiroAdminTestModels() []claude.Model {
 			DisplayName: "Claude Opus 5.5",
 			CreatedAt:   "",
 		},
+		// Non-Claude GPT-5.6 models exposed natively by Kiro (verified on prod
+		// account #320 via ops/stage0/probe_kiro_upstream_models.sh on 2026-12-20:
+		// catalog_snapshot + HTTP 200 servable on gpt-5.6-sol).
+		{
+			ID:          "gpt-5.6-sol",
+			Type:        "model",
+			DisplayName: "GPT 5.6 Sol",
+			CreatedAt:   "",
+		},
+		{
+			ID:          "gpt-5.6-terra",
+			Type:        "model",
+			DisplayName: "GPT 5.6 Terra",
+			CreatedAt:   "",
+		},
+		{
+			ID:          "gpt-5.6-luna",
+			Type:        "model",
+			DisplayName: "GPT 5.6 Luna",
+			CreatedAt:   "",
+		},
 	}
 }
 
@@ -147,6 +168,19 @@ func kiroSupportsModel(requestedModel string) bool {
 		}
 	}
 	return false
+}
+
+// kiroSupportsNonClaudeModel reports whether requestedModel is a non-Claude
+// model explicitly present in Kiro's native catalog (e.g. gpt-5.6-sol/terra/luna).
+func kiroSupportsNonClaudeModel(requestedModel string) bool {
+	trimmed := strings.TrimSpace(requestedModel)
+	if trimmed == "" {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "claude-") {
+		return false
+	}
+	return kiroSupportsModel(trimmed)
 }
 
 // CanonicalKiroTLSProfileName is the sole Kiro TLS identity, captured from real
