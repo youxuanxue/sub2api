@@ -648,6 +648,15 @@ Generated from live Gin route registrations; do not edit this section.
 - `GET /api/v1/redeem/history` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/settings/email-unsubscribe` from `backend/internal/server/routes/auth.go`
 - `GET /api/v1/settings/public` from `backend/internal/server/routes/auth.go`
+- `GET /api/v1/sub-accounts` from `backend/internal/server/routes/user_tk_routes.go`
+- `POST /api/v1/sub-accounts` from `backend/internal/server/routes/user_tk_routes.go`
+- `GET /api/v1/sub-accounts/:id` from `backend/internal/server/routes/user_tk_routes.go`
+- `PUT /api/v1/sub-accounts/:id` from `backend/internal/server/routes/user_tk_routes.go`
+- `POST /api/v1/sub-accounts/:id/reclaim` from `backend/internal/server/routes/user_tk_routes.go`
+- `POST /api/v1/sub-accounts/:id/reset-password` from `backend/internal/server/routes/user_tk_routes.go`
+- `PUT /api/v1/sub-accounts/:id/status` from `backend/internal/server/routes/user_tk_routes.go`
+- `POST /api/v1/sub-accounts/:id/transfer` from `backend/internal/server/routes/user_tk_routes.go`
+- `GET /api/v1/sub-accounts/summary` from `backend/internal/server/routes/user_tk_routes.go`
 - `GET /api/v1/subscriptions` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/subscriptions/active` from `backend/internal/server/routes/user.go`
 - `GET /api/v1/subscriptions/progress` from `backend/internal/server/routes/user.go`
