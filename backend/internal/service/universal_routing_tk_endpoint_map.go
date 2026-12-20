@@ -148,6 +148,9 @@ func universalCandidatePlatforms(shape UniversalShape, forcedPlatform string, ha
 		if antigravity.IsImageModel(model) || universalAntigravityTextModel(model) {
 			out = append(out, PlatformAntigravity)
 		}
+		if kiroSupportsNonClaudeModel(model) {
+			out = append(out, PlatformKiro)
+		}
 		return out
 	case ShapeOpenAIEmbeddings:
 		return capabilityPlatforms(engine.BridgeEndpointEmbeddings)

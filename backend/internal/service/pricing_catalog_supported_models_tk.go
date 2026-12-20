@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	newapiconstant "github.com/QuantumNous/new-api/constant"
 )
@@ -48,7 +49,9 @@ var supportedClaudeCatalogModels = func() map[string]struct{} {
 		out[id] = struct{}{}
 	}
 	for id := range supportedKiroCatalogModels {
-		out[id] = struct{}{}
+		if strings.HasPrefix(id, "claude-") {
+			out[id] = struct{}{}
+		}
 	}
 	return out
 }()

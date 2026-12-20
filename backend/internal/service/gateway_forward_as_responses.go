@@ -123,7 +123,7 @@ func (s *GatewayService) ForwardAsResponses(
 	// 否则会被 Anthropic 判为第三方应用并扣 extra usage。
 	// 见 applyClaudeCodeOAuthMimicryToBody 的 godoc。
 	isClaudeCode := false
-	shouldMimicClaudeCode := account.IsOAuth() && !isClaudeCode && !account.IsAnthropicOAuthPassthroughEnabled()
+	shouldMimicClaudeCode := account.IsOAuth() && !isClaudeCode && !account.IsKiro() && !account.IsAnthropicOAuthPassthroughEnabled()
 
 	if shouldMimicClaudeCode {
 		anthropicBody = s.applyClaudeCodeOAuthMimicryToBody(ctx, c, account, anthropicBody, anthropicReq.System, mappedModel)
@@ -132,6 +132,12 @@ func (s *GatewayService) ForwardAsResponses(
 	// 7. Enforce cache_control block limit
 	anthropicBody = enforceCacheControlLimit(anthropicBody)
 	anthropicBody = tkApplyAnthropicRequestCompatibilityRules(account, anthropicBody)
+	if account.IsKiro() {
+		return s.forwardAsResponsesViaKiro(
+			ctx, c, account, body, originalModel, mappedModel, anthropicBody,
+			clientStream, startTime, clientToolMapping,
+		)
+	}
 	if anthropicBody, err = tkApplyAnthropicAPIKeyCompatSticky(ctx, c, s.settingService, account, body, anthropicBody, mappedModel); err != nil {
 		return nil, err
 	}

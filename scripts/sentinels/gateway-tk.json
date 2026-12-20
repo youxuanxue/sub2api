@@ -21522,6 +21522,13 @@
       "rationale": "CandidateRequest path must preserve tier separation between model_routing-matched accounts and fallback peers across all platforms."
     },
     {
+      "path": "backend/internal/service/gateway_forward_as_responses_tk_kiro.go",
+      "must_contain": [
+        "func (s *GatewayService) forwardAsResponsesViaKiro("
+      ],
+      "rationale": "OpenAI /v1/responses bridge to Kiro EventStream must stay wired for native Kiro non-Claude models such as gpt-5.6-sol/terra/luna."
+    },
+    {
       "path": "backend/internal/service/gateway_multiplatform_test.go",
       "must_contain": [
         "func TestGatewayService_SelectAccountForModelWithPlatform_RoutedAntigravityGroup(",
