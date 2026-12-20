@@ -528,6 +528,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/users/blacklist-matches` from `backend/internal/server/routes/admin.go`
 - `POST /api/v1/admin/users/bulk-status` from `backend/internal/server/routes/admin_tk_user_tier_routes.go`
 - `POST /api/v1/admin/users/invite-trial` from `backend/internal/server/routes/admin_tk_invite_trial_routes.go`
+- `POST /api/v1/admin/users/platform-quotas/batch` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/users/tier-counts` from `backend/internal/server/routes/admin_tk_user_tier_routes.go`
 - `GET /api/v1/admin/users/trial-presets` from `backend/internal/server/routes/admin_tk_invite_trial_routes.go`
 - `PUT /api/v1/admin/users/trial-presets` from `backend/internal/server/routes/admin_tk_invite_trial_routes.go`

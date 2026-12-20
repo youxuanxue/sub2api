@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import type { AdminUser } from '@/types'
 import UsersView from '../UsersView.vue'
+import { resetUsersViewMetadataCache } from '../usersViewMetadataCache'
 
 const {
   listUsers,
@@ -194,6 +195,7 @@ describe('admin UsersView', () => {
   beforeEach(() => {
     vi.useRealTimers()
     localStorage.clear()
+    resetUsersViewMetadataCache()
 
     listUsers.mockReset()
     toggleStatus.mockReset()

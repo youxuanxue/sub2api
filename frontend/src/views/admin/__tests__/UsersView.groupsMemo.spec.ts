@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import type { AdminGroup, AdminUser } from '@/types'
 import UsersView from '../UsersView.vue'
+import { resetUsersViewMetadataCache } from '../usersViewMetadataCache'
 
 // Proves the userGroupsById memoized map (which the groups cell reads instead of
 // calling getUserGroups(row) ~8× per render) produces byte-identical rendered
@@ -172,6 +173,7 @@ const renderedGroupsForRow = (wrapper: ReturnType<typeof mount>, userId: number)
 describe('admin UsersView userGroupsById memoization', () => {
   beforeEach(() => {
     localStorage.clear()
+    resetUsersViewMetadataCache()
     // The "groups" column is hidden by default; reveal it so onMounted calls
     // loadAllGroups() and the groups cell renders the memoized partition.
     localStorage.setItem('user-hidden-columns', JSON.stringify([]))

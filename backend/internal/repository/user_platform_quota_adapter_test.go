@@ -10,11 +10,14 @@ import (
 )
 
 type fakeRepoForAdapter struct {
-	upsertCalledWith   []UserPlatformQuotaRecord
-	upsertCalledUserID int64
-	upsertErr          error
-	resetCalledWith    [4]any // userID, platform, window, newStart
-	resetErr           error
+	upsertCalledWith    []UserPlatformQuotaRecord
+	upsertCalledUserID  int64
+	upsertErr           error
+	resetCalledWith     [4]any // userID, platform, window, newStart
+	resetErr            error
+	listByIDsCalledWith []int64
+	listByIDsResult     map[int64][]UserPlatformQuotaRecord
+	listByIDsErr        error
 }
 
 func (f *fakeRepoForAdapter) BulkInsertInitial(_ context.Context, _ []UserPlatformQuotaRecord) error {
@@ -25,6 +28,10 @@ func (f *fakeRepoForAdapter) GetByUserPlatform(_ context.Context, _ int64, _ str
 }
 func (f *fakeRepoForAdapter) ListByUser(_ context.Context, _ int64) ([]UserPlatformQuotaRecord, error) {
 	return nil, nil
+}
+func (f *fakeRepoForAdapter) ListByUserIDs(_ context.Context, userIDs []int64) (map[int64][]UserPlatformQuotaRecord, error) {
+	f.listByIDsCalledWith = append([]int64(nil), userIDs...)
+	return f.listByIDsResult, f.listByIDsErr
 }
 func (f *fakeRepoForAdapter) IncrementUsageWithReset(_ context.Context, _ int64, _ string, _ float64, _ time.Time) error {
 	return nil
@@ -88,6 +95,38 @@ func TestGenericAdapter_ResetExpiredWindow_PropagatesError(t *testing.T) {
 	adapter := NewUserPlatformQuotaServiceAdapter(fake)
 
 	err := adapter.ResetExpiredWindow(context.Background(), 1, "a", "daily", time.Now())
+	if !errors.Is(err, wantErr) {
+		t.Errorf("expected %v, got %v", wantErr, err)
+	}
+}
+
+func TestGenericAdapter_ListByUserIDs_ForwardsAndConverts(t *testing.T) {
+	limit := 15.0
+	fake := &fakeRepoForAdapter{
+		listByIDsResult: map[int64][]UserPlatformQuotaRecord{
+			10: {{UserID: 10, Platform: "anthropic", DailyLimitUSD: &limit, DailyUsageUSD: 2.5}},
+		},
+	}
+	adapter := NewUserPlatformQuotaServiceAdapter(fake)
+
+	got, err := adapter.ListByUserIDs(context.Background(), []int64{10, 20})
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if len(fake.listByIDsCalledWith) != 2 || fake.listByIDsCalledWith[0] != 10 || fake.listByIDsCalledWith[1] != 20 {
+		t.Fatalf("forwarded userIDs = %v, want [10 20]", fake.listByIDsCalledWith)
+	}
+	if len(got[10]) != 1 || got[10][0].Platform != "anthropic" || got[10][0].DailyUsageUSD != 2.5 {
+		t.Fatalf("unexpected converted result: %+v", got)
+	}
+}
+
+func TestGenericAdapter_ListByUserIDs_PropagatesError(t *testing.T) {
+	wantErr := errors.New("db error")
+	fake := &fakeRepoForAdapter{listByIDsErr: wantErr}
+	adapter := NewUserPlatformQuotaServiceAdapter(fake)
+
+	_, err := adapter.ListByUserIDs(context.Background(), []int64{10})
 	if !errors.Is(err, wantErr) {
 		t.Errorf("expected %v, got %v", wantErr, err)
 	}

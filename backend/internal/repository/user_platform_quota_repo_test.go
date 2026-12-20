@@ -3,10 +3,18 @@
 package repository
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"github.com/DATA-DOG/go-sqlmock"
+	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/ent/userplatformquota"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMaybeReset(t *testing.T) {
@@ -100,4 +108,57 @@ func TestUpdateLimitsRowQuery_HasDeletedAtGuard(t *testing.T) {
 	if !strings.Contains(string(src), guard) {
 		t.Errorf("updateLimitsRow SQL must contain %q to prevent bulk reactivation of soft-deleted rows (I-NEW-1)", guard)
 	}
+}
+
+func TestUserPlatformQuotaRepository_ListByUserIDs_EmptyInputSkipsDB(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
+	repo := NewUserPlatformQuotaRepository(client)
+
+	got, err := repo.ListByUserIDs(context.Background(), nil)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	got, err = repo.ListByUserIDs(context.Background(), []int64{})
+	require.NoError(t, err)
+	require.Empty(t, got)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUserPlatformQuotaRepository_ListByUserIDs_BatchesAndGroupsByUserID(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	dailyLimit := 25.0
+	monthlyLimit := 100.0
+	rows := sqlmock.NewRows(userplatformquota.Columns).
+		AddRow(int64(1), now, now, nil, int64(10), "anthropic", dailyLimit, nil, nil, 3.5, 0.0, 0.0, now, nil, nil).
+		AddRow(int64(2), now, now, nil, int64(10), "openai", nil, nil, monthlyLimit, 0.0, 0.0, 12.0, nil, nil, now).
+		AddRow(int64(3), now, now, nil, int64(20), "gemini", dailyLimit, nil, nil, 1.0, 0.0, 0.0, now, nil, nil)
+
+	mock.ExpectQuery(`SELECT .* FROM "user_platform_quotas" WHERE .*"user_platform_quotas"\."user_id" IN \(\$1, \$2, \$3\).*"user_platform_quotas"\."deleted_at" IS NULL`).
+		WithArgs(int64(10), int64(20), int64(30)).
+		WillReturnRows(rows)
+
+	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
+	repo := NewUserPlatformQuotaRepository(client)
+
+	got, err := repo.ListByUserIDs(context.Background(), []int64{10, 20, 30})
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	require.Len(t, got[10], 2)
+	require.Equal(t, "anthropic", got[10][0].Platform)
+	require.NotNil(t, got[10][0].DailyLimitUSD)
+	require.InDelta(t, 25.0, *got[10][0].DailyLimitUSD, 1e-9)
+	require.InDelta(t, 3.5, got[10][0].DailyUsageUSD, 1e-9)
+	require.Equal(t, "openai", got[10][1].Platform)
+	require.Len(t, got[20], 1)
+	require.Equal(t, "gemini", got[20][0].Platform)
+	require.NotContains(t, got, int64(30))
+	require.NoError(t, mock.ExpectationsWereMet())
 }

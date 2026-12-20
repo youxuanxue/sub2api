@@ -3160,6 +3160,24 @@
         "trimmed.endsWith('d')"
       ],
       "rationale": "opsFormatters parseTimeRangeMinutes must preserve 7d/14d/30d and this_month/mtd long-range preset handling across upstream merges."
+    },
+    {
+      "path": "frontend/src/views/admin/UsersView.vue",
+      "must_contain": [
+        "getBatchPlatformQuotas",
+        "loadPlatformQuotasChunkedFallback",
+        "usersViewMetadataCache",
+        "handleManualRefresh"
+      ],
+      "rationale": "Admin UsersView must use the batched platform-quotas endpoint (with 404/405 chunked fallback), parallel onMounted launch, and 60s metadata TTL cache to keep /admin/users sub-second."
+    },
+    {
+      "path": "frontend/src/api/admin/users.ts",
+      "must_contain": [
+        "export async function getBatchPlatformQuotas(",
+        "'/admin/users/platform-quotas/batch'"
+      ],
+      "rationale": "Admin users API client must expose getBatchPlatformQuotas for UsersView batch platform-quota loading."
     }
   ]
 }

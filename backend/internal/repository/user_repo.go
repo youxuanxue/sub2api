@@ -806,7 +806,20 @@ func userListOrder(params pagination.PaginationParams) []func(*entsql.Selector) 
 	return []func(*entsql.Selector){dbent.Desc(field), dbent.Desc(dbuser.FieldID)}
 }
 
-// latestUsedAtByUserIDsQuery is the SSOT SQL for admin-users last_used_at enrichment.
+// latestUsedAtByAPIKeysQuery is the Stage-1 fast path for admin-users last_used_at
+// enrichment (~8ms vs scanning 140+ daily usage_logs partitions). Intentionally
+// omits deleted_at IS NULL so users whose historical API keys were soft-deleted
+// still resolve in Stage 1 without falling through to usage_logs.
+const latestUsedAtByAPIKeysQuery = `
+		SELECT user_id, MAX(last_used_at) AS last_used_at
+		FROM api_keys
+		WHERE user_id = ANY($1)
+		  AND last_used_at IS NOT NULL
+		GROUP BY user_id
+	`
+
+// latestUsedAtByUserIDsQuery is the Stage-2 fallback SQL for admin-users last_used_at
+// enrichment when a user has no api_keys.last_used_at timestamp (e.g. legacy usage_logs).
 // Keep ANY + GROUP BY on partitioned usage_logs — see GetLatestUsedAtByUserIDs.
 const latestUsedAtByUserIDsQuery = `
 		SELECT user_id, MAX(created_at) AS last_used_at
@@ -883,35 +896,66 @@ func (r *userRepository) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs [
 		return nil, fmt.Errorf("sql executor is not configured")
 	}
 
-	// TK perf (partitioned usage_logs): prefer ANY + GROUP BY over per-user LATERAL.
-	// On a single-table usage_logs (~2.4M), LATERAL Index Only Scan Backward was
-	// faster (~0.4ms vs ~1.3s GROUP BY). After daily partitioning (~8.7M / 70
-	// partitions on prod), LATERAL MAX rewrites into an Append across partitions
-	// per page user and often falls back to created_at index + Filter — measured
-	// ~6.5s for 20 user_ids and dominated GET /admin/users. The same ids with
-	// GROUP BY use per-partition user_id indexes in one Append (~50–250ms).
-	// Semantics unchanged: users with no usage_logs simply omit a result row.
-	rows, err := r.sql.QueryContext(ctx, latestUsedAtByUserIDsQuery, pq.Array(userIDs))
-	if err != nil {
+	// Stage 1 fast path: resolve from api_keys.last_used_at (~8ms across all active users)
+	// instead of scanning 140+ daily partitions of usage_logs (~8-18s for whale users).
+	if err := scanLatestUsedAtQuery(ctx, r.sql, latestUsedAtByAPIKeysQuery, userIDs, result); err != nil {
 		return nil, err
+	}
+
+	missingUserIDs := make([]int64, 0, len(userIDs))
+	seenMissing := make(map[int64]struct{}, len(userIDs))
+	for _, id := range userIDs {
+		if _, found := result[id]; found {
+			continue
+		}
+		if _, dup := seenMissing[id]; dup {
+			continue
+		}
+		seenMissing[id] = struct{}{}
+		missingUserIDs = append(missingUserIDs, id)
+	}
+	if len(missingUserIDs) == 0 {
+		return result, nil
+	}
+
+	// Stage 2 fallback: only query partitioned usage_logs for users not resolved by
+	// api_keys (e.g. legacy usage_logs without api_keys.last_used_at). Keep ANY + GROUP BY
+	// rather than per-user LATERAL to avoid multi-partition Append regressions.
+	// Semantics unchanged: users with no usage history simply omit a result row.
+	if err := scanLatestUsedAtQuery(ctx, r.sql, latestUsedAtByUserIDsQuery, missingUserIDs, result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func scanLatestUsedAtQuery(
+	ctx context.Context,
+	exec sqlExecutor,
+	query string,
+	userIDs []int64,
+	dst map[int64]*time.Time,
+) error {
+	rows, err := exec.QueryContext(ctx, query, pq.Array(userIDs))
+	if err != nil {
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var (
 			userID     int64
-			lastUsedAt time.Time
+			lastUsedAt sql.NullTime
 		)
 		if scanErr := rows.Scan(&userID, &lastUsedAt); scanErr != nil {
-			return nil, scanErr
+			return scanErr
 		}
-		ts := lastUsedAt.UTC()
-		result[userID] = &ts
+		if !lastUsedAt.Valid {
+			continue
+		}
+		ts := lastUsedAt.Time.UTC()
+		dst[userID] = &ts
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return rows.Err()
 }
 
 func (r *userRepository) GetLatestUsedAtByUserID(ctx context.Context, userID int64) (*time.Time, error) {

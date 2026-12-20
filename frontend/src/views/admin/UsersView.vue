@@ -168,7 +168,8 @@
             <div class="flex items-center gap-2 md:contents">
               <!-- Refresh Button -->
               <button
-                @click="loadUsers"
+                data-testid="users-refresh-btn"
+                @click="handleManualRefresh"
                 :disabled="loading"
                 class="btn btn-secondary px-2 md:px-3"
                 :title="t('common.refresh')"
@@ -967,10 +968,10 @@
       @success="loadUsers"
     />
     <UserApiKeysModal v-if="lazyMount('apiKeys', showApiKeysModal)" :show="showApiKeysModal" :user="viewingUser" @close="closeApiKeysModal" />
-    <UserAllowedGroupsModal v-if="lazyMount('allowedGroups', showAllowedGroupsModal)" :show="showAllowedGroupsModal" :user="allowedGroupsUser" @close="closeAllowedGroupsModal" @success="loadUsers" />
+    <UserAllowedGroupsModal v-if="lazyMount('allowedGroups', showAllowedGroupsModal)" :show="showAllowedGroupsModal" :user="allowedGroupsUser" @close="closeAllowedGroupsModal" @success="handleGroupsMutated" />
     <UserBalanceModal v-if="lazyMount('balance', showBalanceModal)" :show="showBalanceModal" :user="balanceUser" :operation="balanceOperation" @close="closeBalanceModal" @success="loadUsers" />
     <UserBalanceHistoryModal v-if="lazyMount('balanceHistory', showBalanceHistoryModal)" :show="showBalanceHistoryModal" :user="balanceHistoryUser" @close="closeBalanceHistoryModal" @deposit="handleDepositFromHistory" @withdraw="handleWithdrawFromHistory" />
-    <GroupReplaceModal v-if="lazyMount('groupReplace', showGroupReplaceModal)" :show="showGroupReplaceModal" :user="groupReplaceUser" :old-group="groupReplaceOldGroup" :all-groups="allGroups" @close="closeGroupReplaceModal" @success="loadUsers" />
+    <GroupReplaceModal v-if="lazyMount('groupReplace', showGroupReplaceModal)" :show="showGroupReplaceModal" :user="groupReplaceUser" :old-group="groupReplaceOldGroup" :all-groups="allGroups" @close="closeGroupReplaceModal" @success="handleGroupsMutated" />
     <UserAttributesConfigModal v-if="lazyMount('attributes', showAttributesModal)" :show="showAttributesModal" @close="handleAttributesModalClose" />
   </template>
 
@@ -1002,6 +1003,16 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import Select from '@/components/common/Select.vue'
 import { buildApiKeyGroupFilterOptions } from './apiKeyGroupFilterOptions'
+import {
+  getCachedAllGroups,
+  getCachedAllGroupsForApiKeyFilter,
+  getCachedAttributeDefinitions,
+  invalidateUsersViewGroupsCache,
+  resetUsersViewMetadataCache,
+  setCachedAllGroups,
+  setCachedAllGroupsForApiKeyFilter,
+  setCachedAttributeDefinitions
+} from './usersViewMetadataCache'
 import UserAttributesConfigModal from '@/components/user/UserAttributesConfigModal.vue'
 import UserConcurrencyCell from '@/components/user/UserConcurrencyCell.vue'
 import PlatformUsageBreakdown from '@/components/user/PlatformUsageBreakdown.vue'
@@ -1297,10 +1308,20 @@ const sortState = reactive(loadInitialSortState())
 
 // Groups data for the groups column and the existing "authorised group" filter (active only)
 const allGroups = ref<AdminGroup[]>([])
-const loadAllGroups = async () => {
-  if (allGroups.value.length > 0) return
+const loadAllGroups = async (options?: { force?: boolean }) => {
+  const force = Boolean(options?.force)
+  if (!force) {
+    const cached = getCachedAllGroups()
+    if (cached) {
+      allGroups.value = cached
+      return
+    }
+  }
   try {
-    allGroups.value = await adminAPI.groups.getAll()
+    const groups = await adminAPI.groups.getAll()
+    if (isUnmounted) return
+    setCachedAllGroups(groups)
+    allGroups.value = groups
   } catch (e) {
     console.error('Failed to load groups:', e)
   }
@@ -1309,10 +1330,20 @@ const loadAllGroups = async () => {
 // Groups for the API Key group filter — includes disabled groups so admins can
 // filter users whose keys are still bound to a now-disabled group.
 const allGroupsForApiKeyFilter = ref<AdminGroup[]>([])
-const loadAllGroupsForApiKeyFilter = async () => {
-  if (allGroupsForApiKeyFilter.value.length > 0) return
+const loadAllGroupsForApiKeyFilter = async (options?: { force?: boolean }) => {
+  const force = Boolean(options?.force)
+  if (!force) {
+    const cached = getCachedAllGroupsForApiKeyFilter()
+    if (cached) {
+      allGroupsForApiKeyFilter.value = cached
+      return
+    }
+  }
   try {
-    allGroupsForApiKeyFilter.value = await adminAPI.groups.getAllIncludingInactive()
+    const groups = await adminAPI.groups.getAllIncludingInactive()
+    if (isUnmounted) return
+    setCachedAllGroupsForApiKeyFilter(groups)
+    allGroupsForApiKeyFilter.value = groups
   } catch (e) {
     console.error('Failed to load groups for API key filter:', e)
   }
@@ -1696,6 +1727,57 @@ const closePlatformQuotaModal = () => {
 }
 let abortController: AbortController | null = null
 let secondaryDataSeq = 0
+let secondaryAttributesFetchedSeq = -1
+let isUnmounted = false
+
+const loadUserAttributeValues = async (
+  userIds: number[],
+  signal?: AbortSignal,
+  expectedSeq?: number
+) => {
+  if (userIds.length === 0) return
+  const targetSeq = typeof expectedSeq === 'number' ? expectedSeq : secondaryDataSeq
+  if (secondaryAttributesFetchedSeq === targetSeq) return
+  secondaryAttributesFetchedSeq = targetSeq
+  try {
+    const attrResponse = await adminAPI.userAttributes.getBatchUserAttributes(userIds)
+    if (isUnmounted || signal?.aborted) return
+    if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
+    userAttributeValues.value = attrResponse?.attributes ?? {}
+  } catch (e) {
+    if (secondaryAttributesFetchedSeq === targetSeq) {
+      secondaryAttributesFetchedSeq = -1
+    }
+    if (isUnmounted || signal?.aborted) return
+    console.error('Failed to load user attribute values:', e)
+  }
+}
+
+const loadPlatformQuotasChunkedFallback = async (
+  userIds: number[],
+  signal?: AbortSignal,
+  expectedSeq?: number
+) => {
+  // Rolling-deploy fallback for older backends without /admin/users/platform-quotas/batch
+  const CHUNK = 6
+  for (let i = 0; i < userIds.length; i += CHUNK) {
+    if (isUnmounted || signal?.aborted) return
+    if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
+    const chunk = userIds.slice(i, i + CHUNK)
+    const results = await Promise.allSettled(
+      chunk.map((id) => adminAPI.users.getPlatformQuotas(id))
+    )
+    if (isUnmounted || signal?.aborted) return
+    if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
+    const merged = { ...platformQuotaStats.value }
+    results.forEach((r, idx) => {
+      if (r.status === 'fulfilled') {
+        merged[chunk[idx]] = r.value.platform_quotas || []
+      }
+    })
+    platformQuotaStats.value = merged
+  }
+}
 
 const loadUsersSecondaryData = async (
   userIds: number[],
@@ -1711,7 +1793,7 @@ const loadUsersSecondaryData = async (
       (async () => {
         try {
           const usageResponse = await adminAPI.dashboard.getBatchUsersUsage(userIds)
-          if (signal?.aborted) return
+          if (isUnmounted || signal?.aborted) return
           if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
           usageStats.value = Object.fromEntries(
             Object.entries(usageResponse.stats).map(([userId, stats]) => [
@@ -1720,7 +1802,7 @@ const loadUsersSecondaryData = async (
             ]),
           )
         } catch (e) {
-          if (signal?.aborted) return
+          if (isUnmounted || signal?.aborted) return
           console.error('Failed to load usage stats:', e)
         }
       })()
@@ -1728,46 +1810,48 @@ const loadUsersSecondaryData = async (
   }
 
   if (attributeDefinitions.value.length > 0 && hasVisibleAttributeColumns.value) {
-    tasks.push(
-      (async () => {
-        try {
-          const attrResponse = await adminAPI.userAttributes.getBatchUserAttributes(userIds)
-          if (signal?.aborted) return
-          if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
-          userAttributeValues.value = attrResponse.attributes
-        } catch (e) {
-          if (signal?.aborted) return
-          console.error('Failed to load user attribute values:', e)
-        }
-      })()
-    )
+    tasks.push(loadUserAttributeValues(userIds, signal, expectedSeq))
   }
 
   if (hasVisiblePlatformQuotaColumn.value) {
     tasks.push(
       (async () => {
         try {
-          // 无批量端点：对当前页用户逐个拉取，分块并发（每批 6），批间检查中止条件，避免大 pageSize 时请求洪峰
-          const CHUNK = 6
-          for (let i = 0; i < userIds.length; i += CHUNK) {
-            if (signal?.aborted) return
-            if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
-            const chunk = userIds.slice(i, i + CHUNK)
-            const results = await Promise.allSettled(
-              chunk.map((id) => adminAPI.users.getPlatformQuotas(id))
-            )
-            if (signal?.aborted) return
-            if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
-            const merged = { ...platformQuotaStats.value }
-            results.forEach((r, idx) => {
-              if (r.status === 'fulfilled') {
-                merged[chunk[idx]] = r.value.platform_quotas || []
+          if (typeof adminAPI.users.getBatchPlatformQuotas === 'function') {
+            try {
+              const batchResponse = await adminAPI.users.getBatchPlatformQuotas(userIds, { signal })
+              if (isUnmounted || signal?.aborted) return
+              if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
+              const merged: Record<number, PlatformQuotaItem[]> = {}
+              for (const id of userIds) {
+                merged[id] = batchResponse?.quotas?.[String(id)] ?? batchResponse?.quotas?.[id] ?? []
               }
-            })
-            platformQuotaStats.value = merged
+              platformQuotaStats.value = merged
+              return
+            } catch (batchErr: any) {
+              const errInfo = batchErr as {
+                name?: string
+                code?: string
+                status?: number
+                response?: { status?: number }
+              }
+              if (
+                signal?.aborted ||
+                errInfo?.name === 'AbortError' ||
+                errInfo?.name === 'CanceledError' ||
+                errInfo?.code === 'ERR_CANCELED'
+              ) {
+                return
+              }
+              const status = errInfo?.response?.status ?? errInfo?.status
+              if (status !== 404 && status !== 405) {
+                throw batchErr
+              }
+            }
           }
+          await loadPlatformQuotasChunkedFallback(userIds, signal, expectedSeq)
         } catch (e) {
-          if (signal?.aborted) return
+          if (isUnmounted || signal?.aborted) return
           console.error('Failed to load platform quotas:', e)
         }
       })()
@@ -1879,19 +1963,70 @@ const getDaysRemaining = (expiresAt: string): number => {
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24))
 }
 
-const loadAttributeDefinitions = async () => {
-  try {
-    attributeDefinitions.value = await adminAPI.userAttributes.listEnabledDefinitions()
-  } catch (e) {
-    console.error('Failed to load attribute definitions:', e)
+const loadAttributeDefinitions = async (options?: { force?: boolean }) => {
+  const force = Boolean(options?.force)
+  const cached = !force ? getCachedAttributeDefinitions() : null
+  if (cached) {
+    attributeDefinitions.value = cached
+  } else {
+    try {
+      const defs = await adminAPI.userAttributes.listEnabledDefinitions()
+      if (isUnmounted) return
+      setCachedAttributeDefinitions(defs)
+      attributeDefinitions.value = defs
+    } catch (e) {
+      console.error('Failed to load attribute definitions:', e)
+      return
+    }
+  }
+
+  // Parallel mount guard: if loadUsers() already completed before attribute definitions
+  // resolved, trigger batch attribute loading for the current page without duplicates.
+  if (
+    !isUnmounted &&
+    !loading.value &&
+    attributeDefinitions.value.length > 0 &&
+    hasVisibleAttributeColumns.value &&
+    users.value.length > 0 &&
+    secondaryAttributesFetchedSeq !== secondaryDataSeq
+  ) {
+    const userIds = users.value.map((u) => u.id)
+    const seq = secondaryDataSeq
+    const signal = abortController?.signal
+    void loadUserAttributeValues(userIds, signal, seq)
   }
 }
 
-// Handle attributes modal close - reload definitions and users
+// Handle attributes modal close - bypass cache and reload definitions and users
 const handleAttributesModalClose = async () => {
   showAttributesModal.value = false
-  await loadAttributeDefinitions()
+  await loadAttributeDefinitions({ force: true })
   loadUsers()
+}
+
+// Handle group mutations - invalidate groups metadata cache and reload
+const handleGroupsMutated = () => {
+  invalidateUsersViewGroupsCache()
+  if (hasVisibleGroupsColumn.value || visibleFilters.has('group')) {
+    void loadAllGroups({ force: true })
+  }
+  if (visibleFilters.has('apiKeyGroup')) {
+    void loadAllGroupsForApiKeyFilter({ force: true })
+  }
+  void loadUsers()
+}
+
+// Manual refresh bypasses the 60s metadata cache so fresh attributes/groups are fetched
+const handleManualRefresh = () => {
+  resetUsersViewMetadataCache()
+  void loadAttributeDefinitions({ force: true })
+  if (hasVisibleGroupsColumn.value || visibleFilters.has('group')) {
+    void loadAllGroups({ force: true })
+  }
+  if (visibleFilters.has('apiKeyGroup')) {
+    void loadAllGroupsForApiKeyFilter({ force: true })
+  }
+  void loadUsers()
 }
 
 const buildActiveAttrFilters = (): Record<number, string> => {
@@ -2240,16 +2375,17 @@ const handleScroll = () => {
 let lastFetchedAt = 0
 const STALE_THRESHOLD_MS = 30_000
 
-onMounted(async () => {
-  await loadAttributeDefinitions()
+onMounted(() => {
+  isUnmounted = false
   loadSavedFilters()
   loadSavedColumns()
-  loadUsers()
+  void loadUsers()
+  void loadAttributeDefinitions()
   if (hasVisibleGroupsColumn.value || visibleFilters.has('group')) {
-    loadAllGroups()
+    void loadAllGroups()
   }
   if (visibleFilters.has('apiKeyGroup')) {
-    loadAllGroupsForApiKeyFilter()
+    void loadAllGroupsForApiKeyFilter()
   }
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('scroll', handleScroll, true)
@@ -2264,6 +2400,7 @@ onActivated(() => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('scroll', handleScroll, true)
   clearTimeout(searchTimeout)

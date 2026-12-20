@@ -17,4 +17,10 @@ func TestScopedPermissionCatalogRequiresExplicitGrant(t *testing.T) {
 	if RouteAllowed(Policy{}, "POST", "/api/v1/admin/openai/refresh-token") {
 		t.Fatal("旧策略不得继承新增权限")
 	}
+	if RouteAllowed(Policy{GlobalPermissions: []string{"users.read"}}, "POST", "/api/v1/admin/users/platform-quotas/batch") {
+		t.Fatal("users.read 不得隐式获得批量用户平台额度读取权限")
+	}
+	if !RouteAllowed(Policy{GlobalPermissions: []string{"users.quotas.read"}}, "POST", "/api/v1/admin/users/platform-quotas/batch") {
+		t.Fatal("users.quotas.read 应允许调用 POST /api/v1/admin/users/platform-quotas/batch")
+	}
 }
