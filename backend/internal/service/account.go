@@ -4,7 +4,6 @@ package service
 import (
 	"encoding/json"
 	"errors"
-	"hash/fnv"
 	"log/slog"
 	"math"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -81,24 +81,11 @@ type Account struct {
 	GroupIDs      []int64
 	Groups        []*Group
 
-	// model_mapping 热路径缓存（非持久化字段）
-	modelMappingCache               map[string]string
-	modelMappingCacheReady          bool
-	modelMappingCacheCredentialsPtr uintptr
-	modelMappingCacheRawPtr         uintptr
-	modelMappingCacheRawLen         int
-	modelMappingCacheRawSig         uint64
-	modelMappingCacheRuntimeVersion uint64
-	modelMappingCacheShared         bool
-	modelMappingCacheKeys           []string
-
-	// header_overrides 热路径缓存（非持久化字段，同 model_mapping 缓存先例）
-	headerOverrideCache               map[string]string
-	headerOverrideCacheReady          bool
-	headerOverrideCacheCredentialsPtr uintptr
-	headerOverrideCacheRawPtr         uintptr
-	headerOverrideCacheRawLen         int
-	headerOverrideCacheRawSig         uint64
+	// Prepared before publication, never mutated by readers. Account is
+	// copied by value, so it must not embed a mutex or an atomic.Pointer.
+	preparedMapping     *accountMappingSnapshot
+	modelMappingCache   *accountMappingSnapshot
+	headerOverrideCache *accountMappingSnapshot
 }
 
 type OpenAIEndpointCapability string
@@ -708,6 +695,22 @@ func stringMappingFromRaw(raw any) map[string]string {
 	}
 }
 
+// Keep the parsed map and its identity together. Cache entries are immutable;
+// the lock only protects publication on unprepared accounts. Copies sharing
+// credentials use the same stripe without retaining credentials globally.
+type accountMappingSnapshot struct {
+	credentials, raw   uintptr
+	length             int
+	signature, version uint64
+	values             map[string]string
+}
+
+var accountMappingLocks [256]sync.Mutex
+
+func mappingLock(credentials uintptr) *sync.Mutex {
+	return &accountMappingLocks[(credentials>>4)&255]
+}
+
 // PrepareSharedSnapshot 预解析模型映射，并把账号标记为只读共享母本。
 // 母本按值复制出的副本与母本共用 Credentials 及其中 model_mapping 的同一 map：
 // 这些内层 map 在运行期不被原地修改，母本留在缓存期间持有这些 map，其地址不会被复用，
@@ -718,53 +721,29 @@ func (a *Account) PrepareSharedSnapshot() {
 	if a == nil {
 		return
 	}
+	a.preparedMapping = nil
 	a.GetModelMapping()
-	a.modelMappingCacheShared = true
+	a.preparedMapping = a.modelMappingCache
 }
 
 func (a *Account) GetModelMapping() map[string]string {
 	runtimeVersion := modelMappingCacheRuntimeVersion()
-	credentialsPtr := mapPtr(a.Credentials)
-	rawMapping, _ := a.Credentials["model_mapping"].(map[string]any)
-	rawPtr := mapPtr(rawMapping)
-	rawLen := len(rawMapping)
-	rawSig := uint64(0)
-	rawSigReady := false
-
-	if a.modelMappingCacheReady &&
-		a.modelMappingCacheCredentialsPtr == credentialsPtr &&
-		a.modelMappingCacheRawPtr == rawPtr &&
-		a.modelMappingCacheRawLen == rawLen &&
-		a.modelMappingCacheRuntimeVersion == runtimeVersion {
-		if a.modelMappingCacheShared {
-			return a.modelMappingCache
-		}
-		if mappingKeysMatch(rawMapping, a.modelMappingCacheKeys) {
-			rawSig = modelMappingSignatureForKeys(rawMapping, a.modelMappingCacheKeys)
-		} else {
-			rawSig, a.modelMappingCacheKeys = modelMappingSignatureWithKeys(rawMapping)
-		}
-		rawSigReady = true
-		if a.modelMappingCacheRawSig == rawSig {
-			return a.modelMappingCache
-		}
+	credentials := mapPtr(a.Credentials)
+	raw, _ := a.Credentials["model_mapping"].(map[string]any)
+	ptr := mapPtr(raw)
+	if c := a.preparedMapping; c != nil && c.credentials == credentials && c.raw == ptr && c.length == len(raw) && c.version == runtimeVersion {
+		return c.values
 	}
-
-	mapping := a.resolveModelMapping(rawMapping)
-
-	if !rawSigReady {
-		rawSig, a.modelMappingCacheKeys = modelMappingSignatureWithKeys(rawMapping)
+	sig := modelMappingSignature(raw)
+	mu := mappingLock(credentials)
+	mu.Lock()
+	defer mu.Unlock()
+	if c := a.modelMappingCache; c != nil && c.credentials == credentials && c.raw == ptr && c.length == len(raw) && c.version == runtimeVersion && c.signature == sig {
+		return c.values
 	}
-
-	a.modelMappingCache = mapping
-	a.modelMappingCacheReady = true
-	a.modelMappingCacheCredentialsPtr = credentialsPtr
-	a.modelMappingCacheRawPtr = rawPtr
-	a.modelMappingCacheRawLen = rawLen
-	a.modelMappingCacheRawSig = rawSig
-	a.modelMappingCacheRuntimeVersion = runtimeVersion
-	a.modelMappingCacheShared = false
-	return mapping
+	values := a.resolveModelMapping(raw)
+	a.modelMappingCache = &accountMappingSnapshot{credentials: credentials, raw: ptr, length: len(raw), signature: sig, version: runtimeVersion, values: values}
+	return values
 }
 
 func defaultGrokAccountModelMapping() map[string]string {
@@ -780,7 +759,12 @@ func defaultGrokAccountModelMapping() map[string]string {
 
 // SharedSnapshotCurrent 报告账号是否为 PrepareSharedSnapshot 处理过的母本，且其预解析结果对应当前的运行时模型映射版本。
 func (a *Account) SharedSnapshotCurrent() bool {
-	return a != nil && a.modelMappingCacheShared && a.modelMappingCacheRuntimeVersion == xai.RuntimeModelMappingVersion()
+	if a == nil || a.preparedMapping == nil {
+		return false
+	}
+	c := a.preparedMapping
+	raw, _ := a.Credentials["model_mapping"].(map[string]any)
+	return c.version == modelMappingCacheRuntimeVersion() && c.credentials == mapPtr(a.Credentials) && c.raw == mapPtr(raw) && c.length == len(raw)
 }
 
 func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]string {
@@ -906,45 +890,6 @@ func fmix64(h uint64) uint64 {
 	h *= 0xc4ceb9fe1a85ec53
 	h ^= h >> 33
 	return h
-}
-
-func modelMappingSignatureWithKeys(rawMapping map[string]any) (uint64, []string) {
-	if len(rawMapping) == 0 {
-		return 0, nil
-	}
-	keys := make([]string, 0, len(rawMapping))
-	for k := range rawMapping {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return modelMappingSignatureForKeys(rawMapping, keys), keys
-}
-
-func modelMappingSignatureForKeys(rawMapping map[string]any, keys []string) uint64 {
-	h := fnv.New64a()
-	for _, k := range keys {
-		_, _ = h.Write([]byte(k))
-		_, _ = h.Write([]byte{0})
-		if v, ok := rawMapping[k].(string); ok {
-			_, _ = h.Write([]byte(v))
-		} else {
-			_, _ = h.Write([]byte{1})
-		}
-		_, _ = h.Write([]byte{0xff})
-	}
-	return h.Sum64()
-}
-
-func mappingKeysMatch(rawMapping map[string]any, keys []string) bool {
-	if len(rawMapping) != len(keys) {
-		return false
-	}
-	for _, key := range keys {
-		if _, ok := rawMapping[key]; !ok {
-			return false
-		}
-	}
-	return true
 }
 
 func normalizeRequestedModelForLookup(platform, requestedModel string) string {

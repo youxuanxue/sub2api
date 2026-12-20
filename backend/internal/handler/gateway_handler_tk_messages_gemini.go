@@ -30,6 +30,7 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 	subject middleware2.AuthSubject,
 	subscription *service.UserSubscription,
 	sessionKey string,
+	sessionBoundAccountID int64,
 	hasBoundSession bool,
 	reqModel string,
 	reqStream bool,
@@ -42,6 +43,11 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 	channelMapping service.ChannelMappingResult,
 ) {
 	fs := NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
+	fs.SetBoundAccountID(sessionBoundAccountID)
+	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, sessionKey)
+	defer func() {
+		stickyGuard.RollbackIfUnserved(c.Request.Context(), reqLog)
+	}()
 	tkAttachFreshPoolOverloadTracker(c)
 
 	// 单账号分组首次 503 就不设模型限流标记，避免设 29s 限流导致后续请求连续快速失败。
@@ -89,6 +95,7 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 			}
 		}
 		account := selection.Account
+		stickyGuard.RecordSelection(apiKey.GroupID, selection)
 		service.ObserveSelectedAccountPool(c.Request.Context(), account)
 		setOpsSelectedAccountFrom(c, account)
 
@@ -183,8 +190,11 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 		// 等待路径保持既有 eager 绑定（无门时 helper 直接绑定）；调度器已
 		// 抢槽的直达路径无门时由选号内部绑定，这里只在门下补准入后绑定。
 		if selection.ProfitGateActive() || !selection.Acquired {
-			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, apiKey.GroupID, sessionKey, account.ID); err != nil {
+			bound, err := h.gatewayService.BindStickySessionAfterProfitAdmissionStatus(admissionCtx, apiKey.GroupID, sessionKey, account.ID)
+			if err != nil {
 				reqLog.Warn("gateway.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			} else {
+				stickyGuard.RecordPostAdmissionBind(apiKey.GroupID, bound, account.ID)
 			}
 		}
 		// 账号槽位/等待计数需要在超时或断开时安全回收
@@ -236,6 +246,9 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 				action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 				switch action {
 				case FailoverContinue:
+					if h.gatewayService.ShouldClearStickyAccount(account, reqModel) {
+						stickyGuard.MarkAccountCleared(apiKey.GroupID, account.ID)
+					}
 					continue
 				case FailoverExhausted:
 					h.handleFailoverExhausted(c, fs.LastFailoverErr, service.PlatformGemini, streamStarted)
@@ -285,6 +298,15 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 		setOpsClaudeUsageContext(c, result.Usage)
 		logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 
+		stickyGuard.MarkServed()
+		if stickyGuard.ShouldRefreshOnSuccess(apiKey.GroupID, account.ID) {
+			bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
+			replaceable := stickyGuard.ReplaceableAccountIDs(apiKey.GroupID, account.ID, nil)
+			if bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, apiKey.GroupID, sessionKey, account.ID, replaceable); bindErr != nil {
+				reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(bindErr))
+			}
+			cancelBind()
+		}
 		// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
 		userAgent := c.GetHeader("User-Agent")
 		clientIP := ip.GetClientIP(c)
@@ -309,7 +331,7 @@ func (h *GatewayHandler) tkMessagesGeminiPlatform(
 
 		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 		// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。
-		forceCacheBilling := fs.ForceCacheBilling
+		forceCacheBilling := fs.ForceCacheBillingFor(account.ID)
 		billingAPIKey, billingSubscription := snapshotCandidateBilling(c.Request.Context(), apiKey, subscription)
 		usageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
 		quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)

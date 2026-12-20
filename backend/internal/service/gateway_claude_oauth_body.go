@@ -143,53 +143,72 @@ func deleteJSONPathBytes(body []byte, path string) ([]byte, bool) {
 }
 
 func normalizeClaudeOAuthSystemBody(body []byte, opts claudeOAuthNormalizeOptions) ([]byte, bool) {
-	sys := gjson.GetBytes(body, "system")
+	if len(body) == 0 {
+		return body, false
+	}
+	sys := parseRawJSONView(body).Get("system")
 	if !sys.Exists() {
 		return body, false
 	}
-
-	out := body
-	modified := false
 
 	switch {
 	case sys.Type == gjson.String:
 		sanitized := sanitizeSystemText(sys.String())
 		if sanitized != sys.String() {
-			if next, ok := setJSONValueBytes(out, "system", sanitized); ok {
-				out = next
-				modified = true
+			if next, ok := setJSONValueBytes(body, "system", sanitized); ok {
+				return next, true
 			}
 		}
 	case sys.IsArray():
-		index := 0
+		var edits []jsonSpanEdit
 		sys.ForEach(func(_, item gjson.Result) bool {
+			var textResult gjson.Result
+			sanitizedText := ""
+			textChanged := false
 			if item.Get("type").String() == "text" {
-				textResult := item.Get("text")
+				textResult = item.Get("text")
 				if textResult.Exists() && textResult.Type == gjson.String {
 					text := textResult.String()
 					sanitized := sanitizeSystemText(text)
 					if sanitized != text {
-						if next, ok := setJSONValueBytes(out, fmt.Sprintf("system.%d.text", index), sanitized); ok {
-							out = next
-							modified = true
-						}
+						sanitizedText = sanitized
+						textChanged = true
 					}
 				}
 			}
-
-			if opts.stripSystemCacheControl && item.Get("cache_control").Exists() {
-				if next, ok := deleteJSONPathBytes(out, fmt.Sprintf("system.%d.cache_control", index)); ok {
-					out = next
-					modified = true
+			stripCC := opts.stripSystemCacheControl && item.Get("cache_control").Exists()
+			if stripCC {
+				rewritten := item.Raw
+				if textChanged {
+					if next, err := sjson.Set(rewritten, "text", sanitizedText); err == nil {
+						rewritten = next
+					}
+				}
+				if cleaned, err := sjson.Delete(rewritten, "cache_control"); err == nil {
+					rewritten = cleaned
+				}
+				if rewritten != item.Raw {
+					if edit, ok := newJSONSpanEdit(item, rewritten); ok {
+						edits = append(edits, edit)
+					}
+				}
+				return true
+			}
+			if textChanged {
+				if edit, ok := newJSONSpanEdit(textResult, string(appendSJSONString(nil, sanitizedText))); ok {
+					edits = append(edits, edit)
 				}
 			}
-
-			index++
 			return true
 		})
+		if len(edits) > 0 {
+			if next, ok := applyJSONSpanEdits(body, edits); ok {
+				return next, true
+			}
+		}
 	}
 
-	return out, modified
+	return body, false
 }
 
 func ensureClaudeOAuthMetadataUserID(body []byte, userID string) ([]byte, bool) {
@@ -1109,6 +1128,72 @@ func enforceCacheControlLimit(body []byte) []byte {
 	return normalizeCacheControlTTLOrder(out)
 }
 
+type cacheControlTarget struct {
+	parent gjson.Result
+	cc     gjson.Result
+	log    string
+}
+
+func collectCacheControlTargets(root gjson.Result) (invalidThinking, messageTargets, toolTargets, systemTargets []cacheControlTarget) {
+	system := root.Get("system")
+	if system.IsArray() {
+		system.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); cc.Exists() {
+				if item.Get("type").String() == "thinking" {
+					invalidThinking = append(invalidThinking, cacheControlTarget{
+						parent: item,
+						cc:     cc,
+						log:    "[Warning] Removed illegal cache_control from thinking block in system",
+					})
+				} else {
+					systemTargets = append(systemTargets, cacheControlTarget{parent: item, cc: cc})
+				}
+			}
+			return true
+		})
+	}
+
+	messages := root.Get("messages")
+	if messages.IsArray() {
+		msgIndex := 0
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if content.IsArray() {
+				contentIndex := 0
+				content.ForEach(func(_, item gjson.Result) bool {
+					if cc := item.Get("cache_control"); cc.Exists() {
+						if item.Get("type").String() == "thinking" {
+							invalidThinking = append(invalidThinking, cacheControlTarget{
+								parent: item,
+								cc:     cc,
+								log:    fmt.Sprintf("[Warning] Removed illegal cache_control from thinking block in messages[%d].content[%d]", msgIndex, contentIndex),
+							})
+						} else {
+							messageTargets = append(messageTargets, cacheControlTarget{parent: item, cc: cc})
+						}
+					}
+					contentIndex++
+					return true
+				})
+			}
+			msgIndex++
+			return true
+		})
+	}
+
+	tools := root.Get("tools")
+	if tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			if cc := tool.Get("cache_control"); cc.Exists() {
+				toolTargets = append(toolTargets, cacheControlTarget{parent: tool, cc: cc})
+			}
+			return true
+		})
+	}
+
+	return invalidThinking, messageTargets, toolTargets, systemTargets
+}
+
 // enforceCacheControlBlockLimit 强制执行 cache_control 块数量限制（最多 4 个）。
 // 顶层 cache_control 对象计入该上限且始终保留；超限时优先移除工具断点，
 // 再移除 messages 断点，最后才移除 system 断点。
@@ -1117,79 +1202,66 @@ func enforceCacheControlBlockLimit(body []byte) []byte {
 		return body
 	}
 
-	invalidThinking, topLevelPaths, messagePaths, toolPaths, systemPaths := collectCacheControlPaths(body)
-	out := body
-	modified := false
+	root := parseRawJSONView(body)
+	invalidThinking, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	var edits []jsonSpanEdit
+
+	deleteParentCacheControl := func(parent gjson.Result) bool {
+		if !parent.IsObject() {
+			return false
+		}
+		cleaned, err := sjson.Delete(parent.Raw, "cache_control")
+		if err != nil || cleaned == parent.Raw {
+			return false
+		}
+		edit, ok := newJSONSpanEdit(parent, cleaned)
+		if !ok {
+			return false
+		}
+		edits = append(edits, edit)
+		return true
+	}
 
 	// 先清理 thinking 块中的非法 cache_control（thinking 块不支持该字段）
 	for _, item := range invalidThinking {
-		if !gjson.GetBytes(out, item.path).Exists() {
-			continue
+		if deleteParentCacheControl(item.parent) {
+			logger.LegacyPrintf("service.gateway", "%s", item.log)
 		}
-		next, ok := deleteJSONPathBytes(out, item.path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		logger.LegacyPrintf("service.gateway", "%s", item.log)
 	}
 
-	count := len(topLevelPaths) + len(messagePaths) + len(toolPaths) + len(systemPaths)
-	if count <= maxCacheControlBlocks {
-		if modified {
-			return out
+	topLevelCount := 0
+	if root.Get("cache_control").IsObject() {
+		topLevelCount = 1
+	}
+
+	count := len(messageTargets) + len(toolTargets) + len(systemTargets) + topLevelCount
+	if count > maxCacheControlBlocks {
+		// Preserve the top-level breakpoint and trim tools, messages, then system.
+		remaining := count - maxCacheControlBlocks
+		for i := len(toolTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteParentCacheControl(toolTargets[i].parent) {
+				remaining--
+			}
 		}
+		for _, item := range messageTargets {
+			if remaining <= 0 {
+				break
+			}
+			if deleteParentCacheControl(item.parent) {
+				remaining--
+			}
+		}
+		for i := len(systemTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteParentCacheControl(systemTargets[i].parent) {
+				remaining--
+			}
+		}
+	}
+
+	if len(edits) == 0 {
 		return body
 	}
-
-	// Preserve the top-level breakpoint and trim tools, messages, then system.
-	remaining := count - maxCacheControlBlocks
-	for i := len(toolPaths) - 1; i >= 0 && remaining > 0; i-- {
-		path := toolPaths[i]
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := deleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	for _, path := range messagePaths {
-		if remaining <= 0 {
-			break
-		}
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := deleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	for i := len(systemPaths) - 1; i >= 0 && remaining > 0; i-- {
-		path := systemPaths[i]
-		if !gjson.GetBytes(out, path).Exists() {
-			continue
-		}
-		next, ok := deleteJSONPathBytes(out, path)
-		if !ok {
-			continue
-		}
-		out = next
-		modified = true
-		remaining--
-	}
-
-	if modified {
+	if out, ok := applyJSONSpanEdits(body, edits); ok {
 		return out
 	}
 	return body
@@ -1205,34 +1277,56 @@ func enforceCacheControlBlockLimit(body []byte) []byte {
 // written at the 1h rate, so the earlier breakpoints add no cache write cost.
 // Requests with a valid order are returned unchanged.
 func normalizeCacheControlTTLOrder(body []byte) []byte {
-	_, _, messagePaths, toolPaths, systemPaths := collectCacheControlPaths(body)
-	paths := make([]string, 0, len(toolPaths)+len(systemPaths)+len(messagePaths)+1)
-	paths = append(paths, toolPaths...)
-	paths = append(paths, systemPaths...)
-	paths = append(paths, messagePaths...)
+	if len(body) == 0 {
+		return body
+	}
+	root := parseRawJSONView(body)
+	_, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	type ttlOrderTarget struct {
+		parent gjson.Result
+		cc     gjson.Result
+	}
+	targets := make([]ttlOrderTarget, 0, len(toolTargets)+len(systemTargets)+len(messageTargets)+1)
+	for _, t := range toolTargets {
+		targets = append(targets, ttlOrderTarget{parent: t.parent, cc: t.cc})
+	}
+	for _, t := range systemTargets {
+		targets = append(targets, ttlOrderTarget{parent: t.parent, cc: t.cc})
+	}
+	for _, t := range messageTargets {
+		targets = append(targets, ttlOrderTarget{parent: t.parent, cc: t.cc})
+	}
 	// A top-level cache_control applies to the last cacheable block.
-	if gjson.GetBytes(body, "cache_control").Exists() {
-		paths = append(paths, "cache_control")
+	if topCC := root.Get("cache_control"); topCC.Exists() {
+		targets = append(targets, ttlOrderTarget{parent: root, cc: topCC})
 	}
 
 	last1h := -1
-	for i, path := range paths {
-		if gjson.GetBytes(body, path+".ttl").String() == cacheTTLTarget1h {
+	for i, target := range targets {
+		if target.parent.Get("cache_control.ttl").String() == cacheTTLTarget1h {
 			last1h = i
 		}
 	}
+	if last1h < 0 {
+		return body
+	}
 
-	out := body
-	for _, path := range paths[:last1h+1] {
-		cc := gjson.GetBytes(out, path)
+	var edits []jsonSpanEdit
+	for _, target := range targets[:last1h+1] {
+		cc := target.cc
 		if cc.Get("type").String() != "ephemeral" || cc.Get("ttl").String() == cacheTTLTarget1h {
 			continue
 		}
-		if next, err := sjson.SetBytes(out, path+".ttl", cacheTTLTarget1h); err == nil {
-			out = next
+		if rewritten, err := sjson.Set(cc.Raw, "ttl", cacheTTLTarget1h); err == nil && rewritten != cc.Raw {
+			if edit, ok := newJSONSpanEdit(cc, rewritten); ok {
+				edits = append(edits, edit)
+			}
 		}
 	}
-	return out
+	if out, ok := applyJSONSpanEdits(body, edits); ok {
+		return out
+	}
+	return body
 }
 
 // injectAnthropicCacheControlTTL1h 将已有 ephemeral cache_control 块的 ttl 强制写为 1h。
@@ -1292,68 +1386,53 @@ func forceEphemeralCacheControlTTL(body []byte, ttl string) []byte {
 	if len(body) == 0 || ttl == "" {
 		return body
 	}
-	out := body
-	var paths []string
-	addPath := func(path string, value gjson.Result) {
-		cc := value.Get("cache_control")
-		if !cc.Exists() || cc.Get("type").String() != "ephemeral" {
+	root := parseRawJSONView(body)
+	var edits []jsonSpanEdit
+	collectCC := func(cc gjson.Result) {
+		if !cc.Exists() || cc.Get("type").String() != "ephemeral" || cc.Get("ttl").String() == ttl {
 			return
 		}
-		if cc.Get("ttl").String() == ttl {
-			return
+		if rewritten, err := sjson.Set(cc.Raw, "ttl", ttl); err == nil && rewritten != cc.Raw {
+			if edit, ok := newJSONSpanEdit(cc, rewritten); ok {
+				edits = append(edits, edit)
+			}
 		}
-		paths = append(paths, path+".cache_control.ttl")
 	}
 
-	if topCC := gjson.GetBytes(body, "cache_control"); topCC.Exists() && topCC.Get("type").String() == "ephemeral" && topCC.Get("ttl").String() != ttl {
-		paths = append(paths, "cache_control.ttl")
-	}
+	collectCC(root.Get("cache_control"))
 
-	system := gjson.GetBytes(body, "system")
-	if system.IsArray() {
-		idx := -1
+	if system := root.Get("system"); system.IsArray() {
 		system.ForEach(func(_, block gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("system.%d", idx), block)
+			collectCC(block.Get("cache_control"))
 			return true
 		})
 	}
 
-	messages := gjson.GetBytes(body, "messages")
-	if messages.IsArray() {
-		msgIdx := -1
+	if messages := root.Get("messages"); messages.IsArray() {
 		messages.ForEach(func(_, msg gjson.Result) bool {
-			msgIdx++
 			content := msg.Get("content")
 			if !content.IsArray() {
 				return true
 			}
-			contentIdx := -1
 			content.ForEach(func(_, block gjson.Result) bool {
-				contentIdx++
-				addPath(fmt.Sprintf("messages.%d.content.%d", msgIdx, contentIdx), block)
+				collectCC(block.Get("cache_control"))
 				return true
 			})
 			return true
 		})
 	}
 
-	tools := gjson.GetBytes(body, "tools")
-	if tools.IsArray() {
-		idx := -1
+	if tools := root.Get("tools"); tools.IsArray() {
 		tools.ForEach(func(_, tool gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("tools.%d", idx), tool)
+			collectCC(tool.Get("cache_control"))
 			return true
 		})
 	}
 
-	for _, path := range paths {
-		if next, err := sjson.SetBytes(out, path, ttl); err == nil {
-			out = next
-		}
+	if out, ok := applyJSONSpanEdits(body, edits); ok {
+		return out
 	}
-	return out
+	return body
 }
 
 func (s *GatewayService) shouldInjectAnthropicCacheTTL1h(ctx context.Context, account *Account) bool {

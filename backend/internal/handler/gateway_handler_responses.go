@@ -248,6 +248,10 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 	// TK: Gemini session prefix — see gateway_handler_tk_responses_execute.go
 	selectionSessionHash, groupUsesGeminiCompat := tkResponsesSelectionSessionHash(sessionHash, groupPlatform, reqModel)
+	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, selectionSessionHash)
+	defer func() {
+		stickyGuard.RollbackIfUnserved(requestCtx, reqLog)
+	}()
 
 	// 3. Account selection + failover loop
 	fs := NewFailoverState(h.maxAccountSwitches, false)
@@ -334,6 +338,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		stickyGuard.RecordSelection(schedAPIKey.GroupID, selection)
 		service.ObserveSelectedAccountPool(requestCtx, account)
 		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.responsesSecurityAuditError) {
 			return
@@ -483,8 +488,11 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		account = latest
 		selection.Account = latest
 		if selection.ProfitGateActive() {
-			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, apiKey.GroupID, selectionSessionHash, account.ID); err != nil {
+			bound, err := h.gatewayService.BindStickySessionAfterProfitAdmissionStatus(admissionCtx, schedAPIKey.GroupID, selectionSessionHash, account.ID)
+			if err != nil {
 				reqLog.Warn("gateway.responses.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			} else {
+				stickyGuard.RecordPostAdmissionBind(schedAPIKey.GroupID, bound, account.ID)
 			}
 		}
 		accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
@@ -564,9 +572,11 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		// Forward returns a result for successful or delivered partial output.
 		// Settle it once before branching; pre-output failures return nil.
 		if delegated {
+			stickyGuard.MarkServed()
 			logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 			submitDelegatedUsage()
 		} else if result != nil {
+			stickyGuard.MarkServed()
 			logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 			setOpsForwardResultContext(c, result.UpstreamModel, reqModel)
 			setOpsClaudeUsageContext(c, result.Usage)
@@ -603,6 +613,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				action := fs.HandleFailoverError(requestCtx, h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 				switch action {
 				case FailoverContinue:
+					if h.gatewayService.ShouldClearStickyAccount(account, schedReqModel) {
+						stickyGuard.MarkAccountCleared(schedAPIKey.GroupID, account.ID)
+					}
 					continue
 				case FailoverExhausted:
 					h.handleResponsesFailoverExhausted(c, fs.LastFailoverErr, streamStarted)
@@ -627,6 +640,16 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			// retry through scheduling again instead of back to this account.
 			h.gatewayService.ReleaseStickySessionAfterCommittedNoContent(context.WithoutCancel(requestCtx), apiKey.GroupID, sessionHash, account.ID, err)
 			return
+		}
+
+		stickyGuard.MarkServed()
+		if stickyGuard.ShouldRefreshOnSuccess(schedAPIKey.GroupID, account.ID) {
+			bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(requestCtx), 5*time.Second)
+			replaceable := stickyGuard.ReplaceableAccountIDs(schedAPIKey.GroupID, account.ID, nil)
+			if bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, schedAPIKey.GroupID, selectionSessionHash, account.ID, replaceable); bindErr != nil {
+				reqLog.Warn("gateway.responses.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(bindErr))
+			}
+			cancelBind()
 		}
 
 		return
