@@ -62,6 +62,8 @@ type UserPlatformQuotaRepository interface {
 	GetByUserPlatform(ctx context.Context, userID int64, platform string) (*UserPlatformQuotaRecord, error)
 	// ListByUser 查询用户的所有平台配额记录（排除软删除）。
 	ListByUser(ctx context.Context, userID int64) ([]UserPlatformQuotaRecord, error)
+	// ListByUserIDs 批量查询多个用户的所有平台配额记录（排除软删除），按 user_id 分组返回。
+	ListByUserIDs(ctx context.Context, userIDs []int64) (map[int64][]UserPlatformQuotaRecord, error)
 	// IncrementUsageWithReset 原子地累加用量，若窗口已过期则先重置再累加；记录不存在时不建行、直接返回 nil。
 	IncrementUsageWithReset(ctx context.Context, userID int64, platform string, cost float64, now time.Time) error
 	// ResetExpiredWindow 重置指定窗口（daily/weekly/monthly）的用量与起始时间。
@@ -168,6 +170,28 @@ func (r *userPlatformQuotaRepository) ListByUser(ctx context.Context, userID int
 	out := make([]UserPlatformQuotaRecord, 0, len(rows))
 	for _, e := range rows {
 		out = append(out, *entQuotaToRecord(e))
+	}
+	return out, nil
+}
+
+// ListByUserIDs 批量查询多个用户的所有平台配额记录（排除软删除），按 user_id 分组返回。
+func (r *userPlatformQuotaRepository) ListByUserIDs(ctx context.Context, userIDs []int64) (map[int64][]UserPlatformQuotaRecord, error) {
+	out := make(map[int64][]UserPlatformQuotaRecord, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.UserPlatformQuota.Query().
+		Where(
+			userplatformquota.UserIDIn(userIDs...),
+			userplatformquota.DeletedAtIsNil(),
+		).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range rows {
+		out[e.UserID] = append(out[e.UserID], *entQuotaToRecord(e))
 	}
 	return out, nil
 }

@@ -503,12 +503,31 @@ export interface PlatformQuotasResponse {
   platform_quotas: PlatformQuotaItem[]
 }
 
+export interface BatchPlatformQuotasResponse {
+  quotas: Record<string, PlatformQuotaItem[]>
+}
+
 /**
  * Get user's platform quotas
  */
 export async function getPlatformQuotas(id: number): Promise<PlatformQuotasResponse> {
   const { data } = await apiClient.get<PlatformQuotasResponse>(
     `/admin/users/${id}/platform-quotas`
+  )
+  return data
+}
+
+/**
+ * Batch get platform quotas for multiple users in one request
+ */
+export async function getBatchPlatformQuotas(
+  userIds: number[],
+  options?: { signal?: AbortSignal }
+): Promise<BatchPlatformQuotasResponse> {
+  const { data } = await apiClient.post<BatchPlatformQuotasResponse>(
+    '/admin/users/platform-quotas/batch',
+    { user_ids: userIds },
+    { signal: options?.signal }
   )
   return data
 }
@@ -610,6 +629,7 @@ export const usersAPI = {
   replaceGroup,
   bindUserAuthIdentity,
   getPlatformQuotas,
+  getBatchPlatformQuotas,
   updatePlatformQuotas,
   resetPlatformQuotaWindow,
 }

@@ -755,6 +755,51 @@ func (h *UserHandler) GetUserPlatformQuotas(c *gin.Context) {
 	response.Success(c, map[string]any{"platform_quotas": out})
 }
 
+const maxBatchUserPlatformQuotaIDs = 200
+
+// BatchGetUsersPlatformQuotasRequest is the body for POST /admin/users/platform-quotas/batch.
+type BatchGetUsersPlatformQuotasRequest struct {
+	UserIDs []int64 `json:"user_ids" binding:"required"`
+}
+
+// BatchGetUsersPlatformQuotas POST /admin/users/platform-quotas/batch
+// 批量查询多个用户的平台限额（D14 lazy 归零 + 暴露 *_window_start 调试字段），
+// 将管理端用户列表页的 N 次串行/分块请求收敛为 1 次数据库查询。
+func (h *UserHandler) BatchGetUsersPlatformQuotas(c *gin.Context) {
+	var req BatchGetUsersPlatformQuotasRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.InvalidRequest(c)
+		return
+	}
+	if len(req.UserIDs) > maxBatchUserPlatformQuotaIDs {
+		response.BadRequest(c, fmt.Sprintf("user_ids cannot exceed %d", maxBatchUserPlatformQuotaIDs))
+		return
+	}
+	userIDs := normalizeInt64IDList(req.UserIDs)
+	if len(userIDs) == 0 || h.userPlatformQuotaRepo == nil {
+		response.Success(c, gin.H{"quotas": map[string][]map[string]any{}})
+		return
+	}
+
+	recordsByUser, err := h.userPlatformQuotaRepo.ListByUserIDs(c.Request.Context(), userIDs)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	now := time.Now().UTC()
+	quotas := make(map[string][]map[string]any, len(userIDs))
+	for _, uid := range userIDs {
+		records := recordsByUser[uid]
+		items := make([]map[string]any, 0, len(records))
+		for i := range records {
+			items = append(items, quotaview.LazyZeroQuotaForResponse(records[i], now, true))
+		}
+		quotas[strconv.FormatInt(uid, 10)] = items
+	}
+	response.Success(c, gin.H{"quotas": quotas})
+}
+
 // UpdateUserPlatformQuotasRequest is the body for PUT /admin/users/:id/platform-quotas.
 type UpdateUserPlatformQuotasRequest struct {
 	Quotas []PlatformQuotaInput `json:"quotas" binding:"required"`
