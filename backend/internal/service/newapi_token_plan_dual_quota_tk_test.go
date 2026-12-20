@@ -389,9 +389,9 @@ func TestVolcControlPlaneQuota_FailsOpenWithoutLeakingSecretsAndFallsBackToTrack
 	}
 	repo := newDualQuotaTestAccountRepo(acc)
 	logRepo := &dualQuotaTestUsageLogRepo{
-		fiveHourByID: map[int64]int64{502: 1_500_000},  // 1.5M / 5M baseline = 30%
-		sevenDayByID: map[int64]int64{502: 7_000_000},  // 7M / 35M baseline = 20%
-		monthlyByID:  map[int64]int64{502: 45_000_000}, // 45M / 100M baseline = 45%
+		fiveHourByID: map[int64]int64{502: 3_900_000},   // 3.9M / 13M baseline = 30%
+		sevenDayByID: map[int64]int64{502: 20_000_000},  // 20M / 100M baseline = 20%
+		monthlyByID:  map[int64]int64{502: 146_250_000}, // 146.25M / 325M baseline = 45%
 	}
 	svc := &AccountUsageService{
 		accountRepo:         repo,
