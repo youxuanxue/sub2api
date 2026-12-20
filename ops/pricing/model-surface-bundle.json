@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "156eda21e37e76db89cccb0ef516f6c84c3708fd04fd8cc36773f28d603e625f",
+  "floor_sha256": "f87b8d8a21cfdab7cf9c959d8a2af110849fe29168fff543644f8675db5f0a06",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -147,7 +147,10 @@
         "claude-sonnet-4-5": "claude-sonnet-4-5",
         "claude-sonnet-4-6": "claude-sonnet-4-6",
         "claude-sonnet-5": "claude-sonnet-5",
-        "claude-sonnet-5-5": "claude-sonnet-5-5"
+        "claude-sonnet-5-5": "claude-sonnet-5-5",
+        "gpt-5.6-luna": "gpt-5.6-luna",
+        "gpt-5.6-sol": "gpt-5.6-sol",
+        "gpt-5.6-terra": "gpt-5.6-terra"
       },
       "openai": {
         "codex-auto-review": "codex-auto-review",
