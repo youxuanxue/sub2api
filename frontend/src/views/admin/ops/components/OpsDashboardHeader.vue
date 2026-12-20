@@ -31,6 +31,11 @@ interface Props {
   fullscreen?: boolean
   customStartTime?: string | null
   customEndTime?: string | null
+  activeAlertCount?: number
+  poolWarningCount?: number
+  poolCriticalCount?: number
+  paidFallbackSharePct?: number
+  paidFallbackCost?: number
 }
 
 interface Emits {
@@ -46,6 +51,9 @@ interface Emits {
   (e: 'openAlertRules'): void
   (e: 'enterFullscreen'): void
   (e: 'exitFullscreen'): void
+  (e: 'jumpToAlerts'): void
+  (e: 'jumpToPools'): void
+  (e: 'resetFilters'): void
 }
 
 const props = defineProps<Props>()
@@ -416,14 +424,12 @@ const upstreamErrorRatePercent = computed(() => {
 
 const durationP99Ms = computed(() => overview.value?.duration?.p99_ms ?? null)
 const durationP95Ms = computed(() => overview.value?.duration?.p95_ms ?? null)
-const durationP90Ms = computed(() => overview.value?.duration?.p90_ms ?? null)
 const durationP50Ms = computed(() => overview.value?.duration?.p50_ms ?? null)
 const durationAvgMs = computed(() => overview.value?.duration?.avg_ms ?? null)
 const durationMaxMs = computed(() => overview.value?.duration?.max_ms ?? null)
 
 const ttftP99Ms = computed(() => overview.value?.ttft?.p99_ms ?? null)
 const ttftP95Ms = computed(() => overview.value?.ttft?.p95_ms ?? null)
-const ttftP90Ms = computed(() => overview.value?.ttft?.p90_ms ?? null)
 const ttftP50Ms = computed(() => overview.value?.ttft?.p50_ms ?? null)
 const ttftAvgMs = computed(() => overview.value?.ttft?.avg_ms ?? null)
 const ttftMaxMs = computed(() => overview.value?.ttft?.max_ms ?? null)
@@ -859,6 +865,26 @@ function openJobsDetails() {
   showJobsDetails.value = true
 }
 
+const hasActiveFilters = computed(() => Boolean(props.platform) || (typeof props.groupId === 'number' && props.groupId > 0))
+const activeAlerts = computed(() => props.activeAlertCount ?? 0)
+const poolCritical = computed(() => props.poolCriticalCount ?? 0)
+const poolWarning = computed(() => props.poolWarningCount ?? 0)
+const paidFallbackPct = computed(() => props.paidFallbackSharePct ?? 0)
+const paidFallbackCostFormatted = computed(() => {
+  const v = props.paidFallbackCost ?? 0
+  return Number.isFinite(v) ? v.toFixed(2) : '0.00'
+})
+
+const incidentBannerSeverity = computed<'healthy' | 'warning' | 'critical'>(() => {
+  if (activeAlerts.value > 0 || poolCritical.value > 0 || systemMetrics.value?.db_ok === false) {
+    return 'critical'
+  }
+  if (poolWarning.value > 0 || jobsWarnCount.value > 0 || paidFallbackPct.value >= 25 || systemMetrics.value?.redis_ok === false) {
+    return 'warning'
+  }
+  return 'healthy'
+})
+
 function handleToolbarRefresh() {
   loadRealtimeTrafficSummary()
   emit('refresh')
@@ -924,6 +950,15 @@ function handleToolbarRefresh() {
             class="relative w-full sm:w-[150px]"
             @update:model-value="handleTimeRangeChange"
           />
+
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="flex h-8 items-center gap-1 rounded-lg bg-amber-50 px-2.5 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50"
+            @click="emit('resetFilters')"
+          >
+            {{ t('admin.ops.cockpit.resetFilters') }}
+          </button>
         </template>
 
         <Select
@@ -997,7 +1032,77 @@ function handleToolbarRefresh() {
       </div>
     </div>
 
-    <div v-if="overview" class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <!-- Dynamic Global Incident Banner -->
+    <div
+      v-if="overview && !props.fullscreen"
+      data-testid="ops-incident-banner"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2 text-xs transition-colors"
+      :class="incidentBannerSeverity === 'critical'
+        ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:ring-rose-900/60'
+        : incidentBannerSeverity === 'warning'
+          ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/35 dark:text-amber-200 dark:ring-amber-900/50'
+          : 'bg-emerald-50/70 text-emerald-800 ring-1 ring-emerald-200/70 dark:bg-emerald-950/25 dark:text-emerald-300 dark:ring-emerald-900/40'"
+    >
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span
+          class="inline-block h-2 w-2 shrink-0 rounded-full"
+          :class="incidentBannerSeverity === 'critical'
+            ? 'animate-pulse bg-rose-500'
+            : incidentBannerSeverity === 'warning'
+              ? 'bg-amber-500'
+              : 'bg-emerald-500'"
+        />
+        <span v-if="incidentBannerSeverity === 'healthy'" class="font-semibold">
+          {{ t('admin.ops.cockpit.bannerHealthy') }}
+        </span>
+        <template v-else>
+          <span v-if="activeAlerts > 0" class="font-bold">
+            {{ t('admin.ops.cockpit.bannerActiveAlerts', { count: activeAlerts }) }}
+          </span>
+          <span v-if="poolCritical > 0" class="font-bold">
+            {{ t('admin.ops.cockpit.bannerPoolCritical', { count: poolCritical }) }}
+          </span>
+          <span v-if="poolWarning > 0" class="font-semibold">
+            {{ t('admin.ops.cockpit.bannerPoolWarn', { count: poolWarning }) }}
+          </span>
+          <span v-if="jobsWarnCount > 0" class="font-semibold">
+            {{ t('admin.ops.cockpit.bannerJobsWarn', { count: jobsWarnCount }) }}
+          </span>
+          <span v-if="paidFallbackPct >= 25" class="font-semibold">
+            {{ t('admin.ops.cockpit.bannerPaidFallbackHigh', { pct: paidFallbackPct.toFixed(1), cost: paidFallbackCostFormatted }) }}
+          </span>
+        </template>
+      </div>
+
+      <div v-if="incidentBannerSeverity !== 'healthy'" class="flex flex-wrap items-center gap-2">
+        <button
+          v-if="activeAlerts > 0"
+          type="button"
+          class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-rose-700 shadow-xs transition-colors hover:bg-white dark:bg-dark-800/80 dark:text-rose-300"
+          @click="emit('jumpToAlerts')"
+        >
+          {{ t('admin.ops.cockpit.bannerViewAlerts') }}
+        </button>
+        <button
+          v-if="poolCritical > 0 || poolWarning > 0"
+          type="button"
+          class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-amber-800 shadow-xs transition-colors hover:bg-white dark:bg-dark-800/80 dark:text-amber-300"
+          @click="emit('jumpToPools')"
+        >
+          {{ t('admin.ops.cockpit.bannerViewPools') }}
+        </button>
+        <button
+          v-if="jobsWarnCount > 0"
+          type="button"
+          class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-800 shadow-xs transition-colors hover:bg-white dark:bg-dark-800/80 dark:text-gray-200"
+          @click="openJobsDetails"
+        >
+          {{ t('admin.ops.cockpit.bannerViewJobs') }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="overview" class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
       <!-- Left: Health + Realtime -->
       <div :class="['rounded-2xl bg-gray-50 dark:bg-dark-900 lg:col-span-5', props.fullscreen ? 'p-6' : 'p-4']">
         <div class="grid h-full grid-cols-1 gap-6 md:grid-cols-[200px_1fr] md:items-center">
@@ -1212,10 +1317,10 @@ function handleToolbarRefresh() {
         </div>
       </div>
 
-      <!-- Right: 6 cards (3 cols x 2 rows) -->
-      <div class="grid h-full grid-cols-1 content-center gap-4 sm:grid-cols-2 lg:col-span-7 lg:grid-cols-3">
-        <!-- Card 1: Requests -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 1;">
+      <!-- Right: Symmetric 2x3 (6-slot) KPI Grid — zero orphan whitespace -->
+      <div class="grid h-full grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7 lg:grid-cols-3">
+        <!-- Slot 1: Requests & Tokens -->
+        <div class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1">
               <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.requestsTitle') }}</span>
@@ -1230,7 +1335,7 @@ function handleToolbarRefresh() {
               {{ t('admin.ops.requestDetails.details') }}
             </button>
           </div>
-          <div class="mt-2 space-y-2 text-xs">
+          <div class="mt-2 space-y-1.5 text-xs">
             <div class="flex justify-between">
               <span class="text-gray-500">{{ t('admin.ops.requests') }}:</span>
               <span class="font-bold text-gray-900 dark:text-white">{{ totalRequestsLabel }}</span>
@@ -1240,20 +1345,16 @@ function handleToolbarRefresh() {
               <span class="font-bold text-gray-900 dark:text-white">{{ totalTokensLabel }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.avgQps') }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ qpsAvgLabel }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.avgTps') }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ tpsAvgLabel }}</span>
+              <span class="text-gray-500">{{ t('admin.ops.avgQps') }} / {{ t('admin.ops.avgTps') }}:</span>
+              <span class="font-bold text-gray-900 dark:text-white">{{ qpsAvgLabel }} / {{ tpsAvgLabel }}</span>
             </div>
           </div>
         </div>
 
-        <!-- Card 2: SLA -->
-        <div data-testid="ops-sla-card" class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 2;">
+        <!-- Slot 2: Business SLA -->
+        <div data-testid="ops-sla-card" class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
           <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
               <span class="text-[10px] font-bold uppercase text-gray-400">{{ t(overview?.official_sla ? 'admin.ops.officialSla' : 'admin.ops.sla') }}</span>
               <HelpTooltip v-if="!props.fullscreen" :content="t(overview?.official_sla ? 'admin.ops.tooltips.officialSla' : 'admin.ops.tooltips.sla')" />
               <span class="h-1.5 w-1.5 rounded-full" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'"></span>
@@ -1267,23 +1368,73 @@ function handleToolbarRefresh() {
               {{ t('admin.ops.requestDetails.details') }}
             </button>
           </div>
-          <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
+          <div class="mt-1.5 text-2xl font-black" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
             {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
           </div>
-          <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
             <div class="h-full transition-all" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'" :style="{ width: `${Math.max((slaPercent ?? 0) - 90, 0) * 10}%` }"></div>
           </div>
-          <div class="mt-3 text-xs">
+          <div class="mt-2 flex justify-between text-[11px]">
+            <span class="text-gray-500">{{ t('admin.ops.exceptions') }}:</span>
+            <span class="font-bold text-red-600 dark:text-red-400">{{ overview.official_sla?.incomplete ? '—' : formatNumber(overview.official_sla?.faults ?? overview.error_count_sla ?? 0) }}</span>
+            <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber((overview.request_count_total ?? 0) - (overview.success_count ?? 0)) }}</span>
+          </div>
+        </div>
+
+        <!-- Slot 3: Unified Request + Upstream Errors -->
+        <div class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1">
+              <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.cockpit.errorsSummaryTitle') }}</span>
+              <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.errors')" />
+            </div>
+            <div v-if="!props.fullscreen" class="flex items-center gap-2 text-[10px] font-bold">
+              <button class="text-blue-500 hover:underline" type="button" @click="openErrorDetails('request')">
+                {{ t('admin.ops.requestErrors') }}
+              </button>
+              <button class="text-blue-500 hover:underline" type="button" @click="openErrorDetails('upstream')">
+                {{ t('admin.ops.upstreamErrors') }}
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-1.5 grid grid-cols-2 gap-2">
+            <div>
+              <div class="text-[10px] text-gray-400">{{ t('admin.ops.requestErrors') }}</div>
+              <div class="text-xl font-black" :class="getThresholdColorClass(getRequestErrorRateThresholdLevel(errorRatePercent))">
+                {{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }}
+              </div>
+            </div>
+            <div class="border-l border-gray-200 pl-2 dark:border-dark-700">
+              <div class="text-[10px] text-gray-400">{{ t('admin.ops.upstreamErrors') }}</div>
+              <div class="text-xl font-black" :class="getThresholdColorClass(getUpstreamErrorRateThresholdLevel(upstreamErrorRatePercent))">
+                {{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
             <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.exceptions') }}:</span>
-              <span class="font-bold text-red-600 dark:text-red-400">{{ overview.official_sla?.incomplete ? '—' : formatNumber(overview.official_sla?.faults ?? overview.error_count_sla ?? 0) }}</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber((overview.request_count_total ?? 0) - (overview.success_count ?? 0)) }}</span>
+              <span class="text-gray-500">SLA:</span>
+              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(overview.error_count_sla ?? 0) }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">429/529:</span>
+              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">{{ t('admin.ops.clientFaults') }}:</span>
+              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(Math.max(0, (overview.error_count_total ?? 0) - (overview.error_count_sla ?? 0))) }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500">Up:</span>
+              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(overview.upstream_error_count_excl_429_529 ?? 0) }}</span>
             </div>
           </div>
         </div>
 
-        <!-- Card 4: Request Duration -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 4;">
+        <!-- Slot 4: Request Duration -->
+        <div class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1">
               <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.latencyDuration') }}</span>
@@ -1298,21 +1449,16 @@ function handleToolbarRefresh() {
               {{ t('admin.ops.requestDetails.details') }}
             </button>
           </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <div class="text-3xl font-black text-gray-900 dark:text-white">
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <div class="text-2xl font-black text-gray-900 dark:text-white">
               {{ durationP99Ms ?? '-' }}
             </div>
-            <span class="text-xs font-bold text-gray-400">ms (P99)</span>
+            <span class="text-[11px] font-bold text-gray-400">ms (P99)</span>
           </div>
-          <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
+          <div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
             <div class="flex items-baseline gap-1 whitespace-nowrap">
               <span class="text-gray-500">P95:</span>
               <span class="font-bold text-gray-900 dark:text-white">{{ durationP95Ms ?? '-' }}</span>
-              <span class="text-gray-400">ms</span>
-            </div>
-            <div class="flex items-baseline gap-1 whitespace-nowrap">
-              <span class="text-gray-500">P90:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ durationP90Ms ?? '-' }}</span>
               <span class="text-gray-400">ms</span>
             </div>
             <div class="flex items-baseline gap-1 whitespace-nowrap">
@@ -1333,8 +1479,8 @@ function handleToolbarRefresh() {
           </div>
         </div>
 
-        <!-- Card 5: TTFT -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 5;">
+        <!-- Slot 5: TTFT -->
+        <div class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1">
               <span class="text-[10px] font-bold uppercase text-gray-400">TTFT</span>
@@ -1349,21 +1495,16 @@ function handleToolbarRefresh() {
               {{ t('admin.ops.requestDetails.details') }}
             </button>
           </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <div class="text-3xl font-black" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP99Ms))">
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <div class="text-2xl font-black" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP99Ms))">
               {{ ttftP99Ms ?? '-' }}
             </div>
-            <span class="text-xs font-bold text-gray-400">ms (P99)</span>
+            <span class="text-[11px] font-bold text-gray-400">ms (P99)</span>
           </div>
-          <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
+          <div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
             <div class="flex items-baseline gap-1 whitespace-nowrap">
               <span class="text-gray-500">P95:</span>
               <span class="font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP95Ms))">{{ ttftP95Ms ?? '-' }}</span>
-              <span class="text-gray-400">ms</span>
-            </div>
-            <div class="flex items-baseline gap-1 whitespace-nowrap">
-              <span class="text-gray-500">P90:</span>
-              <span class="font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP90Ms))">{{ ttftP90Ms ?? '-' }}</span>
               <span class="text-gray-400">ms</span>
             </div>
             <div class="flex items-baseline gap-1 whitespace-nowrap">
@@ -1384,191 +1525,128 @@ function handleToolbarRefresh() {
           </div>
         </div>
 
-        <!-- Card 3: Request Errors -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 3;">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-1">
-              <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.requestErrors') }}</span>
-              <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.errors')" />
-            </div>
-            <button v-if="!props.fullscreen" class="text-[10px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('request')">
-              {{ t('admin.ops.requestDetails.details') }}
-            </button>
-          </div>
-          <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getRequestErrorRateThresholdLevel(errorRatePercent))">
-            {{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }}
-          </div>
-          <div class="mt-3 space-y-1 text-xs">
-            <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.errorCount') }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(overview.error_count_sla ?? 0) }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.clientFaults') }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(Math.max(0, (overview.error_count_total ?? 0) - (overview.error_count_sla ?? 0))) }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Card 6: Upstream Errors -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 6;">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-1">
-              <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.upstreamErrors') }}</span>
-              <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.upstreamErrors')" />
-            </div>
-            <button v-if="!props.fullscreen" class="text-[10px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('upstream')">
-              {{ t('admin.ops.requestDetails.details') }}
-            </button>
-          </div>
-          <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getUpstreamErrorRateThresholdLevel(upstreamErrorRatePercent))">
-            {{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}
-          </div>
-          <div class="mt-3 space-y-1 text-xs">
-            <div class="flex justify-between">
-              <span class="text-gray-500">{{ t('admin.ops.errorCountExcl429529') }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber(overview.upstream_error_count_excl_429_529 ?? 0) }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-500">429/529:</span>
-              <span class="font-bold text-gray-900 dark:text-white">{{ formatNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Per-request output speed, separate from system throughput. -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" data-testid="output-tps-card" style="order: 7;">
+        <!-- Slot 6: Per-request output speed (tok/s) -->
+        <div class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900" data-testid="output-tps-card">
           <div class="flex items-center gap-1">
             <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.outputTps') }}</span>
             <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.outputTps')" />
           </div>
-          <div class="mt-2 flex flex-wrap items-baseline gap-2">
-            <div class="text-3xl font-black text-gray-900 dark:text-white" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }}</div>
-            <span class="text-xs font-bold text-gray-400">tok/s (P50)</span>
+          <div class="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+            <div class="text-2xl font-black text-gray-900 dark:text-white" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }}</div>
+            <span class="text-[11px] font-bold text-gray-400">tok/s (P50)</span>
           </div>
-          <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
+          <div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
             <div v-for="metric in ['p5', 'p10', 'avg'] as const" :key="metric" class="flex items-baseline gap-1 whitespace-nowrap">
               <span class="text-gray-500">{{ metric === 'avg' ? 'Avg' : metric.toUpperCase() }}:</span>
               <span class="font-bold text-gray-900 dark:text-white" :data-testid="`output-tps-${metric}`">{{ overview.output_tps?.[metric]?.toFixed(1) ?? '—' }}</span>
               <span class="text-gray-400">tok/s</span>
             </div>
           </div>
-          <div class="mt-2 text-xs text-gray-500" data-testid="output-tps-samples">
+          <div class="mt-1 text-[11px] text-gray-500" data-testid="output-tps-samples">
             {{ t('admin.ops.outputTpsSamples', { count: overview.output_tps == null ? '—' : formatNumber(overview.output_tps.sample_count) }) }}
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Integrated: System health (cards) -->
-    <div v-if="overview" class="mt-2 border-t border-gray-100 pt-4 dark:border-dark-700">
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <!-- CPU -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">CPU</div>
-            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.cpu')" />
-          </div>
-          <div class="mt-1 text-lg font-black" :class="cpuPercentClass">
-            {{ cpuPercentValue == null ? '-' : `${cpuPercentValue.toFixed(1)}%` }}
-          </div>
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{ t('common.warning') }} 80% · {{ t('common.critical') }} 95%
-          </div>
-        </div>
-
-        <!-- MEM -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.memory') }}</div>
-            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.memory')" />
-          </div>
-          <div class="mt-1 text-lg font-black" :class="memPercentClass">
-            {{ memPercentValue == null ? '-' : `${memPercentValue.toFixed(1)}%` }}
-          </div>
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{
-              systemMetrics?.memory_used_mb == null || systemMetrics?.memory_total_mb == null
-                ? '-'
-                : `${formatMemorySizeMB(systemMetrics.memory_used_mb)} / ${formatMemorySizeMB(systemMetrics.memory_total_mb)}`
-            }}
-          </div>
-        </div>
-
-        <!-- DB -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.db') }}</div>
-            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.db')" />
-          </div>
-          <div class="mt-1 text-lg font-black" :class="dbMiddleClass">
-            {{ dbMiddleLabel }}
-          </div>
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{ t('admin.ops.conns') }} {{ dbConnOpenValue ?? '-' }} / {{ dbMaxOpenConnsValue ?? '-' }}
-            · {{ t('admin.ops.active') }} {{ dbConnActiveValue ?? '-' }}
-            · {{ t('admin.ops.idle') }} {{ dbConnIdleValue ?? '-' }}
-            <span v-if="dbConnWaitingValue != null"> · {{ t('admin.ops.waiting') }} {{ dbConnWaitingValue }} </span>
-          </div>
-        </div>
-
-        <!-- Redis -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Redis</div>
-            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.redis')" />
-          </div>
-          <div class="mt-1 text-lg font-black" :class="redisMiddleClass">
-            {{ redisMiddleLabel }}
-          </div>
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{ t('admin.ops.conns') }} {{ redisConnTotalValue ?? '-' }} / {{ redisPoolSizeValue ?? '-' }}
-            <span v-if="redisConnActiveValue != null"> · {{ t('admin.ops.active') }} {{ redisConnActiveValue }} </span>
-            <span v-if="redisConnIdleValue != null"> · {{ t('admin.ops.idle') }} {{ redisConnIdleValue }} </span>
-          </div>
-        </div>
-
-        <!-- Goroutines -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.goroutines') }}</div>
-            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.goroutines')" />
-          </div>
-          <div class="mt-1 text-lg font-black" :class="goroutineStatusClass">
-            {{ goroutineStatusLabel }}
-          </div>
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{ t('admin.ops.current') }} <span class="font-mono">{{ goroutineCountValue ?? '-' }}</span>
-            · {{ t('common.warning') }} <span class="font-mono">{{ goroutinesWarnThreshold }}</span>
-            · {{ t('common.critical') }} <span class="font-mono">{{ goroutinesCriticalThreshold }}</span>
-            <span v-if="systemMetrics?.concurrency_queue_depth != null">
-              · {{ t('admin.ops.queue') }} <span class="font-mono">{{ systemMetrics.concurrency_queue_depth }}</span>
-            </span>
-          </div>
-        </div>
-
-        <!-- Jobs -->
-        <div class="rounded-xl bg-gray-50 p-3 dark:bg-dark-900">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.jobs') }}</div>
-              <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.jobs')" />
-            </div>
-            <button v-if="!props.fullscreen" class="text-[10px] font-bold text-blue-500 hover:underline" type="button" @click="openJobsDetails">
-              {{ t('admin.ops.requestDetails.details') }}
-            </button>
-          </div>
-
-          <div class="mt-1 text-lg font-black" :class="jobsStatusClass">
-            {{ jobsStatusLabel }}
-          </div>
-
-          <div v-if="!props.fullscreen" class="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-            {{ t('common.total') }} <span class="font-mono">{{ jobHeartbeats.length }}</span>
-            · {{ t('common.warning') }} <span class="font-mono">{{ jobsWarnCount }}</span>
-          </div>
-        </div>
+    <!-- Compact Single-Row System Resource & Heartbeat Pill Strip -->
+    <div v-if="overview" class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 dark:border-dark-700">
+      <!-- CPU -->
+      <div
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs dark:bg-dark-900"
+        :title="t('admin.ops.tooltips.cpu')"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">CPU</span>
+        <span class="font-mono font-black" :class="cpuPercentClass">
+          {{ cpuPercentValue == null ? '-' : `${cpuPercentValue.toFixed(1)}%` }}
+        </span>
       </div>
+
+      <!-- MEM -->
+      <div
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs dark:bg-dark-900"
+        :title="t('admin.ops.tooltips.memory')"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.memory') }}</span>
+        <span class="font-mono font-black" :class="memPercentClass">
+          {{ memPercentValue == null ? '-' : `${memPercentValue.toFixed(1)}%` }}
+        </span>
+        <span
+          v-if="!props.fullscreen && systemMetrics?.memory_used_mb != null && systemMetrics?.memory_total_mb != null"
+          class="hidden text-[10px] text-gray-400 xl:inline"
+        >
+          ({{ formatMemorySizeMB(systemMetrics.memory_used_mb) }}/{{ formatMemorySizeMB(systemMetrics.memory_total_mb) }})
+        </span>
+      </div>
+
+      <!-- DB -->
+      <div
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs dark:bg-dark-900"
+        :title="`${t('admin.ops.conns')} ${dbConnOpenValue ?? '-'}/${dbMaxOpenConnsValue ?? '-'} · ${t('admin.ops.active')} ${dbConnActiveValue ?? '-'} · ${t('admin.ops.idle')} ${dbConnIdleValue ?? '-'}${dbConnWaitingValue != null ? ` · ${t('admin.ops.waiting')} ${dbConnWaitingValue}` : ''}`"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.db') }}</span>
+        <span class="font-mono font-black" :class="dbMiddleClass">{{ dbMiddleLabel }}</span>
+        <span v-if="!props.fullscreen && dbConnOpenValue != null" class="hidden font-mono text-[10px] text-gray-400 xl:inline">
+          ({{ dbConnOpenValue }}/{{ dbMaxOpenConnsValue ?? '-' }})
+        </span>
+      </div>
+
+      <!-- Redis -->
+      <div
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs dark:bg-dark-900"
+        :title="`${t('admin.ops.conns')} ${redisConnTotalValue ?? '-'}/${redisPoolSizeValue ?? '-'}${redisConnActiveValue != null ? ` · ${t('admin.ops.active')} ${redisConnActiveValue}` : ''}${redisConnIdleValue != null ? ` · ${t('admin.ops.idle')} ${redisConnIdleValue}` : ''}`"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">Redis</span>
+        <span class="font-mono font-black" :class="redisMiddleClass">{{ redisMiddleLabel }}</span>
+        <span v-if="!props.fullscreen && redisConnTotalValue != null" class="hidden font-mono text-[10px] text-gray-400 xl:inline">
+          ({{ redisConnTotalValue }}/{{ redisPoolSizeValue ?? '-' }})
+        </span>
+      </div>
+
+      <!-- Goroutines -->
+      <div
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs dark:bg-dark-900"
+        :title="t('admin.ops.tooltips.goroutines')"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.goroutines') }}</span>
+        <span class="font-black" :class="goroutineStatusClass">{{ goroutineStatusLabel }}</span>
+        <span v-if="goroutineCountValue != null" class="font-mono text-[10px] text-gray-400">
+          {{ goroutineCountValue }}
+        </span>
+        <span v-if="systemMetrics?.concurrency_queue_depth" class="rounded bg-amber-100 px-1 font-mono text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+          Q:{{ systemMetrics.concurrency_queue_depth }}
+        </span>
+      </div>
+
+      <!-- Jobs Heartbeat (clickable) -->
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-1.5 text-xs transition-colors hover:bg-gray-100 dark:bg-dark-900 dark:hover:bg-dark-700"
+        :title="t('admin.ops.tooltips.jobs')"
+        @click="openJobsDetails"
+      >
+        <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.jobs') }}</span>
+        <span class="font-black" :class="jobsStatusClass">{{ jobsStatusLabel }}</span>
+        <span class="font-mono text-[10px] text-gray-400">
+          {{ jobHeartbeats.length }}<template v-if="jobsWarnCount > 0">/{{ jobsWarnCount }}!</template>
+        </span>
+      </button>
+
+      <!-- Active Alerts Pill (clickable) -->
+      <button
+        v-if="!props.fullscreen"
+        type="button"
+        class="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors"
+        :class="activeAlerts > 0
+          ? 'bg-rose-100 text-rose-700 hover:bg-rose-200 dark:bg-rose-900/40 dark:text-rose-300'
+          : 'bg-gray-50 text-emerald-600 hover:bg-gray-100 dark:bg-dark-900 dark:text-emerald-400 dark:hover:bg-dark-700'"
+        @click="emit('jumpToAlerts')"
+      >
+        <span class="text-[10px] font-bold uppercase opacity-75">{{ t('admin.ops.cockpit.alertsPill') }}</span>
+        <span>
+          {{ activeAlerts > 0 ? t('admin.ops.cockpit.alertsFiring', { count: activeAlerts }) : t('admin.ops.cockpit.alertsClear') }}
+        </span>
+      </button>
     </div>
 
     <BaseDialog :show="showJobsDetails" :title="t('admin.ops.jobs')" width="wide" @close="showJobsDetails = false">

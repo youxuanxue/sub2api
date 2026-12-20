@@ -284,6 +284,84 @@ export interface OpsFailoverHopStatsResponse {
   top_n: number
 }
 
+export type OpsPoolWatermarkVerdict = 'healthy' | 'self_healing_watch' | 'warn_restock' | 'critical_restock'
+
+export interface OpsCockpitPoolWatermarkItem {
+  platform: string
+  group_id: number
+  group_name: string
+  total_accounts: number
+  healthy_schedulable: number
+  rate_limited: number
+  recovering_within_60m: number
+  hard_unavailable: number
+  in_flight: number
+  seats: number
+  waiting: number
+  load_rate_pct: number
+  healthy_ratio: number
+  projected_healthy_60m: number
+  suggested_add_accounts: number
+  verdict: OpsPoolWatermarkVerdict
+  strategy: string
+  summary_cn: string
+}
+
+export interface OpsCockpitFallbackTier {
+  tier: 'tier1_free_oauth' | 'tier2_direct_grant' | 'tier3_paid_fallback' | string
+  requests: number
+  share_pct: number
+  actual_cost: number
+  total_cost: number
+}
+
+export interface OpsCockpitFallbackFunnel {
+  total_requests: number
+  total_actual_cost: number
+  paid_fallback_share_pct: number
+  paid_fallback_cost: number
+  tiers: OpsCockpitFallbackTier[]
+}
+
+export interface OpsCockpitModelHealthItem {
+  model: string
+  platform: string
+  success_count: number
+  platform_error_count: number
+  client_error_count: number
+  rate_limit_429_count: number
+  total_requests: number
+  sla_pct: number
+  avg_ttft_ms?: number | null
+  avg_duration_ms?: number | null
+  avg_tokens_per_sec?: number | null
+  total_tokens: number
+}
+
+export interface OpsCockpitErrorUserItem {
+  user_id: number
+  user_email: string
+  username: string
+  platform_error_count: number
+  client_error_count: number
+  total_error_count: number
+  top_model: string
+  latest_status_code: number
+  last_error_at: string
+}
+
+export interface OpsCockpitInsightsResponse {
+  start_time: string
+  end_time: string
+  platform: string
+  group_id?: number | null
+  active_alert_count: number
+  pool_watermarks: OpsCockpitPoolWatermarkItem[]
+  fallback_funnel: OpsCockpitFallbackFunnel
+  model_health: OpsCockpitModelHealthItem[]
+  top_error_users: OpsCockpitErrorUserItem[]
+}
+
 export interface OpsFailoverHopStatsParams {
   time_range?: OpsFailoverHopStatsTimeRange
   platform?: string
@@ -1154,6 +1232,24 @@ export async function getFailoverHopStats(
   return data
 }
 
+export async function getCockpitInsights(
+  params?: {
+    time_range?: string
+    start_time?: string
+    end_time?: string
+    platform?: string
+    group_id?: number | null
+    mode?: string
+  },
+  options: OpsRequestOptions = {}
+): Promise<OpsCockpitInsightsResponse> {
+  const { data } = await apiClient.get<OpsCockpitInsightsResponse>('/admin/ops/dashboard/cockpit-insights', {
+    params,
+    signal: options.signal
+  })
+  return data
+}
+
 export type OpsErrorListView = 'errors' | 'excluded' | 'all'
 
 export type OpsErrorListQueryParams = {
@@ -1389,6 +1485,7 @@ export const opsAPI = {
   getErrorDistribution,
   getOpenAITokenStats,
   getFailoverHopStats,
+  getCockpitInsights,
   getConcurrencyStats,
   getUserConcurrencyStats,
   getAccountAvailabilityStats,

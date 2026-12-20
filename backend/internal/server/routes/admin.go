@@ -310,6 +310,7 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		ops.GET("/dashboard/error-distribution", h.Admin.Ops.GetDashboardErrorDistribution)
 		ops.GET("/dashboard/openai-token-stats", h.Admin.Ops.GetDashboardOpenAITokenStats)
 		ops.GET("/dashboard/failover-hop-stats", h.Admin.Ops.GetDashboardFailoverHopStats)
+		ops.GET("/dashboard/cockpit-insights", h.Admin.Ops.GetDashboardCockpitInsights)
 	}
 }
 
