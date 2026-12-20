@@ -3152,6 +3152,14 @@
         "admin.ops.cockpit.errorsSummaryTitle"
       ],
       "rationale": "OpsDashboardHeader dynamic incident banner, symmetric 2x3 KPI hero grid, and compact single-row system resource pill strip must survive upstream merges."
+    },
+    {
+      "path": "frontend/src/views/admin/ops/utils/opsFormatters.ts",
+      "must_contain": [
+        "trimmed === 'this_month' || trimmed === 'mtd'",
+        "trimmed.endsWith('d')"
+      ],
+      "rationale": "opsFormatters parseTimeRangeMinutes must preserve 7d/14d/30d and this_month/mtd long-range preset handling across upstream merges."
     }
   ]
 }
