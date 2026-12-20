@@ -3131,6 +3131,27 @@
         "'/admin/users/bulk-status'"
       ],
       "rationale": "Admin users API client must expose tier-counts and bulk-status helpers for UsersView segmented tabs and 1-click bulk disable/enable."
+    },
+    {
+      "path": "frontend/src/views/admin/ops/OpsDashboard.vue",
+      "must_contain": [
+        "OpsPoolWatermarkFunnelCard",
+        "OpsUnifiedTrendCard",
+        "OpsModelHealthCard",
+        "OpsCustomerRadarCard",
+        "refreshCockpitInsightsWithCancel"
+      ],
+      "rationale": "OpsDashboard 4-layer compact cockpit redesign (pool watermarks + cost funnel, unified trend card, cross-platform model health scorecard, customer error/concurrency radar, tabbed troubleshooting workbench) must survive upstream merges."
+    },
+    {
+      "path": "frontend/src/views/admin/ops/components/OpsDashboardHeader.vue",
+      "must_contain": [
+        "data-testid=\"ops-incident-banner\"",
+        "incidentBannerSeverity",
+        "data-testid=\"output-tps-card\"",
+        "admin.ops.cockpit.errorsSummaryTitle"
+      ],
+      "rationale": "OpsDashboardHeader dynamic incident banner, symmetric 2x3 KPI hero grid, and compact single-row system resource pill strip must survive upstream merges."
     }
   ]
 }
