@@ -283,6 +283,7 @@ Generated from live Gin route registrations; do not edit this section.
 - `POST /api/v1/admin/ops/alert-silences` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/ops/auth-cache-invalidation/health` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/ops/concurrency` from `backend/internal/server/routes/admin.go`
+- `GET /api/v1/admin/ops/dashboard/cockpit-insights` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/ops/dashboard/error-distribution` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/ops/dashboard/error-trend` from `backend/internal/server/routes/admin.go`
 - `GET /api/v1/admin/ops/dashboard/failover-hop-stats` from `backend/internal/server/routes/admin.go`

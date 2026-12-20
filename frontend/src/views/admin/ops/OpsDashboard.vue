@@ -31,6 +31,11 @@
         :fullscreen="isFullscreen"
         :custom-start-time="customStartTime"
         :custom-end-time="customEndTime"
+        :active-alert-count="activeAlertCount"
+        :pool-warning-count="poolWarningCount"
+        :pool-critical-count="poolCriticalCount"
+        :paid-fallback-share-pct="cockpitInsights?.fallback_funnel?.paid_fallback_share_pct ?? 0"
+        :paid-fallback-cost="cockpitInsights?.fallback_funnel?.paid_fallback_cost ?? 0"
         @update:time-range="onTimeRangeChange"
         @update:platform="onPlatformChange"
         @update:group="onGroupChange"
@@ -43,80 +48,214 @@
         @open-alert-rules="showAlertRulesCard = true"
         @enter-fullscreen="enterFullscreen"
         @exit-fullscreen="exitFullscreen"
+        @jump-to-alerts="jumpToWorkbenchTab('alerts')"
+        @jump-to-pools="scrollToPoolSection"
+        @reset-filters="resetFilters"
       />
 
-      <!-- Row: Concurrency + Throughput -->
-      <div v-if="opsEnabled && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6 lg:grid-cols-4">
-        <div class="lg:col-span-1 min-h-[360px]">
-          <OpsConcurrencyCard :platform-filter="platform" :group-id-filter="groupId" :refresh-token="dashboardRefreshToken" />
-        </div>
-        <div class="lg:col-span-1 h-[360px]">
-          <OpsSwitchRateTrendChart
-            :points="switchTrend?.points ?? []"
-            :loading="loadingSwitchTrend"
-            :time-range="switchTrendTimeRange"
-            :fullscreen="isFullscreen"
+      <!-- Layer 2: Pool Watermark & Cost Funnel (Left 5) + Unified Multi-View Trend (Right 7) -->
+      <div
+        v-if="opsEnabled && !(loading && !hasLoadedOnce)"
+        ref="poolSectionRef"
+        class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
+      >
+        <div class="lg:col-span-5">
+          <OpsPoolWatermarkFunnelCard
+            :pool-watermarks="cockpitInsights?.pool_watermarks ?? []"
+            :fallback-funnel="cockpitInsights?.fallback_funnel ?? null"
+            :loading="loadingCockpitInsights"
+            :platform-filter="platform"
+            :group-id-filter="groupId"
+            :refresh-token="dashboardRefreshToken"
+            @select-platform="handleThroughputSelectPlatform"
+            @select-group="handleThroughputSelectGroup"
           />
         </div>
-        <div class="lg:col-span-2 h-[360px]">
-          <OpsThroughputTrendChart
-            :points="throughputTrend?.points ?? []"
+        <div class="lg:col-span-7">
+          <OpsUnifiedTrendCard
+            :throughput-points="throughputTrend?.points ?? []"
             :by-platform="throughputTrend?.by_platform ?? []"
             :top-groups="throughputTrend?.top_groups ?? []"
-            :loading="loadingTrend"
+            :loading-trend="loadingTrend"
+            :switch-points="switchTrend?.points ?? []"
+            :loading-switch-trend="loadingSwitchTrend"
+            :switch-time-range="switchTrendTimeRange"
+            :error-points="errorTrend?.points ?? []"
+            :loading-error-trend="loadingErrorTrend"
             :time-range="timeRange"
             :fullscreen="isFullscreen"
             @select-platform="handleThroughputSelectPlatform"
             @select-group="handleThroughputSelectGroup"
             @open-details="handleOpenRequestDetails"
+            @open-request-errors="openErrorDetails('request')"
+            @open-upstream-errors="openErrorDetails('upstream')"
           />
         </div>
       </div>
 
-      <!-- Row: Visual Analysis (baseline 3-up grid) -->
-      <div v-if="opsEnabled && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6 md:grid-cols-3">
-        <OpsLatencyChart :latency-data="latencyHistogram" :loading="loadingLatency" />
-        <OpsErrorDistributionChart
-          :data="errorDistribution"
-          :loading="loadingErrorDistribution"
-          @open-details="openErrorDetails('request')"
-        />
-        <OpsErrorTrendChart
-          :points="errorTrend?.points ?? []"
-          :loading="loadingErrorTrend"
-          :time-range="timeRange"
-          @open-request-errors="openErrorDetails('request')"
-          @open-upstream-errors="openErrorDetails('upstream')"
-        />
-      </div>
-
-      <!-- Row: Token Stats -->
-      <div v-if="opsEnabled && showOpenAITokenStats && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsOpenAITokenStatsCard
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
-
-      <!-- Row: Failover Hop Stats — per-account wasted failover hops (PR #899 follow-up) -->
-      <div v-if="opsEnabled && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsFailoverHopStatsCard
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
-
-      <!-- Alert Events -->
-      <OpsAlertEventsCard v-if="opsEnabled && showAlertEvents && !(loading && !hasLoadedOnce)" />
-
-      <!-- System Logs -->
-      <OpsSystemLogTable
+      <!-- Layer 3: Actionable Operational Matrix (Model Health 7 + ToB Customer Radar 5) -->
+      <div
         v-if="opsEnabled && !(loading && !hasLoadedOnce)"
-        :platform-filter="platform"
-        :refresh-token="dashboardRefreshToken"
-      />
+        class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
+      >
+        <div class="lg:col-span-7">
+          <OpsModelHealthCard
+            :items="cockpitInsights?.model_health ?? []"
+            :loading="loadingCockpitInsights"
+            @select-platform="handleThroughputSelectPlatform"
+            @open-error-details="openErrorDetails"
+          />
+        </div>
+        <div class="lg:col-span-5">
+          <OpsCustomerRadarCard
+            :error-users="cockpitInsights?.top_error_users ?? []"
+            :loading="loadingCockpitInsights"
+            :refresh-token="dashboardRefreshToken"
+            @open-error-details="openErrorDetails"
+          />
+        </div>
+      </div>
+
+      <!-- Collapsible Diagnostics Strip (Latency Histogram + Error Distribution + Error Trend) -->
+      <div
+        v-if="opsEnabled && !(loading && !hasLoadedOnce) && !isFullscreen"
+        class="rounded-3xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span class="font-bold text-gray-900 dark:text-white">
+              {{ t('admin.ops.cockpit.diagnosticsSummary') }}
+            </span>
+            <span class="font-mono text-gray-500 dark:text-gray-400">
+              {{
+                t('admin.ops.cockpit.diagnosticsLatencyHint', {
+                  p50: overview?.duration?.p50_ms != null ? `${overview.duration.p50_ms}ms` : '-',
+                  p95: overview?.duration?.p95_ms != null ? `${overview.duration.p95_ms}ms` : '-',
+                  p99: overview?.duration?.p99_ms != null ? `${overview.duration.p99_ms}ms` : '-'
+                })
+              }}
+            </span>
+            <span
+              class="rounded-full px-2 py-0.5 font-mono text-[11px] font-bold"
+              :class="(overview?.error_count_sla ?? 0) > 0
+                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                : 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400'"
+            >
+              {{ t('admin.ops.cockpit.diagnosticsErrorsHint', { count: overview?.error_count_sla ?? 0 }) }}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="rounded-xl bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+            @click="showDiagnosticCharts = !showDiagnosticCharts"
+          >
+            {{ showDiagnosticCharts ? t('admin.ops.cockpit.diagnosticsCollapse') : t('admin.ops.cockpit.diagnosticsExpand') }}
+          </button>
+        </div>
+
+        <div
+          v-if="showDiagnosticCharts"
+          class="grid grid-cols-1 gap-5 border-t border-gray-100 p-5 dark:border-dark-700 md:grid-cols-3"
+        >
+          <OpsLatencyChart :latency-data="latencyHistogram" :loading="loadingLatency" />
+          <OpsErrorDistributionChart
+            :data="errorDistribution"
+            :loading="loadingErrorDistribution"
+            @open-details="openErrorDetails('request')"
+          />
+          <OpsErrorTrendChart
+            :points="errorTrend?.points ?? []"
+            :loading="loadingErrorTrend"
+            :time-range="timeRange"
+            @open-request-errors="openErrorDetails('request')"
+            @open-upstream-errors="openErrorDetails('upstream')"
+          />
+        </div>
+      </div>
+
+      <!-- Layer 4: Unified Tabbed Troubleshooting Workbench -->
+      <div
+        v-if="opsEnabled && !(loading && !hasLoadedOnce) && !isFullscreen"
+        ref="workbenchSectionRef"
+        class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700"
+      >
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 dark:border-dark-700">
+          <h2 class="text-sm font-bold text-gray-900 dark:text-white">
+            {{ t('admin.ops.cockpit.workbenchTitle') }}
+          </h2>
+          <div class="inline-flex flex-wrap rounded-xl bg-gray-100 p-1 dark:bg-dark-900">
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="activeWorkbenchTab === 'failover'
+                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
+                : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+              @click="activeWorkbenchTab = 'failover'"
+            >
+              {{ t('admin.ops.cockpit.workbenchTabFailover') }}
+            </button>
+            <button
+              v-if="showAlertEvents"
+              type="button"
+              class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="activeWorkbenchTab === 'alerts'
+                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
+                : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+              @click="activeWorkbenchTab = 'alerts'"
+            >
+              <span>{{ t('admin.ops.cockpit.workbenchTabAlerts') }}</span>
+              <span
+                v-if="activeAlertCount > 0"
+                class="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white"
+              >
+                {{ activeAlertCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="activeWorkbenchTab === 'tokenStats'
+                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
+                : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+              @click="activeWorkbenchTab = 'tokenStats'"
+            >
+              {{ t('admin.ops.cockpit.workbenchTabTokenStats') }}
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="activeWorkbenchTab === 'systemLogs'
+                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
+                : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+              @click="activeWorkbenchTab = 'systemLogs'"
+            >
+              {{ t('admin.ops.cockpit.workbenchTabSystemLogs') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="[&>div]:rounded-none [&>div]:bg-transparent [&>div]:p-0 [&>div]:shadow-none [&>div]:ring-0">
+          <OpsFailoverHopStatsCard
+            v-if="activeWorkbenchTab === 'failover'"
+            :platform-filter="platform"
+            :group-id-filter="groupId"
+            :refresh-token="dashboardRefreshToken"
+          />
+          <OpsAlertEventsCard v-else-if="activeWorkbenchTab === 'alerts' && showAlertEvents" />
+          <OpsOpenAITokenStatsCard
+            v-else-if="activeWorkbenchTab === 'tokenStats'"
+            :platform-filter="platform"
+            :group-id-filter="groupId"
+            :refresh-token="dashboardRefreshToken"
+          />
+          <OpsSystemLogTable
+            v-else
+            :platform-filter="platform"
+            :refresh-token="dashboardRefreshToken"
+          />
+        </div>
+      </div>
 
       <!-- Settings Dialog (hidden in fullscreen mode) -->
       <template v-if="!isFullscreen">
@@ -163,6 +302,7 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import {
   opsAPI,
+  type OpsCockpitInsightsResponse,
   type OpsDashboardOverview,
   type OpsErrorDistributionResponse,
   type OpsErrorTrendResponse,
@@ -175,14 +315,15 @@ import { resolveOpsCustomTimeRange } from './utils/opsTimeRange'
 import { shouldFillHeaderOverview } from './utils/opsSla'
 import OpsDashboardHeader from './components/OpsDashboardHeader.vue'
 import OpsDashboardSkeleton from './components/OpsDashboardSkeleton.vue'
-import OpsConcurrencyCard from './components/OpsConcurrencyCard.vue'
+import OpsPoolWatermarkFunnelCard from './components/OpsPoolWatermarkFunnelCard.vue'
+import OpsUnifiedTrendCard from './components/OpsUnifiedTrendCard.vue'
+import OpsModelHealthCard from './components/OpsModelHealthCard.vue'
+import OpsCustomerRadarCard from './components/OpsCustomerRadarCard.vue'
 import OpsErrorDetailModal from './components/OpsErrorDetailModal.vue'
 import OpsErrorDistributionChart from './components/OpsErrorDistributionChart.vue'
 import OpsErrorDetailsModal from './components/OpsErrorDetailsModal.vue'
 import OpsErrorTrendChart from './components/OpsErrorTrendChart.vue'
 import OpsLatencyChart from './components/OpsLatencyChart.vue'
-import OpsThroughputTrendChart from './components/OpsThroughputTrendChart.vue'
-import OpsSwitchRateTrendChart from './components/OpsSwitchRateTrendChart.vue'
 import OpsAlertEventsCard from './components/OpsAlertEventsCard.vue'
 import OpsOpenAITokenStatsCard from './components/OpsOpenAITokenStatsCard.vue'
 import OpsFailoverHopStatsCard from './components/OpsFailoverHopStatsCard.vue'
@@ -383,6 +524,37 @@ const loadingErrorTrend = ref(false)
 
 const errorDistribution = ref<OpsErrorDistributionResponse | null>(null)
 const loadingErrorDistribution = ref(false)
+
+const cockpitInsights = ref<OpsCockpitInsightsResponse | null>(null)
+const loadingCockpitInsights = ref(false)
+
+type WorkbenchTab = 'failover' | 'alerts' | 'tokenStats' | 'systemLogs'
+const activeWorkbenchTab = ref<WorkbenchTab>('failover')
+const showDiagnosticCharts = ref(false)
+const poolSectionRef = ref<HTMLElement | null>(null)
+const workbenchSectionRef = ref<HTMLElement | null>(null)
+
+const activeAlertCount = computed(() => cockpitInsights.value?.active_alert_count ?? 0)
+const poolCriticalCount = computed(
+  () => (cockpitInsights.value?.pool_watermarks ?? []).filter((p) => p.verdict === 'critical_restock').length
+)
+const poolWarningCount = computed(
+  () => (cockpitInsights.value?.pool_watermarks ?? []).filter((p) => p.verdict === 'warn_restock').length
+)
+
+function resetFilters() {
+  platform.value = ''
+  groupId.value = null
+}
+
+function jumpToWorkbenchTab(tab: WorkbenchTab) {
+  activeWorkbenchTab.value = tab
+  workbenchSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function scrollToPoolSection() {
+  poolSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 const selectedErrorId = ref<number | null>(null)
 const showErrorModal = ref(false)
@@ -750,6 +922,26 @@ async function refreshErrorDistributionWithCancel(fetchSeq: number, signal: Abor
   }
 }
 
+async function refreshCockpitInsightsWithCancel(fetchSeq: number, signal: AbortSignal) {
+  if (!opsEnabled.value) return
+  loadingCockpitInsights.value = true
+  try {
+    const data = await opsAPI.getCockpitInsights(buildApiParams(), { signal })
+    if (fetchSeq !== dashboardFetchSeq) return
+    cockpitInsights.value = data
+    if (data.active_alert_count > 0 && showAlertEvents.value && activeWorkbenchTab.value === 'failover') {
+      activeWorkbenchTab.value = 'alerts'
+    }
+  } catch (err: any) {
+    if (fetchSeq !== dashboardFetchSeq || isCanceledRequest(err)) return
+    console.warn('[OpsDashboard] Failed to load cockpit insights', err)
+  } finally {
+    if (fetchSeq === dashboardFetchSeq) {
+      loadingCockpitInsights.value = false
+    }
+  }
+}
+
 async function refreshDeferredPanels(fetchSeq: number, signal: AbortSignal) {
   if (!opsEnabled.value) return
   await Promise.all([
@@ -822,6 +1014,7 @@ async function fetchData() {
       snapshotP,
       headerFillP,
       refreshSwitchTrendWithCancel(fetchSeq, signal),
+      refreshCockpitInsightsWithCancel(fetchSeq, signal)
     ])
     if (fetchSeq !== dashboardFetchSeq) return
 
