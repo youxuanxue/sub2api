@@ -741,6 +741,9 @@ func parseOpsTimeRange(c *gin.Context, defaultRange string) (time.Time, time.Tim
 	if tr == "" {
 		tr = defaultRange
 	}
+	if start, end, ok := parseOpsCalendarRange(tr, time.Now()); ok {
+		return start, end, nil
+	}
 	dur, ok := parseOpsDuration(tr)
 	if !ok {
 		dur, _ = parseOpsDuration(defaultRange)
@@ -752,6 +755,19 @@ func parseOpsTimeRange(c *gin.Context, defaultRange string) (time.Time, time.Tim
 		return time.Time{}, time.Time{}, fmt.Errorf("invalid time range: max window is 30 days")
 	}
 	return start, end, nil
+}
+
+var opsCalendarLocation = time.FixedZone("Asia/Shanghai", 8*3600)
+
+func parseOpsCalendarRange(v string, now time.Time) (time.Time, time.Time, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "this_month", "mtd":
+		localNow := now.In(opsCalendarLocation)
+		monthStart := time.Date(localNow.Year(), localNow.Month(), 1, 0, 0, 0, 0, opsCalendarLocation)
+		return monthStart.UTC(), now.UTC(), true
+	default:
+		return time.Time{}, time.Time{}, false
+	}
 }
 
 func parseOpsDuration(v string) (time.Duration, bool) {
@@ -768,6 +784,8 @@ func parseOpsDuration(v string) (time.Duration, bool) {
 		return 24 * time.Hour, true
 	case "7d":
 		return 7 * 24 * time.Hour, true
+	case "14d":
+		return 14 * 24 * time.Hour, true
 	case "30d":
 		return 30 * 24 * time.Hour, true
 	default:

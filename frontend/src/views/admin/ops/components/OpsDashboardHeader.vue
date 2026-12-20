@@ -79,7 +79,11 @@ const TOOLBAR_RANGE_MINUTES: Record<string, number> = {
   '30m': 30,
   '1h': 60,
   '6h': 6 * 60,
-  '24h': 24 * 60
+  '24h': 24 * 60,
+  '7d': 7 * 24 * 60,
+  '14d': 14 * 24 * 60,
+  '30d': 30 * 24 * 60,
+  this_month: 31 * 24 * 60
 }
 
 const availableRealtimeWindows = computed(() => {
@@ -131,6 +135,10 @@ const timeRangeOptions = computed(() => [
   { value: '1h', label: t('admin.ops.timeRange.1h') },
   { value: '6h', label: t('admin.ops.timeRange.6h') },
   { value: '24h', label: t('admin.ops.timeRange.24h') },
+  { value: '7d', label: t('admin.ops.timeRange.7d') },
+  { value: '14d', label: t('admin.ops.timeRange.14d') },
+  { value: '30d', label: t('admin.ops.timeRange.30d') },
+  { value: 'this_month', label: t('admin.ops.timeRange.this_month') },
   {
     value: 'custom',
     label: props.timeRange === 'custom' && props.customStartTime && props.customEndTime
@@ -138,6 +146,18 @@ const timeRangeOptions = computed(() => [
       : t('admin.ops.timeRange.custom')
   }
 ])
+
+const activeTimeRangeLabel = computed(() => {
+  const match = timeRangeOptions.value.find((o) => o.value === props.timeRange)
+  return match?.label ?? props.timeRange
+})
+
+const operationalSlaFallbackPercent = computed<number | null>(() => {
+  const ov = overview.value
+  if (!ov || typeof ov.sla !== 'number' || !Number.isFinite(ov.sla)) return null
+  if ((ov.request_count_total ?? 0) <= 0) return null
+  return ov.sla * 100
+})
 
 const queryModeOptions = computed(() => [
   { value: 'auto', label: t('admin.ops.queryMode.auto') },
@@ -1353,23 +1373,42 @@ function handleToolbarRefresh() {
 
         <!-- Slot 2: Business SLA -->
         <div data-testid="ops-sla-card" class="flex flex-col justify-between rounded-2xl bg-gray-50 p-3.5 dark:bg-dark-900">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-1.5">
-              <span class="text-[10px] font-bold uppercase text-gray-400">{{ t(overview?.official_sla ? 'admin.ops.officialSla' : 'admin.ops.sla') }}</span>
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="truncate text-[10px] font-bold uppercase text-gray-400">{{ t(overview?.official_sla ? 'admin.ops.officialSla' : 'admin.ops.sla') }}</span>
+              <span class="shrink-0 rounded bg-gray-200/80 px-1.5 py-0.5 text-[9px] font-bold text-gray-600 dark:bg-dark-700 dark:text-gray-300">
+                {{ activeTimeRangeLabel }}
+              </span>
               <HelpTooltip v-if="!props.fullscreen" :content="t(overview?.official_sla ? 'admin.ops.tooltips.officialSla' : 'admin.ops.tooltips.sla')" />
-              <span class="h-1.5 w-1.5 rounded-full" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'"></span>
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'"></span>
             </div>
             <button
               v-if="!props.fullscreen"
-              class="text-[10px] font-bold text-blue-500 hover:underline"
+              class="shrink-0 text-[10px] font-bold text-blue-500 hover:underline"
               type="button"
               @click="openDetails({ title: t('admin.ops.requestDetails.title'), kind: 'error' })"
             >
               {{ t('admin.ops.requestDetails.details') }}
             </button>
           </div>
-          <div class="mt-1.5 text-2xl font-black" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
-            {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
+          <div class="mt-1.5 flex items-baseline gap-2">
+            <span class="text-2xl font-black" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
+              {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
+            </span>
+            <span
+              v-if="overview.official_sla?.incomplete"
+              data-testid="ops-sla-incomplete-badge"
+              class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+              :title="t('admin.ops.cockpit.slaIncompleteTooltip')"
+            >
+              {{ t('admin.ops.cockpit.slaIncompleteBadge') }}
+            </span>
+          </div>
+          <div
+            v-if="overview.official_sla?.incomplete && operationalSlaFallbackPercent != null"
+            class="mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400"
+          >
+            {{ t('admin.ops.cockpit.slaOperationalRef', { pct: operationalSlaFallbackPercent.toFixed(3) }) }}
           </div>
           <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
             <div class="h-full transition-all" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'" :style="{ width: `${Math.max((slaPercent ?? 0) - 90, 0) * 10}%` }"></div>

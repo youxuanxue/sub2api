@@ -340,8 +340,9 @@ const { t } = useI18n()
 
 const opsEnabled = computed(() => adminSettingsStore.opsMonitoringEnabled)
 
-type TimeRange = '5m' | '30m' | '1h' | '6h' | '24h' | 'custom'
-const allowedTimeRanges = new Set<TimeRange>(['5m', '30m', '1h', '6h', '24h', 'custom'])
+type TimeRange = '5m' | '30m' | '1h' | '6h' | '24h' | '7d' | '14d' | '30d' | 'this_month' | 'custom'
+const allowedTimeRanges = new Set<TimeRange>(['5m', '30m', '1h', '6h', '24h', '7d', '14d', '30d', 'this_month', 'custom'])
+const longWindowTimeRanges = new Set<TimeRange>(['7d', '14d', '30d', 'this_month'])
 
 type QueryMode = 'auto' | 'raw' | 'preagg'
 const allowedQueryModes = new Set<QueryMode>(['auto', 'raw', 'preagg'])
@@ -995,14 +996,21 @@ async function fetchData() {
     const snapshotP = refreshCoreSnapshotWithCancel(fetchSeq, signal, markOverviewApplied).finally(() => {
       snapshotDone = true
     })
-    const headerFillP = (async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, OPS_HEADER_FILL_MS))
-      if (fetchSeq !== dashboardFetchSeq) return
-      if (!shouldFillHeaderOverview(snapshotDone, overviewApplied)) return
-      await refreshOverviewWithCancel(fetchSeq, signal, markOverviewApplied)
-    })()
+    const isLongWindow = longWindowTimeRanges.has(timeRange.value)
+    const headerFillP = isLongWindow
+      ? Promise.resolve()
+      : (async () => {
+          await new Promise((resolve) => window.setTimeout(resolve, OPS_HEADER_FILL_MS))
+          if (fetchSeq !== dashboardFetchSeq) return
+          if (!shouldFillHeaderOverview(snapshotDone, overviewApplied)) return
+          await refreshOverviewWithCancel(fetchSeq, signal, markOverviewApplied)
+        })()
 
-    await Promise.race([snapshotP, headerFillP])
+    if (isLongWindow) {
+      await snapshotP
+    } else {
+      await Promise.race([snapshotP, headerFillP])
+    }
     if (fetchSeq !== dashboardFetchSeq) return
     if (overview.value != null || snapshotDone) {
       loading.value = false

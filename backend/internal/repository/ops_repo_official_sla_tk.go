@@ -26,13 +26,25 @@ var (
 	beijingTrialEnd   = time.Date(2026, 11, 18, 23, 12, 0, 0, time.UTC)
 )
 
+const (
+	// ops_preaggregation_hourly runs on a 10m interval with a 5m safe delay and up
+	// to 5m execution time. Wait 20m after an hour closes before requiring
+	// ops_metrics_hourly to contain that hour, eliminating the recurring :05..:15
+	// false-incomplete blackout when raw detail is 100% present.
+	officialSLASealGrace = 20 * time.Minute
+)
+
+func officialSLASealCutoff(now time.Time) time.Time {
+	return utcFloorToHour(now.UTC().Add(-officialSLASealGrace))
+}
+
 // All dashboard modes use one statement (one PostgreSQL snapshot). Read whole
 // containing hours to verify historical coverage, but count only eligible rows
 // for the requested interval. Sparse hours have no aggregate row when empty.
 func (r *opsRepository) officialSLA(ctx context.Context, f *service.OpsDashboardFilter) (*service.OpsOfficialSLAScope, error) {
 	start, end := f.StartTime, f.EndTime
 	first, last := utcFloorToHour(start), utcCeilToHour(end)
-	sealed := utcFloorToHour(preaggSafeEnd(time.Now().UTC()))
+	sealed := officialSLASealCutoff(time.Now().UTC())
 	hw, args := hourlyMetricsScope(f, first, last)
 	join, uw, ua, next := buildUsageWhere(f, first, last, len(args)+1)
 	args = append(args, ua...)

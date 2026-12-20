@@ -32,6 +32,15 @@ func (r *opsRepository) GetThroughputTrend(ctx context.Context, filter *service.
 	start := filter.StartTime.UTC()
 	end := filter.EndTime.UTC()
 
+	// Fast path for long windows (>24h, hourly buckets) using ops_metrics_hourly so
+	// 7d/14d/30d/this_month dashboards load in milliseconds instead of scanning millions
+	// of raw rows.
+	if bucketSeconds == 3600 && filter.QueryMode != service.OpsQueryModeRaw {
+		if preaggResp, err := r.getThroughputTrendPreaggregated(ctx, filter, start, end, bucketSeconds); err == nil && preaggResp != nil {
+			return preaggResp, nil
+		}
+	}
+
 	usageJoin, usageWhere, usageArgs, next := buildUsageWhere(filter, start, end, 1)
 	errorWhere, errorArgs, _ := buildErrorWhere(filter, start, end, next)
 
