@@ -881,13 +881,10 @@ func (s *GatewayService) ResolveGroupByID(ctx context.Context, groupID int64) (*
 
 // modelRoutingAppliesToPlatform 判定模型路由规则是否适用于本次请求。
 //
-// 路由规则的存储与查表（Group.ModelRouting / GetRoutingAccountIDs）本身与平台无关，
-// 早期只有 Anthropic 目标平台会读取它。OpenAI 分组同样存在“同一个公开别名由不同账号
-// 映射到不同上游模型”的故障转移写法，需要显式路由来指定谁是主、谁是备，因此这里把
-// Anthropic、OpenAI 与 Antigravity 一并放行。
-//
-// targetPlatform 是请求解析后的目标平台；groupPlatform 是分组自身的平台。composite
-// 分组不限定自身平台，只要目标平台落在放行集合内即可复用其规则。
+// 路由规则的存储与查表（Group.ModelRouting / GetRoutingAccountIDs）本身与平台无关。
+// 现在放行全部活跃平台分组（含 anthropic、openai、antigravity、gemini、newapi、kiro、
+// grok 以及国产/聚合平台）；composite 分组不限定自身平台，只要目标平台落在放行集合内
+// 即可复用其规则。
 func modelRoutingAppliesToPlatform(targetPlatform, groupPlatform string) bool {
 	if !modelRoutingAppliesToTargetPlatform(targetPlatform) {
 		return false
@@ -899,7 +896,22 @@ func modelRoutingAppliesToPlatform(targetPlatform, groupPlatform string) bool {
 // 在只知道目标平台、还没取到分组的位置（调试日志、取分组前的短路）单独判定用。
 func modelRoutingAppliesToTargetPlatform(targetPlatform string) bool {
 	switch targetPlatform {
-	case PlatformAnthropic, PlatformOpenAI, PlatformAntigravity:
+	case PlatformAnthropic,
+		PlatformOpenAI,
+		PlatformAntigravity,
+		PlatformGemini,
+		PlatformNewAPI,
+		PlatformKiro,
+		PlatformGrok,
+		PlatformKimi,
+		PlatformZhipu,
+		PlatformDeepseek,
+		PlatformMiniMax,
+		PlatformTypeSafe,
+		PlatformOpenCodeGo,
+		PlatformCommandCode,
+		PlatformCline,
+		PlatformOllamaCloud:
 		return true
 	default:
 		return false

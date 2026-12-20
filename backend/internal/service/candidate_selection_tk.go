@@ -632,6 +632,9 @@ func candidatePathLess(key *APIKey, shape UniversalShape, counts, failureCounts 
 	if ra, rb := candidateTrafficProfileRank(key, a, counts, failureCounts), candidateTrafficProfileRank(key, b, counts, failureCounts); ra != rb {
 		return ra < rb
 	}
+	if ra, rb := candidateModelRoutingRank(a), candidateModelRoutingRank(b); ra != rb {
+		return ra < rb
+	}
 	pa, pb := candidateSelectionEffectivePriority(a.account, counts, failureCounts, a.model), candidateSelectionEffectivePriority(b.account, counts, failureCounts, b.model)
 	if pa != pb {
 		return pa < pb
