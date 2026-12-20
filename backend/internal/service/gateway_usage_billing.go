@@ -373,9 +373,7 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		return true, false, nil
 	}
 
-	applyCtx, cancelApply := detachedBillingContext(ctx)
-	result, err := repo.Apply(applyCtx, cmd)
-	cancelApply()
+	result, err := tkApplyUsageBillingWithRetry(ctx, repo, cmd)
 	if err != nil {
 		return false, false, err
 	}

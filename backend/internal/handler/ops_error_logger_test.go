@@ -627,7 +627,8 @@ func TestLogOpsStreamError_RecordsInBandConcurrencyLimit(t *testing.T) {
 	require.True(t, job.entry.IsBusinessLimited)
 	require.True(t, job.entry.Stream)
 	require.Equal(t, http.StatusOK, job.entry.StatusCode) // wire 状态码保持 200
-	require.Equal(t, "P1", job.entry.Severity)            // 用 IntendedStatus 429 分级
+	require.Equal(t, "client", job.entry.ErrorOwner)
+	require.Equal(t, "P3", job.entry.Severity) // client 自设并发限额 429 降噪为 P3，不淹没 P1 告警流
 	require.Equal(t, "test-model", job.entry.Model)
 	require.Equal(t, "Concurrency limit exceeded for account, please retry later", job.entry.ErrorMessage)
 }

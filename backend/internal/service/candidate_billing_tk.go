@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
@@ -150,7 +151,7 @@ func candidateBillingPolicyForOrigin(ctx context.Context, account, billingAccoun
 		}
 	}
 	image := shape == ShapeOpenAIImages || shape == ShapeOpenAIImagesEdit || antigravity.IsImageModel(model)
-	policy.longContext = group.LongContextPricingEnabled
+	policy.longContext = candidateLongContextPolicyApplicable(group, &policy, fallbacks, shape)
 	// Compare the Fast tariff using settlement's credential/platform gates.
 	// A multiplier alone cannot order Standard and Priority billing policies.
 	policy.freeOpenAIFast = groupBillsOpenAIFastAtStandard(&APIKey{Group: group}, billingAccount, "priority")
@@ -254,4 +255,97 @@ func candidateBillingRate(ctx context.Context, userID int64, group *Group, model
 	default:
 		return text
 	}
+}
+
+// candidateLongContextPolicyApplicable reports whether group.LongContextPricingEnabled
+// can change settlement for this model/shape. Flat-rate models with no intervals
+// and no long-context threshold settle identically regardless of the group toggle,
+// so comparing the toggle on them only produces false ErrCandidatePolicyConflict
+// 500s across authorized groups (e.g. claude-haiku-4-5-20251001 across groups 1
+// and 1747, or kimi-k3 across groups 19 and 690). Unknown models fail closed.
+func candidateLongContextPolicyApplicable(group *Group, policy *candidateBillingPolicy, fallbacks []string, shape UniversalShape) bool {
+	if group == nil || !group.LongContextPricingEnabled {
+		return false
+	}
+	if shape == ShapeGemini || (policy != nil && policy.responsePricing) {
+		return true
+	}
+	if policy != nil {
+		if policy.pricing != nil && len(policy.pricing.Intervals) > 0 {
+			return true
+		}
+		for _, card := range policy.fallbackPricing {
+			if card != nil && len(card.Intervals) > 0 {
+				return true
+			}
+		}
+	}
+	anyKnown := false
+	seen := make(map[string]struct{}, len(fallbacks))
+	for _, candidate := range fallbacks {
+		lower := strings.ToLower(strings.TrimSpace(candidate))
+		if lower == "" {
+			continue
+		}
+		if _, dup := seen[lower]; dup {
+			continue
+		}
+		seen[lower] = struct{}{}
+		hasLongContext, known := tkModelHasLongContextPricing(lower)
+		if hasLongContext {
+			return true
+		}
+		if known {
+			anyKnown = true
+		}
+	}
+	// Fail closed when no reachable model name is recognized in the active registry.
+	return !anyKnown
+}
+
+func tkModelHasLongContextPricing(modelLower string) (hasLongContext bool, known bool) {
+	pricing := tkRegistryModelPricingForCandidate(modelLower)
+	if pricing == nil {
+		return false, false
+	}
+	if len(pricing.Intervals) > 0 {
+		return true, true
+	}
+	if pricing.LongContextInputThreshold > 0 &&
+		(pricing.LongContextInputMultiplier > 1 || pricing.LongContextOutputMultiplier > 1) {
+		return true, true
+	}
+	return false, true
+}
+
+func tkRegistryModelPricingForCandidate(modelLower string) *ModelPricing {
+	if p := tkRegistryAliasOwnerPricing(modelLower); p != nil {
+		return p
+	}
+	if owner, ok := tkPricingRegistryAliasOwner(modelLower); ok {
+		if p := tkRegistryAliasOwnerPricing(owner); p != nil {
+			return p
+		}
+	}
+	if canonical := normalizeAntigravityClaudeTierAlias(modelLower); canonical != modelLower {
+		if p := tkRegistryModelPricingForCandidate(canonical); p != nil {
+			return p
+		}
+	}
+	if normalized := normalizeOpenAIBillingModel(modelLower); normalized != "" {
+		if p := tkRegistryAliasOwnerPricing(normalized); p != nil {
+			return p
+		}
+	}
+	if canonical := normalizeGLMVolcengineDatedModelID(modelLower); canonical != "" {
+		if p := tkRegistryAliasOwnerPricing(canonical); p != nil {
+			return p
+		}
+	}
+	if grokOwner, known := resolveGrokTextPricingOwner(modelLower); known {
+		if p := tkRegistryAliasOwnerPricing(grokOwner); p != nil {
+			return p
+		}
+	}
+	return nil
 }

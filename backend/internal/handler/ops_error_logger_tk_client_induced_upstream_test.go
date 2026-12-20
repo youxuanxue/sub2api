@@ -391,3 +391,134 @@ func TestModelRetirementOpsAttributionRequiresDiagnostic(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyOpsAzureContentFilterRejection(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const prodAzureMsg = "content_filter: Provider API error: The response was filtered due to the prompt triggering Azure OpenAI's content management policy. Please modify your prompt and retry. To learn more about our content filtering policies please read our documentation"
+
+	cases := []struct {
+		name     string
+		status   int
+		errType  string
+		message  string
+		detail   string
+		client   bool
+		severity string
+	}{
+		{
+			name:     "prod TokenSea Azure content_filter 400",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  prodAzureMsg,
+			detail:   "content_filter",
+			client:   true,
+			severity: "P3",
+		},
+		{
+			name:     "structured Azure JSON content_filter with innererror",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.",
+			detail:   `{"error":{"code":"content_filter","message":"The response was filtered due to the prompt triggering Azure OpenAI's content management policy.","innererror":{"code":"ResponsibleAIPolicyViolation"}}}`,
+			client:   true,
+			severity: "P3",
+		},
+		{
+			name:     "structured Azure innererror ResponsibleAIPolicyViolation only",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "Request blocked",
+			detail:   `{"error":{"message":"Request blocked","innererror":{"code":"ResponsibleAIPolicyViolation"}}}`,
+			client:   true,
+			severity: "P3",
+		},
+		{
+			name:     "responsible AI policy text without code prefix",
+			status:   http.StatusBadRequest,
+			errType:  "api_error",
+			message:  "The prompt violated the Responsible AI policy and was rejected.",
+			client:   true,
+			severity: "P3",
+		},
+		{
+			name:     "non-JSON detail content_filter with filtered message",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "Provider API error: prompt blocked",
+			detail:   "content_filter",
+			client:   true,
+			severity: "P3",
+		},
+		{
+			name:     "content filter backend service outage stays provider",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "content_filter: content filter service unavailable, please retry",
+			detail:   "content_filter",
+			client:   false,
+			severity: "P2",
+		},
+		{
+			name:     "account health credit balance wins over content_filter",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "content_filter: credit balance is too low",
+			detail:   "content_filter",
+			client:   false,
+			severity: "P2",
+		},
+		{
+			name:     "genuine upstream 400 bridge error stays provider",
+			status:   http.StatusBadRequest,
+			errType:  "api_error",
+			message:  "bad_response_status_code: Either 'text' or 'image' must be provided",
+			detail:   "bad_response_status_code",
+			client:   false,
+			severity: "P2",
+		},
+		{
+			name:     "upstream 503 with content_filter wording stays provider P1",
+			status:   http.StatusServiceUnavailable,
+			errType:  "upstream_error",
+			message:  prodAzureMsg,
+			detail:   "content_filter",
+			client:   false,
+			severity: "P1",
+		},
+		{
+			name:     "echoed prompt in JSON input field must not match",
+			status:   http.StatusBadRequest,
+			errType:  "upstream_error",
+			message:  "upstream gateway rejected payload",
+			detail:   `{"error":{"message":"upstream gateway rejected payload"},"input":"content_filter: Azure OpenAI's content management policy"}`,
+			client:   false,
+			severity: "P2",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			service.SetOpsUpstreamError(c, tc.status, tc.message, tc.detail)
+			c.Set(service.OpsUpstreamErrorsKey, []*service.OpsUpstreamErrorEvent{{
+				UpstreamStatusCode: tc.status,
+				Message:            tc.message,
+				Detail:             tc.detail,
+			}})
+
+			phase, _, owner, source := classifyOpsErrorLog(c, tc.errType, tc.message, "", tc.status)
+			severity := classifyOpsErrorSeverity(tc.errType, tc.status, owner)
+
+			if tc.client {
+				require.Equal(t, "request", phase)
+				require.Equal(t, "client", owner)
+				require.Equal(t, "client_request", source)
+			} else {
+				require.Equal(t, "upstream", phase)
+				require.Equal(t, "provider", owner)
+			}
+			require.Equal(t, tc.severity, severity)
+		})
+	}
+}

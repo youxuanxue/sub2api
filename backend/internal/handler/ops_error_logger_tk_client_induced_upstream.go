@@ -134,6 +134,9 @@ func tkUpstreamClientInducedRejection(c *gin.Context, clientErrType string) bool
 	if tkOpsDashScopeRequestRejection(body, msg) {
 		return true
 	}
+	if tkOpsAzureContentFilterRejection(body, msg) {
+		return true
+	}
 	if strings.EqualFold(strings.TrimSpace(clientErrType), "invalid_request_error") {
 		return true
 	}
@@ -183,6 +186,75 @@ func tkOpsDashScopeInspectionServiceFailure(lower string) bool {
 	return strings.Contains(lower, "inspection service unavailable") ||
 		strings.Contains(lower, "inspection service timeout") ||
 		strings.Contains(lower, "inspection timed out")
+}
+
+// tkOpsAzureContentFilterRejection matches Azure OpenAI 400/422 content-policy
+// rejections (including TokenSea/newapi bridge wrappers whose upstream message
+// starts with "content_filter: Provider API error: The response was filtered
+// due to the prompt triggering Azure OpenAI's content management policy...").
+// Only structured error.* fields (when body is JSON) and the upstream message /
+// non-JSON detail code are inspected so echoed prompt text cannot false-match.
+// Content-filter backend service outages stay provider-owned.
+func tkOpsAzureContentFilterRejection(body, message string) bool {
+	msgLower := strings.ToLower(strings.TrimSpace(message))
+	code, typ, innerCode, errMsg := "", "", "", ""
+	bodyTrimmed := strings.TrimSpace(body)
+	isJSONBody := bodyTrimmed != "" && gjson.Valid(bodyTrimmed)
+	if isJSONBody {
+		code = strings.ToLower(strings.TrimSpace(gjson.Get(bodyTrimmed, "error.code").String()))
+		typ = strings.ToLower(strings.TrimSpace(gjson.Get(bodyTrimmed, "error.type").String()))
+		innerCode = strings.ToLower(strings.TrimSpace(gjson.Get(bodyTrimmed, "error.innererror.code").String()))
+		errMsg = strings.ToLower(strings.TrimSpace(gjson.Get(bodyTrimmed, "error.message").String()))
+	}
+
+	combinedErrText := msgLower
+	if errMsg != "" {
+		combinedErrText += "\n" + errMsg
+	}
+	if !isJSONBody && bodyTrimmed != "" {
+		combinedErrText += "\n" + strings.ToLower(bodyTrimmed)
+	}
+	if tkOpsAzureContentFilterServiceFailure(combinedErrText) {
+		return false
+	}
+
+	if code == "content_filter" || typ == "content_filter" || typ == "content_filter_error" ||
+		innerCode == "responsibleaipolicyviolation" {
+		return true
+	}
+	if tkOpsAzureContentFilterText(errMsg) {
+		return true
+	}
+	if tkOpsAzureContentFilterText(msgLower) {
+		return true
+	}
+	if !isJSONBody && strings.EqualFold(bodyTrimmed, "content_filter") {
+		return true
+	}
+	return false
+}
+
+func tkOpsAzureContentFilterText(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	if strings.Contains(lower, "content_filter:") ||
+		strings.Contains(lower, "azure openai's content management policy") ||
+		strings.Contains(lower, "responsible ai policy") ||
+		strings.Contains(lower, "responsibleaipolicyviolation") {
+		return true
+	}
+	return strings.Contains(lower, "content management policy") &&
+		(strings.Contains(lower, "filtered") || strings.Contains(lower, "prompt") || strings.Contains(lower, "azure"))
+}
+
+func tkOpsAzureContentFilterServiceFailure(lower string) bool {
+	return strings.Contains(lower, "content filter service unavailable") ||
+		strings.Contains(lower, "content filter service timeout") ||
+		strings.Contains(lower, "content filtering service unavailable") ||
+		strings.Contains(lower, "content management service unavailable") ||
+		strings.Contains(lower, "content filter timed out") ||
+		strings.Contains(lower, "filter service timed out")
 }
 
 func tkOpsHasUpstreamEventKind(c *gin.Context, kind string) bool {

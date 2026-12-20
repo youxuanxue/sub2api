@@ -1302,7 +1302,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 
 			ErrorPhase:        phase,
 			ErrorType:         normalizedType,
-			Severity:          classifyOpsSeverity(normalizedType, status),
+			Severity:          classifyOpsErrorSeverity(normalizedType, status, errorOwner),
 			StatusCode:        status,
 			IsBusinessLimited: isBusinessLimited,
 			IsCountTokens:     isCountTokensRequest(c),
@@ -1469,7 +1469,7 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	entry.ErrorType = "upstream_error"
 	entry.ErrorSource = "upstream_http"
 	entry.ErrorOwner = "provider"
-	entry.Severity = classifyOpsSeverity(entry.ErrorType, lastStatus)
+	entry.Severity = classifyOpsErrorSeverity(entry.ErrorType, finalStatus, entry.ErrorOwner)
 	entry.IsCountTokens = isCountTokensRequest(c)
 	entry.CreatedAt = time.Now()
 	entry.ErrorMessage = "Recovered upstream error"
@@ -1682,7 +1682,7 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 
 		ErrorPhase:        phase,
 		ErrorType:         normalizedType,
-		Severity:          classifyOpsSeverity(normalizedType, classifyStatus),
+		Severity:          classifyOpsErrorSeverity(normalizedType, classifyStatus, errorOwner),
 		StatusCode:        recordedStatus,
 		IsBusinessLimited: isBusinessLimited,
 		IsCountTokens:     isCountTokensRequest(c),
@@ -1701,6 +1701,7 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 	applyOpsInternalErrorDetailFromContext(c, entry)
 	if streamErr.Turn > 0 && !streamErr.RequestScoped {
 		applyOpsStreamErrorSnapshot(entry, streamErr)
+		entry.Severity = classifyOpsErrorSeverity(entry.ErrorType, classifyStatus, entry.ErrorOwner)
 	}
 
 	if apiKey != nil {

@@ -626,3 +626,60 @@ func TestCandidateBillingPriceChangeBetweenHoldAndSettlement(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidateBillingOriginIgnoresInapplicableLongContextPolicy(t *testing.T) {
+	resetPricingRegistrySnapshot(t)
+
+	flatCases := []struct {
+		name     string
+		platform string
+		model    string
+		shape    UniversalShape
+	}{
+		{"claude-haiku-4-5-20251001", PlatformAnthropic, "claude-haiku-4-5-20251001", ShapeAnthropicMessages},
+		{"claude-sonnet-5", PlatformAnthropic, "claude-sonnet-5", ShapeAnthropicMessages},
+		{"claude-sonnet-5-5", PlatformAnthropic, "claude-sonnet-5-5", ShapeAnthropicMessages},
+		{"kimi-k3", PlatformNewAPI, "kimi-k3", ShapeOpenAIChat},
+		{"deepseek-v4.1-flash", PlatformNewAPI, "deepseek-v4.1-flash", ShapeOpenAIChat},
+	}
+
+	for _, tc := range flatCases {
+		t.Run("flat/"+tc.name, func(t *testing.T) {
+			groups := []Group{
+				{ID: 1, Platform: tc.platform, RateMultiplier: 1.0, LongContextPricingEnabled: true},
+				{ID: 1747, Platform: tc.platform, RateMultiplier: 0.25, LongContextPricingEnabled: false},
+			}
+			account := &Account{ID: 218, Platform: tc.platform}
+			selected, err := selectCandidateBillingOrigin(context.Background(), 7, account, groups, tc.model, tc.shape, nil, nil, nil)
+			require.NoError(t, err, "flat-rate model must not conflict on inapplicable LongContextPricingEnabled")
+			require.NotNil(t, selected)
+			require.Equal(t, int64(1747), selected.ID)
+		})
+	}
+
+	tieredCases := []struct {
+		name     string
+		platform string
+		model    string
+		shape    UniversalShape
+	}{
+		{"gpt-6.3-astra 272k threshold", PlatformOpenAI, "gpt-6.3-astra", ShapeOpenAIChat},
+		{"qwen3.7-plus 256k intervals", PlatformNewAPI, "qwen3.7-plus", ShapeOpenAIChat},
+		{"claude-haiku-5-5 100k threshold", PlatformAnthropic, "claude-haiku-5-5", ShapeAnthropicMessages},
+		{"grok-4.6 200k threshold", PlatformOpenAI, "grok-4.6", ShapeOpenAIChat},
+		{"gemini shape explicit 200k threshold", PlatformGemini, "claude-haiku-4-5-20251001", ShapeGemini},
+	}
+
+	for _, tc := range tieredCases {
+		t.Run("tiered/"+tc.name, func(t *testing.T) {
+			groups := []Group{
+				{ID: 1, Platform: tc.platform, RateMultiplier: 1.0, LongContextPricingEnabled: true},
+				{ID: 1747, Platform: tc.platform, RateMultiplier: 0.25, LongContextPricingEnabled: false},
+			}
+			account := &Account{ID: 218, Platform: tc.platform}
+			selected, err := selectCandidateBillingOrigin(context.Background(), 7, account, groups, tc.model, tc.shape, nil, nil, nil)
+			require.Nil(t, selected)
+			require.ErrorIs(t, err, ErrCandidatePolicyConflict, "model with real long-context tiers must still fail closed")
+		})
+	}
+}
