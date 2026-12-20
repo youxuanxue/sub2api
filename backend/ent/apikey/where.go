@@ -1435,6 +1435,16 @@ func AutoRouteModeContainsFold(v string) predicate.APIKey {
 	return predicate.APIKey(sql.FieldContainsFold(FieldAutoRouteMode, v))
 }
 
+// ModelAllowlistIsNil applies the IsNil predicate on the "model_allowlist" field.
+func ModelAllowlistIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldModelAllowlist))
+}
+
+// ModelAllowlistNotNil applies the NotNil predicate on the "model_allowlist" field.
+func ModelAllowlistNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldModelAllowlist))
+}
+
 // HasUser applies the HasEdge predicate on the "user" edge.
 func HasUser() predicate.APIKey {
 	return predicate.APIKey(func(s *sql.Selector) {

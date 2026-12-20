@@ -37,35 +37,37 @@ func NewAdminAPIKeyHandler(adminService service.AdminService, apiKeyService *ser
 
 // AdminCreateUserAPIKeyRequest is the admin payload for issuing a user API key.
 type AdminCreateUserAPIKeyRequest struct {
-	Name                    string   `json:"name" binding:"required"`
-	GroupID                 *int64   `json:"group_id"`
-	RoutingMode             *string  `json:"routing_mode" binding:"omitempty,oneof=direct universal"`
-	CustomKey               *string  `json:"custom_key"`
-	IPWhitelist             []string `json:"ip_whitelist"`
-	IPBlacklist             []string `json:"ip_blacklist"`
-	Quota                   *float64 `json:"quota"`
-	ExpiresInDays           *int     `json:"expires_in_days"`
-	RateLimit5h             *float64 `json:"rate_limit_5h"`
-	RateLimit1d             *float64 `json:"rate_limit_1d"`
-	RateLimit7d             *float64 `json:"rate_limit_7d"`
-	RoutingPreference       *string  `json:"routing_preference" binding:"omitempty,oneof=default tokensea_first"`
-	QuotaNotifyEnabled      *bool    `json:"quota_notify_enabled"`
-	QuotaNotifyEmail        *string  `json:"quota_notify_email"`
-	QuotaNotifyWebhookURL   *string  `json:"quota_notify_webhook_url"`
-	QuotaNotifyThresholdPct *int     `json:"quota_notify_threshold_pct"`
-	AutoRouteMode           *string  `json:"auto_route_mode"`
+	Name                    string                       `json:"name" binding:"required"`
+	GroupID                 *int64                       `json:"group_id"`
+	RoutingMode             *string                      `json:"routing_mode" binding:"omitempty,oneof=direct universal"`
+	CustomKey               *string                      `json:"custom_key"`
+	IPWhitelist             []string                     `json:"ip_whitelist"`
+	IPBlacklist             []string                     `json:"ip_blacklist"`
+	Quota                   *float64                     `json:"quota"`
+	ExpiresInDays           *int                         `json:"expires_in_days"`
+	RateLimit5h             *float64                     `json:"rate_limit_5h"`
+	RateLimit1d             *float64                     `json:"rate_limit_1d"`
+	RateLimit7d             *float64                     `json:"rate_limit_7d"`
+	RoutingPreference       *string                      `json:"routing_preference" binding:"omitempty,oneof=default tokensea_first"`
+	QuotaNotifyEnabled      *bool                        `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string                      `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string                      `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int                         `json:"quota_notify_threshold_pct"`
+	AutoRouteMode           *string                      `json:"auto_route_mode"`
+	ModelAllowlist          *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 }
 
 // AdminUpdateAPIKeyGroupRequest represents the request to update an API key.
 type AdminUpdateAPIKeyGroupRequest struct {
-	GroupID                 *int64  `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
-	ResetRateLimitUsage     *bool   `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
-	RoutingPreference       *string `json:"routing_preference" binding:"omitempty,oneof=default tokensea_first"`
-	QuotaNotifyEnabled      *bool   `json:"quota_notify_enabled"`
-	QuotaNotifyEmail        *string `json:"quota_notify_email"`
-	QuotaNotifyWebhookURL   *string `json:"quota_notify_webhook_url"`
-	QuotaNotifyThresholdPct *int    `json:"quota_notify_threshold_pct"`
-	AutoRouteMode           *string `json:"auto_route_mode"`
+	GroupID                 *int64                       `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
+	ResetRateLimitUsage     *bool                        `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
+	RoutingPreference       *string                      `json:"routing_preference" binding:"omitempty,oneof=default tokensea_first"`
+	QuotaNotifyEnabled      *bool                        `json:"quota_notify_enabled"`
+	QuotaNotifyEmail        *string                      `json:"quota_notify_email"`
+	QuotaNotifyWebhookURL   *string                      `json:"quota_notify_webhook_url"`
+	QuotaNotifyThresholdPct *int                         `json:"quota_notify_threshold_pct"`
+	AutoRouteMode           *string                      `json:"auto_route_mode"`
+	ModelAllowlist          *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 }
 
 // UpdateGroup handles updating an API key's admin-managed fields.
@@ -105,7 +107,8 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		req.QuotaNotifyEmail != nil ||
 		req.QuotaNotifyWebhookURL != nil ||
 		req.QuotaNotifyThresholdPct != nil ||
-		req.AutoRouteMode != nil {
+		req.AutoRouteMode != nil ||
+		req.ModelAllowlist != nil {
 		if h.apiKeyUpdater == nil || result.APIKey == nil {
 			response.InternalError(c, "API key updater is not configured")
 			return
@@ -117,6 +120,7 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 			QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 			QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 			AutoRouteMode:           req.AutoRouteMode,
+			ModelAllowlist:          req.ModelAllowlist,
 		})
 		if updateErr != nil {
 			response.ErrorFrom(c, updateErr)
@@ -168,6 +172,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
+		ModelAllowlist:          req.ModelAllowlist,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -189,6 +194,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		"routing_mode":       req.RoutingMode,
 		"routing_preference": req.RoutingPreference,
 		"auto_route_mode":    req.AutoRouteMode,
+		"model_allowlist":    req.ModelAllowlist,
 	}
 
 	executeAdminIdempotentJSON(c, "admin.users.api_keys.create", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {

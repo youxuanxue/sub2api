@@ -162,6 +162,7 @@ type APIKeyMutation struct {
 	quota_notify_threshold_pct    *int
 	addquota_notify_threshold_pct *int
 	auto_route_mode               *string
+	model_allowlist               *domain.GroupModelAllowlist
 	clearedFields                 map[string]struct{}
 	user                          *int64
 	cleareduser                   bool
@@ -1682,6 +1683,55 @@ func (m *APIKeyMutation) ResetAutoRouteMode() {
 	m.auto_route_mode = nil
 }
 
+// SetModelAllowlist sets the "model_allowlist" field.
+func (m *APIKeyMutation) SetModelAllowlist(dma domain.GroupModelAllowlist) {
+	m.model_allowlist = &dma
+}
+
+// ModelAllowlist returns the value of the "model_allowlist" field in the mutation.
+func (m *APIKeyMutation) ModelAllowlist() (r domain.GroupModelAllowlist, exists bool) {
+	v := m.model_allowlist
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldModelAllowlist returns the old "model_allowlist" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldModelAllowlist(ctx context.Context) (v domain.GroupModelAllowlist, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldModelAllowlist is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldModelAllowlist requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldModelAllowlist: %w", err)
+	}
+	return oldValue.ModelAllowlist, nil
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (m *APIKeyMutation) ClearModelAllowlist() {
+	m.model_allowlist = nil
+	m.clearedFields[apikey.FieldModelAllowlist] = struct{}{}
+}
+
+// ModelAllowlistCleared returns if the "model_allowlist" field was cleared in this mutation.
+func (m *APIKeyMutation) ModelAllowlistCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldModelAllowlist]
+	return ok
+}
+
+// ResetModelAllowlist resets all changes to the "model_allowlist" field.
+func (m *APIKeyMutation) ResetModelAllowlist() {
+	m.model_allowlist = nil
+	delete(m.clearedFields, apikey.FieldModelAllowlist)
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1824,7 +1874,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 31)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1915,6 +1965,9 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.auto_route_mode != nil {
 		fields = append(fields, apikey.FieldAutoRouteMode)
 	}
+	if m.model_allowlist != nil {
+		fields = append(fields, apikey.FieldModelAllowlist)
+	}
 	return fields
 }
 
@@ -1983,6 +2036,8 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.QuotaNotifyThresholdPct()
 	case apikey.FieldAutoRouteMode:
 		return m.AutoRouteMode()
+	case apikey.FieldModelAllowlist:
+		return m.ModelAllowlist()
 	}
 	return nil, false
 }
@@ -2052,6 +2107,8 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldQuotaNotifyThresholdPct(ctx)
 	case apikey.FieldAutoRouteMode:
 		return m.OldAutoRouteMode(ctx)
+	case apikey.FieldModelAllowlist:
+		return m.OldModelAllowlist(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2271,6 +2328,13 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAutoRouteMode(v)
 		return nil
+	case apikey.FieldModelAllowlist:
+		v, ok := value.(domain.GroupModelAllowlist)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModelAllowlist(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2439,6 +2503,9 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	if m.FieldCleared(apikey.FieldWindow7dStart) {
 		fields = append(fields, apikey.FieldWindow7dStart)
 	}
+	if m.FieldCleared(apikey.FieldModelAllowlist) {
+		fields = append(fields, apikey.FieldModelAllowlist)
+	}
 	return fields
 }
 
@@ -2479,6 +2546,9 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldWindow7dStart:
 		m.ClearWindow7dStart()
+		return nil
+	case apikey.FieldModelAllowlist:
+		m.ClearModelAllowlist()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey nullable field %s", name)
@@ -2577,6 +2647,9 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldAutoRouteMode:
 		m.ResetAutoRouteMode()
+		return nil
+	case apikey.FieldModelAllowlist:
+		m.ResetModelAllowlist()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)

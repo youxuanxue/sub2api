@@ -148,6 +148,11 @@ func (APIKey) Fields() []ent.Field {
 			MaxLen(32).
 			Default("").
 			Comment("Optional per-API-key default TokenKey Autopilot smart routing mode ('', 'auto', 'auto-code', 'auto-quality', 'auto-eco')"),
+
+		// ========== Per-API-key model allowlist (TokenKey) ==========
+		field.JSON("model_allowlist", domain.GroupModelAllowlist{}).
+			Optional().
+			Comment("Optional per-API-key model allowlist JSON {enabled: bool, models: string[]}"),
 	}
 }
 

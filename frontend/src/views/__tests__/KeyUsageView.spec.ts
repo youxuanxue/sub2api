@@ -27,6 +27,9 @@ const messages: Record<string, string> = {
   'keyUsage.apply': 'Apply',
   'keyUsage.used': 'Used',
   'keyUsage.detailInfo': 'Detail Information',
+  'keyUsage.allowedModels': 'Allowed Models',
+  'keyUsage.allowedModelsCount': '{count} rules',
+  'keyUsage.allowedModelsHint': 'This API Key has a model allowlist enabled.',
   'keyUsage.tokenStats': 'Token Statistics',
   'keyUsage.dailyDetail': 'Daily Detail',
   'keyUsage.date': 'Date',
@@ -385,5 +388,33 @@ describe('KeyUsageView subscription feature flag', () => {
     expect(wrapper.text()).not.toContain('Subscription Type')
     expect(wrapper.text()).toContain('Wallet Balance')
     wrapper.unmount()
+  })
+
+  it('renders Allowed Models card when model_allowlist is enabled and hides it otherwise', async () => {
+    const wrapperWithout = await mountAndQuery()
+    expect(wrapperWithout.find('[data-testid="key-usage-model-allowlist-card"]').exists()).toBe(false)
+    wrapperWithout.unmount()
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        mode: 'quota_limited',
+        isValid: true,
+        status: 'active',
+        quota: { limit: 100, used: 12.5, remaining: 87.5 },
+        model_allowlist: {
+          enabled: true,
+          models: ['gpt-6.2', 'claude-sonnet-*'],
+        },
+        daily_usage: [],
+      }),
+    }))
+
+    const wrapperWith = await mountAndQuery()
+    const card = wrapperWith.find('[data-testid="key-usage-model-allowlist-card"]')
+    expect(card.exists()).toBe(true)
+    const tags = card.findAll('[data-testid="key-usage-allowed-model-tag"]').map((el) => el.text().trim())
+    expect(tags).toEqual(['gpt-6.2', 'claude-sonnet-*'])
+    wrapperWith.unmount()
   })
 })

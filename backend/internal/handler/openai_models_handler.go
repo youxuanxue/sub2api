@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
@@ -24,6 +25,10 @@ func (h *GatewayHandler) pinnedOpenAIModels(c *gin.Context, group *service.Group
 	if c.Param("model") != "" {
 		etag = "" // A collection ETag cannot validate a single-model representation.
 	}
+	apiKey, _ := middleware.GetAPIKeyFromContext(c)
+	if apiKey != nil && apiKey.ModelAllowlistEnabled() {
+		etag = "" // Per-key allowlist changes the visible model subset.
+	}
 	response, account, err := h.openAIGatewayService.FetchPinnedOpenAIModelsList(
 		c.Request.Context(), group, h.maxAccountSwitches, etag,
 	)
@@ -38,8 +43,57 @@ func (h *GatewayHandler) pinnedOpenAIModels(c *gin.Context, group *service.Group
 		writeOpenAIModelsError(c, infraerrors.Code(err), "upstream_error", infraerrors.Message(err))
 		return
 	}
+	if apiKey != nil && apiKey.ModelAllowlistEnabled() && response != nil && len(response.Body) > 0 {
+		if filtered, ok := filterOpenAIModelsCatalogBody(response.Body, apiKey.ModelAllowlist); ok {
+			copied := *response
+			copied.Body = filtered
+			copied.ETag = ""
+			copied.NotModified = false
+			response = &copied
+		}
+	}
 	setOpsSelectedAccountFrom(c, account)
 	writeOpenAIModelsResponse(c, response)
+}
+
+func filterOpenAIModelsCatalogBody(body []byte, allowlist service.GroupModelAllowlist) ([]byte, bool) {
+	if !allowlist.Enabled {
+		return body, true
+	}
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, false
+	}
+	rawData, ok := envelope["data"]
+	if !ok {
+		return body, true
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(rawData, &items); err != nil {
+		return nil, false
+	}
+	kept := make([]json.RawMessage, 0, len(items))
+	for _, raw := range items {
+		var entry struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			return nil, false
+		}
+		if allowlist.Allows(entry.ID) {
+			kept = append(kept, raw)
+		}
+	}
+	merged, err := json.Marshal(kept)
+	if err != nil {
+		return nil, false
+	}
+	envelope["data"] = merged
+	out, err := json.Marshal(envelope)
+	if err != nil {
+		return nil, false
+	}
+	return out, true
 }
 
 func writeOpenAIModelsError(c *gin.Context, status int, errorType, message string) {

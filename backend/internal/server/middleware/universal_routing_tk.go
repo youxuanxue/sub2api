@@ -207,6 +207,13 @@ func MaybeResolveUniversal(c *gin.Context, apiKey *service.APIKey, resolver *ser
 		// Rebind logger after defaulting images model so request_model is accurate.
 		reqLog = universalRoutingLogger(c, apiKey, shape, model, forcedPlatform)
 	}
+	if apiKey.ModelAllowlistEnabled() && model != "" && !service.IsTKAutoRouteModel(model) && !apiKey.ModelAllowlist.Allows(model) {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		MarkIngressRejected(c, IngressRejectModelNotAllowed)
+		groupModelAllowlistErrorWriter(c)(c, service.TkUnsupportedModelStatus, fmt.Sprintf("Model %q is not allowed for this API key", model))
+		c.Abort()
+		return true
+	}
 
 	if resolver.CandidateSchedulingEnabled() && model != "" {
 		var candidate *service.CandidateRequest

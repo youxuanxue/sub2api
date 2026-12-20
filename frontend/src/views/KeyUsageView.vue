@@ -236,6 +236,42 @@
             </div>
           </div>
 
+          <!-- Allowed Models Permission Card -->
+          <div
+            v-if="allowedModels.length > 0"
+            data-testid="key-usage-model-allowlist-card"
+            class="fade-up fade-up-delay-2 rounded-2xl border border-amber-200/80 bg-white/90 backdrop-blur-sm overflow-hidden dark:border-amber-800/50 dark:bg-dark-900/90"
+          >
+            <div class="flex items-center justify-between gap-3 px-8 py-5 border-b border-gray-200 dark:border-dark-700">
+              <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-dark-400">
+                {{ t('keyUsage.allowedModels') }}
+              </h3>
+              <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                {{ t('keyUsage.allowedModelsCount', { count: allowedModels.length }) }}
+              </span>
+            </div>
+            <div class="px-8 py-5 space-y-3">
+              <p class="text-xs text-gray-500 dark:text-dark-400">
+                {{ t('keyUsage.allowedModelsHint') }}
+              </p>
+              <div class="flex flex-wrap gap-2" data-testid="key-usage-allowed-models-list">
+                <span
+                  v-for="model in allowedModels"
+                  :key="model"
+                  data-testid="key-usage-allowed-model-tag"
+                  :class="[
+                    'inline-flex items-center rounded-lg px-3 py-1 font-mono text-xs font-medium ring-1 ring-inset',
+                    model.includes('*')
+                      ? 'bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:ring-indigo-800'
+                      : 'bg-primary-50 text-primary-700 ring-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:ring-primary-800'
+                  ]"
+                >
+                  {{ model }}
+                </span>
+              </div>
+            </div>
+          </div>
+
           <!-- Detail Card -->
           <div
             v-if="detailRows.length > 0"
@@ -592,6 +628,14 @@ function triggerRingAnimation(items: RingItem[]) {
 }
 
 // ==================== Computed Data ====================
+
+const allowedModels = computed<string[]>(() => {
+  const allowlist = resultData.value?.model_allowlist
+  if (!allowlist?.enabled || !Array.isArray(allowlist.models)) {
+    return []
+  }
+  return allowlist.models.map((m: string) => m.trim()).filter(Boolean)
+})
 
 const statusInfo = computed(() => {
   const data = resultData.value

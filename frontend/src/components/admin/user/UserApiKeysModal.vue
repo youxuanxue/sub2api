@@ -13,7 +13,18 @@
         <div v-for="key in apiKeys" :key="key.id" class="rounded-xl border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
           <div class="flex items-start justify-between">
             <div class="min-w-0 flex-1">
-              <div class="mb-1 flex items-center gap-2"><span class="font-medium text-gray-900 dark:text-white">{{ key.name }}</span><span :class="['badge text-xs', key.status === 'active' ? 'badge-success' : 'badge-danger']">{{ key.status }}</span></div>
+              <div class="mb-1 flex flex-wrap items-center gap-2">
+                <span class="font-medium text-gray-900 dark:text-white">{{ key.name }}</span>
+                <span :class="['badge text-xs', key.status === 'active' ? 'badge-success' : 'badge-danger']">{{ key.status }}</span>
+                <span
+                  v-if="key.model_allowlist?.enabled && key.model_allowlist.models?.length"
+                  data-testid="admin-key-model-allowlist-badge"
+                  class="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/25 dark:text-amber-300 dark:ring-amber-800/60"
+                  :title="key.model_allowlist.models.join(', ')"
+                >
+                  {{ t('keys.modelAllowlistBadge', { count: key.model_allowlist.models.length }) }}
+                </span>
+              </div>
               <p class="truncate font-mono text-sm text-gray-500">{{ key.key.substring(0, 20) }}...{{ key.key.substring(key.key.length - 8) }}</p>
             </div>
           </div>
@@ -60,13 +71,34 @@
                 <option value="auto-eco">auto-eco</option>
               </select>
             </div>
-            <button
-              type="button"
-              @click="toggleQuotaNotifyEditor(key)"
-              class="ml-auto text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
-            >
-              {{ t('keys.quotaNotifySection') }}: {{ key.quota_notify_enabled ? `${key.quota_notify_threshold_pct || 80}%` : t('admin.users.none') }}
-            </button>
+            <div class="ml-auto flex items-center gap-3">
+              <button
+                type="button"
+                data-testid="admin-toggle-model-allowlist-btn"
+                @click="toggleModelAllowlistEditor(key)"
+                class="text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
+              >
+                {{ t('keys.modelAllowlistSection') }}: {{ key.model_allowlist?.enabled && key.model_allowlist.models?.length ? t('keys.modelAllowlistBadge', { count: key.model_allowlist.models.length }) : t('keys.modelAllowlistUnrestricted') }}
+              </button>
+              <button
+                type="button"
+                @click="toggleQuotaNotifyEditor(key)"
+                class="text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
+              >
+                {{ t('keys.quotaNotifySection') }}: {{ key.quota_notify_enabled ? `${key.quota_notify_threshold_pct || 80}%` : t('admin.users.none') }}
+              </button>
+            </div>
+          </div>
+          <div v-if="editingAllowlistKeyId === key.id" class="mt-3 space-y-2.5" data-testid="admin-model-allowlist-panel">
+            <ApiKeyModelAllowlistEditor
+              v-model="allowlistForm"
+              :candidates="adminAllowlistCandidates(key)"
+              compact
+            />
+            <div class="flex justify-end gap-2">
+              <button type="button" @click="editingAllowlistKeyId = null" class="btn btn-secondary px-2.5 py-1 text-xs">{{ t('common.cancel') }}</button>
+              <button type="button" data-testid="admin-save-model-allowlist-btn" @click="saveModelAllowlist(key)" :disabled="updatingKeyIds.has(key.id)" class="btn btn-primary px-2.5 py-1 text-xs">{{ t('common.save') }}</button>
+            </div>
           </div>
           <div v-if="editingNotifyKeyId === key.id" class="mt-3 space-y-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-dark-600 dark:bg-dark-700/60">
             <div class="flex items-center justify-between">
@@ -173,11 +205,13 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
-import type { AdminUser, AdminGroup, ApiKey, ApiKeyAutoRouteMode } from '@/types'
+import type { AdminUser, AdminGroup, ApiKey, ApiKeyAutoRouteMode, ModelAllowlist } from '@/types'
 import { normalizeAutopilotMode } from '@/constants/autopilot.tk'
+import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
+import ApiKeyModelAllowlistEditor from '@/components/keys/ApiKeyModelAllowlistEditor.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import { getFixedViewport, normalizeFixedRect } from '@/utils/floatingPanel'
 
@@ -192,6 +226,11 @@ const loading = ref(false)
 let requestVersion = 0
 const updatingKeyIds = ref(new Set<number>())
 const editingNotifyKeyId = ref<number | null>(null)
+const editingAllowlistKeyId = ref<number | null>(null)
+const allowlistForm = ref<ModelAllowlist>({
+  enabled: false,
+  models: []
+})
 const notifyForm = ref({
   enabled: false,
   email: '',
@@ -316,12 +355,67 @@ const toggleQuotaNotifyEditor = (key: ApiKey) => {
     editingNotifyKeyId.value = null
     return
   }
+  editingAllowlistKeyId.value = null
   editingNotifyKeyId.value = key.id
   notifyForm.value = {
     enabled: !!key.quota_notify_enabled,
     email: key.quota_notify_email || '',
     webhookUrl: key.quota_notify_webhook_url || '',
     thresholdPct: key.quota_notify_threshold_pct && key.quota_notify_threshold_pct >= 1 && key.quota_notify_threshold_pct <= 99 ? key.quota_notify_threshold_pct : 80
+  }
+}
+
+const adminAllowlistCandidates = (key: ApiKey): string[] => {
+  const out: string[] = []
+  const group = key.group || allGroups.value.find((g) => g.id === key.group_id) || null
+  if (group?.model_allowlist?.enabled && group.model_allowlist.models?.length) {
+    out.push(...group.model_allowlist.models)
+  }
+  if (group?.platform) {
+    out.push(...getModelsByPlatform(group.platform))
+  } else {
+    out.push(...allModels.map((m) => m.value))
+  }
+  return out
+}
+
+const toggleModelAllowlistEditor = (key: ApiKey) => {
+  if (editingAllowlistKeyId.value === key.id) {
+    editingAllowlistKeyId.value = null
+    return
+  }
+  editingNotifyKeyId.value = null
+  editingAllowlistKeyId.value = key.id
+  allowlistForm.value = {
+    enabled: !!key.model_allowlist?.enabled,
+    models: [...(key.model_allowlist?.models || [])]
+  }
+}
+
+const saveModelAllowlist = async (key: ApiKey) => {
+  const models = (allowlistForm.value.models || []).map((m) => m.trim()).filter(Boolean)
+  if (allowlistForm.value.enabled && models.length === 0) {
+    appStore.showError(t('keys.modelAllowlistEmptyError'))
+    return
+  }
+  updatingKeyIds.value.add(key.id)
+  try {
+    const result = await adminAPI.apiKeys.updateApiKey(key.id, {
+      model_allowlist: {
+        enabled: allowlistForm.value.enabled,
+        models
+      }
+    })
+    const idx = apiKeys.value.findIndex((k) => k.id === key.id)
+    if (idx !== -1 && result.api_key) {
+      apiKeys.value[idx] = result.api_key
+    }
+    editingAllowlistKeyId.value = null
+    appStore.showSuccess(t('keys.modelAllowlistSaved'))
+  } catch (error: any) {
+    appStore.showError(error?.response?.data?.detail || error?.message || t('keys.failedToSave'))
+  } finally {
+    updatingKeyIds.value.delete(key.id)
   }
 }
 

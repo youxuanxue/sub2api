@@ -3112,13 +3112,15 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "model is required in first response.create payload")
 		return
 	}
-	if !apiKey.IsUniversal() {
-		if blocked := blockedModelAllowlistCandidate(apiKey.Group, requestmodel.FromBodyCandidates("", "application/json", firstMessage)); blocked != "" {
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
-			middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
-			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", blocked))
-			return
+	if blocked, keyScope := blockedAPIKeyModelAllowlistCandidate(apiKey, requestmodel.FromBodyCandidates("", "application/json", firstMessage)); blocked != "" {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
+		msg := fmt.Sprintf("Model %q is not available for this group", blocked)
+		if keyScope {
+			msg = fmt.Sprintf("Model %q is not allowed for this API key", blocked)
 		}
+		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, msg)
+		return
 	}
 	if field, conflict := requestmodel.ConflictingField("application/json", firstMessage); conflict {
 		middleware2.MarkIngressRejected(c, middleware2.IngressRejectConflictingRequestFields)
@@ -3705,12 +3707,16 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
 					}
 				}
-				if !apiKey.IsUniversal() {
+				{
 					candidates := append([]string{model}, requestmodel.FromBodyCandidates("", "application/json", payload)...)
-					if blocked := blockedModelAllowlistCandidate(apiKey.Group, candidates); blocked != "" {
+					if blocked, keyScope := blockedAPIKeyModelAllowlistCandidate(apiKey, candidates); blocked != "" {
 						service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 						middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
-						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", blocked), nil)
+						msg := fmt.Sprintf("Model %q is not available for this group", blocked)
+						if keyScope {
+							msg = fmt.Sprintf("Model %q is not allowed for this API key", blocked)
+						}
+						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, msg, nil)
 					}
 				}
 				// 后续 turn 同首帧：帧内有重复字段即关闭连接，避免计费/策略读到的
@@ -4795,6 +4801,27 @@ func blockedModelAllowlistCandidate(group *service.Group, candidates []string) s
 		}
 	}
 	return ""
+}
+
+// blockedAPIKeyModelAllowlistCandidate 校验单 Key 白名单与（非 Universal Key 的）
+// 分组白名单交集，返回首个被拒绝的模型名以及是否由单 Key 白名单拒绝。
+func blockedAPIKeyModelAllowlistCandidate(apiKey *service.APIKey, candidates []string) (string, bool) {
+	if apiKey == nil {
+		return "", false
+	}
+	if apiKey.ModelAllowlistEnabled() {
+		for _, candidate := range candidates {
+			if !apiKey.ModelAllowlist.Allows(candidate) {
+				return candidate, true
+			}
+		}
+	}
+	if !apiKey.IsUniversal() {
+		if blocked := blockedModelAllowlistCandidate(apiKey.Group, candidates); blocked != "" {
+			return blocked, false
+		}
+	}
+	return "", false
 }
 
 // openAIWSUserSlotWait bounds how long a WebSocket turn waits for a user

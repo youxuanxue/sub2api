@@ -35,6 +35,9 @@ func (h *GatewayHandler) CodexModels(c *gin.Context) {
 		modelIDs = filterModelsByCustomList(modelIDs, nil, apiKey.Group.ModelsListConfig.Models)
 	}
 	modelIDs = service.FilterCodexModelIDsForGroup(modelIDs, apiKey.Group)
+	if apiKey.ModelAllowlistEnabled() {
+		modelIDs = apiKey.ModelAllowlist.FilterForListing(modelIDs)
+	}
 	modelIDs = omitTypeSafeFromChatCatalog(modelIDs)
 	body, err := h.gatewayService.BuildCodexModelsManifestForGroup(
 		c.Request.Context(),

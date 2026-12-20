@@ -12033,7 +12033,9 @@
     {
       "path": "backend/internal/service/api_key_auth_cache_impl.go",
       "must_contain": [
-        "apiKeyAuthSnapshotVersion = 32",
+        "apiKeyAuthSnapshotVersion = 33",
+        "apiKey.ModelAllowlist",
+        "snapshot.ModelAllowlist",
         "apiKey.AutoRouteMode",
         "snapshot.AutoRouteMode",
         "apiKey.QuotaNotifyEnabled",

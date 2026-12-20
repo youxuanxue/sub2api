@@ -12,13 +12,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// GroupModelAllowlist 是分组级模型白名单准入中间件。
+// GroupModelAllowlist 是分组级与单 Key 级模型白名单准入中间件。
 //
 // 挂载位置：每条网关链的 apiKeyAuth 之后、compositeTarget 之前——
 // 保证校验发生在合成路由改写与调度之前，且只看客户端书写的公开模型名。
 //
 // 行为：
-//   - 快速路径：未绑定分组或白名单未开启时直接放行，不读请求体。
+//   - 快速路径：单 Key 与分组白名单均未开启时直接放行，不读请求体。
+//   - Universal Key 仅校验单 Key 白名单；Direct Key 校验单 Key ∩ 分组白名单。
 //   - Responses WebSocket 入口跳过（首帧与后续 turn 由 ResponsesWebSocket 逐帧
 //     校验）；Grok Realtime 的升级请求模型固定在查询参数里，仍走中间件校验，
 //     其他路由伪造 Upgrade 头不得绕过校验。
@@ -31,11 +32,16 @@ import (
 func GroupModelAllowlist() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey, ok := GetAPIKeyFromContext(c)
-		if !ok || apiKey == nil || apiKey.IsUniversal() || apiKey.Group == nil || !apiKey.Group.ModelAllowlistEnabled() {
+		if !ok || apiKey == nil {
 			c.Next()
 			return
 		}
-		allowlist := apiKey.Group.ModelAllowlist
+		keyAllowlistEnabled := apiKey.ModelAllowlistEnabled()
+		groupAllowlistEnabled := !apiKey.IsUniversal() && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled()
+		if !keyAllowlistEnabled && !groupAllowlistEnabled {
+			c.Next()
+			return
+		}
 		if c.Request == nil {
 			c.Next()
 			return
@@ -69,22 +75,29 @@ func GroupModelAllowlist() gin.HandlerFunc {
 			}
 		}
 
-		blocked := ""
-		for _, candidate := range models {
-			if !allowlist.Allows(candidate) {
-				blocked = candidate
-				break
+		if keyAllowlistEnabled {
+			for _, candidate := range models {
+				if !apiKey.ModelAllowlist.Allows(candidate) {
+					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+					MarkIngressRejected(c, IngressRejectModelNotAllowed)
+					groupModelAllowlistErrorWriter(c)(c, service.TkUnsupportedModelStatus, fmt.Sprintf("Model %q is not allowed for this API key", candidate))
+					c.Abort()
+					return
+				}
 			}
 		}
-		if blocked == "" {
-			c.Next()
-			return
+		if groupAllowlistEnabled {
+			for _, candidate := range models {
+				if !apiKey.Group.ModelAllowlist.Allows(candidate) {
+					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+					MarkIngressRejected(c, IngressRejectModelNotAllowed)
+					groupModelAllowlistErrorWriter(c)(c, service.TkUnsupportedModelStatus, fmt.Sprintf("Model %q is not available for this group", candidate))
+					c.Abort()
+					return
+				}
+			}
 		}
-
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
-		MarkIngressRejected(c, IngressRejectModelNotAllowed)
-		groupModelAllowlistErrorWriter(c)(c, service.TkUnsupportedModelStatus, fmt.Sprintf("Model %q is not available for this group", blocked))
-		c.Abort()
+		c.Next()
 	}
 }
 

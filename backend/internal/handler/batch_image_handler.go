@@ -151,9 +151,14 @@ func (h *BatchImageHandler) Models(c *gin.Context) {
 		batchImageError(c, err)
 		return
 	}
-	// 分组级模型白名单：ListModels 已按分组账号枚举，这里再按白名单过滤一次。
-	if apiKey, ok := middleware.GetAPIKeyFromContext(c); ok && apiKey != nil && apiKey.Group != nil {
-		got.Data = filterBatchImageModelsByAllowlist(got.Data, apiKey.Group.ModelAllowlist)
+	// 分组与单 Key 模型白名单：ListModels 已按分组账号枚举，这里再按交集过滤一次。
+	if apiKey, ok := middleware.GetAPIKeyFromContext(c); ok && apiKey != nil {
+		if !apiKey.IsUniversal() && apiKey.Group != nil {
+			got.Data = filterBatchImageModelsByAllowlist(got.Data, apiKey.Group.ModelAllowlist)
+		}
+		if apiKey.ModelAllowlistEnabled() {
+			got.Data = filterBatchImageModelsByAllowlist(got.Data, apiKey.ModelAllowlist)
+		}
 	}
 	c.JSON(http.StatusOK, got)
 }

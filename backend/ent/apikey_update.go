@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // APIKeyUpdate is the builder for updating APIKey entities.
@@ -543,6 +544,26 @@ func (_u *APIKeyUpdate) SetNillableAutoRouteMode(v *string) *APIKeyUpdate {
 	return _u
 }
 
+// SetModelAllowlist sets the "model_allowlist" field.
+func (_u *APIKeyUpdate) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyUpdate {
+	_u.mutation.SetModelAllowlist(v)
+	return _u
+}
+
+// SetNillableModelAllowlist sets the "model_allowlist" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableModelAllowlist(v *domain.GroupModelAllowlist) *APIKeyUpdate {
+	if v != nil {
+		_u.SetModelAllowlist(*v)
+	}
+	return _u
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (_u *APIKeyUpdate) ClearModelAllowlist() *APIKeyUpdate {
+	_u.mutation.ClearModelAllowlist()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -844,6 +865,12 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AutoRouteMode(); ok {
 		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ModelAllowlist(); ok {
+		_spec.SetField(apikey.FieldModelAllowlist, field.TypeJSON, value)
+	}
+	if _u.mutation.ModelAllowlistCleared() {
+		_spec.ClearField(apikey.FieldModelAllowlist, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1479,6 +1506,26 @@ func (_u *APIKeyUpdateOne) SetNillableAutoRouteMode(v *string) *APIKeyUpdateOne 
 	return _u
 }
 
+// SetModelAllowlist sets the "model_allowlist" field.
+func (_u *APIKeyUpdateOne) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyUpdateOne {
+	_u.mutation.SetModelAllowlist(v)
+	return _u
+}
+
+// SetNillableModelAllowlist sets the "model_allowlist" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableModelAllowlist(v *domain.GroupModelAllowlist) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetModelAllowlist(*v)
+	}
+	return _u
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (_u *APIKeyUpdateOne) ClearModelAllowlist() *APIKeyUpdateOne {
+	_u.mutation.ClearModelAllowlist()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1810,6 +1857,12 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if value, ok := _u.mutation.AutoRouteMode(); ok {
 		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ModelAllowlist(); ok {
+		_spec.SetField(apikey.FieldModelAllowlist, field.TypeJSON, value)
+	}
+	if _u.mutation.ModelAllowlistCleared() {
+		_spec.ClearField(apikey.FieldModelAllowlist, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

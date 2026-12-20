@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 32 // v32: carry per-API-key Autopilot auto_route_mode
+const apiKeyAuthSnapshotVersion = 33 // v33: carry per-API-key model_allowlist
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -357,6 +357,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		QuotaNotifyWebhookURL:   apiKey.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: apiKey.QuotaNotifyThresholdPct,
 		AutoRouteMode:           apiKey.AutoRouteMode,
+		ModelAllowlist:          apiKey.ModelAllowlist,
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -484,6 +485,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		QuotaNotifyWebhookURL:   snapshot.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: snapshot.QuotaNotifyThresholdPct,
 		AutoRouteMode:           snapshot.AutoRouteMode,
+		ModelAllowlist:          snapshot.ModelAllowlist,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

@@ -256,6 +256,7 @@ func TestAPIContracts(t *testing.T) {
 					"window_7d_start": null,
 					"quota_notify_enabled": false,
 					"quota_notify_threshold_pct": 80,
+					"model_allowlist": {"enabled": false},
 					"expires_at": null,
 					"created_at": "2025-01-02T03:04:05Z",
 					"updated_at": "2025-01-02T03:04:05Z"
@@ -310,6 +311,7 @@ func TestAPIContracts(t *testing.T) {
 							"window_7d_start": null,
 							"quota_notify_enabled": false,
 							"quota_notify_threshold_pct": 80,
+							"model_allowlist": {"enabled": false},
 							"expires_at": null,
 							"created_at": "2025-01-02T03:04:05Z",
 							"updated_at": "2025-01-02T03:04:05Z"

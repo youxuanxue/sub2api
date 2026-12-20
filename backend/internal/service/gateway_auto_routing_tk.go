@@ -1766,7 +1766,28 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitterForRequest(
 	forcedPlatform string,
 ) func(model string) bool {
 	if r == nil || key == nil {
+		if key != nil && key.ModelAllowlistEnabled() {
+			return func(model string) bool {
+				model = strings.TrimSpace(model)
+				return model != "" && key.ModelAllowlist.Allows(model)
+			}
+		}
 		return nil
+	}
+	wrapKeyAllowlist := func(fn func(string) bool) func(string) bool {
+		if !key.ModelAllowlistEnabled() {
+			return fn
+		}
+		return func(model string) bool {
+			model = strings.TrimSpace(model)
+			if model == "" || !key.ModelAllowlist.Allows(model) {
+				return false
+			}
+			if fn == nil {
+				return true
+			}
+			return fn(model)
+		}
 	}
 	cachedCtx := withUniversalCapabilityAccountCache(ctx)
 	var baseReq protocolrouter.CanonicalRequest
@@ -1787,7 +1808,7 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitterForRequest(
 	var groups []Group
 	if !key.IsUniversal() {
 		if key.Group == nil {
-			return nil
+			return wrapKeyAllowlist(nil)
 		}
 		if !key.Group.IsActive() {
 			return func(string) bool { return false }
@@ -1795,11 +1816,11 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitterForRequest(
 		groups = []Group{*key.Group}
 	} else {
 		if r.lister == nil {
-			return nil
+			return wrapKeyAllowlist(nil)
 		}
 		span, err := r.span(cachedCtx, key.UserID)
 		if err != nil {
-			return nil
+			return wrapKeyAllowlist(nil)
 		}
 		if len(span) == 0 {
 			return func(string) bool { return false }
@@ -1896,6 +1917,10 @@ func (r *UniversalRoutingResolver) AutoRouteModelAdmitterForRequest(
 		lowerKey := strings.ToLower(candidateModel)
 		if res, ok := memo[lowerKey]; ok {
 			return res
+		}
+		if key.ModelAllowlistEnabled() && !key.ModelAllowlist.Allows(candidateModel) {
+			memo[lowerKey] = false
+			return false
 		}
 		admitted := false
 		for i := range groups {

@@ -132,6 +132,7 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		QuotaNotifyWebhookURL:   k.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: k.EffectiveQuotaNotifyThresholdPct(),
 		AutoRouteMode:           k.AutoRouteMode,
+		ModelAllowlist:          k.ModelAllowlist,
 		User:                    UserFromServiceShallow(k.User),
 		Group:                   GroupFromServiceShallow(k.Group),
 	}

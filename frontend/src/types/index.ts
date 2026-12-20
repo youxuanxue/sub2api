@@ -675,6 +675,7 @@ export interface Group {
   // 上游 prompt cache 粘性路由策略 (auto | passthrough | off)
   // docs/approved/sticky-routing.md
   sticky_routing_mode?: 'auto' | 'passthrough' | 'off'
+  model_allowlist?: ModelAllowlist
   created_at: string
   updated_at: string
 }
@@ -805,6 +806,7 @@ export interface ApiKey {
   group_id: number | null
   routing_mode?: KeyRoutingMode
   auto_route_mode?: ApiKeyAutoRouteMode
+  model_allowlist?: ModelAllowlist
   status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
   ip_whitelist: string[]
   ip_blacklist: string[]
@@ -852,6 +854,7 @@ export interface CreateApiKeyRequest {
   quota_notify_webhook_url?: string
   quota_notify_threshold_pct?: number
   auto_route_mode?: ApiKeyAutoRouteMode
+  model_allowlist?: ModelAllowlist
 }
 
 export interface UpdateApiKeyRequest {
@@ -859,6 +862,7 @@ export interface UpdateApiKeyRequest {
   group_id?: number | null
   routing_mode?: KeyRoutingMode
   auto_route_mode?: ApiKeyAutoRouteMode
+  model_allowlist?: ModelAllowlist
   status?: 'active' | 'inactive'
   ip_whitelist?: string[]
   ip_blacklist?: string[]
