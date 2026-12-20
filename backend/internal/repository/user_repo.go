@@ -163,6 +163,8 @@ func (r *userRepository) createUser(ctx context.Context, txClient *dbent.Client,
 		SetRpmLimit(userIn.RPMLimit).
 		SetEmailVerificationRequired(userIn.EmailVerificationRequired).
 		SetNillableEmailVerifiedAt(userIn.EmailVerifiedAt).
+		SetNillableParentUserID(userIn.ParentUserID).
+		SetSubAccountManagementEnabled(userIn.SubAccountManagementEnabled).
 		Save(ctx)
 	if err != nil {
 		return translatePersistenceError(err, nil, service.ErrEmailExists)
@@ -325,6 +327,9 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	}
 	if fields.AffiliateEnabled {
 		updateOp = updateOp.SetAffiliateEnabled(userIn.AffiliateEnabled)
+	}
+	if fields.SubAccountManagementEnabled {
+		updateOp = updateOp.SetSubAccountManagementEnabled(userIn.SubAccountManagementEnabled)
 	}
 	if fields.EmailVerificationRequired {
 		updateOp = updateOp.SetEmailVerificationRequired(userIn.EmailVerificationRequired)
@@ -1733,6 +1738,8 @@ func applyUserEntityToService(dst *service.User, src *dbent.User) {
 	dst.AffiliateEnabled = src.AffiliateEnabled
 	dst.EmailVerificationRequired = src.EmailVerificationRequired
 	dst.EmailVerifiedAt = src.EmailVerifiedAt
+	dst.ParentUserID = src.ParentUserID
+	dst.SubAccountManagementEnabled = src.SubAccountManagementEnabled
 }
 
 func userSignupSourceOrDefault(signupSource string) string {

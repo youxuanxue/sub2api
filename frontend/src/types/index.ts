@@ -104,6 +104,9 @@ export interface User {
   email_verified_at?: string | null
   verification_email_sent?: boolean
   verification_email_error?: string
+  // TK: single-level enterprise sub-account hierarchy (tk_123).
+  parent_user_id?: number | null
+  sub_account_management_enabled?: boolean
   subscriptions?: UserSubscription[] // User's active subscriptions
   // US-031: ISO8601 timestamp of first onboarding-tour completion (null = never seen → auto-launch).
   onboarding_tour_seen_at?: string | null
@@ -2485,6 +2488,7 @@ export interface UpdateUserRequest {
   trust_report_enabled?: boolean
   affiliate_enabled?: boolean
   email_verification_required?: boolean
+  sub_account_management_enabled?: boolean
   status?: 'active' | 'disabled'
   allowed_groups?: number[] | null
   restrict_public_groups?: boolean

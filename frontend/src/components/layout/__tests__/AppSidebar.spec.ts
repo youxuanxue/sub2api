@@ -106,6 +106,13 @@ describe('AppSidebar subscription feature flag', () => {
     expect(componentSource).toMatch(/path: '\/affiliate'[^\n]*featureFlag: flagAffiliate/)
   })
 
+  it('gates /sub-accounts strictly behind sub_account_management_enabled === true && !parent_user_id', () => {
+    expect(componentSource).toContain(
+      'authStore.user?.sub_account_management_enabled === true && !authStore.user?.parent_user_id',
+    )
+    expect(componentSource).toMatch(/path: '\/sub-accounts'[^\n]*featureFlag: flagSubAccounts/)
+  })
+
   it('derives the purchase entry label from the site billing mode', () => {
     expect(componentSource).toContain("import { resolveSiteBillingMode } from '@/utils/siteBillingMode'")
     expect(componentSource).toMatch(/case 'recharge_only':\s*return t\('nav\.recharge'\)/)

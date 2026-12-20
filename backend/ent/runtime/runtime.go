@@ -2731,6 +2731,10 @@ func init() {
 	userDescEmailVerificationRequired := userFields[27].Descriptor()
 	// user.DefaultEmailVerificationRequired holds the default value on creation for the email_verification_required field.
 	user.DefaultEmailVerificationRequired = userDescEmailVerificationRequired.Default.(bool)
+	// userDescSubAccountManagementEnabled is the schema descriptor for sub_account_management_enabled field.
+	userDescSubAccountManagementEnabled := userFields[30].Descriptor()
+	// user.DefaultSubAccountManagementEnabled holds the default value on creation for the sub_account_management_enabled field.
+	user.DefaultSubAccountManagementEnabled = userDescSubAccountManagementEnabled.Default.(bool)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()
 	_ = userallowedgroupFields
 	// userallowedgroupDescCreatedAt is the schema descriptor for created_at field.

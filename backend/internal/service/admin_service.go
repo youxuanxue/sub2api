@@ -202,8 +202,10 @@ type UpdateUserInput struct {
 	AffiliateEnabled *bool
 	// EmailVerificationRequired nil = 不改；非 nil 写入 users.email_verification_required。
 	EmailVerificationRequired *bool
-	Status                    string
-	AllowedGroups             *[]int64 // 使用指针区分"未提供"和"设置为空数组"
+	// SubAccountManagementEnabled nil = 不改；非 nil 写入 users.sub_account_management_enabled。
+	SubAccountManagementEnabled *bool
+	Status                      string
+	AllowedGroups               *[]int64 // 使用指针区分"未提供"和"设置为空数组"
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]*rate，nil 表示删除该分组的专属倍率
 	GroupRates map[int64]*float64

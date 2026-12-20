@@ -215,6 +215,16 @@ func EmailVerifiedAt(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldEmailVerifiedAt, v))
 }
 
+// ParentUserID applies equality check predicate on the "parent_user_id" field. It's identical to ParentUserIDEQ.
+func ParentUserID(v int64) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldParentUserID, v))
+}
+
+// SubAccountManagementEnabled applies equality check predicate on the "sub_account_management_enabled" field. It's identical to SubAccountManagementEnabledEQ.
+func SubAccountManagementEnabled(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldSubAccountManagementEnabled, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreatedAt, v))
@@ -1583,6 +1593,66 @@ func EmailVerifiedAtIsNil() predicate.User {
 // EmailVerifiedAtNotNil applies the NotNil predicate on the "email_verified_at" field.
 func EmailVerifiedAtNotNil() predicate.User {
 	return predicate.User(sql.FieldNotNull(FieldEmailVerifiedAt))
+}
+
+// ParentUserIDEQ applies the EQ predicate on the "parent_user_id" field.
+func ParentUserIDEQ(v int64) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldParentUserID, v))
+}
+
+// ParentUserIDNEQ applies the NEQ predicate on the "parent_user_id" field.
+func ParentUserIDNEQ(v int64) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldParentUserID, v))
+}
+
+// ParentUserIDIn applies the In predicate on the "parent_user_id" field.
+func ParentUserIDIn(vs ...int64) predicate.User {
+	return predicate.User(sql.FieldIn(FieldParentUserID, vs...))
+}
+
+// ParentUserIDNotIn applies the NotIn predicate on the "parent_user_id" field.
+func ParentUserIDNotIn(vs ...int64) predicate.User {
+	return predicate.User(sql.FieldNotIn(FieldParentUserID, vs...))
+}
+
+// ParentUserIDGT applies the GT predicate on the "parent_user_id" field.
+func ParentUserIDGT(v int64) predicate.User {
+	return predicate.User(sql.FieldGT(FieldParentUserID, v))
+}
+
+// ParentUserIDGTE applies the GTE predicate on the "parent_user_id" field.
+func ParentUserIDGTE(v int64) predicate.User {
+	return predicate.User(sql.FieldGTE(FieldParentUserID, v))
+}
+
+// ParentUserIDLT applies the LT predicate on the "parent_user_id" field.
+func ParentUserIDLT(v int64) predicate.User {
+	return predicate.User(sql.FieldLT(FieldParentUserID, v))
+}
+
+// ParentUserIDLTE applies the LTE predicate on the "parent_user_id" field.
+func ParentUserIDLTE(v int64) predicate.User {
+	return predicate.User(sql.FieldLTE(FieldParentUserID, v))
+}
+
+// ParentUserIDIsNil applies the IsNil predicate on the "parent_user_id" field.
+func ParentUserIDIsNil() predicate.User {
+	return predicate.User(sql.FieldIsNull(FieldParentUserID))
+}
+
+// ParentUserIDNotNil applies the NotNil predicate on the "parent_user_id" field.
+func ParentUserIDNotNil() predicate.User {
+	return predicate.User(sql.FieldNotNull(FieldParentUserID))
+}
+
+// SubAccountManagementEnabledEQ applies the EQ predicate on the "sub_account_management_enabled" field.
+func SubAccountManagementEnabledEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldSubAccountManagementEnabled, v))
+}
+
+// SubAccountManagementEnabledNEQ applies the NEQ predicate on the "sub_account_management_enabled" field.
+func SubAccountManagementEnabledNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldSubAccountManagementEnabled, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

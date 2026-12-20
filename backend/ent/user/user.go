@@ -79,6 +79,10 @@ const (
 	FieldEmailVerificationRequired = "email_verification_required"
 	// FieldEmailVerifiedAt holds the string denoting the email_verified_at field in the database.
 	FieldEmailVerifiedAt = "email_verified_at"
+	// FieldParentUserID holds the string denoting the parent_user_id field in the database.
+	FieldParentUserID = "parent_user_id"
+	// FieldSubAccountManagementEnabled holds the string denoting the sub_account_management_enabled field in the database.
+	FieldSubAccountManagementEnabled = "sub_account_management_enabled"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -242,6 +246,8 @@ var Columns = []string{
 	FieldAffiliateEnabled,
 	FieldEmailVerificationRequired,
 	FieldEmailVerifiedAt,
+	FieldParentUserID,
+	FieldSubAccountManagementEnabled,
 }
 
 var (
@@ -326,6 +332,8 @@ var (
 	DefaultAffiliateEnabled bool
 	// DefaultEmailVerificationRequired holds the default value on creation for the "email_verification_required" field.
 	DefaultEmailVerificationRequired bool
+	// DefaultSubAccountManagementEnabled holds the default value on creation for the "sub_account_management_enabled" field.
+	DefaultSubAccountManagementEnabled bool
 )
 
 // OrderOption defines the ordering options for the User queries.
@@ -494,6 +502,16 @@ func ByEmailVerificationRequired(opts ...sql.OrderTermOption) OrderOption {
 // ByEmailVerifiedAt orders the results by the email_verified_at field.
 func ByEmailVerifiedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEmailVerifiedAt, opts...).ToFunc()
+}
+
+// ByParentUserID orders the results by the parent_user_id field.
+func ByParentUserID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldParentUserID, opts...).ToFunc()
+}
+
+// BySubAccountManagementEnabled orders the results by the sub_account_management_enabled field.
+func BySubAccountManagementEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubAccountManagementEnabled, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

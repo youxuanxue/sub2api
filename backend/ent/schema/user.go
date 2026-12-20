@@ -157,6 +157,15 @@ func (User) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
+
+		// TK: single-level enterprise sub-account hierarchy (tk_123).
+		// parent_user_id points to the owning master user; sub_account_management_enabled
+		// unlocks the self-service sub-account console for master users only (default false).
+		field.Int64("parent_user_id").
+			Optional().
+			Nillable(),
+		field.Bool("sub_account_management_enabled").
+			Default(false),
 	}
 }
 
@@ -185,5 +194,6 @@ func (User) Indexes() []ent.Index {
 		// email 字段已在 Fields() 中声明 Unique()，无需重复索引
 		index.Fields("status"),
 		index.Fields("deleted_at"),
+		index.Fields("parent_user_id"),
 	}
 }

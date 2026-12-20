@@ -70,6 +70,7 @@ func TestAPIContracts(t *testing.T) {
 					"total_recharged": 0,
 					"trust_report_enabled": true,
 					"affiliate_enabled": true,
+					"sub_account_management_enabled": false,
 					"onboarding_tour_seen_at": null,
 					"linuxdo_bound": false,
 					"oidc_bound": false,
