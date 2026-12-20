@@ -159,7 +159,9 @@ export default {
         '6h': '近6小时',
         '24h': '近24小时',
         '7d': '近7天',
+        '14d': '近14天',
         '30d': '近30天',
+        this_month: '本月',
         custom: '自定义'
       },
       openaiTokenStats: {
@@ -915,7 +917,10 @@ export default {
         workbenchTabFailover: 'Failover 跳数',
         workbenchTabAlerts: '告警事件',
         workbenchTabTokenStats: '模型 Token 效率',
-        workbenchTabSystemLogs: '系统日志'
+        workbenchTabSystemLogs: '系统日志',
+        slaIncompleteBadge: '明细同步中',
+        slaIncompleteTooltip: '当前窗口内部分历史整点与预聚合明细存在偏差（如刚过整点或超留存期），暂不输出正式运营 SLA 口径',
+        slaOperationalRef: '运行 SLA {pct}%'
       }
     },
 

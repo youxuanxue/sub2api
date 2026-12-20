@@ -4,6 +4,7 @@ import OpsDashboardHeader from '../OpsDashboardHeader.vue'
 import OpsPoolWatermarkFunnelCard from '../OpsPoolWatermarkFunnelCard.vue'
 import OpsModelHealthCard from '../OpsModelHealthCard.vue'
 import OpsCustomerRadarCard from '../OpsCustomerRadarCard.vue'
+import { parseTimeRangeMinutes } from '../../utils/opsFormatters'
 import type { OpsDashboardOverview } from '@/api/admin/ops'
 
 vi.mock('@/api', () => ({ adminAPI: { groups: { getAll: vi.fn().mockResolvedValue([]) } } }))
@@ -179,5 +180,40 @@ describe('Ops Cockpit redesign components', () => {
     expect(wrapper.text()).toContain('admin.ops.cockpit.customerPlatformErr')
     expect(wrapper.text()).toContain('admin.ops.cockpit.customerClientErr')
     wrapper.unmount()
+  })
+
+  it('shows incomplete SLA badge with operational SLA fallback and parses long-range presets', async () => {
+    const overview = {
+      sla: 0.9995,
+      request_count_total: 10000,
+      success_count: 9995,
+      official_sla: { incomplete: true, requests: 10000, faults: 1, rate: null }
+    } as OpsDashboardOverview
+
+    const wrapper = mount(OpsDashboardHeader, {
+      props: {
+        overview,
+        platform: '',
+        groupId: null,
+        timeRange: 'this_month',
+        queryMode: 'auto',
+        loading: false,
+        lastUpdated: null
+      },
+      global: { stubs: { Select: true, HelpTooltip: true, BaseDialog: true, Icon: true } }
+    })
+    await flushPromises()
+
+    const slaCard = wrapper.get('[data-testid="ops-sla-card"]')
+    expect(slaCard.get('[data-testid="ops-sla-incomplete-badge"]').text()).toContain('admin.ops.cockpit.slaIncompleteBadge')
+    expect(slaCard.text()).toContain('admin.ops.cockpit.slaOperationalRef')
+    expect(slaCard.text()).toContain('99.950')
+    expect(slaCard.text()).toContain('admin.ops.timeRange.this_month')
+    wrapper.unmount()
+
+    expect(parseTimeRangeMinutes('7d')).toBe(7 * 24 * 60)
+    expect(parseTimeRangeMinutes('14d')).toBe(14 * 24 * 60)
+    expect(parseTimeRangeMinutes('30d')).toBe(30 * 24 * 60)
+    expect(parseTimeRangeMinutes('this_month')).toBeGreaterThanOrEqual(60)
   })
 })

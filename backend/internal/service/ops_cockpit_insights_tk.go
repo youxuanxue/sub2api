@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -105,9 +106,10 @@ type OpsCockpitInsightsResponse struct {
 }
 
 const (
-	opsCockpitModelLimit = 12
-	opsCockpitUserLimit  = 10
-	opsCockpitQueryTTL   = 2500 * time.Millisecond
+	opsCockpitModelLimit   = 12
+	opsCockpitUserLimit    = 10
+	opsCockpitQueryTTL     = 2500 * time.Millisecond
+	opsCockpitLongQueryTTL = 10 * time.Second
 )
 
 // GetCockpitInsights returns aggregated operational intelligence for the Ops Cockpit.
@@ -151,35 +153,57 @@ func (s *OpsService) GetCockpitInsights(ctx context.Context, filter *OpsDashboar
 		resp.PoolWatermarks = watermarks
 	}
 
-	// 2. Database-backed insights via optional companion interface.
+	// 2. Database-backed insights via optional companion interface (run in parallel).
 	repo, ok := s.opsRepo.(OpsCockpitInsightsRepository)
 	if !ok || repo == nil {
 		return resp, nil
 	}
 
-	qCtx1, cancel1 := context.WithTimeout(ctx, opsCockpitQueryTTL)
-	if cnt, err := repo.GetCockpitActiveAlertsCount(qCtx1); err == nil {
-		resp.ActiveAlertCount = cnt
+	queryTTL := opsCockpitQueryTTL
+	if normalized.EndTime.Sub(normalized.StartTime) > 24*time.Hour {
+		queryTTL = opsCockpitLongQueryTTL
 	}
-	cancel1()
 
-	qCtx2, cancel2 := context.WithTimeout(ctx, opsCockpitQueryTTL)
-	if funnel, err := repo.GetCockpitFallbackFunnel(qCtx2, normalized); err == nil && funnel != nil {
-		resp.FallbackFunnel = funnel
-	}
-	cancel2()
+	var wg sync.WaitGroup
+	wg.Add(4)
 
-	qCtx3, cancel3 := context.WithTimeout(ctx, opsCockpitQueryTTL)
-	if models, err := repo.GetCockpitModelHealth(qCtx3, normalized, opsCockpitModelLimit); err == nil && models != nil {
-		resp.ModelHealth = models
-	}
-	cancel3()
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		if cnt, err := repo.GetCockpitActiveAlertsCount(qCtx); err == nil {
+			resp.ActiveAlertCount = cnt
+		}
+	}()
 
-	qCtx4, cancel4 := context.WithTimeout(ctx, opsCockpitQueryTTL)
-	if users, err := repo.GetCockpitTopErrorUsers(qCtx4, normalized, opsCockpitUserLimit); err == nil && users != nil {
-		resp.TopErrorUsers = users
-	}
-	cancel4()
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		if funnel, err := repo.GetCockpitFallbackFunnel(qCtx, normalized); err == nil && funnel != nil {
+			resp.FallbackFunnel = funnel
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		if models, err := repo.GetCockpitModelHealth(qCtx, normalized, opsCockpitModelLimit); err == nil && models != nil {
+			resp.ModelHealth = models
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		if users, err := repo.GetCockpitTopErrorUsers(qCtx, normalized, opsCockpitUserLimit); err == nil && users != nil {
+			resp.TopErrorUsers = users
+		}
+	}()
+
+	wg.Wait()
 
 	return resp, nil
 }

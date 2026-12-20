@@ -159,7 +159,9 @@ export default {
         '6h': 'Last 6 hours',
         '24h': 'Last 24 hours',
         '7d': 'Last 7 days',
+        '14d': 'Last 14 days',
         '30d': 'Last 30 days',
+        this_month: 'This Month',
         custom: 'Custom Range'
       },
       customTimeRange: {
@@ -914,7 +916,10 @@ export default {
         workbenchTabFailover: 'Failover Hops',
         workbenchTabAlerts: 'Alert Events',
         workbenchTabTokenStats: 'Model Token Stats',
-        workbenchTabSystemLogs: 'System Logs'
+        workbenchTabSystemLogs: 'System Logs',
+        slaIncompleteBadge: 'Syncing details',
+        slaIncompleteTooltip: 'Some hourly buckets in this window do not reconcile with pre-aggregated metrics (e.g. just past hour boundary or past detail retention); official SLA is withheld',
+        slaOperationalRef: 'Ops SLA {pct}%'
       }
     },
 
