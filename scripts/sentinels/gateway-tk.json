@@ -21508,9 +21508,16 @@
     {
       "path": "backend/internal/service/gateway_scheduling.go",
       "must_contain": [
-        "case PlatformAnthropic, PlatformOpenAI, PlatformAntigravity:"
+        "case PlatformAnthropic,\n\t\tPlatformOpenAI,\n\t\tPlatformAntigravity,\n\t\tPlatformGemini,\n\t\tPlatformNewAPI,\n\t\tPlatformKiro,\n\t\tPlatformGrok,\n\t\tPlatformKimi,\n\t\tPlatformZhipu,\n\t\tPlatformDeepseek,\n\t\tPlatformMiniMax,\n\t\tPlatformTypeSafe,\n\t\tPlatformOpenCodeGo,\n\t\tPlatformCommandCode,\n\t\tPlatformCline,\n\t\tPlatformOllamaCloud:"
       ],
-      "rationale": "Antigravity model-to-account routing must remain enabled in the shared platform allowlist after upstream merges."
+      "rationale": "All active platforms including Antigravity must remain enabled in the shared model-to-account routing allowlist after upstream merges."
+    },
+    {
+      "path": "backend/internal/service/candidate_model_routing_tk.go",
+      "must_contain": [
+        "func candidateModelRoutingRank("
+      ],
+      "rationale": "CandidateRequest path must preserve tier separation between model_routing-matched accounts and fallback peers across all platforms."
     },
     {
       "path": "backend/internal/service/gateway_multiplatform_test.go",
