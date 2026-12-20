@@ -40,22 +40,37 @@ func (s *BillingService) tkResolveFallbackOverlayPricing(modelLower string) *Mod
 		}
 	}
 	if strings.Contains(modelLower, "glm-5.4") || strings.Contains(modelLower, "glm-5-4") {
-		return tkOverlayModelPricing("glm-5.4")
+		if pricing := tkOverlayModelPricing("glm-5.4"); pricing != nil {
+			return pricing
+		}
+		if pricing := tkOverlayModelPricing("glm-5.3"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5.3-flash") {
-		return tkOverlayModelPricing("glm-5.3-flash")
+		if pricing := tkOverlayModelPricing("glm-5.3-flash"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5.3") {
-		return tkOverlayModelPricing("glm-5.3")
+		if pricing := tkOverlayModelPricing("glm-5.3"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5.2") {
-		return tkOverlayModelPricing("glm-5.2")
+		if pricing := tkOverlayModelPricing("glm-5.2"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5.1") {
-		return tkOverlayModelPricing("glm-5.1")
+		if pricing := tkOverlayModelPricing("glm-5.1"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5-turbo") || strings.Contains(modelLower, "glm-5turbo") {
-		return tkOverlayModelPricing("glm-5-turbo")
+		if pricing := tkOverlayModelPricing("glm-5-turbo"); pricing != nil {
+			return pricing
+		}
 	}
 	if strings.Contains(modelLower, "glm-5") {
 		return tkOverlayModelPricing("glm-5")
