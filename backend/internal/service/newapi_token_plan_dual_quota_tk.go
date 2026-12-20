@@ -57,15 +57,18 @@ type tokenPlanPeerCapsCacheState struct {
 }
 
 var defaultTokenPlanBaselineCapsByFamily = map[string]tokenPlanWindowCaps{
+	// 2026-12-20 cn-prod live 429-calibrated averages: 5h=13.0M, monthly=325.0M.
 	tokenPlanFamilyVolcEngine: {
-		FiveHour: 5_000_000,
-		SevenDay: 35_000_000,
-		Monthly:  100_000_000,
+		FiveHour: 13_000_000,
+		SevenDay: 100_000_000,
+		Monthly:  325_000_000,
 	},
+	// 2026-12-20 cn-prod live alignment: ali-token-plan-29 served 472.1M tokens
+	// while official Bailian Pro console showed 31.3% used (~1.5B/month).
 	tokenPlanFamilyAliBailian: {
-		FiveHour: 5_000_000,
-		SevenDay: 30_000_000,
-		Monthly:  90_000_000,
+		FiveHour: 50_000_000,
+		SevenDay: 1_000_000_000,
+		Monthly:  1_500_000_000,
 	},
 	tokenPlanFamilyBaiduQianfan: {
 		FiveHour: 4_000_000,
