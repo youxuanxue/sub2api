@@ -77,6 +77,9 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	if len(key.IPBlacklist) > 0 {
 		builder.SetIPBlacklist(key.IPBlacklist)
 	}
+	if key.ModelAllowlist.Enabled || len(key.ModelAllowlist.Models) > 0 {
+		builder.SetModelAllowlist(service.DomainGroupModelAllowlist(key.ModelAllowlist))
+	}
 
 	created, err := builder.Save(ctx)
 	if err == nil {
@@ -169,6 +172,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldQuotaNotifyWebhookURL,
 			apikey.FieldQuotaNotifyThresholdPct,
 			apikey.FieldAutoRouteMode,
+			apikey.FieldModelAllowlist,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -349,6 +353,13 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	}
 	if fields.AutoRouteMode {
 		builder.SetAutoRouteMode(key.AutoRouteMode)
+	}
+	if fields.ModelAllowlist {
+		if key.ModelAllowlist.Enabled || len(key.ModelAllowlist.Models) > 0 {
+			builder.SetModelAllowlist(service.DomainGroupModelAllowlist(key.ModelAllowlist))
+		} else {
+			builder.ClearModelAllowlist()
+		}
 	}
 	if fields.GroupID {
 		if key.GroupID != nil {
@@ -967,6 +978,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		QuotaNotifyWebhookURL:   m.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: m.QuotaNotifyThresholdPct,
 		AutoRouteMode:           m.AutoRouteMode,
+		ModelAllowlist:          service.GroupModelAllowlistFromDomain(m.ModelAllowlist),
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

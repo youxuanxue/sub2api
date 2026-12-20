@@ -43,13 +43,19 @@ func (h *GatewayHandler) tkServeModels(c *gin.Context) {
 	// sibling accounts in the same group don't leak through.
 	if platform == service.PlatformComposite {
 		availableModels := omitTypeSafeFromChatCatalog(h.compositeAvailableModels(c.Request.Context(), groupID, "", true))
-		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+		if apiKey != nil && ((apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled()) || apiKey.ModelAllowlistEnabled()) {
 			fallbackModels := defaultModelIDsForPlatform(service.PlatformComposite)
 			availableModels = modelListingSource(platform, availableModels, fallbackModels)
-			if apiKey.Group.CustomModelsListEnabled() {
+			if apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
 				availableModels = filterModelsByCustomList(availableModels, fallbackModels, apiKey.Group.ModelsListConfig.Models)
 			}
-			writeAllowlistedModelsList(c, platform, omitTypeSafeFromChatCatalog(apiKey.Group.ModelAllowlist.FilterForListing(availableModels)))
+			if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+				availableModels = apiKey.Group.ModelAllowlist.FilterForListing(availableModels)
+			}
+			if apiKey.ModelAllowlistEnabled() {
+				availableModels = apiKey.ModelAllowlist.FilterForListing(availableModels)
+			}
+			writeAllowlistedModelsList(c, platform, omitTypeSafeFromChatCatalog(availableModels))
 			return
 		}
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
@@ -86,13 +92,19 @@ func (h *GatewayHandler) tkServeModels(c *gin.Context) {
 	// TK: CatalogPolicy projection — priced and not structurally-gone.
 	// Transient unreachable stays visible. Nil-safe fail-open.
 	availableModels = h.tkFilterModelIDs(c.Request.Context(), platform, availableModels)
-	if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+	if apiKey != nil && ((apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled()) || apiKey.ModelAllowlistEnabled()) {
 		fallbackModels := h.servableIDs(c.Request.Context(), platform)
 		availableModels = modelListingSource(platform, availableModels, fallbackModels)
-		if apiKey.Group.CustomModelsListEnabled() {
+		if apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
 			availableModels = filterModelsByCustomList(availableModels, fallbackModels, apiKey.Group.ModelsListConfig.Models)
 		}
-		writeAllowlistedModelsList(c, platform, apiKey.Group.ModelAllowlist.FilterForListing(availableModels))
+		if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+			availableModels = apiKey.Group.ModelAllowlist.FilterForListing(availableModels)
+		}
+		if apiKey.ModelAllowlistEnabled() {
+			availableModels = apiKey.ModelAllowlist.FilterForListing(availableModels)
+		}
+		writeAllowlistedModelsList(c, platform, availableModels)
 		return
 	}
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {

@@ -70,18 +70,31 @@ func (h *GatewayHandler) tkGeminiV1BetaListModelsCatalogFallback(c *gin.Context)
 
 func writeGroupGeminiModels(c *gin.Context, models any) {
 	key, _ := middleware.GetAPIKeyFromContext(c)
-	if key != nil && !key.IsUniversal() && key.Group != nil && key.Group.ModelAllowlistEnabled() {
+	groupFilter := key != nil && !key.IsUniversal() && key.Group != nil && key.Group.ModelAllowlistEnabled()
+	keyFilter := key != nil && key.ModelAllowlistEnabled()
+	if groupFilter || keyFilter {
 		body, err := json.Marshal(models)
 		if err != nil {
 			googleError(c, http.StatusInternalServerError, "Failed to build model list")
 			return
 		}
-		filtered, _, ok := filterUpstreamGeminiModelsBody(body, key.Group.ModelAllowlist)
-		if !ok {
-			googleError(c, http.StatusInternalServerError, "Failed to filter model list")
-			return
+		if groupFilter {
+			filtered, _, ok := filterUpstreamGeminiModelsBody(body, key.Group.ModelAllowlist)
+			if !ok {
+				googleError(c, http.StatusInternalServerError, "Failed to filter model list")
+				return
+			}
+			body = filtered
 		}
-		c.Data(http.StatusOK, "application/json", filtered)
+		if keyFilter {
+			filtered, _, ok := filterUpstreamGeminiModelsBody(body, key.ModelAllowlist)
+			if !ok {
+				googleError(c, http.StatusInternalServerError, "Failed to filter model list")
+				return
+			}
+			body = filtered
+		}
+		c.Data(http.StatusOK, "application/json", body)
 		return
 	}
 	c.JSON(http.StatusOK, models)

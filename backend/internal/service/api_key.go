@@ -94,6 +94,9 @@ type APIKey struct {
 
 	// Autopilot smart routing mode (TokenKey: "" | "auto" | "auto-code" | "auto-quality" | "auto-eco")
 	AutoRouteMode string
+
+	// Per-API-key model allowlist (TokenKey: optional intersection with group allowlist)
+	ModelAllowlist GroupModelAllowlist
 }
 
 func (k *APIKey) IsActive() bool {

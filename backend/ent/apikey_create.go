@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // APIKeyCreate is the builder for creating a APIKey entity.
@@ -405,6 +406,20 @@ func (_c *APIKeyCreate) SetNillableAutoRouteMode(v *string) *APIKeyCreate {
 	return _c
 }
 
+// SetModelAllowlist sets the "model_allowlist" field.
+func (_c *APIKeyCreate) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyCreate {
+	_c.mutation.SetModelAllowlist(v)
+	return _c
+}
+
+// SetNillableModelAllowlist sets the "model_allowlist" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableModelAllowlist(v *domain.GroupModelAllowlist) *APIKeyCreate {
+	if v != nil {
+		_c.SetModelAllowlist(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -789,6 +804,10 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AutoRouteMode(); ok {
 		_spec.SetField(apikey.FieldAutoRouteMode, field.TypeString, value)
 		_node.AutoRouteMode = value
+	}
+	if value, ok := _c.mutation.ModelAllowlist(); ok {
+		_spec.SetField(apikey.FieldModelAllowlist, field.TypeJSON, value)
+		_node.ModelAllowlist = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1345,6 +1364,24 @@ func (u *APIKeyUpsert) SetAutoRouteMode(v string) *APIKeyUpsert {
 // UpdateAutoRouteMode sets the "auto_route_mode" field to the value that was provided on create.
 func (u *APIKeyUpsert) UpdateAutoRouteMode() *APIKeyUpsert {
 	u.SetExcluded(apikey.FieldAutoRouteMode)
+	return u
+}
+
+// SetModelAllowlist sets the "model_allowlist" field.
+func (u *APIKeyUpsert) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyUpsert {
+	u.Set(apikey.FieldModelAllowlist, v)
+	return u
+}
+
+// UpdateModelAllowlist sets the "model_allowlist" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateModelAllowlist() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldModelAllowlist)
+	return u
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (u *APIKeyUpsert) ClearModelAllowlist() *APIKeyUpsert {
+	u.SetNull(apikey.FieldModelAllowlist)
 	return u
 }
 
@@ -1922,6 +1959,27 @@ func (u *APIKeyUpsertOne) SetAutoRouteMode(v string) *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) UpdateAutoRouteMode() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateAutoRouteMode()
+	})
+}
+
+// SetModelAllowlist sets the "model_allowlist" field.
+func (u *APIKeyUpsertOne) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetModelAllowlist(v)
+	})
+}
+
+// UpdateModelAllowlist sets the "model_allowlist" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateModelAllowlist() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateModelAllowlist()
+	})
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (u *APIKeyUpsertOne) ClearModelAllowlist() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearModelAllowlist()
 	})
 }
 
@@ -2665,6 +2723,27 @@ func (u *APIKeyUpsertBulk) SetAutoRouteMode(v string) *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) UpdateAutoRouteMode() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateAutoRouteMode()
+	})
+}
+
+// SetModelAllowlist sets the "model_allowlist" field.
+func (u *APIKeyUpsertBulk) SetModelAllowlist(v domain.GroupModelAllowlist) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetModelAllowlist(v)
+	})
+}
+
+// UpdateModelAllowlist sets the "model_allowlist" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateModelAllowlist() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateModelAllowlist()
+	})
+}
+
+// ClearModelAllowlist clears the value of the "model_allowlist" field.
+func (u *APIKeyUpsertBulk) ClearModelAllowlist() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearModelAllowlist()
 	})
 }
 

@@ -118,6 +118,9 @@ type APIKey struct {
 	// Autopilot smart routing mode (TokenKey: omitted when off)
 	AutoRouteMode string `json:"auto_route_mode,omitempty"`
 
+	// Per-API-key model allowlist (TokenKey: optional intersection with group allowlist)
+	ModelAllowlist service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }

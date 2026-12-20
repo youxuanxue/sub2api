@@ -76,6 +76,8 @@ const (
 	FieldQuotaNotifyThresholdPct = "quota_notify_threshold_pct"
 	// FieldAutoRouteMode holds the string denoting the auto_route_mode field in the database.
 	FieldAutoRouteMode = "auto_route_mode"
+	// FieldModelAllowlist holds the string denoting the model_allowlist field in the database.
+	FieldModelAllowlist = "model_allowlist"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -140,6 +142,7 @@ var Columns = []string{
 	FieldQuotaNotifyWebhookURL,
 	FieldQuotaNotifyThresholdPct,
 	FieldAutoRouteMode,
+	FieldModelAllowlist,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).

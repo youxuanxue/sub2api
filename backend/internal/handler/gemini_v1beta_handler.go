@@ -90,6 +90,9 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 			ids = apiKey.Group.ModelAllowlist.FilterForListing(ids)
 		}
+		if apiKey.ModelAllowlistEnabled() {
+			ids = apiKey.ModelAllowlist.FilterForListing(ids)
+		}
 		declaredModels := make([]gemini.Model, 0, len(ids))
 		for _, id := range ids {
 			declaredModels = append(declaredModels, gemini.FallbackModel(id))
@@ -144,6 +147,11 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		if filtered, dropped, ok := filterUpstreamGeminiModelsBody(res.Body, apiKey.Group.ModelAllowlist); ok && dropped {
 			// 只在确有条目被过滤时替换响应体；全命中或解析失败时保持原始响应，
 			// 统一经 writeUpstreamResponse 写出（保留全部上游响应头）。
+			res.Body = filtered
+		}
+	}
+	if res.StatusCode == http.StatusOK && apiKey.ModelAllowlistEnabled() {
+		if filtered, dropped, ok := filterUpstreamGeminiModelsBody(res.Body, apiKey.ModelAllowlist); ok && dropped {
 			res.Body = filtered
 		}
 	}
@@ -293,7 +301,7 @@ func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 			googleError(c, http.StatusInternalServerError, "Model discovery unavailable")
 			return
 		}
-		for _, model := range geminiModelsForCapabilityIDs(capabilityModelIDs(capabilities, service.UniversalModalityChat)).Models {
+		for _, model := range geminiModelsForCapabilityIDs(directCustomCapabilityIDs(apiKey, capabilityModelIDs(capabilities, service.UniversalModalityChat))).Models {
 			if model.Name == "models/"+modelName {
 				c.JSON(http.StatusOK, model)
 				return

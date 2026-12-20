@@ -68,6 +68,15 @@ func (h *APIKeyHandler) GetCapabilities(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	if key.ModelAllowlistEnabled() {
+		filtered := make([]service.UniversalCapability, 0, len(models))
+		for _, m := range models {
+			if key.ModelAllowlist.Allows(m.ID) {
+				filtered = append(filtered, m)
+			}
+		}
+		models = filtered
+	}
 	if models == nil {
 		models = []service.UniversalCapability{}
 	}

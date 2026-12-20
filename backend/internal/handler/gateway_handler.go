@@ -1568,6 +1568,9 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 	if modelStats != nil {
 		resp["model_stats"] = modelStats
 	}
+	if apiKey.ModelAllowlistEnabled() {
+		resp["model_allowlist"] = apiKey.ModelAllowlist
+	}
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -1609,6 +1612,9 @@ func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, 
 		if modelStats != nil {
 			resp["model_stats"] = modelStats
 		}
+		if apiKey.ModelAllowlistEnabled() {
+			resp["model_allowlist"] = apiKey.ModelAllowlist
+		}
 		c.JSON(http.StatusOK, resp)
 		return
 	}
@@ -1633,6 +1639,9 @@ func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, 
 	}
 	if modelStats != nil {
 		resp["model_stats"] = modelStats
+	}
+	if apiKey.ModelAllowlistEnabled() {
+		resp["model_allowlist"] = apiKey.ModelAllowlist
 	}
 	c.JSON(http.StatusOK, resp)
 }

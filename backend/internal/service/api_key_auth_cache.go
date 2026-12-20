@@ -43,6 +43,9 @@ type APIKeyAuthSnapshot struct {
 
 	// Autopilot smart routing mode (TokenKey)
 	AutoRouteMode string `json:"auto_route_mode,omitempty"`
+
+	// Per-API-key model allowlist (TokenKey)
+	ModelAllowlist GroupModelAllowlist `json:"model_allowlist,omitempty"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照

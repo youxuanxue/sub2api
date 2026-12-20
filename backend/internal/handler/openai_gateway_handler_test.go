@@ -2110,6 +2110,10 @@ type openAIResponsesWSUsageLogCase struct {
 	afterFirstUpstreamRequest func(channelSvc *service.ChannelService) error
 	// group 覆盖 apiKey.Group（分组级模型白名单测试用）；nil 保持原有无分组行为。
 	group *service.Group
+	// apiKeyModelAllowlist 覆盖 apiKey.ModelAllowlist（单 Key 白名单测试用）。
+	apiKeyModelAllowlist service.GroupModelAllowlist
+	// apiKeyRoutingMode 覆盖 apiKey.RoutingMode（如 universal）。
+	apiKeyRoutingMode string
 	// apiKeyService 非 nil 时模拟 API Key 认证中间件：连接认证快照经它按
 	// apiKeyCredential 取得，并把其分组放入请求 ctx；handler 也使用它。
 	apiKeyService    *service.APIKeyService
@@ -3361,6 +3365,12 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	}
 	if tc.group != nil {
 		apiKey.Group = tc.group
+	}
+	if tc.apiKeyModelAllowlist.Enabled || len(tc.apiKeyModelAllowlist.Models) > 0 {
+		apiKey.ModelAllowlist = tc.apiKeyModelAllowlist
+	}
+	if tc.apiKeyRoutingMode != "" {
+		apiKey.RoutingMode = tc.apiKeyRoutingMode
 	}
 	router := gin.New()
 	router.Use(func(c *gin.Context) {

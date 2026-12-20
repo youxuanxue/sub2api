@@ -56,6 +56,9 @@ type CreateAPIKeyRequest struct {
 
 	// Autopilot smart routing mode (TokenKey)
 	AutoRouteMode *string `json:"auto_route_mode"`
+
+	// Per-API-key model allowlist (TokenKey)
+	ModelAllowlist *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -84,6 +87,9 @@ type UpdateAPIKeyRequest struct {
 
 	// Autopilot smart routing mode (TokenKey; nil = no change, "" = turn off)
 	AutoRouteMode *string `json:"auto_route_mode"`
+
+	// Per-API-key model allowlist (TokenKey; nil = no change)
+	ModelAllowlist *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 }
 
 func validAPIKeyLimit(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -231,6 +237,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
+		ModelAllowlist:          req.ModelAllowlist,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -294,6 +301,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		QuotaNotifyWebhookURL:   req.QuotaNotifyWebhookURL,
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
+		ModelAllowlist:          req.ModelAllowlist,
 	}
 	if req.Name != "" {
 		svcReq.Name = &req.Name

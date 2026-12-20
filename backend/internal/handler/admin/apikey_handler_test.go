@@ -325,3 +325,93 @@ type failingGetUserService struct {
 func (f *failingGetUserService) GetUser(_ context.Context, _ int64) (*service.User, error) {
 	return nil, f.err
 }
+
+type apiKeyUpdaterStub struct {
+	lastReq service.UpdateAPIKeyRequest
+	key     *service.APIKey
+	err     error
+}
+
+func (s *apiKeyUpdaterStub) Update(_ context.Context, id int64, userID int64, req service.UpdateAPIKeyRequest) (*service.APIKey, error) {
+	s.lastReq = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	out := &service.APIKey{
+		ID:     id,
+		UserID: userID,
+		Status: service.StatusActive,
+	}
+	if s.key != nil {
+		clone := *s.key
+		out = &clone
+	}
+	if req.ModelAllowlist != nil {
+		out.ModelAllowlist = *req.ModelAllowlist
+	}
+	return out, nil
+}
+
+func TestAdminAPIKeyHandler_CreateAndUpdateModelAllowlist(t *testing.T) {
+	t.Run("create forwards model_allowlist and echoes in DTO", func(t *testing.T) {
+		var captured service.CreateAPIKeyRequest
+		creator := &apiKeyCreatorCaptureStub{
+			onCreate: func(req service.CreateAPIKeyRequest) { captured = req },
+		}
+		router := setupAPIKeyHandler(newStubAdminService(), creator)
+		body := `{"name":"scoped-key","routing_mode":"universal","model_allowlist":{"enabled":true,"models":["gpt-6.2","claude-sonnet-*"]}}`
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/1/api-keys", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.NotNil(t, captured.ModelAllowlist)
+		require.True(t, captured.ModelAllowlist.Enabled)
+		require.Equal(t, []string{"gpt-6.2", "claude-sonnet-*"}, captured.ModelAllowlist.Models)
+		require.Contains(t, rec.Body.String(), `"model_allowlist":{"enabled":true,"models":["gpt-6.2","claude-sonnet-*"]}`)
+	})
+
+	t.Run("update forwards model_allowlist and echoes in DTO", func(t *testing.T) {
+		gin.SetMode(gin.TestMode)
+		updater := &apiKeyUpdaterStub{}
+		h := NewAdminAPIKeyHandler(newStubAdminService(), nil)
+		h.apiKeyUpdater = updater
+		router := gin.New()
+		router.PUT("/api/v1/admin/api-keys/:id", h.UpdateGroup)
+
+		body := `{"model_allowlist":{"enabled":true,"models":["gpt-6.2"]}}`
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/api-keys/10", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.NotNil(t, updater.lastReq.ModelAllowlist)
+		require.True(t, updater.lastReq.ModelAllowlist.Enabled)
+		require.Equal(t, []string{"gpt-6.2"}, updater.lastReq.ModelAllowlist.Models)
+		require.Contains(t, rec.Body.String(), `"model_allowlist":{"enabled":true,"models":["gpt-6.2"]}`)
+	})
+}
+
+type apiKeyCreatorCaptureStub struct {
+	onCreate func(req service.CreateAPIKeyRequest)
+}
+
+func (s *apiKeyCreatorCaptureStub) CreateAsAdmin(_ context.Context, userID int64, req service.CreateAPIKeyRequest) (*service.APIKey, error) {
+	if s.onCreate != nil {
+		s.onCreate(req)
+	}
+	out := &service.APIKey{
+		ID:     43,
+		UserID: userID,
+		Key:    "tk_test_scoped_key",
+		Name:   req.Name,
+		Status: service.StatusActive,
+	}
+	if req.ModelAllowlist != nil {
+		out.ModelAllowlist = *req.ModelAllowlist
+	}
+	return out, nil
+}

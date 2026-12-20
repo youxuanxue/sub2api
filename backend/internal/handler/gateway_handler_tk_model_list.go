@@ -59,6 +59,9 @@ func directCustomCapabilityIDs(key *service.APIKey, ids []string) []string {
 			ids = key.Group.ModelAllowlist.FilterForListing(ids)
 		}
 	}
+	if key != nil && key.ModelAllowlistEnabled() {
+		ids = key.ModelAllowlist.FilterForListing(ids)
+	}
 	return ids
 }
 
@@ -121,8 +124,10 @@ func (h *GatewayHandler) serveAntigravityModels(c *gin.Context) {
 	// narrow antigravity group without the claude scope hides Claude here. Empty
 	// scopes = unrestricted; canonical scopes (claude + gemini_text + gemini_image)
 	// are enforced only after an operator-reviewed apply-accounts run.
-	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && apiKey != nil && apiKey.Group != nil {
-		models = tkAntigravityFilterModelsByGroupScopes(apiKey.Group.SupportedModelScopes, models)
+	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && apiKey != nil && (apiKey.Group != nil || apiKey.ModelAllowlistEnabled()) {
+		if apiKey.Group != nil {
+			models = tkAntigravityFilterModelsByGroupScopes(apiKey.Group.SupportedModelScopes, models)
+		}
 		ids := make([]string, 0, len(models))
 		for _, model := range models {
 			ids = append(ids, model.ID)

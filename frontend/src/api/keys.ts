@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from './client'
-import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, PaginatedResponse } from '@/types'
+import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, ModelAllowlist, PaginatedResponse } from '@/types'
 
 /**
  * List all API keys for current user
@@ -73,7 +73,8 @@ export async function create(
     quota_notify_webhook_url?: string
     quota_notify_threshold_pct?: number
   },
-  autoRouteMode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
+  autoRouteMode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco',
+  modelAllowlist?: ModelAllowlist
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (routingMode) {
@@ -123,6 +124,9 @@ export async function create(
   }
   if (autoRouteMode !== undefined) {
     payload.auto_route_mode = autoRouteMode
+  }
+  if (modelAllowlist !== undefined) {
+    payload.model_allowlist = modelAllowlist
   }
 
   const { data } = await apiClient.post<ApiKey>('/keys', payload)

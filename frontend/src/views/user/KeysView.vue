@@ -211,6 +211,14 @@
               <span>⚡</span>
               <span>{{ row.auto_route_mode }}</span>
             </span>
+            <span
+              v-if="row.model_allowlist?.enabled && row.model_allowlist.models?.length"
+              data-testid="key-model-allowlist-badge"
+              class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/25 dark:text-amber-300 dark:ring-amber-800/60"
+              :title="row.model_allowlist.models.join(', ')"
+            >
+              <span>{{ t('keys.modelAllowlistBadge', { count: row.model_allowlist.models.length }) }}</span>
+            </span>
             </div>
           </template>
 
@@ -686,6 +694,13 @@
             {{ t('keys.autopilotHint') }}
           </p>
         </div>
+
+        <!-- Per-API-Key Model Allowlist Section (collapsed by default) -->
+        <ApiKeyModelAllowlistEditor
+          v-model="formData.model_allowlist"
+          :candidates="allowlistCandidateModels"
+          :loading-candidates="loadingAllowlistCandidates"
+        />
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
@@ -1388,8 +1403,11 @@ import KeyUsageTrendDialog from '@/components/keys/KeyUsageTrendDialog.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
+import ApiKeyModelAllowlistEditor from '@/components/keys/ApiKeyModelAllowlistEditor.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, ApiKeyAutoRouteMode, Group, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+	import type { ApiKey, ApiKeyAutoRouteMode, Group, ModelAllowlist, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+import { getMePricingCatalog } from '@/api/me-pricing'
+import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
@@ -1658,6 +1676,7 @@ const formData = ref({
   universal: true,
   group_id: null as number | null,
   auto_route_mode: '' as ApiKeyAutoRouteMode,
+  model_allowlist: { enabled: false, models: [] } as ModelAllowlist,
   status: 'active' as 'active' | 'inactive',
   use_custom_key: false,
   custom_key: '',
@@ -1681,6 +1700,53 @@ const formData = ref({
   expiration_preset: '30' as '7' | '30' | '90' | 'custom',
   expiration_date: ''
 })
+
+const allowlistCandidateModels = ref<string[]>([])
+const loadingAllowlistCandidates = ref(false)
+let allowlistCandidatesReqId = 0
+
+const loadAllowlistCandidates = async () => {
+  const reqId = ++allowlistCandidatesReqId
+  const selectedGroup = !formData.value.universal && formData.value.group_id
+    ? groups.value.find((g) => g.id === formData.value.group_id) || null
+    : null
+  const seeded: string[] = []
+  if (selectedGroup?.model_allowlist?.enabled && selectedGroup.model_allowlist.models?.length) {
+    seeded.push(...selectedGroup.model_allowlist.models)
+  }
+
+  loadingAllowlistCandidates.value = true
+  try {
+    const catalog = await getMePricingCatalog(
+      selectedGroup ? { groupId: selectedGroup.id } : {}
+    )
+    if (reqId !== allowlistCandidatesReqId) return
+    const fromCatalog = (catalog.models || []).map((m) => m.model_id).filter(Boolean)
+    const fallback = selectedGroup
+      ? getModelsByPlatform(selectedGroup.platform)
+      : allModels.map((m) => m.value)
+    allowlistCandidateModels.value = [...seeded, ...(fromCatalog.length > 0 ? fromCatalog : fallback)]
+  } catch {
+    if (reqId !== allowlistCandidatesReqId) return
+    const fallback = selectedGroup
+      ? getModelsByPlatform(selectedGroup.platform)
+      : allModels.map((m) => m.value)
+    allowlistCandidateModels.value = [...seeded, ...fallback]
+  } finally {
+    if (reqId === allowlistCandidatesReqId) {
+      loadingAllowlistCandidates.value = false
+    }
+  }
+}
+
+watch(
+  () => [showCreateModal.value || showEditModal.value, formData.value.universal, formData.value.group_id] as const,
+  ([isOpen]) => {
+    if (isOpen) {
+      loadAllowlistCandidates()
+    }
+  }
+)
 
 // 自定义Key验证
 const customKeyError = computed(() => {
@@ -1979,6 +2045,10 @@ const editKey = (key: ApiKey) => {
     universal: key.routing_mode === 'universal',
     group_id: key.group_id,
     auto_route_mode: normalizeAutopilotMode(key.auto_route_mode),
+    model_allowlist: {
+      enabled: !!key.model_allowlist?.enabled,
+      models: [...(key.model_allowlist?.models || [])]
+    },
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
     use_custom_key: false,
     custom_key: '',
@@ -2106,6 +2176,18 @@ const handleSubmit = async () => {
     return
   }
 
+  const normalizedAllowlistModels = (formData.value.model_allowlist.models || [])
+    .map((m) => m.trim())
+    .filter(Boolean)
+  if (formData.value.model_allowlist.enabled && normalizedAllowlistModels.length === 0) {
+    appStore.showError(t('keys.modelAllowlistEmptyError'))
+    return
+  }
+  const modelAllowlistPayload: ModelAllowlist = {
+    enabled: formData.value.model_allowlist.enabled,
+    models: normalizedAllowlistModels
+  }
+
   // Validate custom key if enabled
   if (!showEditModal.value && formData.value.use_custom_key) {
     if (!formData.value.custom_key) {
@@ -2169,6 +2251,7 @@ const handleSubmit = async () => {
         name: formData.value.name,
         routing_mode: routingMode,
         auto_route_mode: formData.value.auto_route_mode,
+        model_allowlist: modelAllowlistPayload,
         group_id: effectiveGroupId,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
@@ -2197,7 +2280,8 @@ const handleSubmit = async () => {
         rateLimitData,
         routingMode,
         quotaNotifyData,
-        formData.value.auto_route_mode
+        formData.value.auto_route_mode,
+        modelAllowlistPayload.enabled ? modelAllowlistPayload : undefined
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -2245,6 +2329,7 @@ const closeModals = () => {
     universal: true,
     group_id: null,
     auto_route_mode: '',
+    model_allowlist: { enabled: false, models: [] },
     status: 'active',
     use_custom_key: false,
     custom_key: '',
