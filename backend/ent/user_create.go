@@ -466,6 +466,34 @@ func (_c *UserCreate) SetNillableEmailVerifiedAt(v *time.Time) *UserCreate {
 	return _c
 }
 
+// SetParentUserID sets the "parent_user_id" field.
+func (_c *UserCreate) SetParentUserID(v int64) *UserCreate {
+	_c.mutation.SetParentUserID(v)
+	return _c
+}
+
+// SetNillableParentUserID sets the "parent_user_id" field if the given value is not nil.
+func (_c *UserCreate) SetNillableParentUserID(v *int64) *UserCreate {
+	if v != nil {
+		_c.SetParentUserID(*v)
+	}
+	return _c
+}
+
+// SetSubAccountManagementEnabled sets the "sub_account_management_enabled" field.
+func (_c *UserCreate) SetSubAccountManagementEnabled(v bool) *UserCreate {
+	_c.mutation.SetSubAccountManagementEnabled(v)
+	return _c
+}
+
+// SetNillableSubAccountManagementEnabled sets the "sub_account_management_enabled" field if the given value is not nil.
+func (_c *UserCreate) SetNillableSubAccountManagementEnabled(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetSubAccountManagementEnabled(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *UserCreate) AddAPIKeyIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -792,6 +820,10 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultEmailVerificationRequired
 		_c.mutation.SetEmailVerificationRequired(v)
 	}
+	if _, ok := _c.mutation.SubAccountManagementEnabled(); !ok {
+		v := user.DefaultSubAccountManagementEnabled
+		_c.mutation.SetSubAccountManagementEnabled(v)
+	}
 	return nil
 }
 
@@ -898,6 +930,9 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.EmailVerificationRequired(); !ok {
 		return &ValidationError{Name: "email_verification_required", err: errors.New(`ent: missing required field "User.email_verification_required"`)}
+	}
+	if _, ok := _c.mutation.SubAccountManagementEnabled(); !ok {
+		return &ValidationError{Name: "sub_account_management_enabled", err: errors.New(`ent: missing required field "User.sub_account_management_enabled"`)}
 	}
 	return nil
 }
@@ -1053,6 +1088,14 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.EmailVerifiedAt(); ok {
 		_spec.SetField(user.FieldEmailVerifiedAt, field.TypeTime, value)
 		_node.EmailVerifiedAt = &value
+	}
+	if value, ok := _c.mutation.ParentUserID(); ok {
+		_spec.SetField(user.FieldParentUserID, field.TypeInt64, value)
+		_node.ParentUserID = &value
+	}
+	if value, ok := _c.mutation.SubAccountManagementEnabled(); ok {
+		_spec.SetField(user.FieldSubAccountManagementEnabled, field.TypeBool, value)
+		_node.SubAccountManagementEnabled = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1774,6 +1817,42 @@ func (u *UserUpsert) ClearEmailVerifiedAt() *UserUpsert {
 	return u
 }
 
+// SetParentUserID sets the "parent_user_id" field.
+func (u *UserUpsert) SetParentUserID(v int64) *UserUpsert {
+	u.Set(user.FieldParentUserID, v)
+	return u
+}
+
+// UpdateParentUserID sets the "parent_user_id" field to the value that was provided on create.
+func (u *UserUpsert) UpdateParentUserID() *UserUpsert {
+	u.SetExcluded(user.FieldParentUserID)
+	return u
+}
+
+// AddParentUserID adds v to the "parent_user_id" field.
+func (u *UserUpsert) AddParentUserID(v int64) *UserUpsert {
+	u.Add(user.FieldParentUserID, v)
+	return u
+}
+
+// ClearParentUserID clears the value of the "parent_user_id" field.
+func (u *UserUpsert) ClearParentUserID() *UserUpsert {
+	u.SetNull(user.FieldParentUserID)
+	return u
+}
+
+// SetSubAccountManagementEnabled sets the "sub_account_management_enabled" field.
+func (u *UserUpsert) SetSubAccountManagementEnabled(v bool) *UserUpsert {
+	u.Set(user.FieldSubAccountManagementEnabled, v)
+	return u
+}
+
+// UpdateSubAccountManagementEnabled sets the "sub_account_management_enabled" field to the value that was provided on create.
+func (u *UserUpsert) UpdateSubAccountManagementEnabled() *UserUpsert {
+	u.SetExcluded(user.FieldSubAccountManagementEnabled)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2348,6 +2427,48 @@ func (u *UserUpsertOne) UpdateEmailVerifiedAt() *UserUpsertOne {
 func (u *UserUpsertOne) ClearEmailVerifiedAt() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearEmailVerifiedAt()
+	})
+}
+
+// SetParentUserID sets the "parent_user_id" field.
+func (u *UserUpsertOne) SetParentUserID(v int64) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetParentUserID(v)
+	})
+}
+
+// AddParentUserID adds v to the "parent_user_id" field.
+func (u *UserUpsertOne) AddParentUserID(v int64) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.AddParentUserID(v)
+	})
+}
+
+// UpdateParentUserID sets the "parent_user_id" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateParentUserID() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateParentUserID()
+	})
+}
+
+// ClearParentUserID clears the value of the "parent_user_id" field.
+func (u *UserUpsertOne) ClearParentUserID() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearParentUserID()
+	})
+}
+
+// SetSubAccountManagementEnabled sets the "sub_account_management_enabled" field.
+func (u *UserUpsertOne) SetSubAccountManagementEnabled(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSubAccountManagementEnabled(v)
+	})
+}
+
+// UpdateSubAccountManagementEnabled sets the "sub_account_management_enabled" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateSubAccountManagementEnabled() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSubAccountManagementEnabled()
 	})
 }
 
@@ -3091,6 +3212,48 @@ func (u *UserUpsertBulk) UpdateEmailVerifiedAt() *UserUpsertBulk {
 func (u *UserUpsertBulk) ClearEmailVerifiedAt() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearEmailVerifiedAt()
+	})
+}
+
+// SetParentUserID sets the "parent_user_id" field.
+func (u *UserUpsertBulk) SetParentUserID(v int64) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetParentUserID(v)
+	})
+}
+
+// AddParentUserID adds v to the "parent_user_id" field.
+func (u *UserUpsertBulk) AddParentUserID(v int64) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.AddParentUserID(v)
+	})
+}
+
+// UpdateParentUserID sets the "parent_user_id" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateParentUserID() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateParentUserID()
+	})
+}
+
+// ClearParentUserID clears the value of the "parent_user_id" field.
+func (u *UserUpsertBulk) ClearParentUserID() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearParentUserID()
+	})
+}
+
+// SetSubAccountManagementEnabled sets the "sub_account_management_enabled" field.
+func (u *UserUpsertBulk) SetSubAccountManagementEnabled(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSubAccountManagementEnabled(v)
+	})
+}
+
+// UpdateSubAccountManagementEnabled sets the "sub_account_management_enabled" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateSubAccountManagementEnabled() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSubAccountManagementEnabled()
 	})
 }
 

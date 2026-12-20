@@ -26,6 +26,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTrialProvisionHandler,
 	ProvideTKManagedBatchHandler,
 	ProvideTKUsageHandlerAutopilot,
+	NewSubAccountHandler,
 )
 
 // ProvideTKManagedBatchBackend wires the durable repository boundary. The

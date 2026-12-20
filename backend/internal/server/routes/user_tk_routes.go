@@ -37,4 +37,18 @@ func registerTKUserRoutes(authenticated, user *gin.RouterGroup, h *handler.Handl
 	if h.Usage != nil {
 		authenticated.GET("/usage/autopilot-savings", h.Usage.GetAutopilotSavings)
 	}
+	if h.SubAccount != nil {
+		subAccounts := authenticated.Group("/sub-accounts")
+		{
+			subAccounts.GET("", h.SubAccount.List)
+			subAccounts.POST("", h.SubAccount.Create)
+			subAccounts.GET("/summary", h.SubAccount.Summary)
+			subAccounts.GET("/:id", h.SubAccount.Get)
+			subAccounts.PUT("/:id", h.SubAccount.Update)
+			subAccounts.PUT("/:id/status", h.SubAccount.UpdateStatus)
+			subAccounts.POST("/:id/reset-password", h.SubAccount.ResetPassword)
+			subAccounts.POST("/:id/transfer", h.SubAccount.Transfer)
+			subAccounts.POST("/:id/reclaim", h.SubAccount.Reclaim)
+		}
+	}
 }

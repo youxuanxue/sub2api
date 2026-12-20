@@ -2133,6 +2133,8 @@ var (
 		{Name: "affiliate_enabled", Type: field.TypeBool, Default: true},
 		{Name: "email_verification_required", Type: field.TypeBool, Default: false},
 		{Name: "email_verified_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "parent_user_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "sub_account_management_enabled", Type: field.TypeBool, Default: false},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{
@@ -2149,6 +2151,11 @@ var (
 				Name:    "user_deleted_at",
 				Unique:  false,
 				Columns: []*schema.Column{UsersColumns[3]},
+			},
+			{
+				Name:    "user_parent_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{UsersColumns[33]},
 			},
 		},
 	}

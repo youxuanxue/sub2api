@@ -762,6 +762,8 @@ const purchaseNavLabel = computed(() => {
 })
 const flagGlobalAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
 const flagAffiliate = () => flagGlobalAffiliate() && authStore.user?.affiliate_enabled !== false
+const flagSubAccounts = () =>
+  authStore.user?.sub_account_management_enabled === true && !authStore.user?.parent_user_id
 const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
@@ -785,6 +787,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
   items.push({ path: '/studio', label: t('nav.studio'), icon: StudioIcon })
   items.push(
     { path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon },
+    { path: '/sub-accounts', label: t('nav.subAccounts'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagSubAccounts },
     { path: '/batch-image', label: t('nav.batchImage'), icon: BatchImageIcon, hideInSimpleMode: true, featureFlag: flagBatchImageAccess },
     { path: '/usage', label: t('nav.usage'), icon: ChartIcon, hideInSimpleMode: true },
     { path: '/available-channels', label: t('nav.availableChannels'), icon: ChannelIcon, hideInSimpleMode: true, featureFlag: flagAvailableChannels },

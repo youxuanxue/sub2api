@@ -508,6 +508,16 @@ router.beforeEach(async (to, _from, next) => {
     }
   }
 
+  // 单层企业子账号管理入口仅对已开启开关的母账号可见（未开启散客与子账号自身零感知）。
+  if (to.path === '/sub-accounts') {
+    const canManageSubAccounts =
+      authStore.user?.sub_account_management_enabled === true && !authStore.user?.parent_user_id
+    if (!canManageSubAccounts) {
+      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      return
+    }
+  }
+
   // 简易模式下限制访问某些页面
   if (authStore.isSimpleMode) {
     const restrictedPaths = [

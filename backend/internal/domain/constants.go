@@ -112,8 +112,10 @@ const (
 
 // Admin adjustment type constants
 const (
-	AdjustmentTypeAdminBalance     = "admin_balance"     // 管理员调整余额
-	AdjustmentTypeAdminConcurrency = "admin_concurrency" // 管理员调整并发数
+	AdjustmentTypeAdminBalance       = "admin_balance"     // 管理员调整余额
+	AdjustmentTypeAdminConcurrency   = "admin_concurrency" // 管理员调整并发数
+	AdjustmentTypeSubAccountTransfer = "sub_transfer"      // 母账号划拨余额至子账号 (<=20 chars for redeem_codes.type)
+	AdjustmentTypeSubAccountReclaim  = "sub_reclaim"       // 母账号从子账号回收余额 (<=20 chars for redeem_codes.type)
 )
 
 // Group subscription type constants

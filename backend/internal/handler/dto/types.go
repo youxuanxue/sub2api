@@ -43,6 +43,10 @@ type User struct {
 	EmailVerificationRequired bool       `json:"email_verification_required"`
 	EmailVerified             bool       `json:"email_verified"`
 	EmailVerifiedAt           *time.Time `json:"email_verified_at,omitempty"`
+	// ParentUserID is set when this user is a single-level enterprise sub-account.
+	ParentUserID *int64 `json:"parent_user_id,omitempty"`
+	// SubAccountManagementEnabled unlocks the self-service sub-account console for master users.
+	SubAccountManagementEnabled bool `json:"sub_account_management_enabled"`
 
 	APIKeys       []APIKey           `json:"api_keys,omitempty"`
 	Subscriptions []UserSubscription `json:"subscriptions,omitempty"`

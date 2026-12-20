@@ -61165,90 +61165,93 @@ func (m *UsageLogMutation) ResetEdge(name string) error {
 // UserMutation represents an operation that mutates the User nodes in the graph.
 type UserMutation struct {
 	config
-	op                            Op
-	typ                           string
-	id                            *int64
-	created_at                    *time.Time
-	updated_at                    *time.Time
-	deleted_at                    *time.Time
-	email                         *string
-	password_hash                 *string
-	role                          *string
-	balance                       *float64
-	addbalance                    *float64
-	frozen_balance                *float64
-	addfrozen_balance             *float64
-	concurrency                   *int
-	addconcurrency                *int
-	status                        *string
-	username                      *string
-	notes                         *string
-	totp_secret_encrypted         *string
-	totp_enabled                  *bool
-	totp_enabled_at               *time.Time
-	signup_source                 *string
-	last_login_at                 *time.Time
-	last_active_at                *time.Time
-	restrict_public_groups        *bool
-	balance_notify_enabled        *bool
-	balance_notify_threshold_type *string
-	balance_notify_threshold      *float64
-	addbalance_notify_threshold   *float64
-	balance_notify_extra_emails   *string
-	total_recharged               *float64
-	addtotal_recharged            *float64
-	onboarding_tour_seen_at       *time.Time
-	rpm_limit                     *int
-	addrpm_limit                  *int
-	traj_export_enabled           *bool
-	qa_capture_enabled            *bool
-	trust_report_enabled          *bool
-	affiliate_enabled             *bool
-	email_verification_required   *bool
-	email_verified_at             *time.Time
-	clearedFields                 map[string]struct{}
-	api_keys                      map[int64]struct{}
-	removedapi_keys               map[int64]struct{}
-	clearedapi_keys               bool
-	redeem_codes                  map[int64]struct{}
-	removedredeem_codes           map[int64]struct{}
-	clearedredeem_codes           bool
-	subscriptions                 map[int64]struct{}
-	removedsubscriptions          map[int64]struct{}
-	clearedsubscriptions          bool
-	assigned_subscriptions        map[int64]struct{}
-	removedassigned_subscriptions map[int64]struct{}
-	clearedassigned_subscriptions bool
-	announcement_reads            map[int64]struct{}
-	removedannouncement_reads     map[int64]struct{}
-	clearedannouncement_reads     bool
-	allowed_groups                map[int64]struct{}
-	removedallowed_groups         map[int64]struct{}
-	clearedallowed_groups         bool
-	usage_logs                    map[int64]struct{}
-	removedusage_logs             map[int64]struct{}
-	clearedusage_logs             bool
-	attribute_values              map[int64]struct{}
-	removedattribute_values       map[int64]struct{}
-	clearedattribute_values       bool
-	promo_code_usages             map[int64]struct{}
-	removedpromo_code_usages      map[int64]struct{}
-	clearedpromo_code_usages      bool
-	payment_orders                map[int64]struct{}
-	removedpayment_orders         map[int64]struct{}
-	clearedpayment_orders         bool
-	auth_identities               map[int64]struct{}
-	removedauth_identities        map[int64]struct{}
-	clearedauth_identities        bool
-	pending_auth_sessions         map[int64]struct{}
-	removedpending_auth_sessions  map[int64]struct{}
-	clearedpending_auth_sessions  bool
-	platform_quotas               map[int64]struct{}
-	removedplatform_quotas        map[int64]struct{}
-	clearedplatform_quotas        bool
-	done                          bool
-	oldValue                      func(context.Context) (*User, error)
-	predicates                    []predicate.User
+	op                             Op
+	typ                            string
+	id                             *int64
+	created_at                     *time.Time
+	updated_at                     *time.Time
+	deleted_at                     *time.Time
+	email                          *string
+	password_hash                  *string
+	role                           *string
+	balance                        *float64
+	addbalance                     *float64
+	frozen_balance                 *float64
+	addfrozen_balance              *float64
+	concurrency                    *int
+	addconcurrency                 *int
+	status                         *string
+	username                       *string
+	notes                          *string
+	totp_secret_encrypted          *string
+	totp_enabled                   *bool
+	totp_enabled_at                *time.Time
+	signup_source                  *string
+	last_login_at                  *time.Time
+	last_active_at                 *time.Time
+	restrict_public_groups         *bool
+	balance_notify_enabled         *bool
+	balance_notify_threshold_type  *string
+	balance_notify_threshold       *float64
+	addbalance_notify_threshold    *float64
+	balance_notify_extra_emails    *string
+	total_recharged                *float64
+	addtotal_recharged             *float64
+	onboarding_tour_seen_at        *time.Time
+	rpm_limit                      *int
+	addrpm_limit                   *int
+	traj_export_enabled            *bool
+	qa_capture_enabled             *bool
+	trust_report_enabled           *bool
+	affiliate_enabled              *bool
+	email_verification_required    *bool
+	email_verified_at              *time.Time
+	parent_user_id                 *int64
+	addparent_user_id              *int64
+	sub_account_management_enabled *bool
+	clearedFields                  map[string]struct{}
+	api_keys                       map[int64]struct{}
+	removedapi_keys                map[int64]struct{}
+	clearedapi_keys                bool
+	redeem_codes                   map[int64]struct{}
+	removedredeem_codes            map[int64]struct{}
+	clearedredeem_codes            bool
+	subscriptions                  map[int64]struct{}
+	removedsubscriptions           map[int64]struct{}
+	clearedsubscriptions           bool
+	assigned_subscriptions         map[int64]struct{}
+	removedassigned_subscriptions  map[int64]struct{}
+	clearedassigned_subscriptions  bool
+	announcement_reads             map[int64]struct{}
+	removedannouncement_reads      map[int64]struct{}
+	clearedannouncement_reads      bool
+	allowed_groups                 map[int64]struct{}
+	removedallowed_groups          map[int64]struct{}
+	clearedallowed_groups          bool
+	usage_logs                     map[int64]struct{}
+	removedusage_logs              map[int64]struct{}
+	clearedusage_logs              bool
+	attribute_values               map[int64]struct{}
+	removedattribute_values        map[int64]struct{}
+	clearedattribute_values        bool
+	promo_code_usages              map[int64]struct{}
+	removedpromo_code_usages       map[int64]struct{}
+	clearedpromo_code_usages       bool
+	payment_orders                 map[int64]struct{}
+	removedpayment_orders          map[int64]struct{}
+	clearedpayment_orders          bool
+	auth_identities                map[int64]struct{}
+	removedauth_identities         map[int64]struct{}
+	clearedauth_identities         bool
+	pending_auth_sessions          map[int64]struct{}
+	removedpending_auth_sessions   map[int64]struct{}
+	clearedpending_auth_sessions   bool
+	platform_quotas                map[int64]struct{}
+	removedplatform_quotas         map[int64]struct{}
+	clearedplatform_quotas         bool
+	done                           bool
+	oldValue                       func(context.Context) (*User, error)
+	predicates                     []predicate.User
 }
 
 var _ ent.Mutation = (*UserMutation)(nil)
@@ -62726,6 +62729,112 @@ func (m *UserMutation) ResetEmailVerifiedAt() {
 	delete(m.clearedFields, user.FieldEmailVerifiedAt)
 }
 
+// SetParentUserID sets the "parent_user_id" field.
+func (m *UserMutation) SetParentUserID(i int64) {
+	m.parent_user_id = &i
+	m.addparent_user_id = nil
+}
+
+// ParentUserID returns the value of the "parent_user_id" field in the mutation.
+func (m *UserMutation) ParentUserID() (r int64, exists bool) {
+	v := m.parent_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentUserID returns the old "parent_user_id" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldParentUserID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentUserID: %w", err)
+	}
+	return oldValue.ParentUserID, nil
+}
+
+// AddParentUserID adds i to the "parent_user_id" field.
+func (m *UserMutation) AddParentUserID(i int64) {
+	if m.addparent_user_id != nil {
+		*m.addparent_user_id += i
+	} else {
+		m.addparent_user_id = &i
+	}
+}
+
+// AddedParentUserID returns the value that was added to the "parent_user_id" field in this mutation.
+func (m *UserMutation) AddedParentUserID() (r int64, exists bool) {
+	v := m.addparent_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearParentUserID clears the value of the "parent_user_id" field.
+func (m *UserMutation) ClearParentUserID() {
+	m.parent_user_id = nil
+	m.addparent_user_id = nil
+	m.clearedFields[user.FieldParentUserID] = struct{}{}
+}
+
+// ParentUserIDCleared returns if the "parent_user_id" field was cleared in this mutation.
+func (m *UserMutation) ParentUserIDCleared() bool {
+	_, ok := m.clearedFields[user.FieldParentUserID]
+	return ok
+}
+
+// ResetParentUserID resets all changes to the "parent_user_id" field.
+func (m *UserMutation) ResetParentUserID() {
+	m.parent_user_id = nil
+	m.addparent_user_id = nil
+	delete(m.clearedFields, user.FieldParentUserID)
+}
+
+// SetSubAccountManagementEnabled sets the "sub_account_management_enabled" field.
+func (m *UserMutation) SetSubAccountManagementEnabled(b bool) {
+	m.sub_account_management_enabled = &b
+}
+
+// SubAccountManagementEnabled returns the value of the "sub_account_management_enabled" field in the mutation.
+func (m *UserMutation) SubAccountManagementEnabled() (r bool, exists bool) {
+	v := m.sub_account_management_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubAccountManagementEnabled returns the old "sub_account_management_enabled" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldSubAccountManagementEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubAccountManagementEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubAccountManagementEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubAccountManagementEnabled: %w", err)
+	}
+	return oldValue.SubAccountManagementEnabled, nil
+}
+
+// ResetSubAccountManagementEnabled resets all changes to the "sub_account_management_enabled" field.
+func (m *UserMutation) ResetSubAccountManagementEnabled() {
+	m.sub_account_management_enabled = nil
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *UserMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -63462,7 +63571,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 32)
+	fields := make([]string, 0, 34)
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
@@ -63559,6 +63668,12 @@ func (m *UserMutation) Fields() []string {
 	if m.email_verified_at != nil {
 		fields = append(fields, user.FieldEmailVerifiedAt)
 	}
+	if m.parent_user_id != nil {
+		fields = append(fields, user.FieldParentUserID)
+	}
+	if m.sub_account_management_enabled != nil {
+		fields = append(fields, user.FieldSubAccountManagementEnabled)
+	}
 	return fields
 }
 
@@ -63631,6 +63746,10 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.EmailVerificationRequired()
 	case user.FieldEmailVerifiedAt:
 		return m.EmailVerifiedAt()
+	case user.FieldParentUserID:
+		return m.ParentUserID()
+	case user.FieldSubAccountManagementEnabled:
+		return m.SubAccountManagementEnabled()
 	}
 	return nil, false
 }
@@ -63704,6 +63823,10 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldEmailVerificationRequired(ctx)
 	case user.FieldEmailVerifiedAt:
 		return m.OldEmailVerifiedAt(ctx)
+	case user.FieldParentUserID:
+		return m.OldParentUserID(ctx)
+	case user.FieldSubAccountManagementEnabled:
+		return m.OldSubAccountManagementEnabled(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -63937,6 +64060,20 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetEmailVerifiedAt(v)
 		return nil
+	case user.FieldParentUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentUserID(v)
+		return nil
+	case user.FieldSubAccountManagementEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubAccountManagementEnabled(v)
+		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
 }
@@ -63963,6 +64100,9 @@ func (m *UserMutation) AddedFields() []string {
 	if m.addrpm_limit != nil {
 		fields = append(fields, user.FieldRpmLimit)
 	}
+	if m.addparent_user_id != nil {
+		fields = append(fields, user.FieldParentUserID)
+	}
 	return fields
 }
 
@@ -63983,6 +64123,8 @@ func (m *UserMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedTotalRecharged()
 	case user.FieldRpmLimit:
 		return m.AddedRpmLimit()
+	case user.FieldParentUserID:
+		return m.AddedParentUserID()
 	}
 	return nil, false
 }
@@ -64034,6 +64176,13 @@ func (m *UserMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddRpmLimit(v)
 		return nil
+	case user.FieldParentUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddParentUserID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown User numeric field %s", name)
 }
@@ -64065,6 +64214,9 @@ func (m *UserMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(user.FieldEmailVerifiedAt) {
 		fields = append(fields, user.FieldEmailVerifiedAt)
+	}
+	if m.FieldCleared(user.FieldParentUserID) {
+		fields = append(fields, user.FieldParentUserID)
 	}
 	return fields
 }
@@ -64103,6 +64255,9 @@ func (m *UserMutation) ClearField(name string) error {
 		return nil
 	case user.FieldEmailVerifiedAt:
 		m.ClearEmailVerifiedAt()
+		return nil
+	case user.FieldParentUserID:
+		m.ClearParentUserID()
 		return nil
 	}
 	return fmt.Errorf("unknown User nullable field %s", name)
@@ -64207,6 +64362,12 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldEmailVerifiedAt:
 		m.ResetEmailVerifiedAt()
+		return nil
+	case user.FieldParentUserID:
+		m.ResetParentUserID()
+		return nil
+	case user.FieldSubAccountManagementEnabled:
+		m.ResetSubAccountManagementEnabled()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)

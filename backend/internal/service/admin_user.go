@@ -338,6 +338,13 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		user.EmailVerificationRequired = *input.EmailVerificationRequired
 		fields.EmailVerificationRequired = true
 	}
+	if input.SubAccountManagementEnabled != nil {
+		if *input.SubAccountManagementEnabled && user.ParentUserID != nil {
+			return nil, infraerrors.BadRequest("SUB_ACCOUNT_NESTING_FORBIDDEN", "sub-accounts cannot enable sub-account management")
+		}
+		user.SubAccountManagementEnabled = *input.SubAccountManagementEnabled
+		fields.SubAccountManagementEnabled = true
+	}
 	if fields.Email && !strings.EqualFold(strings.TrimSpace(user.Email), strings.TrimSpace(oldEmail)) && user.EmailVerificationRequired && user.EmailVerifiedAt != nil {
 		user.EmailVerifiedAt = nil
 		fields.EmailVerifiedAt = true

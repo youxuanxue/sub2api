@@ -207,4 +207,85 @@ describe('UserEditModal', () => {
       })
     )
   })
+
+  it('defaults sub_account_management_enabled to false and allows enabling on master accounts while locking it on sub-accounts', async () => {
+    const masterWrapper = mount(UserEditModal, {
+      props: {
+        show: true,
+        user: {
+          id: 10,
+          email: 'master@acme.com',
+          username: 'master',
+          role: 'user',
+          concurrency: 20,
+          rpm_limit: 0,
+        } as any
+      },
+      global: {
+        stubs: {
+          BaseDialog: {
+            props: ['show'],
+            template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+          },
+          UserAttributeForm: true,
+          TotpStepUpDialog: true,
+        }
+      }
+    })
+
+    const masterCheckbox = masterWrapper.get('[data-test="sub-account-management-enabled"]')
+    expect((masterCheckbox.element as HTMLInputElement).checked).toBe(false)
+    expect((masterCheckbox.element as HTMLInputElement).disabled).toBe(false)
+
+    await masterCheckbox.setValue(true)
+    await masterWrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+
+    expect(updateUser).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({
+        sub_account_management_enabled: true,
+      })
+    )
+
+    updateUser.mockClear()
+
+    const childWrapper = mount(UserEditModal, {
+      props: {
+        show: true,
+        user: {
+          id: 101,
+          parent_user_id: 10,
+          email: 'child@acme.com',
+          username: 'child',
+          role: 'user',
+          concurrency: 5,
+          rpm_limit: 0,
+          sub_account_management_enabled: false,
+        } as any
+      },
+      global: {
+        stubs: {
+          BaseDialog: {
+            props: ['show'],
+            template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+          },
+          UserAttributeForm: true,
+          TotpStepUpDialog: true,
+        }
+      }
+    })
+
+    const childCheckbox = childWrapper.get('[data-test="sub-account-management-enabled"]')
+    expect((childCheckbox.element as HTMLInputElement).disabled).toBe(true)
+    await childWrapper.get('#edit-user-form').trigger('submit')
+    await flushPromises()
+
+    expect(updateUser).toHaveBeenCalledWith(
+      101,
+      expect.objectContaining({
+        sub_account_management_enabled: false,
+      })
+    )
+  })
 })

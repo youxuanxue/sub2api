@@ -81,6 +81,10 @@ type User struct {
 	EmailVerificationRequired bool `json:"email_verification_required,omitempty"`
 	// EmailVerifiedAt holds the value of the "email_verified_at" field.
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
+	// ParentUserID holds the value of the "parent_user_id" field.
+	ParentUserID *int64 `json:"parent_user_id,omitempty"`
+	// SubAccountManagementEnabled holds the value of the "sub_account_management_enabled" field.
+	SubAccountManagementEnabled bool `json:"sub_account_management_enabled,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UserQuery when eager-loading is set.
 	Edges        UserEdges `json:"edges"`
@@ -253,11 +257,11 @@ func (*User) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled, user.FieldTrustReportEnabled, user.FieldAffiliateEnabled, user.FieldEmailVerificationRequired:
+		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled, user.FieldTrajExportEnabled, user.FieldQaCaptureEnabled, user.FieldTrustReportEnabled, user.FieldAffiliateEnabled, user.FieldEmailVerificationRequired, user.FieldSubAccountManagementEnabled:
 			values[i] = new(sql.NullBool)
 		case user.FieldBalance, user.FieldFrozenBalance, user.FieldBalanceNotifyThreshold, user.FieldTotalRecharged:
 			values[i] = new(sql.NullFloat64)
-		case user.FieldID, user.FieldConcurrency, user.FieldRpmLimit:
+		case user.FieldID, user.FieldConcurrency, user.FieldRpmLimit, user.FieldParentUserID:
 			values[i] = new(sql.NullInt64)
 		case user.FieldEmail, user.FieldPasswordHash, user.FieldRole, user.FieldStatus, user.FieldUsername, user.FieldNotes, user.FieldTotpSecretEncrypted, user.FieldSignupSource, user.FieldBalanceNotifyThresholdType, user.FieldBalanceNotifyExtraEmails:
 			values[i] = new(sql.NullString)
@@ -484,6 +488,19 @@ func (_m *User) assignValues(columns []string, values []any) error {
 				_m.EmailVerifiedAt = new(time.Time)
 				*_m.EmailVerifiedAt = value.Time
 			}
+		case user.FieldParentUserID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field parent_user_id", values[i])
+			} else if value.Valid {
+				_m.ParentUserID = new(int64)
+				*_m.ParentUserID = value.Int64
+			}
+		case user.FieldSubAccountManagementEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field sub_account_management_enabled", values[i])
+			} else if value.Valid {
+				_m.SubAccountManagementEnabled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -701,6 +718,14 @@ func (_m *User) String() string {
 		builder.WriteString("email_verified_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	if v := _m.ParentUserID; v != nil {
+		builder.WriteString("parent_user_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("sub_account_management_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SubAccountManagementEnabled))
 	builder.WriteByte(')')
 	return builder.String()
 }

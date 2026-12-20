@@ -43,6 +43,7 @@ var TKProviderSet = wire.NewSet(
 	ProvideTKAutoRouting,
 	ProvideTKAutoRoutingSettlement,
 	ProvideTKAPIKeyQuotaNotify,
+	NewSubAccountService,
 )
 
 // tkWireSettingServiceExtras applies TokenKey-only SettingService post-construction

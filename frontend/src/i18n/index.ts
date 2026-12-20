@@ -65,12 +65,13 @@ export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
   }
 
   const loader = localeLoaders[locale]
-  const [module, tkHome, tkInviteTrial, tkLegacyMissing, tkSupplierSources] = await Promise.all([
+  const [module, tkHome, tkInviteTrial, tkLegacyMissing, tkSupplierSources, tkSubAccounts] = await Promise.all([
     loader(),
     import('./tk/home.tk'),
     import('./tk/inviteTrial.tk'),
     import('./tk/legacyMissing.tk'),
     import('./tk/supplierSources.tk'),
+    import('./tk/subAccounts.tk'),
   ])
   i18n.global.setLocaleMessage(locale, module.default)
   // TK: deep-merge TokenKey-only home/landing strings over the upstream locale.
@@ -81,6 +82,8 @@ export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
   // TK: legacy single-file locale keys not present in upstream split modules.
   i18n.global.mergeLocaleMessage(locale, tkLegacyMissing.default[locale] ?? {})
   i18n.global.mergeLocaleMessage(locale, tkSupplierSources.default[locale] ?? {})
+  // TK: single-level enterprise sub-account strings (tk_123).
+  i18n.global.mergeLocaleMessage(locale, tkSubAccounts.default[locale] ?? {})
   const tkOnboarding = await import('./tk/onboarding.tk')
   i18n.global.mergeLocaleMessage(locale, tkOnboarding.default[locale] ?? {})
   loadedLocales.add(locale)

@@ -65,6 +65,18 @@ const userShellChildren: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'sub-accounts',
+    name: 'SubAccounts',
+    component: () => import('@/views/user/SubAccountsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Sub-Accounts',
+      titleKey: 'subAccounts.title',
+      descriptionKey: 'subAccounts.description',
+    },
+  },
+  {
     path: 'batch-image',
     name: 'BatchImageGuide',
     alias: '/docs/batch-image',

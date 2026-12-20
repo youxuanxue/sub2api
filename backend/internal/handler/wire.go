@@ -231,6 +231,7 @@ func ProvideHandlers(
 	asyncImageHandler *AsyncImageHandler,
 	batchImageHandler *BatchImageHandler,
 	managedBatchHandler *ManagedBatchHandler,
+	subAccountHandler *SubAccountHandler,
 	feedbackHandler *FeedbackHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
@@ -265,6 +266,7 @@ func ProvideHandlers(
 		AsyncImage:       asyncImageHandler,
 		BatchImage:       batchImageHandler,
 		ManagedBatch:     managedBatchHandler,
+		SubAccount:       subAccountHandler,
 	}
 }
 

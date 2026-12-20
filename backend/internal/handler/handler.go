@@ -87,6 +87,8 @@ type Handlers struct {
 	// object-store, queue and billing owners.  Routes are consequently closed
 	// by default and cannot accidentally expose a partial executor.
 	ManagedBatch *ManagedBatchHandler
+	// TK: single-level enterprise sub-account management (tk_123).
+	SubAccount *SubAccountHandler
 }
 
 // BuildInfo contains build-time information
