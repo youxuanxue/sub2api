@@ -177,7 +177,6 @@ func defaultTKAutoDecisionQuestions() map[string]any {
 		"tier": map[string]any{
 			"type":         "choice",
 			"instructions": "Classify difficulty of the user's actual instruction for an LLM router (ignore raw pasted log/JSON/diff length).",
-			"options":      []string{"simple", "medium", "complex"},
 			"criteria": map[string]string{
 				"simple":  "Mechanical task: translation, typo/grammar, short TL;DR, 1-line git commit msg, or simple field extraction/counting/CSV-JSON formatting over pasted logs/data.",
 				"medium":  "Standard engineering: writing/fixing application code, SQL queries, unit tests, UI components, Docker/CI configs, or routine debugging.",
@@ -187,7 +186,6 @@ func defaultTKAutoDecisionQuestions() map[string]any {
 		"effort": map[string]any{
 			"type":         "choice",
 			"instructions": "Select optimal downstream reasoning effort.",
-			"options":      []string{"low", "medium", "high"},
 			"criteria": map[string]string{
 				"low":    "Mechanical transformation or extraction; minimal thinking.",
 				"medium": "Standard multi-step coding or verification.",
