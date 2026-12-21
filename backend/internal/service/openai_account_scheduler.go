@@ -71,7 +71,9 @@ type OpenAIAccountScheduleRequest struct {
 	GroupID                 *int64
 	GroupPlatform           string // TK: scheduling pool ("openai" | "newapi"); empty → PlatformOpenAI
 	Platform                string // upstream compat alias for tests / legacy callers
+	UserID                  int64
 	SessionHash             string
+	openAIBurstFenceActive  bool
 	StickyAccountID         int64
 	GuardianParentAccountID int64
 	StickyPreviousAccountID int64
@@ -468,6 +470,9 @@ func (s *defaultOpenAIAccountScheduler) Select(
 ) (selection *AccountSelectionResult, decision OpenAIAccountScheduleDecision, err error) {
 	if s != nil && s.service != nil && s.service.openAIGroupRequiresPrivacySet(ctx, req.GroupID) {
 		req.RequirePrivacySet = true
+	}
+	if req.UserID <= 0 {
+		req.UserID = tkOpenAIRequestUserID(ctx)
 	}
 	ctx = withOpenAIImageSizeStickyAccount(withOpenAIImageSizeStickyAccount(ctx, req.StickyAccountID), req.StickyPreviousAccountID)
 	start := time.Now()
@@ -973,6 +978,9 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 		}
 	}
 
+	if !req.openAIBurstFenceActive {
+		req.openAIBurstFenceActive = s.tkResolveOpenAIBurstFence(ctx, req)
+	}
 	plan := openAIAccountLoadPlan{
 		allCandidates:             allCandidates,
 		candidates:                candidates,
@@ -1141,7 +1149,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 			return nil
 		}
 		if tiered, handled := tkBuildOpenAIPriorityTieredSelectionOrder(pool, req, plan); handled {
-			return tiered
+			return tkOrderOpenAISchedulerBandByBurstFence(tiered, req)
 		}
 		groupTopK := plan.topK
 		if groupTopK > len(pool) {
@@ -1170,7 +1178,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 			primary = buildOpenAIWeightedSelectionOrder(ranked, req)
 		}
 		if !plan.includeOverflowFallback || groupTopK >= len(pool) {
-			return primary
+			return tkOrderOpenAISchedulerBandByBurstFence(primary, req)
 		}
 
 		selected := make(map[int64]struct{}, len(primary))
@@ -1186,7 +1194,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 		sort.Slice(overflow, func(i, j int) bool {
 			return isOpenAIAccountCandidateBetter(overflow[i], overflow[j])
 		})
-		return append(primary, overflow...)
+		return tkOrderOpenAISchedulerBandByBurstFence(append(primary, overflow...), req)
 	}
 
 	if req.RequireCompact {
