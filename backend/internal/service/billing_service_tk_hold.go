@@ -112,6 +112,15 @@ func estimateTokenHoldFromPricing(
 	if outputCeiling := tkRegistryMaxOutputTokens(model); outputCeiling > 0 && maxOutputTokens > outputCeiling {
 		maxOutputTokens = outputCeiling
 	}
+	// Only clamp promptTokens when the catalog max_input_tokens strictly exceeds
+	// every long-context/interval threshold. Some models (e.g. claude-sonnet-4 /
+	// claude-sonnet-4-5) list a 200k base max_input_tokens while also declaring
+	// above_200k pricing intervals; clamping those to 200k would under-reserve
+	// valid >200k beta-context requests.
+	if inputCeiling := tkRegistryMaxInputTokens(model); inputCeiling > 0 && promptTokens > inputCeiling &&
+		tkHoldInputClampSafe(inputCeiling, pricing) {
+		promptTokens = inputCeiling
+	}
 
 	// Every input-side unit price billing could select, priority variants
 	// included. CacheCreationPricePerTokenPriority must be in this max(): it is
@@ -179,6 +188,21 @@ func estimateTokenHoldFromPricing(
 
 	total := float64(promptTokens)*unitIn*lcIn + float64(maxOutputTokens)*unitOut*lcOut
 	return total * tier * reasoningEffortHoldMultiplier(model, reasoningEffort, pricing) * rateMultiplier * timeMultiplier, nil
+}
+
+func tkHoldInputClampSafe(inputCeiling int, pricing *ModelPricing) bool {
+	if inputCeiling <= 0 || pricing == nil {
+		return false
+	}
+	if pricing.LongContextInputThreshold > 0 && inputCeiling <= pricing.LongContextInputThreshold {
+		return false
+	}
+	for i := range pricing.Intervals {
+		if pricing.Intervals[i].MinTokens > 0 && inputCeiling <= pricing.Intervals[i].MinTokens {
+			return false
+		}
+	}
+	return true
 }
 
 // tkDeepSeekHoldUpperBoundPricing scales catalog DeepSeek units by the policy

@@ -90,8 +90,11 @@ type LiteLLMModelPricing struct {
 	SupportsPromptCaching               bool    `json:"supports_prompt_caching"`
 	// Registry-owned catalog metadata travels with the same immutable snapshot as
 	// pricing so billing and display cannot parse different facts.
-	MaxInputTokens               int     `json:"max_input_tokens"`
-	MaxOutputTokens              int     `json:"max_output_tokens"`
+	MaxInputTokens  int `json:"max_input_tokens"`
+	MaxOutputTokens int `json:"max_output_tokens"`
+	// Used only to avoid clamping pre-flight input holds to a base <=200k
+	// max_input_tokens when the overlay row also declares >200k pricing.
+	InputCostPerTokenAbove200k   float64 `json:"input_cost_per_token_above_200k_tokens,omitempty"`
 	SupportsVision               bool    `json:"supports_vision"`
 	SupportsToolChoice           bool    `json:"supports_tool_choice"`
 	SupportsFunctionCalling      bool    `json:"supports_function_calling"`
@@ -169,6 +172,7 @@ type LiteLLMRawEntry struct {
 	SupportsPromptCaching               bool     `json:"supports_prompt_caching"`
 	MaxInputTokens                      int      `json:"max_input_tokens"`
 	MaxOutputTokens                     int      `json:"max_output_tokens"`
+	InputCostPerTokenAbove200k          *float64 `json:"input_cost_per_token_above_200k_tokens"`
 	SupportsVision                      bool     `json:"supports_vision"`
 	SupportsToolChoice                  bool     `json:"supports_tool_choice"`
 	SupportsFunctionCalling             bool     `json:"supports_function_calling"`

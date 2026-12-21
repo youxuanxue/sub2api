@@ -105,6 +105,39 @@ func tkRegistryMaxOutputTokens(model string) int {
 	return 0
 }
 
+// tkRegistryMaxInputTokens resolves a model's catalog input ceiling, used ONLY
+// to bound a pre-flight hold estimate (never to settle a bill). Mirrors
+// tkRegistryMaxOutputTokens: checks the model's own registry row first, then
+// its declared public alias owner (`_aliases`), and returns 0 (unbounded) when
+// absent so the clamp only reduces over-reserving.
+func tkRegistryMaxInputTokens(model string) int {
+	snapshot := loadTKPricingOverlaySnapshot()
+	if snapshot == nil {
+		return 0
+	}
+	lower := strings.ToLower(strings.TrimSpace(model))
+	if cap := tkRegistryMaxInputTokensFromRow(snapshot.Models[lower]); cap > 0 {
+		return cap
+	}
+	if owner, ok := snapshot.Aliases[lower]; ok && owner != "" {
+		return tkRegistryMaxInputTokensFromRow(snapshot.Models[owner])
+	}
+	return 0
+}
+
+func tkRegistryMaxInputTokensFromRow(row *LiteLLMModelPricing) int {
+	if row == nil || row.MaxInputTokens <= 0 {
+		return 0
+	}
+	// Rows declaring above_200k pricing accept extended-context requests past
+	// their base <=200k window (e.g. claude-sonnet-4 / claude-sonnet-4-5); do
+	// not clamp holds to that base window.
+	if row.MaxInputTokens <= 200_000 && row.InputCostPerTokenAbove200k > 0 {
+		return 0
+	}
+	return row.MaxInputTokens
+}
+
 // getRegistryAliasPricing resolves settlement price after the public alias
 // owner. Declared public aliases live only in overlay `_aliases`. What remains
 // below is family-floor remapping so unknown IDs in a known family still bill
