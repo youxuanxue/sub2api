@@ -180,6 +180,8 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 	grantPlan := s.resolveSignupGrantPlan(ctx, providerType)
+	// TokenKey US-029: bake signup bonus into INSERT-time balance for auto-created email OAuth users.
+	totalBalance, bonusUSD := s.applySignupBonusUSD(ctx, grantPlan.Balance)
 	var defaultRPMLimit int
 	if s.settingService != nil {
 		defaultRPMLimit = s.settingService.GetDefaultUserRPMLimit(ctx)
@@ -189,7 +191,7 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 		Username:     strings.TrimSpace(username),
 		PasswordHash: hashedPassword,
 		Role:         RoleUser,
-		Balance:      grantPlan.Balance,
+		Balance:      totalBalance,
 		Concurrency:  grantPlan.Concurrency,
 		RPMLimit:     defaultRPMLimit,
 		Status:       StatusActive,
@@ -218,6 +220,7 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 			return nil, ErrInvitationCodeInvalid
 		}
 	}
+	s.tkApplyColdStartPostCreate(ctx, user.ID, bonusUSD, signupBonusSourceOAuth)
 	return user, nil
 }
 

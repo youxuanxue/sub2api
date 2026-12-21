@@ -12,6 +12,7 @@ const {
   copyToClipboardMock,
   exchangePendingOAuthCompletionMock,
   apiPostMock,
+  trackSignUpMock,
 } = vi.hoisted(() => ({
   routeState: {
     path: '/auth/callback',
@@ -30,6 +31,11 @@ const {
   copyToClipboardMock: vi.fn(),
   exchangePendingOAuthCompletionMock: vi.fn(),
   apiPostMock: vi.fn(),
+  trackSignUpMock: vi.fn(),
+}))
+
+vi.mock('@/utils/analytics.tk', () => ({
+  trackSignUpConversion: (...args: any[]) => trackSignUpMock(...args),
 }))
 
 vi.mock('vue-router', () => ({
@@ -185,7 +191,9 @@ describe('OAuthCallbackView', () => {
       invitation_code: 'INVITE456',
       aff_code: 'AFF456',
     })
+    expect(trackSignUpMock).toHaveBeenCalledWith('google')
     expect(setTokenMock).toHaveBeenCalledWith('token-1')
+    expect(routerReplaceMock).toHaveBeenCalledWith('/quickstart')
   })
 
   it('completes email oauth registration with readonly email and without posting email', async () => {
@@ -221,6 +229,34 @@ describe('OAuthCallbackView', () => {
       password: 'secret-456',
     })
     expect(apiPostMock.mock.calls[0][1]).not.toHaveProperty('email')
+    expect(trackSignUpMock).toHaveBeenCalledWith('github')
     expect(setTokenMock).toHaveBeenCalledWith('token-2')
+    expect(routerReplaceMock).toHaveBeenCalledWith('/quickstart')
+  })
+
+  it('preserves explicit non-dashboard redirect after oauth registration completion', async () => {
+    routeState.path = '/auth/oauth/callback'
+    exchangePendingOAuthCompletionMock.mockResolvedValue({
+      error: 'registration_completion_required',
+      provider: 'google',
+      redirect: '/purchase',
+      resolved_email: 'buyer@example.com',
+      invitation_required: false,
+    })
+    apiPostMock.mockResolvedValue({
+      data: {
+        access_token: 'token-3',
+      },
+    })
+
+    const wrapper = mount(OAuthCallbackView)
+    await vi.dynamicImportSettled()
+    const passwordInputs = wrapper.findAll('input[type="password"]')
+    await passwordInputs[0].setValue('secret-789')
+    await passwordInputs[1].setValue('secret-789')
+    await wrapper.findAll('button').at(0)?.trigger('click')
+
+    expect(trackSignUpMock).toHaveBeenCalledWith('google')
+    expect(routerReplaceMock).toHaveBeenCalledWith('/purchase')
   })
 })
