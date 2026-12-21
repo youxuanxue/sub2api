@@ -3668,7 +3668,14 @@ func TestOpenAIWSHTTPBridgeSSEErrorSideEffectsRunOncePerPlatform(t *testing.T) {
 			require.ErrorAs(t, err, &failoverErr)
 			require.Equal(t, http.StatusTooManyRequests, failoverErr.StatusCode)
 			require.Zero(t, writes)
-			require.Equal(t, 1, repo.rateLimitedCalls)
+			if platform == PlatformOpenAI {
+				// TK: bare 429 on OpenAI cools only the requested model (gpt-5), never the whole account.
+				require.Zero(t, repo.rateLimitedCalls)
+				require.Equal(t, 1, repo.modelRateLimitedCalls)
+				require.Equal(t, "gpt-5", repo.lastModelRateLimitKey)
+			} else {
+				require.Equal(t, 1, repo.rateLimitedCalls)
+			}
 		})
 	}
 }

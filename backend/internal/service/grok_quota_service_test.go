@@ -27,9 +27,12 @@ type grokQuotaAccountRepo struct {
 	*mockAccountRepoForPlatform
 	updates               map[int64]map[string]any
 	updateCalls           int
-	rateLimitedCalls      int
-	lastRateLimitedID     int64
-	lastRateLimitResetAt  time.Time
+	rateLimitedCalls       int
+	lastRateLimitedID      int64
+	lastRateLimitResetAt   time.Time
+	modelRateLimitedCalls  int
+	lastModelRateLimitKey  string
+	lastModelRateLimitAt   time.Time
 	tempUnschedCalls      int
 	lastTempUnschedID     int64
 	lastTempUnschedUntil  time.Time
@@ -86,6 +89,14 @@ func (r *grokQuotaAccountRepo) SetRateLimited(_ context.Context, id int64, reset
 	r.rateLimitedCalls++
 	r.lastRateLimitedID = id
 	r.lastRateLimitResetAt = resetAt
+	return nil
+}
+
+func (r *grokQuotaAccountRepo) SetModelRateLimit(_ context.Context, id int64, scope string, resetAt time.Time, _ ...string) error {
+	r.modelRateLimitedCalls++
+	r.lastRateLimitedID = id
+	r.lastModelRateLimitKey = scope
+	r.lastModelRateLimitAt = resetAt
 	return nil
 }
 
@@ -1001,5 +1012,4 @@ func TestShouldAutoPauseGrokAccountByQuota(t *testing.T) {
 func (u *grokHybridUpstream) quotaSnapshot() ([]*http.Request, [][]byte) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return append([]*http.Request(nil), u.requests...), append([][]byte(nil), u.bodies...)
-}
+	return append([]*http.Request(nil), u.requests...), append([][]byte(nil), u.bodies.
