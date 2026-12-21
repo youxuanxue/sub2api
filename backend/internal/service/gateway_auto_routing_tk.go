@@ -952,6 +952,13 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 			baseReason = "layer2_" + tier
 			signals = append(signals, "layer2_classified")
 		} else {
+			if l2Err != nil {
+				slog.Warn("tk auto routing layer2 fallback to layer1",
+					"provider", cfg.Layer2.Provider,
+					"mode", mode,
+					"error", l2Err.Error(),
+				)
+			}
 			signals = append(signals, "layer2_fallback_layer1")
 			// Never degrade a timed-out/low-confidence Layer-2 call to "simple" (prevents Short-but-Hard under-routing).
 			if tier == TKAutoRouteTierSimple {

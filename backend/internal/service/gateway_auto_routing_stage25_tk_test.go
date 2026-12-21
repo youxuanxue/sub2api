@@ -317,6 +317,16 @@ func TestTKAutoRouter_Layer2Classifier_GeminiDecision2AndTimeoutFallback(t *test
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&reqDoc))
 		require.Equal(t, "gemini-decision-2", reqDoc["model"])
 		require.NotEmpty(t, reqDoc["input"])
+		questionsMap, ok := reqDoc["questions"].(map[string]any)
+		require.True(t, ok)
+		for _, qKey := range []string{"tier", "effort"} {
+			qObj, qOK := questionsMap[qKey].(map[string]any)
+			require.True(t, qOK)
+			_, hasOptions := qObj["options"]
+			require.False(t, hasOptions, "Google /v1beta/decisions rejects unknown 'options' parameter on %s", qKey)
+			require.NotEmpty(t, qObj["instructions"])
+			require.NotEmpty(t, qObj["criteria"])
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"answers": map[string]any{
