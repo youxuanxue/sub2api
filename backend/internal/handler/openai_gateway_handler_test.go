@@ -2162,8 +2162,11 @@ func (s *openAIWSUsageHandlerAccountRepoStub) GetByID(ctx context.Context, id in
 
 type openAIWSFailoverHandlerAccountRepoStub struct {
 	service.AccountRepository
-	accounts       []service.Account
-	rateLimitedIDs []int64
+	mu                   sync.Mutex
+	accounts             []service.Account
+	rateLimitedIDs       []int64
+	modelRateLimitedIDs  []int64
+	modelRateLimitedKeys []string
 }
 
 type openAIHTTPPassthroughFailoverUpstream struct {
@@ -2283,6 +2286,8 @@ func (s *openAIWSFailoverHandlerAccountRepoStub) GetByID(ctx context.Context, id
 }
 
 func (s *openAIWSFailoverHandlerAccountRepoStub) SetRateLimited(ctx context.Context, id int64, resetAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.rateLimitedIDs = append(s.rateLimitedIDs, id)
 	for i := range s.accounts {
 		if s.accounts[i].ID == id {
@@ -2291,6 +2296,14 @@ func (s *openAIWSFailoverHandlerAccountRepoStub) SetRateLimited(ctx context.Cont
 			break
 		}
 	}
+	return nil
+}
+
+func (s *openAIWSFailoverHandlerAccountRepoStub) SetModelRateLimit(_ context.Context, id int64, scope string, _ time.Time, _ ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modelRateLimitedIDs = append(s.modelRateLimitedIDs, id)
+	s.modelRateLimitedKeys = append(s.modelRateLimitedKeys, scope)
 	return nil
 }
 
@@ -2952,7 +2965,9 @@ func runOpenAIResponsesWebSocketUsageLimitCase(t *testing.T, mode string, follow
 			require.True(t, matchingCall, "tool output must retain its matching call")
 		}
 	}
-	require.Equal(t, []int64{int64(9902)}, accountRepo.rateLimitedIDs)
+	require.Empty(t, accountRepo.rateLimitedIDs)
+	require.Equal(t, []int64{int64(9902)}, accountRepo.modelRateLimitedIDs)
+	require.Equal(t, []string{"gpt-5.1"}, accountRepo.modelRateLimitedKeys)
 }
 
 func TestOpenAIResponsesWebSocket_FirstOutputTimeoutWithoutDownstreamReusesClientForOneFailover(t *testing.T) {
@@ -3159,6 +3174,7 @@ func TestOpenAIResponsesWebSocket_FirstOutputTimeoutWithoutDownstreamReusesClien
 	require.Equal(t, int32(1), firstConnections.Load())
 	require.Equal(t, int32(1), secondConnections.Load())
 	require.NotContains(t, accountRepo.rateLimitedIDs, int64(9913), "healthy failover account must not be penalized")
+	require.NotContains(t, accountRepo.modelRateLimitedIDs, int64(9913), "healthy failover account must not be model rate-limited")
 }
 
 // Usage fixture in runOpenAIResponsesWebSocketUsageLogCase: input_tokens=2, output_tokens=1.
