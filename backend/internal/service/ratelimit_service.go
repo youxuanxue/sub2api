@@ -1130,6 +1130,7 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 	if account.IsShadow() {
 		return false
 	}
+	ctx = withTempUnschedulableModel(ctx, requestedModel)
 	if len(requestedModel) > 0 && s.HandleOpenAICodexSparkRateLimit(ctx, account, requestedModel[0], http.StatusTooManyRequests, headers, responseBody) {
 		return true
 	}
@@ -1142,7 +1143,7 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 		}); ok && checker.ShouldRetryOpenAIOAuth429(account, headers, responseBody) {
 			return false
 		}
-		if calculateOpenAI429ResetTime(headers) == nil && parseOpenAIRateLimitResetTime(responseBody) == nil {
+		if calculateOpenAI429ResetTime(headers) == nil && parseOpenAIRateLimitResetTime(responseBody) == nil && !tkShouldUseModelScoped429Fallback(ctx, account, requestedModel...) {
 			if marker, ok := s.runtimeBlocker.(interface {
 				markOpenAIOAuth429RateLimited(context.Context, *Account, http.Header, []byte)
 			}); ok {
@@ -1263,7 +1264,7 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 		}
 
 		// 其他平台：没有重置时间，使用可配置的秒级默认回避，避免误伤长时间不可调度。
-		s.apply429FallbackRateLimit(ctx, account, "no_reset_time")
+		s.apply429FallbackRateLimit(ctx, account, "no_reset_time", requestedModel...)
 		return false
 	}
 
@@ -1271,7 +1272,7 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 	ts, err := strconv.ParseInt(resetTimestamp, 10, 64)
 	if err != nil {
 		slog.Warn("rate_limit_reset_parse_failed", "reset_timestamp", resetTimestamp, "error", err)
-		s.apply429FallbackRateLimit(ctx, account, "reset_parse_failed")
+		s.apply429FallbackRateLimit(ctx, account, "reset_parse_failed", requestedModel...)
 		return false
 	}
 
@@ -1296,14 +1297,18 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 	return true
 }
 
-func (s *RateLimitService) apply429FallbackRateLimit(ctx context.Context, account *Account, reason string) {
+func (s *RateLimitService) apply429FallbackRateLimit(ctx context.Context, account *Account, reason string, requestedModel ...string) {
 	cooldown, enabled := s.get429FallbackCooldown(ctx, account)
 	if !enabled {
 		slog.Info("rate_limit_429_fallback_ignored", "account_id", account.ID, "platform", account.Platform, "reason", reason)
 		return
 	}
 
-	resetAt := time.Now().Add(cooldown)
+	now := time.Now()
+	resetAt := now.Add(cooldown)
+	if s.tkTryApply429FallbackModelScopedCooldown(ctx, account, reason, resetAt, now, requestedModel...) {
+		return
+	}
 	slog.Warn("rate_limit_429_fallback_used", "account_id", account.ID, "platform", account.Platform, "reason", reason, "using_default", cooldown.String())
 	s.notifyAccountSchedulingBlocked(account, resetAt, "429_fallback")
 	if err := s.accountRepo.SetRateLimited(ctx, account.ID, resetAt); err != nil {

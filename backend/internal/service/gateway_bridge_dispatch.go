@@ -114,6 +114,7 @@ func (s *GatewayService) ForwardAsChatCompletionsDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = withTempUnschedulableModel(ctx, []string{bridgeModel})
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("gateway.newapi_bridge_dispatch",
@@ -175,6 +176,7 @@ func (s *GatewayService) ForwardAsResponsesDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = tkWithBridgePenaltyBodyModel(ctx, body)
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("gateway.newapi_bridge_dispatch",

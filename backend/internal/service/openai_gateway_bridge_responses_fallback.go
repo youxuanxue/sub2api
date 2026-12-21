@@ -413,6 +413,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaNewAPIBridgeChatCompletions(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = tkWithBridgePenaltyBodyModel(ctx, chatBody)
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	if captureWriter.statusCode >= 400 {

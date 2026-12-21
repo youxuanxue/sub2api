@@ -9,6 +9,7 @@ import (
 
 	newapitypes "github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // TK: newapi fifth-platform bridge → account penalty wiring.
@@ -68,14 +69,29 @@ func tkHandleBridgeUpstreamPenalty(ctx context.Context, rls *RateLimitService, a
 	}
 	stateCtx, cancel := openAIAccountStateContext(ctx)
 	defer cancel()
-	shouldDisable := rls.HandleUpstreamError(stateCtx, account, apiErr.StatusCode, nil, tkBridgeUpstreamErrorBody(apiErr))
+	model := tk429FallbackModelKey(ctx)
+	var shouldDisable bool
+	if model != "" {
+		shouldDisable = rls.HandleUpstreamError(stateCtx, account, apiErr.StatusCode, nil, tkBridgeUpstreamErrorBody(apiErr), model)
+	} else {
+		shouldDisable = rls.HandleUpstreamError(stateCtx, account, apiErr.StatusCode, nil, tkBridgeUpstreamErrorBody(apiErr))
+	}
 	slog.Warn("newapi_bridge_upstream_penalty",
 		"account_id", account.ID,
 		"platform", account.Platform,
 		"channel_type", account.ChannelType,
+		"model", model,
 		"status_code", apiErr.StatusCode,
 		"should_disable", shouldDisable,
 	)
+}
+
+func tkWithBridgePenaltyBodyModel(ctx context.Context, body []byte) context.Context {
+	model := strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	if model == "" {
+		return ctx
+	}
+	return withTempUnschedulableModel(ctx, []string{model})
 }
 
 // tkBridgePenaltyStatusEligible is the explicit allowlist of upstream statuses

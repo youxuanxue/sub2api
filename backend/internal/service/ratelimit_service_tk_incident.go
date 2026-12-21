@@ -10,7 +10,7 @@ import (
 // cooldown reasons only persist model_rate_limits and incident telemetry.
 func isWholeAccountRuntimeBlockReason(reason string) bool {
 	switch strings.TrimSpace(reason) {
-	case tkNewAPIModelWindowReason, "402_cloudwise_model_balance", "429_codex_metered", "429_model_class":
+	case tkNewAPIModelWindowReason, tk429FallbackModelCooldownReason, "402_cloudwise_model_balance", "429_codex_metered", "429_model_class":
 		return false
 	default:
 		return true
