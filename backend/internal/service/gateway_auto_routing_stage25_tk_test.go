@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -604,4 +606,293 @@ func TestTKAutoRouter_CompositeGroupChannelRestrictionAndSubscriptionSpan(t *tes
 	admitEmpty := rEmpty.AutoRouteModelAdmitter(ctx, uKey, ShapeOpenAIChat, "")
 	require.NotNil(t, admitEmpty)
 	require.False(t, admitEmpty("claude-sonnet-5-5"))
+}
+
+func TestTKAutoRouter_CodingHarness_NoStaticChromeInflationAndLayer2Penetration(t *testing.T) {
+	ctx := context.Background()
+
+	// Realistic coding-agent harness boilerplate (Pi / Claude Code / Codex / OpenCode):
+	// >2KB static system prompt containing markdown code fences and architectural terms,
+	// 5 static tool declarations, and a global client reasoning_effort="high" setting.
+	harnessSysPrompt := "You are an expert coding assistant. Follow architecture best practices, " +
+		"perform careful refactor and security audit when editing files.\n```bash\nls -la\n```\n" +
+		strings.Repeat("Tool usage guidelines for read, bash, edit, web_search, subagent. ", 45)
+	harnessTools := []map[string]any{
+		{"type": "function", "function": map[string]any{"name": "read"}},
+		{"type": "function", "function": map[string]any{"name": "bash"}},
+		{"type": "function", "function": map[string]any{"name": "edit"}},
+		{"type": "function", "function": map[string]any{"name": "web_search"}},
+		{"type": "function", "function": map[string]any{"name": "subagent"}},
+	}
+	buildHarnessBody := func(model, userPrompt string) []byte {
+		b, err := json.Marshal(map[string]any{
+			"model":            model,
+			"reasoning_effort": "high",
+			"tools":            harnessTools,
+			"messages": []map[string]any{
+				{"role": "system", "content": harnessSysPrompt},
+				{"role": "user", "content": userPrompt},
+			},
+		})
+		require.NoError(t, err)
+		return b
+	}
+
+	// 1. Feature extraction must isolate user conversation from static system prompt boilerplate.
+	pongBody := buildHarnessBody(TKAutoRouteModelGeneral, "Reply with just PONG")
+	f := ExtractTKAutoRouteFeatures(pongBody, "pi-coding-agent/0.83", false)
+	require.True(t, f.isStaticHarnessShell())
+	require.Equal(t, 2, f.MsgCount)
+	require.Equal(t, 1, f.UserMsgCount)
+	require.Less(t, f.UserPromptChars, 100)
+	require.Greater(t, f.SystemPromptChars, 2000)
+	require.False(t, f.HasCodeMarkers, "system prompt code fences must not pollute HasCodeMarkers")
+	require.False(t, f.HasComplexReasoning, "system prompt architecture/refactor words must not pollute HasComplexReasoning")
+	require.NotContains(t, f.BoundedPromptSlice, "expert coding assistant", "Layer-2 prompt slice must exclude system prompt")
+	require.Contains(t, f.BoundedPromptSlice, "Reply with just PONG")
+
+	router := NewTKAutoRouter(nil, nil, nil)
+	router.SetStaticConfig(TKAutoRoutingConfig{Enabled: true})
+
+	// 2. Short plain greeting/ping inside Pi harness -> offloads cleanly to simple in auto & auto-eco, medium in auto-code (never complex!).
+	autoPong, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           pongBody,
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierSimple, autoPong.Tier)
+	require.Equal(t, "deepseek-v4.1-flash", autoPong.ResolvedModel)
+
+	ecoPong, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelEco,
+		Body:           buildHarnessBody(TKAutoRouteModelEco, "Reply with just PONG"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierSimple, ecoPong.Tier)
+	require.Equal(t, "glm-5.3-flash", ecoPong.ResolvedModel)
+
+	codePong, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelCode,
+		Body:           buildHarnessBody(TKAutoRouteModelCode, "Reply with just PONG"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierMedium, codePong.Tier)
+	require.Equal(t, "claude-sonnet-5-5", codePong.ResolvedModel)
+
+	// 3. Explicit simple translate/commit task inside Pi harness -> offloads to simple even on auto-code!
+	codeTranslate, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelCode,
+		Body:           buildHarnessBody(TKAutoRouteModelCode, "帮我把这句话翻译成英文：今天下午三点开会"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierSimple, codeTranslate.Tier)
+	require.Equal(t, "auto_code_lightweight_offload", codeTranslate.Reason)
+	require.Equal(t, "deepseek-v4.1-flash", codeTranslate.ResolvedModel)
+
+	// 4. Genuine complex architecture prompt inside Pi harness -> still promotes cleanly to complex (claude-opus-5-5)!
+	archBody := buildHarnessBody(TKAutoRouteModelCode, "设计一个跨区域多活分布式 Raft 架构并做死锁根因分析")
+	codeArch, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelCode,
+		Body:           archBody,
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierComplex, codeArch.Tier)
+	require.Equal(t, "claude-opus-5-5", codeArch.ResolvedModel)
+
+	// 5. Layer-2 Gemini Decision 2 penetration: fresh harness turn consults Layer-2 with clean user prompt,
+	//    while active tool_result turns skip Layer-2 (0ms extra latency mid-loop).
+	var l2Calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		l2Calls.Add(1)
+		var reqDoc map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&reqDoc))
+		inStr, _ := reqDoc["input"].(string)
+		require.Contains(t, inStr, "x^3 + y^3 + z^3 = 42")
+		require.NotContains(t, inStr, "expert coding assistant")
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"answers": map[string]any{
+				"tier": map[string]any{
+					"type":          "choice",
+					"choice":        "complex",
+					"confidence":    0.94,
+					"probabilities": map[string]float64{"simple": 0.01, "medium": 0.05, "complex": 0.94},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	router.SetStaticConfig(TKAutoRoutingConfig{
+		Enabled: true,
+		Layer2: &TKAutoLayer2Config{
+			Enabled:   true,
+			Provider:  TKAutoLayer2ProviderGeminiDecision2,
+			Endpoint:  srv.URL,
+			APIKey:    "test-key",
+			TimeoutMs: 420,
+		},
+	})
+
+	hardHarness, err := router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           buildHarnessBody(TKAutoRouteModelGeneral, "Find all integer solutions to x^3 + y^3 + z^3 = 42."),
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(1), l2Calls.Load(), "fresh coding-harness turn must consult Layer-2")
+	require.Equal(t, TKAutoRouteTierComplex, hardHarness.Tier)
+	require.Equal(t, "claude-opus-5-5", hardHarness.ResolvedModel)
+	require.Equal(t, TKAutoClassifierGeminiDecision2, hardHarness.ClassifierSource)
+
+	activeToolChainBody, err := json.Marshal(map[string]any{
+		"model":            TKAutoRouteModelGeneral,
+		"reasoning_effort": "high",
+		"tools":            harnessTools,
+		"messages": []map[string]any{
+			{"role": "system", "content": harnessSysPrompt},
+			{"role": "user", "content": "Check main.go"},
+			{"role": "assistant", "content": "reading"},
+			{"role": "tool", "content": "package main"},
+		},
+	})
+	require.NoError(t, err)
+	_, err = router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           activeToolChainBody,
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(1), l2Calls.Load(), "active tool-result turn must skip Layer-2 to avoid mid-chain latency")
+
+	// 6. Multi-turn (>2 non-system msgs) harness session skips Layer-2 to avoid truncation/latency.
+	multiTurnHarnessBody, err := json.Marshal(map[string]any{
+		"model":            TKAutoRouteModelGeneral,
+		"reasoning_effort": "high",
+		"tools":            harnessTools,
+		"messages": []map[string]any{
+			{"role": "system", "content": harnessSysPrompt},
+			{"role": "user", "content": "Step 1"},
+			{"role": "assistant", "content": "Done 1"},
+			{"role": "user", "content": "Step 2"},
+		},
+	})
+	require.NoError(t, err)
+	_, err = router.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           multiTurnHarnessBody,
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(1), l2Calls.Load(), "multi-turn harness conversation must skip Layer-2")
+
+	// 7. No 400-byte scoring cliff: >400B CJK translation & plain prompts inside coding harness do not jump to complex.
+	routerL1 := NewTKAutoRouter(nil, nil, nil)
+	routerL1.SetStaticConfig(TKAutoRoutingConfig{Enabled: true})
+	longTranslatePrompt := "帮我把下面这段产品更新说明翻译成地道英文：" + strings.Repeat("本次更新优化了自动路由与缓存命中率。", 18)
+	require.Greater(t, len(longTranslatePrompt), 450)
+	longTransDec, err := routerL1.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		IsClaudeCode:   true,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           buildHarnessBody(TKAutoRouteModelGeneral, longTranslatePrompt),
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierSimple, longTransDec.Tier, ">400B simple translate in harness must not cliff-jump to complex")
+
+	longPlainPrompt := "Please describe the general pros and cons of using SQLite versus PostgreSQL for local desktop apps. " +
+		strings.Repeat("Keep the explanation concise and practical for an engineering manager. ", 6)
+	require.Greater(t, len(longPlainPrompt), 450)
+	longPlainDec, err := routerL1.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		IsClaudeCode:   true,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           buildHarnessBody(TKAutoRouteModelGeneral, longPlainPrompt),
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierMedium, longPlainDec.Tier, ">400B plain harness question stays medium, never complex")
+
+	// 8. Anthropic Messages parity (top-level system + thinking.type=enabled) + image-only no system leakage + trailing system reminder preserves tool error.
+	anthBody, err := json.Marshal(map[string]any{
+		"model":    TKAutoRouteModelGeneral,
+		"system":   harnessSysPrompt,
+		"thinking": map[string]any{"type": "enabled", "budget_tokens": 8000},
+		"tools":    harnessTools,
+		"messages": []map[string]any{{"role": "user", "content": "Translate good morning to French"}},
+	})
+	require.NoError(t, err)
+	anthDec, err := routerL1.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		IsClaudeCode:   true,
+		RequestedModel: TKAutoRouteModelGeneral,
+		Body:           anthBody,
+	})
+	require.NoError(t, err)
+	require.Equal(t, TKAutoRouteTierSimple, anthDec.Tier)
+
+	imgOnlyBody, err := json.Marshal(map[string]any{
+		"model": TKAutoRouteModelGeneral,
+		"messages": []map[string]any{
+			{"role": "system", "content": harnessSysPrompt},
+			{"role": "user", "content": []map[string]any{{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64,AAAA"}}}},
+		},
+	})
+	require.NoError(t, err)
+	imgFeat := ExtractTKAutoRouteFeatures(imgOnlyBody, "", false)
+	require.Empty(t, imgFeat.BoundedPromptSlice, "image-only user turn must not leak system prompt into BoundedPromptSlice")
+	require.False(t, imgFeat.HasComplexReasoning, "image-only user turn must not inherit system prompt complex keywords")
+
+	trailingSysErrBody, err := json.Marshal(map[string]any{
+		"model": TKAutoRouteModelCode,
+		"messages": []map[string]any{
+			{"role": "user", "content": "Run tests"},
+			{"role": "assistant", "content": "running"},
+			{"role": "tool", "content": "--- FAIL: TestAuth\nexit status 1"},
+			{"role": "system", "content": "Be concise."},
+		},
+	})
+	require.NoError(t, err)
+	errFeat := ExtractTKAutoRouteFeatures(trailingSysErrBody, "", false)
+	require.True(t, errFeat.LastTurnHasToolError, "trailing system reminder must not clear LastTurnHasToolError")
+
+	// 9. OpenAI Chat single-turn [system, user] parity with Anthropic Messages on auto-code sticky guard.
+	stickyCache := newMemoryAutoStickyCache()
+	routerSticky := NewTKAutoRouter(nil, stickyCache, nil)
+	routerSticky.SetStaticConfig(TKAutoRoutingConfig{Enabled: true})
+	dOffload, err := routerSticky.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		SessionKey:     "pi-sess-parity",
+		RequestedModel: TKAutoRouteModelCode,
+		Body:           buildHarnessBody(TKAutoRouteModelCode, "帮我把这句话翻译成英文：早上好"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, "deepseek-v4.1-flash", dOffload.ResolvedModel)
+
+	dFreshComplex, err := routerSticky.Resolve(ctx, TKAutoRouteInput{
+		UserID:         1,
+		APIKeyID:       845,
+		SessionKey:     "pi-sess-parity",
+		RequestedModel: TKAutoRouteModelCode,
+		Body:           buildHarnessBody(TKAutoRouteModelCode, "设计一个跨区域多活分布式 Raft 架构并做死锁根因分析"),
+	})
+	require.NoError(t, err)
+	require.False(t, dFreshComplex.StickyHit, "single-turn OpenAI Chat [system, user] must not sticky-lock onto prior simple offload")
+	require.Equal(t, "claude-opus-5-5", dFreshComplex.ResolvedModel)
 }

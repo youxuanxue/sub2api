@@ -561,10 +561,15 @@ type TKAutoRouteInput struct {
 }
 
 // TKAutoRouteFeatures captures deterministic request signals extracted in <0.5ms.
+// UserPromptChars and UserMsgCount count all non-system/non-developer messages
+// (user, assistant, tool) so conversation length and turn depth match across
+// OpenAI Chat (role:"system" inside messages) and Anthropic Messages (top-level system).
 type TKAutoRouteFeatures struct {
 	PromptChars               int
+	UserPromptChars           int
 	SystemPromptChars         int
 	MsgCount                  int
+	UserMsgCount              int
 	ToolCount                 int
 	HasToolResult             bool
 	ToolErrorCount            int
@@ -580,6 +585,32 @@ type TKAutoRouteFeatures struct {
 	HasSimpleTaskHint         bool
 	PromptDigest              string
 	BoundedPromptSlice        string
+}
+
+func (f TKAutoRouteFeatures) effectivePromptChars() int {
+	if f.UserMsgCount > 0 && f.UserPromptChars > 0 {
+		return f.UserPromptChars
+	}
+	return f.PromptChars
+}
+
+func (f TKAutoRouteFeatures) effectiveMsgCount() int {
+	if f.UserMsgCount > 0 {
+		return f.UserMsgCount
+	}
+	return f.MsgCount
+}
+
+// isStaticHarnessShell reports whether the request carries static coding-agent
+// harness boilerplate (multi-KB system prompt + tool schema declarations) without
+// an active tool-result chain or Anthropic thinking-signature history.
+// Requires >=3 tool declarations (or >=1 with a known coding-agent UA) so ordinary
+// 1-2 tool enterprise function-calling APIs are not conflated with agent harnesses.
+func (f TKAutoRouteFeatures) isStaticHarnessShell() bool {
+	if f.HasToolResult || f.HasThinkingBlocks || f.SystemPromptChars < 2000 {
+		return false
+	}
+	return f.ToolCount >= 3 || (f.IsCodingAgentUA && f.ToolCount >= 1)
 }
 
 // TKAutoRouteDecision records the routing outcome, transparent headers, and
@@ -734,7 +765,7 @@ func detectTKAutoEscalationReason(
 		return "tool_error_loop"
 	case f.LastTurnHasToolError && stickyModel != "" && !isTKAutoAlreadyTopComplexCandidate(cfg, mode, stickyModel, admit):
 		return "tool_error_after_downgrade"
-	case f.MsgCount >= 3 && f.HasUserCorrectionSignal:
+	case f.effectiveMsgCount() >= 3 && f.HasUserCorrectionSignal:
 		return "user_correction_retry"
 	case rapidRetry && stickyModel != "" && !isTKAutoAlreadyTopComplexCandidate(cfg, mode, stickyModel, admit):
 		return "rapid_regenerate_retry"
@@ -838,13 +869,14 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 	}
 
 	// --- Layer 0c: Cache-Aware Sticky Guard (<0.2ms) ---
+	effectiveMsgs := features.effectiveMsgCount()
 	hasWarmCacheSignals := features.HasThinkingBlocks ||
 		features.HasToolResult ||
-		(features.MsgCount >= cfg.StickyMinMessages && features.PromptChars >= cfg.StickyMinPromptChars) ||
-		(mode == TKAutoRouteModeAutoCode && features.MsgCount >= cfg.StickyMinMessages)
+		(effectiveMsgs >= cfg.StickyMinMessages && features.PromptChars >= cfg.StickyMinPromptChars) ||
+		(mode == TKAutoRouteModeAutoCode && effectiveMsgs >= cfg.StickyMinMessages)
 
 	if !stickyWasEscalated && stickyModel != "" {
-		if hasWarmCacheSignals || (mode == TKAutoRouteModeAutoCode && features.MsgCount >= 2) {
+		if hasWarmCacheSignals || (mode == TKAutoRouteModeAutoCode && effectiveMsgs >= 2) {
 			if tkAutoModelDisabled(cfg, stickyModel) {
 				stickyBypassedDisabled = true
 			} else if !tkAutoAdmitsCandidate(input.ModelAdmitted, stickyModel) {
@@ -1051,7 +1083,7 @@ func tkAutoStickySignals(f TKAutoRouteFeatures) []string {
 	if f.HasToolResult {
 		signals = append(signals, "active_tool_chain")
 	}
-	if f.MsgCount >= 3 {
+	if f.effectiveMsgCount() >= 3 {
 		signals = append(signals, "multi_turn")
 	}
 	if f.PromptChars >= defaultTKAutoStickyMinPromptChars {
@@ -1104,6 +1136,8 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 	if msgsResult.Exists() {
 		if msgsResult.Type == gjson.String {
 			f.MsgCount = 1
+			f.UserMsgCount = 1
+			f.UserPromptChars = len(msgRaw)
 			appendBoundedHeadGJSONText(&headBuf, msgsResult, tkAutoScanMaxMsgHeadBytes)
 		} else if msgsResult.IsArray() {
 			var last1, last2 gjson.Result
@@ -1111,11 +1145,15 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 				f.MsgCount++
 				role := strings.ToLower(strings.TrimSpace(item.Get("role").String()))
 				itemType := strings.ToLower(strings.TrimSpace(item.Get("type").String()))
-				if role == "system" || role == "developer" {
+				isSystemRole := role == "system" || role == "developer"
+				if isSystemRole {
 					f.SystemPromptChars += len(item.Raw)
 					if sysBuf.Len() < tkAutoScanMaxSystemBytes {
 						appendBoundedHeadGJSONText(&sysBuf, item, tkAutoScanMaxSystemBytes)
 					}
+				} else {
+					f.UserMsgCount++
+					f.UserPromptChars += len(item.Raw)
 				}
 				itemHasToolErr := false
 				if role == "tool" || itemType == "function_call_output" || itemType == "tool_result" {
@@ -1132,13 +1170,15 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 				if inspectMessageItemSignals(item, &f) {
 					itemHasToolErr = true
 				}
-				f.LastTurnHasToolError = itemHasToolErr
 
-				if headBuf.Len() < tkAutoScanMaxMsgHeadBytes && role != "system" && role != "developer" {
-					appendBoundedHeadGJSONText(&headBuf, item, tkAutoScanMaxMsgHeadBytes)
+				if !isSystemRole {
+					f.LastTurnHasToolError = itemHasToolErr
+					if headBuf.Len() < tkAutoScanMaxMsgHeadBytes {
+						appendBoundedHeadGJSONText(&headBuf, item, tkAutoScanMaxMsgHeadBytes)
+					}
+					last2 = last1
+					last1 = item
 				}
-				last2 = last1
-				last1 = item
 				return true
 			})
 			if last1.Exists() {
@@ -1201,22 +1241,28 @@ func ExtractTKAutoRouteFeatures(body []byte, userAgent string, isClaudeCode bool
 	}
 
 	// 6. Bounded text scan for code markers, complex reasoning keywords, and simple offload hints.
-	scanText := joinBoundedScanBuffers(&sysBuf, &headBuf, &tailBuf)
-	if scanText == "" && (len(sysRaw) > 0 || len(msgRaw) > 0) {
-		scanText = extractBoundedTrafficProfileText(sysRaw, msgRaw, nil)
+	// Focus all intent regexes and Layer-2 prompt slice on non-system conversation text
+	// (head+tail <= 4KB) so static coding-agent system prompts (which often include code fences
+	// or words like "refactor"/"architecture") never falsely inflate simple user turns or leak
+	// into the external Layer-2 classifier payload.
+	userText := joinBoundedScanBuffers(nil, &headBuf, &tailBuf)
+	scanText := userText
+	if scanText == "" && f.UserMsgCount == 0 {
+		scanText = joinBoundedScanBuffers(&sysBuf, &headBuf, &tailBuf)
+		if scanText == "" && (len(sysRaw) > 0 || len(msgRaw) > 0) {
+			scanText = extractBoundedTrafficProfileText(sysRaw, msgRaw, nil)
+		}
 	}
 	if scanText != "" {
 		f.HasCodeMarkers = tkAutoCodeMarkerRe.MatchString(scanText)
 		f.HasComplexReasoning = tkAutoComplexKeywordRe.MatchString(scanText)
-		// Simple task hints and Layer-2 prompt slice focus on user text (head+tail <= 4KB)
-		// so boilerplate system prompts neither falsely trigger simple offload nor drown end-of-prompt instructions.
-		userText := joinBoundedScanBuffers(nil, &headBuf, &tailBuf)
-		if userText == "" {
-			userText = scanText
+		f.BoundedPromptSlice = scanText
+		f.HasSimpleTaskHint = tkAutoSimpleKeywordRe.MatchString(scanText)
+		digestTail := tailBuf.String()
+		if digestTail == "" {
+			digestTail = headBuf.String()
 		}
-		f.BoundedPromptSlice = userText
-		f.HasSimpleTaskHint = tkAutoSimpleKeywordRe.MatchString(userText)
-		sum := sha256.Sum256([]byte(strconv.Itoa(f.MsgCount) + "|" + tailBuf.String()))
+		sum := sha256.Sum256([]byte(strconv.Itoa(f.effectiveMsgCount()) + "|" + digestTail))
 		f.PromptDigest = hex.EncodeToString(sum[:12])
 	}
 
@@ -1325,29 +1371,42 @@ func tkAutoIsCodingAgentUA(ua string) bool {
 func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 	score := 0
 	signals := make([]string, 0, 8)
+	promptChars := f.effectivePromptChars()
+	msgCount := f.effectiveMsgCount()
+	staticHarness := f.isStaticHarnessShell()
+	plainFreshHarnessTurn := staticHarness &&
+		msgCount <= 2 &&
+		promptChars <= 2000 &&
+		!f.HasCodeMarkers &&
+		!f.HasComplexReasoning &&
+		!f.HasMultimodal &&
+		!f.HasStructuredOutput
 
 	switch {
-	case f.PromptChars >= 24000:
+	case promptChars >= 24000:
 		score += 4
 		signals = append(signals, "long_context_24k")
-	case f.PromptChars >= 6000:
+	case promptChars >= 6000:
 		score += 2
 		signals = append(signals, "medium_context_6k")
-	case f.PromptChars <= 400 && f.MsgCount <= 2:
+	case promptChars <= 400 && msgCount <= 2:
 		score--
 		signals = append(signals, "short_prompt")
 	}
 
 	switch {
-	case f.MsgCount >= 8:
+	case msgCount >= 8:
 		score += 2
 		signals = append(signals, "deep_multi_turn")
-	case f.MsgCount >= 4:
+	case msgCount >= 4:
 		score++
 		signals = append(signals, "multi_turn")
 	}
 
 	switch {
+	case plainFreshHarnessTurn:
+		score++
+		signals = append(signals, "static_harness_tools")
 	case f.ToolCount >= 6:
 		score += 3
 		signals = append(signals, "many_tools")
@@ -1360,7 +1419,17 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 		signals = append(signals, "active_tool_chain")
 	}
 
-	if f.HasExplicitReasoningParam || f.HasThinkingBlocks {
+	switch {
+	case f.HasThinkingBlocks:
+		score += 4
+		signals = append(signals, "explicit_reasoning")
+	case f.HasExplicitReasoningParam && plainFreshHarnessTurn:
+		// Coding harnesses (Pi/Cursor/Codex) commonly persist a global UI thinking slider
+		// (e.g. reasoning_effort=high) across every turn; avoid forcing plain fresh queries
+		// straight to complex tier on that chrome alone.
+		score++
+		signals = append(signals, "harness_default_reasoning")
+	case f.HasExplicitReasoningParam:
 		score += 4
 		signals = append(signals, "explicit_reasoning")
 	}
@@ -1373,7 +1442,7 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 		signals = append(signals, "complex_keywords")
 		// Single-turn <6KB architectural/security/proof prompts without tools or code
 		// fences otherwise cap below score>=6; promote them cleanly in Layer 1.
-		if f.MsgCount <= 2 && f.ToolCount == 0 {
+		if msgCount <= 2 && f.ToolCount == 0 {
 			score += 3
 			signals = append(signals, "single_turn_complex_promote")
 		}
@@ -1383,6 +1452,8 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 		signals = append(signals, "structured_output")
 	}
 	switch {
+	case staticHarness:
+		signals = append(signals, "harness_system_prompt_discounted")
 	case f.SystemPromptChars >= 2000:
 		score += 2
 		signals = append(signals, "complex_system_prompt")
@@ -1390,7 +1461,7 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 		score++
 		signals = append(signals, "moderate_system_prompt")
 	}
-	if f.IsCodingAgentUA {
+	if f.IsCodingAgentUA && !plainFreshHarnessTurn {
 		score += 2
 		signals = append(signals, "coding_agent_ua")
 	}
@@ -1399,7 +1470,13 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 		signals = append(signals, "multimodal")
 	}
 
-	if f.HasSimpleTaskHint && f.ToolCount == 0 && !f.HasToolResult && !f.HasExplicitReasoningParam && !f.HasComplexReasoning && f.PromptChars < 3000 {
+	if f.HasSimpleTaskHint &&
+		!f.HasToolResult &&
+		!f.HasThinkingBlocks &&
+		!f.HasCodeMarkers &&
+		!f.HasComplexReasoning &&
+		promptChars < 3000 &&
+		(staticHarness || (f.ToolCount == 0 && !f.HasExplicitReasoningParam)) {
 		score -= 2
 		signals = append(signals, "simple_task_hint")
 	}
@@ -1408,6 +1485,8 @@ func scoreTKAutoRouteFeatures(f TKAutoRouteFeatures) (int, []string) {
 }
 
 func classifyTKAutoRouteTier(mode string, f TKAutoRouteFeatures, score int) (tier, reason string) {
+	promptChars := f.effectivePromptChars()
+	msgCount := f.effectiveMsgCount()
 	switch mode {
 	case TKAutoRouteModeAutoQuality:
 		if score >= 2 {
@@ -1423,15 +1502,16 @@ func classifyTKAutoRouteTier(mode string, f TKAutoRouteFeatures, score int) (tie
 		}
 		return TKAutoRouteTierSimple, "auto_eco_fast"
 	case TKAutoRouteModeAutoCode:
-		// Offload lightweight non-tool lint/commit/explain queries to fast tier.
-		lightweightNonTool := f.ToolCount == 0 &&
-			!f.HasToolResult &&
-			!f.HasExplicitReasoningParam &&
+		// Offload lightweight lint/commit/translate/explain queries to fast tier,
+		// including fresh turns inside static coding-agent harnesses without active tool chains.
+		lightweightEligible := !f.HasToolResult &&
 			!f.HasThinkingBlocks &&
+			!f.HasCodeMarkers &&
 			!f.HasComplexReasoning &&
-			f.PromptChars < 2500 &&
-			f.MsgCount <= 2
-		if lightweightNonTool && f.HasSimpleTaskHint {
+			promptChars < 2500 &&
+			msgCount <= 2 &&
+			(f.isStaticHarnessShell() || (f.ToolCount == 0 && !f.HasExplicitReasoningParam))
+		if lightweightEligible && f.HasSimpleTaskHint {
 			return TKAutoRouteTierSimple, "auto_code_lightweight_offload"
 		}
 		if score >= 8 {

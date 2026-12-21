@@ -99,11 +99,26 @@ func (c *TKAutoLayer2Config) shouldConsult(mode string, f TKAutoRouteFeatures) b
 	if mode == TKAutoRouteModeAutoQuality {
 		return false
 	}
-	if f.HasToolResult || f.ToolCount >= 2 || f.HasThinkingBlocks || f.HasExplicitReasoningParam {
+	// Never add Layer-2 latency mid-tool-chain or when Anthropic thinking signatures
+	// already bind the conversation to Claude.
+	if f.HasToolResult || f.HasThinkingBlocks {
+		return false
+	}
+	// Bare API callers who explicitly request high reasoning without a coding-agent
+	// harness shell stay on fast Layer-1. Fresh coding-harness turns (Pi/Claude Code/Codex)
+	// attach static tool definitions and persistent reasoning sliders, so let Layer-2 inspect
+	// the clean user prompt slice on fresh turns (<=2 non-system msgs, <=4KB user text) while
+	// skipping multi-turn deep sessions to avoid latency and truncation drift.
+	promptChars := f.effectivePromptChars()
+	freshHarnessTurn := f.isStaticHarnessShell() && f.effectiveMsgCount() <= 2 && promptChars <= 4000
+	if f.HasExplicitReasoningParam && !freshHarnessTurn {
+		return false
+	}
+	if f.ToolCount >= 2 && !freshHarnessTurn {
 		return false
 	}
 	// Deterministic short offload fast-path (Cat D): <800 chars, explicit simple hint, no code or complex markers.
-	if f.PromptChars > 0 && f.PromptChars < 800 && f.ToolCount == 0 && f.HasSimpleTaskHint && !f.HasCodeMarkers && !f.HasComplexReasoning {
+	if promptChars > 0 && promptChars < 800 && f.ToolCount == 0 && f.HasSimpleTaskHint && !f.HasCodeMarkers && !f.HasComplexReasoning {
 		return false
 	}
 	return true
