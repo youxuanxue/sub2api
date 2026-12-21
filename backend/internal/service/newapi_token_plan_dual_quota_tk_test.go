@@ -389,9 +389,9 @@ func TestVolcControlPlaneQuota_FailsOpenWithoutLeakingSecretsAndFallsBackToTrack
 	}
 	repo := newDualQuotaTestAccountRepo(acc)
 	logRepo := &dualQuotaTestUsageLogRepo{
-		fiveHourByID: map[int64]int64{502: 1_500_000},  // 1.5M / 5M baseline = 30%
-		sevenDayByID: map[int64]int64{502: 7_000_000},  // 7M / 35M baseline = 20%
-		monthlyByID:  map[int64]int64{502: 45_000_000}, // 45M / 100M baseline = 45%
+		fiveHourByID: map[int64]int64{502: 3_900_000},   // 3.9M / 13M baseline = 30%
+		sevenDayByID: map[int64]int64{502: 20_000_000},  // 20M / 100M baseline = 20%
+		monthlyByID:  map[int64]int64{502: 146_250_000}, // 146.25M / 325M baseline = 45%
 	}
 	svc := &AccountUsageService{
 		accountRepo:         repo,
@@ -556,8 +556,8 @@ func TestTrackB_429CalibrationEMAAndPeerMedianCascade(t *testing.T) {
 			601: 8_000_000, // observed at 429
 			602: 5_000_000, // active traffic on unseen peer
 		},
-		sevenDayByID: map[int64]int64{602: 15_000_000},
-		monthlyByID:  map[int64]int64{602: 95_000_000}, // > 90M baseline -> must cap at 99%!
+		sevenDayByID: map[int64]int64{602: 500_000_000},
+		monthlyByID:  map[int64]int64{602: 1_600_000_000}, // > 1.5B baseline -> must cap at 99%!
 	}
 
 	rls := NewRateLimitService(repo, logRepo, nil, nil, nil)
@@ -590,12 +590,12 @@ func TestTrackB_429CalibrationEMAAndPeerMedianCascade(t *testing.T) {
 
 	// 2) Unseen peer (602) uses peer median of (9,400,000 and 12,000,000) = 10,700,000 for 5h!
 	// 5,000,000 / 10,700,000 = 46.73% (instead of 100% on 5M baseline).
-	// And monthly 95M / 90M baseline caps at 99% before 429!
+	// And monthly 1.6B / 1.5B baseline caps at 99% before 429!
 	u2, err := usageSvc.GetPassiveUsage(context.Background(), 602)
 	require.NoError(t, err)
 	require.Equal(t, QuotaSourceEstimated, u2.FiveHour.Source)
 	require.InDelta(t, 46.73, u2.FiveHour.Utilization, 0.02)
-	require.InDelta(t, 50.0, u2.SevenDay.Utilization, 0.02) // 15M / 30M baseline = 50%
+	require.InDelta(t, 50.0, u2.SevenDay.Utilization, 0.02) // 500M / 1.0B baseline = 50%
 
 	dimByKey := make(map[string]UpstreamQuotaDimension)
 	for _, d := range u2.UpstreamQuota.Dimensions {
