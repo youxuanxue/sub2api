@@ -749,3 +749,68 @@ func TestEstimateTTSHold_MatchesCharacterSettlement(t *testing.T) {
 		t.Fatal("zero characters must reserve nothing")
 	}
 }
+
+func TestTkRegistryMaxInputTokens_DirectAliasAndUnknown(t *testing.T) {
+	if got := tkRegistryMaxInputTokens("definitely-not-a-real-model-xyz"); got != 0 {
+		t.Fatalf("unknown model must report no input ceiling, got %d", got)
+	}
+
+	gptCap := tkRegistryMaxInputTokens("gpt-6-astra")
+	if gptCap <= 0 {
+		t.Fatal("expected a catalog input ceiling for gpt-6-astra")
+	}
+
+	const (
+		alias = "deepseek-chat"
+		owner = "deepseek-v4-flash"
+	)
+	if ownerCap := tkRegistryMaxInputTokens(owner); ownerCap > 0 {
+		if got := tkRegistryMaxInputTokens(alias); got != ownerCap {
+			t.Fatalf("alias %s must inherit owner input ceiling: got %d, want %d", alias, got, ownerCap)
+		}
+	}
+}
+
+func TestEstimateTokenHold_ClampsInputCeilingToModelLimit(t *testing.T) {
+	s := NewBillingService(&config.Config{}, nil)
+	inputCeiling := tkRegistryMaxInputTokens("gpt-6-astra")
+	if inputCeiling <= 0 {
+		t.Fatal("expected a catalog input ceiling for gpt-6-astra")
+	}
+
+	atLimit, err := s.EstimateTokenHold("gpt-6-astra", "", "", inputCeiling, 256, 1.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oversized, err := s.EstimateTokenHold("gpt-6-astra", "", "", inputCeiling*10, 256, 1.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if oversized != atLimit {
+		t.Fatalf("promptTokens above MaxInputTokens must clamp to catalog limit: oversized=%.6f at_limit=%.6f", oversized, atLimit)
+	}
+
+	// Below MaxInputTokens, long-context threshold must still apply normally.
+	belowThreshold, err := s.EstimateTokenHold("gpt-6-astra", "", "", 100_000, 256, 1.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aboveThreshold, err := s.EstimateTokenHold("gpt-6-astra", "", "", 300_000, 256, 1.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if aboveThreshold <= belowThreshold*3 {
+		t.Fatalf("long-context multiplier below MaxInputTokens must stay intact: 100k=%.6f 300k=%.6f", belowThreshold, aboveThreshold)
+	}
+
+	// Models whose catalog max_input_tokens does not exceed their long-context
+	// threshold (e.g. claude-sonnet-4 with 200k base + above_200k rates) must
+	// not clamp away valid long-context requests and under-reserve.
+	sonnetHold, err := s.EstimateTokenHold("claude-sonnet-4", "", "", 300_000, 4000, 1.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sonnetHold < 1.86 {
+		t.Fatalf("claude-sonnet-4 300k hold must cover above_200k settlement (>= $1.86), got %.6f", sonnetHold)
+	}
+}

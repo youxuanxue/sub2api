@@ -145,6 +145,9 @@ func parseTKOverlayDocument(data []byte) (*tkPricingOverlayDocument, error) {
 			TokenPricingAbsent:      e.InputCostPerToken == nil && e.OutputCostPerToken == nil,
 			ExplicitFree:            e.ExplicitFree,
 		}
+		if e.InputCostPerTokenAbove200k != nil {
+			p.InputCostPerTokenAbove200k = *e.InputCostPerTokenAbove200k
+		}
 		if e.OutputCostPerImage != nil {
 			p.OutputCostPerImage = *e.OutputCostPerImage
 		}

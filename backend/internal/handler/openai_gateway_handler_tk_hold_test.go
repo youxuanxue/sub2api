@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -193,4 +194,88 @@ func TestTkHoldWebSocketNextTurnCannotReuseSettlingReservation(t *testing.T) {
 	require.False(t, hold.HasHold())
 	require.Empty(t, hold.HandOffForTurn())
 	require.Equal(t, []string{"reserve", "reserve", "reserve"}, repo.events, "settlement owns prior holds even while the next turn is rejected")
+}
+
+func TestTkEstimatePromptTokensForHold_PureTextFastPath(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.3-astra","input":"hello world, plain text without any inline media"}`)
+	orig := append([]byte(nil), body...)
+	got := tkEstimatePromptTokensForHold(body)
+	require.Equal(t, len(body), got)
+	require.Equal(t, orig, body, "body must never be mutated")
+	require.Equal(t, 0, tkEstimatePromptTokensForHold(nil))
+}
+
+func TestTkEstimatePromptTokensForHold_OpenAIResponses6MBImage(t *testing.T) {
+	imgPayload := bytes.Repeat([]byte("A"), 6_000_000)
+	textPayload := bytes.Repeat([]byte("x"), 20_000)
+	body := make([]byte, 0, 6_025_000)
+	body = append(body, `{"model":"gpt-6.3-astra","input":[{"role":"user","content":[{"type":"input_text","text":"`...)
+	body = append(body, textPayload...)
+	body = append(body, `"},{"type":"input_image","image_url":"data:image/png;base64,`...)
+	body = append(body, imgPayload...)
+	body = append(body, `"}]}]}`...)
+	orig := append([]byte(nil), body...)
+
+	got := tkEstimatePromptTokensForHold(body)
+	require.Equal(t, orig, body, "body must never be mutated")
+	want := len(body) - len(imgPayload) + tkHoldPerImageTokenEstimate
+	require.Equal(t, want, got)
+	require.Less(t, got, 25_000, "6 MB inline image must not be counted as 6M text tokens")
+	require.Greater(t, got, 20_000)
+
+	bs := service.NewBillingService(&config.Config{}, nil)
+	beforeUSD, err := bs.EstimateTokenHold("gpt-6.3-astra", "", "", len(body), tkHoldDefaultOutputReserveTokens, 1.0)
+	require.NoError(t, err)
+	afterUSD, err := bs.EstimateTokenHold("gpt-6.3-astra", "", "", got, tkHoldDefaultOutputReserveTokens, 1.0)
+	require.NoError(t, err)
+	t.Logf("gpt-6.3-astra 6MB image hold USD: before=$%.4f (prompt=%d) -> after=$%.4f (prompt=%d)", beforeUSD, len(body), afterUSD, got)
+	// Note: with MaxInputTokens clamp, beforeUSD may already be clamped if we call EstimateTokenHold
+	// on raw len(body). Log both so CI/review can verify exact figures.
+	require.Less(t, afterUSD, 1.0, "after fix hold must be under $1 for 6MB image + 20KB text")
+}
+
+func TestTkEstimatePromptTokensForHold_OpenAIChatMultiImage(t *testing.T) {
+	img1 := bytes.Repeat([]byte("B"), 50_000)
+	img2 := bytes.Repeat([]byte("C"), 80_000)
+	body := make([]byte, 0, 140_000)
+	body = append(body, `{"model":"gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,`...)
+	body = append(body, img1...)
+	body = append(body, `"}},{"type":"image_url","image_url":{"url":"data:image\/jpeg;base64,`...)
+	body = append(body, img2...)
+	body = append(body, `"}}]}]}`...)
+
+	got := tkEstimatePromptTokensForHold(body)
+	want := len(body) - len(img1) - len(img2) + 2*tkHoldPerImageTokenEstimate
+	require.Equal(t, want, got)
+}
+
+func TestTkEstimatePromptTokensForHold_AnthropicStructuredImageAnyKeyOrder(t *testing.T) {
+	imgPayload := bytes.Repeat([]byte("D"), 100_000)
+	// Deliberately place "data" before "media_type" and "type".
+	body := make([]byte, 0, 101_000)
+	body = append(body, `{"model":"claude-sonnet-4","messages":[{"role":"user","content":[{"type":"image","source":{"data":"`...)
+	body = append(body, imgPayload...)
+	body = append(body, `","media_type":"image/png","type":"base64"}}]}]}`...)
+
+	got := tkEstimatePromptTokensForHold(body)
+	want := len(body) - len(imgPayload) + tkHoldPerImageTokenEstimate
+	require.Equal(t, want, got)
+}
+
+func TestTkEstimatePromptTokensForHold_DoesNotDiscountPDFOrShortProse(t *testing.T) {
+	pdfPayload := bytes.Repeat([]byte("E"), 50_000)
+	pdfDataURI := make([]byte, 0, 51_000)
+	pdfDataURI = append(pdfDataURI, `{"model":"claude-sonnet-4","messages":[{"role":"user","content":[{"type":"file","file_url":"data:application/pdf;base64,`...)
+	pdfDataURI = append(pdfDataURI, pdfPayload...)
+	pdfDataURI = append(pdfDataURI, `"}]}]}`...)
+	require.Equal(t, len(pdfDataURI), tkEstimatePromptTokensForHold(pdfDataURI), "non-image PDF data URI must not be discounted")
+
+	pdfAnthropic := make([]byte, 0, 51_000)
+	pdfAnthropic = append(pdfAnthropic, `{"model":"claude-sonnet-4","messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"`...)
+	pdfAnthropic = append(pdfAnthropic, pdfPayload...)
+	pdfAnthropic = append(pdfAnthropic, `"}}]}]}`...)
+	require.Equal(t, len(pdfAnthropic), tkEstimatePromptTokensForHold(pdfAnthropic), "non-image Anthropic PDF block must not be discounted")
+
+	prose := []byte(`{"model":"gpt-6.3-astra","input":"example: data:image/png;base64,abc"}`)
+	require.Equal(t, len(prose), tkEstimatePromptTokensForHold(prose), "short prose mention must not be discounted")
 }

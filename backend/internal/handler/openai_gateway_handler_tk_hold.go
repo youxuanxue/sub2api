@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"strconv"
+	"strings"
 
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -39,6 +41,185 @@ const tkHoldLifecycleKey = "tk_balance_hold_lifecycle"
 // omitted-ceiling path uses this lower estimate so a short-lived auth/balance
 // cache snapshot does not reject hundreds of ordinary requests.
 const tkHoldDefaultOutputReserveTokens = 256
+
+// tkHoldPerImageTokenEstimate is the conservative per-image token estimate used
+// in place of an inline Base64 image's raw encoded byte length when sizing the
+// pre-flight balance hold. The forwarded request body is never modified.
+const tkHoldPerImageTokenEstimate = 4096
+
+// tkHoldMinBase64ImageBytes avoids discounting short prose mentions such as
+// "data:image/png;base64,abc" that are not real inline image payloads.
+const tkHoldMinBase64ImageBytes = 256
+
+// tkEstimatePromptTokensForHold returns a read-only upper-bound estimate of
+// prompt tokens for pre-flight balance reservation without mutating body.
+//
+// Plain JSON/text bytes stay at 1 byte = 1 token. Verified inline Base64 image
+// payloads (data:image/<subtype>;base64,... URIs and Anthropic structured
+// {"type":"base64","media_type":"image/...","data":"..."} blocks) contribute at
+// most tkHoldPerImageTokenEstimate tokens each instead of their raw byte count.
+// Non-image payloads (e.g. application/pdf) are left untouched.
+func tkEstimatePromptTokensForHold(body []byte) int {
+	if len(body) == 0 {
+		return 0
+	}
+	if !bytes.Contains(body, []byte("base64")) {
+		return len(body)
+	}
+	root := gjson.ParseBytes(body)
+	if !root.IsObject() && !root.IsArray() {
+		return len(body)
+	}
+	savings := tkBase64ImageHoldSavings(root)
+	if savings <= 0 {
+		return len(body)
+	}
+	est := len(body) - savings
+	if est < 0 {
+		return 0
+	}
+	if est > len(body) {
+		return len(body)
+	}
+	return est
+}
+
+func tkBase64ImageHoldSavings(v gjson.Result) int {
+	switch v.Type {
+	case gjson.String:
+		if n := tkBase64ImageDataURIPayloadLen(v.Raw); n > tkHoldPerImageTokenEstimate {
+			return n - tkHoldPerImageTokenEstimate
+		}
+		return 0
+	case gjson.JSON:
+		if v.IsArray() {
+			savings := 0
+			v.ForEach(func(_, item gjson.Result) bool {
+				savings += tkBase64ImageHoldSavings(item)
+				return true
+			})
+			return savings
+		}
+		if !v.IsObject() {
+			return 0
+		}
+		var (
+			isBase64Type bool
+			isImageMedia bool
+			hasDataField bool
+			dataRaw      string
+			otherSavings int
+		)
+		v.ForEach(func(key, val gjson.Result) bool {
+			switch key.Str {
+			case "type":
+				if val.Type == gjson.String && strings.EqualFold(val.Str, "base64") {
+					isBase64Type = true
+				}
+			case "media_type":
+				if val.Type == gjson.String && len(val.Str) >= 6 && strings.EqualFold(val.Str[:6], "image/") {
+					isImageMedia = true
+				}
+			case "data":
+				if val.Type == gjson.String {
+					hasDataField = true
+					dataRaw = val.Raw
+					return true
+				}
+				otherSavings += tkBase64ImageHoldSavings(val)
+			default:
+				otherSavings += tkBase64ImageHoldSavings(val)
+			}
+			return true
+		})
+		if hasDataField {
+			if isBase64Type && isImageMedia {
+				if n := tkBase64ImageRawDataLen(dataRaw); n > tkHoldPerImageTokenEstimate {
+					otherSavings += n - tkHoldPerImageTokenEstimate
+				}
+			} else if n := tkBase64ImageDataURIPayloadLen(dataRaw); n > tkHoldPerImageTokenEstimate {
+				otherSavings += n - tkHoldPerImageTokenEstimate
+			}
+		}
+		return otherSavings
+	default:
+		return 0
+	}
+}
+
+func tkBase64ImageDataURIPayloadLen(raw string) int {
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return 0
+	}
+	s := raw[1 : len(raw)-1]
+	const prefix = "data:image"
+	if len(s) <= len(prefix)+10 || !strings.EqualFold(s[:len(prefix)], prefix) {
+		return 0
+	}
+	rest := s[len(prefix):]
+	switch {
+	case strings.HasPrefix(rest, "/"):
+		rest = rest[1:]
+	case strings.HasPrefix(rest, `\/`):
+		rest = rest[2:]
+	default:
+		return 0
+	}
+	semi := strings.IndexByte(rest, ';')
+	if semi <= 0 {
+		return 0
+	}
+	subtype := rest[:semi]
+	for i := 0; i < len(subtype); i++ {
+		c := subtype[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '+' && c != '-' {
+			return 0
+		}
+	}
+	afterSemi := rest[semi:]
+	const base64Marker = ";base64,"
+	if len(afterSemi) <= len(base64Marker) || !strings.EqualFold(afterSemi[:len(base64Marker)], base64Marker) {
+		return 0
+	}
+	payload := afterSemi[len(base64Marker):]
+	if !tkIsBase64ImagePayload(payload) {
+		return 0
+	}
+	return len(payload)
+}
+
+func tkBase64ImageRawDataLen(raw string) int {
+	if n := tkBase64ImageDataURIPayloadLen(raw); n > 0 {
+		return n
+	}
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return 0
+	}
+	payload := raw[1 : len(raw)-1]
+	if !tkIsBase64ImagePayload(payload) {
+		return 0
+	}
+	return len(payload)
+}
+
+func tkIsBase64ImagePayload(payload string) bool {
+	if len(payload) < tkHoldMinBase64ImageBytes {
+		return false
+	}
+	for i := 0; i < len(payload); i++ {
+		c := payload[i]
+		switch {
+		case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'):
+		case c == '+', c == '/', c == '=', c == '_', c == '-':
+		case c == ' ', c == '\t', c == '\r', c == '\n':
+		case c == '\\' && i+1 < len(payload) && payload[i+1] == '/':
+			i++
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 // tkParseMaxOutputTokens extracts the output-token ceiling from the request,
 // falling back to a low default reserve when the client omits it. Field names
@@ -214,7 +395,7 @@ func (h *OpenAIGatewayHandler) tkApplyTokenHold(c *gin.Context, apiKey *service.
 			tkRequestedReasoningEffortForHold(c, body, reqModel),
 			apiKey.User,
 			apiKey,
-			len(body),
+			tkEstimatePromptTokensForHold(body),
 			maxOutputTokens,
 		)
 	})
