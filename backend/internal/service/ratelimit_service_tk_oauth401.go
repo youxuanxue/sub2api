@@ -136,8 +136,18 @@ func (s *RateLimitService) tkHandleKiroOAuthAuthReject(ctx context.Context, acco
 		s.tkApplyOAuth401Cooldown(ctx, account, msg)
 		return true
 	}
-	if result == nil || (!result.Refreshed && result.Account == nil) {
-		return false
+	if result == nil || !result.Refreshed {
+		oldRT := account.GetCredential("refresh_token")
+		raceRecovered := result != nil &&
+			result.Account != nil &&
+			result.Account.IsActive() &&
+			executor.CanRefresh(result.Account) &&
+			oldRT != "" &&
+			result.Account.GetCredential("refresh_token") != "" &&
+			oldRT != result.Account.GetCredential("refresh_token")
+		if !raceRecovered {
+			return false
+		}
 	}
 
 	if err := s.accountRepo.ClearError(ctx, account.ID); err != nil {

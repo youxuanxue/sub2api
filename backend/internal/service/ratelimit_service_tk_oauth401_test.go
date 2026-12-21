@@ -241,6 +241,29 @@ func TestRateLimitService_OAuth401_KiroValidTokenInvalidGrantRaceRecoveryClearsS
 	require.Equal(t, 1, repo.clearTempCalls)
 }
 
+func TestRateLimitService_OAuth401_KiroInactiveSkippedRefreshDoesNotRecoverOrEnableScheduling(t *testing.T) {
+	expiresAt := time.Now().Add(2 * time.Hour)
+	account := newKiroOAuth401Account(729, expiresAt)
+	inactive := newKiroOAuth401Account(729, expiresAt)
+	inactive.Status = StatusDisabled
+	repo := &rateLimitAccountRepoStub{accountOnGet: inactive}
+	service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+	service.SetOAuthRefreshAPI(NewOAuthRefreshAPI(repo, nil))
+	executor := &refreshAPIExecutorStub{
+		needsRefresh: false,
+		credentials:  map[string]any{"access_token": "should-not-run"},
+	}
+	service.SetKiroOAuthRefreshExecutor(executor)
+
+	handled := service.tkHandleKiroOAuthAuthReject(context.Background(), account, "Invalid bearer token", expiresAt, "401_valid_token")
+
+	require.False(t, handled)
+	require.Equal(t, 0, executor.refreshCalls)
+	require.Equal(t, 0, repo.clearErrorCalls)
+	require.Equal(t, 0, repo.setSchedulableCalls)
+	require.Equal(t, 0, repo.clearTempCalls)
+}
+
 func TestRateLimitService_OAuth401_KiroValidTokenTransientRefreshFailureCoolsDown(t *testing.T) {
 	account := newKiroOAuth401Account(722, time.Now().Add(2*time.Hour))
 	repo := &rateLimitAccountRepoStub{accountOnGet: account}

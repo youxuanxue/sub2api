@@ -54,7 +54,11 @@ type AccountHandler struct {
 	accountTestService      *service.AccountTestService
 	protocolProbeScheduler  protocolCapabilityProbeScheduler
 	// Optional test seam for connectivity Test handler (production uses accountTestService).
-	connectivityTester    accountConnectivityTester
+	connectivityTester accountConnectivityTester
+	// Optional test seam for Kiro OAuth refresh (production uses service.NewKiroTokenRefresher()).
+	kiroTokenRefresher interface {
+		Refresh(ctx context.Context, account *service.Account) (map[string]any, error)
+	}
 	concurrencyService    *service.ConcurrencyService
 	crsSyncService        *service.CRSSyncService
 	sessionLimitCache     service.SessionLimitCache
@@ -1481,6 +1485,16 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 		if baseURL := strings.TrimSpace(account.GetCredential("base_url")); baseURL != "" {
 			newCredentials["base_url"] = baseURL
 		}
+	} else if account.Platform == service.PlatformKiro {
+		refresher := h.kiroTokenRefresher
+		if refresher == nil {
+			refresher = service.NewKiroTokenRefresher()
+		}
+		refreshed, err := refresher.Refresh(ctx, account)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to refresh Kiro credentials: %w", err)
+		}
+		newCredentials = refreshed
 	} else {
 		// Use Anthropic/Claude OAuth service to refresh token
 		tokenInfo, err := h.oauthService.RefreshAccountToken(ctx, account)
