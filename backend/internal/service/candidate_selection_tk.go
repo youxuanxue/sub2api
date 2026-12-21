@@ -502,6 +502,7 @@ func (r *CandidateRequest) selectAccountOnce(ctx context.Context, options candid
 		sort.SliceStable(pool, func(i, j int) bool {
 			return candidatePathLess(r.key, r.shape, counts, failureCounts, pool[i], pool[j])
 		})
+		sortCandidatePoolByKiroPayloadRank(len(r.body), pool)
 		if loadErr == nil {
 			r.orderAffinityFallback(pool, loads, counts, failureCounts)
 			r.tkOrderOpenAIOAuthPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)
@@ -581,7 +582,7 @@ func (r *CandidateRequest) orderAffinityFallback(pool []*candidateExecutionPath,
 	}
 	for start := 0; start < len(pool); {
 		end := start + 1
-		for end < len(pool) && !candidatePathLess(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
+		for end < len(pool) && candidateKiroPayloadRank(len(r.body), pool[start].account) == candidateKiroPayloadRank(len(r.body), pool[end].account) && !candidatePathLess(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
 			end++
 		}
 		var positions []int
