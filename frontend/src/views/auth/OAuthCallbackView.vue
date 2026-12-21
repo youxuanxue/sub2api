@@ -163,6 +163,7 @@ import {
   loadOAuthAffiliateCode,
   oauthAffiliatePayload
 } from '@/utils/oauthAffiliate'
+import { trackSignUpConversion } from '@/utils/analytics.tk'
 
 const route = useRoute()
 const router = useRouter()
@@ -353,7 +354,9 @@ async function handleSubmitRegistration() {
       `/auth/oauth/${pendingProvider.value}/complete-registration`,
       payload
     )
-    await finalizeTokenResponse(data, redirectTo.value)
+    trackSignUpConversion(pendingProvider.value)
+    const targetRedirect = redirectTo.value === '/dashboard' ? '/quickstart' : redirectTo.value
+    await finalizeTokenResponse(data, targetRedirect)
   } catch (e: unknown) {
     const err = e as { message?: string; response?: { data?: { message?: string } } }
     registrationError.value =

@@ -152,13 +152,15 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 
 	signupSource = normalizeOAuthSignupSource(signupSource)
 	grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
+	// TokenKey US-029: bake signup bonus into INSERT-time balance for OAuth email register path.
+	totalBalance, bonusUSD := s.applySignupBonusUSD(ctx, grantPlan.Balance)
 
 	verifiedAt := time.Now().UTC()
 	user := &User{
 		Email:           email,
 		PasswordHash:    hashedPassword,
 		Role:            RoleUser,
-		Balance:         grantPlan.Balance,
+		Balance:         totalBalance,
 		Concurrency:     grantPlan.Concurrency,
 		Status:          StatusActive,
 		SignupSource:    signupSource,
@@ -182,6 +184,7 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 		_ = s.RollbackOAuthEmailAccountCreation(ctx, user.ID, "")
 		return nil, nil, fmt.Errorf("generate token pair: %w", err)
 	}
+	s.tkApplyColdStartPostCreate(ctx, user.ID, bonusUSD, signupBonusSourceOAuth)
 	return tokenPair, user, nil
 }
 
@@ -237,6 +240,8 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 
 	signupSource = normalizeOAuthSignupSource(signupSource)
 	grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
+	// TokenKey US-029: bake signup bonus into INSERT-time balance for verified OAuth register path (Google / GitHub).
+	totalBalance, bonusUSD := s.applySignupBonusUSD(ctx, grantPlan.Balance)
 	var defaultRPMLimit int
 	if s.settingService != nil {
 		defaultRPMLimit = s.settingService.GetDefaultUserRPMLimit(ctx)
@@ -246,7 +251,7 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 		Email:           email,
 		PasswordHash:    hashedPassword,
 		Role:            RoleUser,
-		Balance:         grantPlan.Balance,
+		Balance:         totalBalance,
 		Concurrency:     grantPlan.Concurrency,
 		RPMLimit:        defaultRPMLimit,
 		Status:          StatusActive,
@@ -270,6 +275,7 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 		_ = s.RollbackOAuthEmailAccountCreation(ctx, user.ID, "")
 		return nil, nil, fmt.Errorf("generate token pair: %w", err)
 	}
+	s.tkApplyColdStartPostCreate(ctx, user.ID, bonusUSD, signupBonusSourceOAuth)
 	return tokenPair, user, nil
 }
 
