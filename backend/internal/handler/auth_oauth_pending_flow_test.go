@@ -1151,7 +1151,8 @@ func TestCreateOIDCOAuthAccountAppliesPromoCodeFromPendingSession(t *testing.T) 
 		emailCache:         emailCache,
 		promoRepo:          promoRepo,
 		settingValues: map[string]string{
-			service.SettingKeyPromoCodeEnabled: "true",
+			service.SettingKeyPromoCodeEnabled:   "true",
+			service.SettingKeySignupBonusEnabled: "false",
 		},
 	})
 	ctx := context.Background()
@@ -1205,7 +1206,8 @@ func TestCreateOIDCOAuthAccountWithoutPromoCodeDoesNotApplyPromo(t *testing.T) {
 		emailCache:         emailCache,
 		promoRepo:          promoRepo,
 		settingValues: map[string]string{
-			service.SettingKeyPromoCodeEnabled: "true",
+			service.SettingKeyPromoCodeEnabled:   "true",
+			service.SettingKeySignupBonusEnabled: "false",
 		},
 	})
 	ctx := context.Background()
@@ -1256,7 +1258,8 @@ func TestCreateOIDCOAuthAccountDoesNotApplyPromoWhenDisabled(t *testing.T) {
 		emailCache:         emailCache,
 		promoRepo:          promoRepo,
 		settingValues: map[string]string{
-			service.SettingKeyPromoCodeEnabled: "false",
+			service.SettingKeyPromoCodeEnabled:   "false",
+			service.SettingKeySignupBonusEnabled: "false",
 		},
 	})
 	ctx := context.Background()
