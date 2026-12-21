@@ -145,6 +145,7 @@ var modelRateLimitDiagnosticReasonPrefixes = []string{
 	clineCreditsReason,
 	commandCodeSpendLimitReason,
 	bedrockThrottlingReason,
+	tk429FallbackModelCooldownReason,
 }
 
 // normalizeModelRateLimitDiagnosticReason 把持久化 reason 收敛到受控集合：

@@ -82,6 +82,7 @@ func (s *OpenAIGatewayService) ForwardAsVideoSubmitDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = tkWithBridgePenaltyBodyModel(ctx, body)
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("openai_gateway.newapi_bridge_dispatch",

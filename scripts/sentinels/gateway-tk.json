@@ -4665,7 +4665,7 @@
       "must_contain": [
         "IsAnthropicModelNotFound404",
         "isAnthropicExtraUsage429",
-        "s.apply429FallbackRateLimit(ctx, account, \"no_reset_time\")",
+        "s.apply429FallbackRateLimit(ctx, account, \"no_reset_time\", requestedModel...)",
         "TkRecordOpenAI429BurstFallthrough(normalized)",
         "anthropicUpstreamErrorThresholdDefault",
         "anthropicUpstreamErrorWindowMinutesDefault",
@@ -22135,6 +22135,44 @@
         "r.tkOrderOpenAIOAuthPoolByIdleAndLRU(ctx, pool, loads, counts, failureCounts)"
       ],
       "rationale": "HTTP CandidateRequest OpenAI OAuth pool selection must rank equivalent-priority healthy OAuth accounts by live concurrency ratio, 7d quota headroom, and LastUsedAt LRU on stateless/post-503 turns while silently spilling bursty single-account sticky concurrency (>=4 streams or >=40% load) onto idle OAuth peers before hammering one account into 503."
+    },
+    {
+      "path": "backend/internal/service/ratelimit_service_tk_model_scoped_429.go",
+      "must_contain": [
+        "tk429FallbackModelCooldownReason = \"429_fallback_model\"",
+        "func tk429FallbackModelKey(",
+        "func tkShouldUseModelScoped429Fallback(",
+        "func (s *RateLimitService) tkTryApply429FallbackModelScopedCooldown(",
+        "s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, resetAt, tk429FallbackModelCooldownReason)",
+        "setAccountModelRateLimitSnapshot(account, modelKey, resetAt, tk429FallbackModelCooldownReason, now)"
+      ],
+      "rationale": "Bare 429 fallback cooldowns on PlatformOpenAI and PlatformNewAPI must be scoped to (account × model) when the executed model is known so a single-model traffic flood (e.g., gpt-6-luna) cannot freeze multi-model aggregators or shared OAuth accounts across unrelated models (e.g., gpt-6.3-astra)."
+    },
+    {
+      "path": "backend/internal/service/ratelimit_service.go",
+      "must_contain": [
+        "if s.tkTryApply429FallbackModelScopedCooldown(ctx, account, reason, resetAt, now, requestedModel...) {",
+        "!tkShouldUseModelScoped429Fallback(ctx, account, requestedModel...)"
+      ],
+      "rationale": "handle429 and apply429FallbackRateLimit must route known-model bare 429s on PlatformOpenAI and PlatformNewAPI through tkTryApply429FallbackModelScopedCooldown instead of account-wide SetRateLimited or whole-account runtime blocking."
+    },
+    {
+      "path": "backend/internal/service/newapi_bridge_penalty_tk.go",
+      "must_contain": [
+        "model := tk429FallbackModelKey(ctx)",
+        "func tkWithBridgePenaltyBodyModel("
+      ],
+      "rationale": "NewAPI bridge penalty path must forward the executed/rewritten model into RateLimitService.HandleUpstreamError so bare 429s on multi-model NewAPI aggregators (e.g., TokenSea) cool only the affected model."
+    },
+    {
+      "path": "backend/internal/service/ratelimit_model_scoped_429_tk_test.go",
+      "must_contain": [
+        "func TestBare429Fallback_NewAPICoolsOnlyRequestedModel(",
+        "func TestBare429Fallback_NewAPIBridgeDispatchPassesModel(",
+        "func TestBare429Fallback_OpenAIOAuthCoolsOnlyRequestedModel(",
+        "func TestBare429Fallback_SchedulerIsolation_CandidateRequestAndOpenAIAccountScheduler("
+      ],
+      "rationale": "Regression suite verifying NewAPI/OpenAI bare 429 model-scoped cooldown isolation across bridge dispatch, RateLimitService, CandidateRequest, and OpenAIAccountScheduler."
     }
   ]
 }

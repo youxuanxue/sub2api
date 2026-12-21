@@ -148,6 +148,7 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletionsDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = withTempUnschedulableModel(ctx, []string{bridgeModel})
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("openai_gateway.newapi_bridge_dispatch",
@@ -284,6 +285,7 @@ func (s *OpenAIGatewayService) ForwardAsResponsesDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = withTempUnschedulableModel(ctx, []string{requestedModel})
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("openai_gateway.newapi_bridge_dispatch",
@@ -344,6 +346,7 @@ func (s *OpenAIGatewayService) ForwardAsEmbeddingsDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = tkWithBridgePenaltyBodyModel(ctx, body)
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("openai_gateway.newapi_bridge_dispatch",
@@ -395,6 +398,7 @@ func (s *OpenAIGatewayService) ForwardAsImageGenerationsDispatched(
 			zap.String("bridge_path", "newapi_adaptor_error"),
 			zap.Int64("account_id", account.ID),
 		)
+		ctx = tkWithBridgePenaltyBodyModel(ctx, body)
 		return nil, s.tkWrapBridgeRelayErrorWithPenalty(ctx, c, account, apiErr)
 	}
 	logger.L().Info("openai_gateway.newapi_bridge_dispatch",

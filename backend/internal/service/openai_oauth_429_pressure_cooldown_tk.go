@@ -37,7 +37,8 @@ const (
 // wire alias.
 func openAIModelCooldownReasonMatchesWireAliases(reason string) bool {
 	return reason == openAICapacityRetryAfterModelCooldownReason ||
-		reason == openAIOAuth429PressureModelCooldownReason
+		reason == openAIOAuth429PressureModelCooldownReason ||
+		reason == tk429FallbackModelCooldownReason
 }
 
 // openAIOAuth429PressureCooldownDuration picks Retry-After (header or error
