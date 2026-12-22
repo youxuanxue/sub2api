@@ -21661,15 +21661,17 @@
     {
       "path": "backend/internal/service/kimi_cache_write_tk.go",
       "must_contain": [
-"func newKimiCacheWriteMeter(",
+    "func newKimiCacheWriteMeter(",
     "func kimiStreamCacheWriteEstimate(",
+    "func kimiStreamHeaderWriteEstimate(",
     "headersWritten   bool",
     "kimiCacheWriteHeader5m = \"Msh-Usage-Cache-Write-Tokens-5m\"",
         "ttl = kimiCacheTTL5m",
         "u.CacheCreation1hTokens = write",
         "func settleKimiCacheWriteOnChatPayload(",
-        "func kimiCacheTTLValid(",
-        "func applyKimiMessagesCacheTTL(",
+    "func kimiCacheTTLValid(",
+    "kimiStreamCacheHintRecord(",
+    "func applyKimiMessagesCacheTTL(",
         "func carryKimiResponsesCacheOptions(",
         "func kimiEstimatedCacheWrite(",
         "func (m *kimiCacheWriteMeter) anthropicCacheCreation(",
@@ -21677,7 +21679,20 @@
         "func (m *kimiCacheWriteMeter) officialResponsesJSON(",
         "func (m *kimiCacheWriteMeter) officialResponsesEventSSE("
       ],
-      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers (exact for non-stream, pre-usage estimate for stream), settlement on the shared Chat Completions path (native CC and Messages/Responses→Chat), and the single TTL-validity owner plus Messages/Responses TTL carry. See docs/approved/kimi-cache-write-metering.md."
+      "rationale": "Preserve Kimi cache write metering, default 5m TTL, request-TTL Msh headers (exact for non-stream, calibrated pre-usage estimate with prefix hint for stream), settlement on the shared Chat Completions path (native CC and Messages/Responses→Chat), and the single TTL-validity owner plus Messages/Responses TTL carry. See docs/approved/kimi-cache-write-metering.md."
+    },
+    {
+      "path": "backend/internal/service/kimi_stream_estimate_tk.go",
+      "must_contain": [
+        "func kimiCalibratedPromptTokensEstimate(",
+        "func kimiStreamCacheHintLookup(",
+        "func kimiStreamCacheHintRecord(",
+        "func kimiStreamPrefixProbe(",
+        "func kimiStreamPrefixProbeMatches(",
+        "kimiCJKTokenNumerator     = 56",
+        "kimiTemplateBaseTokens    = 68"
+      ],
+      "rationale": "Preserve the calibrated Kimi streaming header estimator (14 live upstream probes) and the hashed-prefix cache hint that prevents follow-up turns from being estimated as full cold writes. See docs/approved/kimi-cache-write-metering.md."
     },
     {
       "path": "backend/internal/service/kimi_cache_ttl_carry_tk_test.go",
@@ -21717,6 +21732,16 @@
         "func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField("
       ],
       "rationale": "Preserve Kimi cache write metering regressions for native Chat and Messages/Responses→Chat settlement (real-time stream release before usage + pre-usage Msh header + non-Volc skip)."
+    },
+    {
+      "path": "backend/internal/service/kimi_stream_estimate_tk_test.go",
+      "must_contain": [
+        "func TestKimiCalibratedPromptTokensEstimate(",
+        "func TestKimiStreamCacheHintReducesFollowUpWriteEstimate(",
+        "func TestKimiStreamCacheHintRespectsTTLAndExactSettlement(",
+        "func TestKimiStreamPrefixProbeMatches("
+      ],
+      "rationale": "Preserve the live-calibrated Kimi prompt estimator and prefix-hint regressions so streaming headers stay accurate on both first turns and follow-up turns."
     },
     {
       "path": "backend/internal/service/upstream_request_id.go",

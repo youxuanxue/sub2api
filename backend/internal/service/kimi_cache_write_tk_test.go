@@ -22,6 +22,7 @@ import (
 // kimiExpectedStreamHeaderBucket returns the pre-usage Msh header values that
 // must be committed before the first SSE byte for a streaming request.
 func kimiExpectedStreamHeaderBucket(outboundBody []byte) (int, int) {
+	resetKimiStreamCacheHints()
 	est := kimiStreamCacheWriteEstimate(outboundBody)
 	if gjson.GetBytes(outboundBody, "prompt_cache_options.ttl").String() == kimiCacheTTL1h {
 		return 0, est
@@ -72,6 +73,7 @@ func requireKimiStreamReleasesBeforeUsage(
 	forward func(*OpenAIGatewayService, *gin.Context, *Account, []byte) (*OpenAIForwardResult, error),
 ) {
 	t.Helper()
+	resetKimiStreamCacheHints()
 	pr, pw := io.Pipe()
 	defer func() { _ = pr.Close() }()
 	defer func() { _ = pw.Close() }()
@@ -138,6 +140,7 @@ func requireKimiStreamReleasesBeforeUsage(
 }
 
 func TestKimiCacheWriteSettlement(t *testing.T) {
+	resetKimiStreamCacheHints()
 	for _, model := range []string{"kimi-k3", "kimi-k3.1-pro"} {
 		pricing := tkOverlayModelPricing(model)
 		require.NotNil(t, pricing)
@@ -159,6 +162,7 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 		} {
 			for _, stream := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stream=%v", model, tc.name, stream), func(t *testing.T) {
+					resetKimiStreamCacheHints()
 					body := fmt.Sprintf(`{"model":%q,"stream":%t,"messages":[{"role":"system","content":%q},{"role":"user","content":"ok"}]%s}`, model, stream, strings.Repeat(" book", 1100), tc.options)
 					detail := fmt.Sprintf(`"cached_tokens":%d`, tc.read)
 					if tc.detail != "" {
@@ -230,6 +234,7 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 }
 
 func TestKimiCacheWriteInvalidOptions(t *testing.T) {
+	resetKimiStreamCacheHints()
 	for _, opts := range []string{`{"ttl":"30m"}`, `{"ttl":"1H"}`, `{"ttl":300}`, `{"mode":123}`} {
 		body := []byte(`{"model":"kimi-k3.1-pro","prompt_cache_options":` + opts + `}`)
 		require.Error(t, validateVolcKimiRequestLimits(body))
@@ -237,6 +242,7 @@ func TestKimiCacheWriteInvalidOptions(t *testing.T) {
 }
 
 func TestKimiCacheWriteStreamReleasesBeforeUsage(t *testing.T) {
+	resetKimiStreamCacheHints()
 	prefix := strings.Repeat(" book", 1100)
 	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","stream":true,"messages":[{"role":"system","content":%q},{"role":"user","content":"ok"}]}`, prefix)
 	firstChunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
@@ -248,6 +254,7 @@ func TestKimiCacheWriteStreamReleasesBeforeUsage(t *testing.T) {
 }
 
 func TestKimiCacheWriteSettlement_MessagesChatFallback(t *testing.T) {
+	resetKimiStreamCacheHints()
 	prefix := strings.Repeat(" book", 1100)
 	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","max_tokens":32,"system":%q,"messages":[{"role":"user","content":"ok"}]}`, prefix)
 	usage := `{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
@@ -270,6 +277,7 @@ func TestKimiCacheWriteSettlement_MessagesChatFallback(t *testing.T) {
 }
 
 func TestKimiCacheWriteSettlement_ResponsesChatFallback(t *testing.T) {
+	resetKimiStreamCacheHints()
 	prefix := strings.Repeat(" book", 1100)
 	body := fmt.Sprintf(`{"model":"kimi-k3","stream":false,"store":false,"instructions":%q,"input":[{"role":"user","content":"ok"}]}`, prefix)
 	usage := `{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
@@ -299,6 +307,7 @@ func TestKimiCacheWriteSettlement_ResponsesChatFallback(t *testing.T) {
 }
 
 func TestKimiCacheWriteSettlement_MessagesStreamReleasesBeforeUsage(t *testing.T) {
+	resetKimiStreamCacheHints()
 	prefix := strings.Repeat(" book", 1100)
 	body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","max_tokens":32,"stream":true,"system":%q,"messages":[{"role":"user","content":"ok"}]}`, prefix)
 	firstChunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
@@ -310,6 +319,7 @@ func TestKimiCacheWriteSettlement_MessagesStreamReleasesBeforeUsage(t *testing.T
 }
 
 func TestKimiCacheWriteSettlement_ResponsesStreamReleasesBeforeUsage(t *testing.T) {
+	resetKimiStreamCacheHints()
 	prefix := strings.Repeat(" book", 1100)
 	body := fmt.Sprintf(`{"model":"kimi-k3","stream":true,"store":false,"instructions":%q,"input":[{"role":"user","content":"ok"}]}`, prefix)
 	firstChunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 2048) + `"},"finish_reason":null}]}` + "\n\n"
@@ -321,6 +331,7 @@ func TestKimiCacheWriteSettlement_ResponsesStreamReleasesBeforeUsage(t *testing.
 }
 
 func TestKimiCacheWriteSettlement_MessagesSkipsNonVolcAccount(t *testing.T) {
+	resetKimiStreamCacheHints()
 	body := `{"model":"kimi-k3.1-pro","max_tokens":32,"system":"helper","messages":[{"role":"user","content":"ok"}]}`
 	usage := `{"prompt_tokens":20,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}`
 	reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
@@ -340,6 +351,7 @@ func TestKimiCacheWriteSettlement_MessagesSkipsNonVolcAccount(t *testing.T) {
 }
 
 func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {
+	resetKimiStreamCacheHints()
 	for _, tools := range []string{"", `,"tools":[]`} {
 		body := []byte(`{"model":"kimi-k3.1-pro","messages":[{"role":"system","content":"helper"},{"role":"user","content":"calculate"},{"role":"system","content":null}],"tool_choice":"required"` + tools + `}`)
 		account := volcEnginePlanTestAccount()
@@ -359,6 +371,7 @@ func TestKimiRequiredNeedsDeclaredTools(t *testing.T) {
 // Customer shape: the whole prompt is one user message, no system prefix.
 // Moonshot writes every whole 256-token block not read from cache.
 func TestKimiCacheWriteSettlement_UserOnlyPromptWholeInputBlocks(t *testing.T) {
+	resetKimiStreamCacheHints()
 	usage := `{"prompt_tokens":5547,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
 	text := strings.Repeat(" book", 5000)
 	for _, tc := range []struct {
@@ -374,6 +387,7 @@ func TestKimiCacheWriteSettlement_UserOnlyPromptWholeInputBlocks(t *testing.T) {
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", tc.name, stream), func(t *testing.T) {
+				resetKimiStreamCacheHints()
 				body := strings.Replace(tc.body, `"model":"kimi-k3.1-pro"`, fmt.Sprintf(`"model":"kimi-k3.1-pro","stream":%t`, stream), 1)
 				reply := `{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
 				account := volcEnginePlanTestAccount()
@@ -427,6 +441,7 @@ func TestKimiCacheWriteSettlement_UserOnlyPromptWholeInputBlocks(t *testing.T) {
 }
 
 func TestKimiEstimatedCacheWrite(t *testing.T) {
+	resetKimiStreamCacheHints()
 	for _, tc := range []struct{ prompt, cached, want int }{
 		{5547, 0, 5376},
 		{5547, 1024, 4352},
@@ -441,8 +456,10 @@ func TestKimiEstimatedCacheWrite(t *testing.T) {
 // Without a metering basis (no cached_tokens in upstream usage) the Msh headers
 // settle to 0 but the Messages body must not claim a measured per-TTL breakdown.
 func TestKimiCacheWriteSettlement_MessagesOmitsBreakdownWithoutBasis(t *testing.T) {
+	resetKimiStreamCacheHints()
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
+			resetKimiStreamCacheHints()
 			body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","max_tokens":32,"stream":%t,"messages":[{"role":"user","content":%q}]}`, stream, strings.Repeat(" book", 1100))
 			usage := `{"prompt_tokens":1183,"completion_tokens":10}`
 			reply := `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
@@ -473,9 +490,11 @@ func TestKimiCacheWriteSettlement_MessagesOmitsBreakdownWithoutBasis(t *testing.
 // input_tokens_details.cache_write_tokens, no top-level cache_creation_input_tokens
 // and no cache_creation_tokens alias.
 func TestKimiCacheWriteSettlement_ResponsesOfficialUsageFields(t *testing.T) {
+	resetKimiStreamCacheHints()
 	usage := `{"prompt_tokens":5547,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
+			resetKimiStreamCacheHints()
 			body := fmt.Sprintf(`{"model":"kimi-k3.1-pro","stream":%t,"store":false,"prompt_cache_options":{"ttl":"1h"},"input":[{"role":"user","content":%q}]}`, stream, strings.Repeat(" book", 5000))
 			reply := `{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
 			if stream {
@@ -514,6 +533,7 @@ func TestKimiCacheWriteSettlement_ResponsesOfficialUsageFields(t *testing.T) {
 // Full cache hit: Moonshot returns cache_write_tokens 0 rather than omitting it.
 // Responses must keep both official detail fields present, matching Chat.
 func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField(t *testing.T) {
+	resetKimiStreamCacheHints()
 	usage := `{"prompt_tokens":5547,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":5376}}`
 	text := strings.Repeat(" book", 5000)
 	for _, tc := range []struct{ path, body, usagePath string }{
@@ -522,6 +542,7 @@ func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField(t *testing.T) {
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", tc.path, stream), func(t *testing.T) {
+				resetKimiStreamCacheHints()
 				body := fmt.Sprintf(tc.body, stream, text)
 				reply := `{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
 				if stream {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -87,14 +88,23 @@ func kimiEstimatedCacheWrite(promptTokens, cachedTokens int) int {
 	return max(0, promptTokens/kimiCacheBlockTokens*kimiCacheBlockTokens-cachedTokens)
 }
 
-// kimiStreamCacheWriteEstimate produces the pre-usage Msh header write bucket
-// for streaming responses. Exact write can only be settled from the final usage
-// chunk (which arrives at stream end), while HTTP response headers must be
-// committed before the first SSE byte. Reuse the shared request-text estimator
-// and the same whole-block formula with cached_tokens=0 (cold-write upper bound),
-// so streaming stays real-time without claiming write=0 for an unknown write.
+// kimiStreamCacheWriteEstimate produces the cold-write pre-usage Msh header
+// bucket for streaming responses: the calibrated Kimi prompt estimate rounded
+// down to whole cache blocks, with cached_tokens=0 (first turn / no hint).
+// Exact write can only be settled from the final usage chunk (which arrives at
+// stream end), while HTTP response headers must be committed before the first
+// SSE byte.
 func kimiStreamCacheWriteEstimate(body []byte) int {
-	return kimiEstimatedCacheWrite(countUsageEstimateText(usageEstimateRequestText(body)), 0)
+	return kimiEstimatedCacheWrite(kimiCalibratedPromptTokensEstimate(body), 0)
+}
+
+// kimiStreamHeaderWriteEstimate subtracts the predicted cached_tokens from the
+// last settled request on the same (account, model) when the prefix still
+// matches and the cache is within TTL. Follow-up turns therefore do not look
+// like a full cold write; first turns fall back to the cold-write upper bound.
+func kimiStreamHeaderWriteEstimate(body []byte, accountID int64, model string) int {
+	cached := kimiStreamCacheHintLookup(accountID, model, body, time.Now())
+	return kimiEstimatedCacheWrite(kimiCalibratedPromptTokensEstimate(body), cached)
 }
 
 type kimiCacheWriteMeter struct {
@@ -106,6 +116,7 @@ type kimiCacheWriteMeter struct {
 	streamEstimate   int  // pre-usage header value for streaming responses
 	settled          bool // true only when apply metered a write figure
 	header           http.Header
+	requestBody      []byte // outbound Chat body used for calibrated estimate and prefix hint
 	accountID        int64
 	model, requestID string
 }
@@ -121,15 +132,16 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 		ttl = kimiCacheTTL5m
 	}
 	m := &kimiCacheWriteMeter{
-		ttl:       ttl,
-		header:    c.Writer.Header(),
-		accountID: account.ID,
-		model:     model,
-		requestID: c.Writer.Header().Get("X-Request-ID"),
+		ttl:         ttl,
+		header:      c.Writer.Header(),
+		requestBody: body,
+		accountID:   account.ID,
+		model:       model,
+		requestID:   c.Writer.Header().Get("X-Request-ID"),
 	}
 	if gjson.GetBytes(body, "stream").Bool() {
 		m.streaming = true
-		m.streamEstimate = kimiStreamCacheWriteEstimate(body)
+		m.streamEstimate = kimiStreamHeaderWriteEstimate(body, account.ID, model)
 	}
 	return m
 }
@@ -182,6 +194,7 @@ func (m *kimiCacheWriteMeter) apply(payload string, u *OpenAIUsage) string {
 	}
 	m.settled = true
 	m.settle(write)
+	kimiStreamCacheHintRecord(m.accountID, m.model, m.ttl, m.requestBody, u.CacheReadInputTokens, write, time.Now())
 	logger.L().Info("kimi cache write metering", zap.String("request_id", m.requestID), zap.Int64("account_id", m.accountID), zap.String("model", m.model), zap.String("source", source), zap.String("estimate_version", kimiCacheWriteEstimateVersion), zap.Int("prompt_tokens", u.InputTokens), zap.String("billing_ttl", m.ttl), zap.Int("cache_write_tokens", write), zap.Int("cached_tokens", u.CacheReadInputTokens))
 	return updated
 }
