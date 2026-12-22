@@ -16,6 +16,13 @@ import (
 	"github.com/tidwall/sjson"
 )
 
+// resetKimiStreamCacheHints clears the in-process hint store (test isolation).
+func resetKimiStreamCacheHints() {
+	kimiStreamHintMu.Lock()
+	defer kimiStreamHintMu.Unlock()
+	kimiStreamHintStore = make(map[string]kimiStreamCacheHint)
+}
+
 // Upstream ground truth from 14 controlled cn-prod Volc Plan probes on
 // 2026-12-22 (kimi-k3.1-pro, prompt_tokens from real /api/plan/v3 responses).
 func TestKimiCalibratedPromptTokensEstimate(t *testing.T) {

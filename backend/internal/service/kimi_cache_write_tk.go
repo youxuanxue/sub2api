@@ -104,6 +104,9 @@ func kimiStreamCacheWriteEstimate(body []byte) int {
 // like a full cold write; first turns fall back to the cold-write upper bound.
 func kimiStreamHeaderWriteEstimate(body []byte, accountID int64, model string) int {
 	cached := kimiStreamCacheHintLookup(accountID, model, body, time.Now())
+	if cached == 0 {
+		return kimiStreamCacheWriteEstimate(body)
+	}
 	return kimiEstimatedCacheWrite(kimiCalibratedPromptTokensEstimate(body), cached)
 }
 

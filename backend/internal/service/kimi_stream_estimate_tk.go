@@ -156,13 +156,6 @@ func kimiStreamCacheHintRecord(accountID int64, model, ttl string, body []byte, 
 	kimiStreamHintStore[key] = hint
 }
 
-// resetKimiStreamCacheHints clears the in-process hint store (test isolation).
-func resetKimiStreamCacheHints() {
-	kimiStreamHintMu.Lock()
-	defer kimiStreamHintMu.Unlock()
-	kimiStreamHintStore = make(map[string]kimiStreamCacheHint)
-}
-
 func kimiStreamPrefixProbe(text string) []uint64 {
 	runes := []rune(text)
 	limit := min(len(runes), kimiStreamPrefixHintRunes)
