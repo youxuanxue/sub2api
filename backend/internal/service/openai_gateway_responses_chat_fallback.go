@@ -400,10 +400,8 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 		if clientDisconnected {
 			return
 		}
-		if cacheMeter != nil && !cacheMeter.ready {
-			pendingEvents = append(pendingEvents, events...)
-			return
-		}
+		// Kimi Msh headers are committed from a pre-usage estimate before the
+		// first SSE byte; never stage stream events until the final usage chunk.
 		if len(pendingEvents) > 0 {
 			events = append(append([]apicompat.ResponsesStreamEvent{}, pendingEvents...), events...)
 			pendingEvents = nil

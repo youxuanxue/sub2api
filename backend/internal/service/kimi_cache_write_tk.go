@@ -87,10 +87,23 @@ func kimiEstimatedCacheWrite(promptTokens, cachedTokens int) int {
 	return max(0, promptTokens/kimiCacheBlockTokens*kimiCacheBlockTokens-cachedTokens)
 }
 
+// kimiStreamCacheWriteEstimate produces the pre-usage Msh header write bucket
+// for streaming responses. Exact write can only be settled from the final usage
+// chunk (which arrives at stream end), while HTTP response headers must be
+// committed before the first SSE byte. Reuse the shared request-text estimator
+// and the same whole-block formula with cached_tokens=0 (cold-write upper bound),
+// so streaming stays real-time without claiming write=0 for an unknown write.
+func kimiStreamCacheWriteEstimate(body []byte) int {
+	return kimiEstimatedCacheWrite(countUsageEstimateText(usageEstimateRequestText(body)), 0)
+}
+
 type kimiCacheWriteMeter struct {
 	ttl              string
 	write            int
-	ready            bool
+	ready            bool // true once the exact write figure is settled from usage
+	headersWritten   bool // true once Msh headers are committed to the client
+	streaming        bool
+	streamEstimate   int  // pre-usage header value for streaming responses
 	settled          bool // true only when apply metered a write figure
 	header           http.Header
 	accountID        int64
@@ -107,13 +120,18 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 	if ttl == "" {
 		ttl = kimiCacheTTL5m
 	}
-	return &kimiCacheWriteMeter{
+	m := &kimiCacheWriteMeter{
 		ttl:       ttl,
 		header:    c.Writer.Header(),
 		accountID: account.ID,
 		model:     model,
 		requestID: c.Writer.Header().Get("X-Request-ID"),
 	}
+	if gjson.GetBytes(body, "stream").Bool() {
+		m.streaming = true
+		m.streamEstimate = kimiStreamCacheWriteEstimate(body)
+	}
+	return m
 }
 
 // settleKimiCacheWriteOnChatPayload applies Kimi cache-write metering on the
@@ -238,10 +256,16 @@ func (m *kimiCacheWriteMeter) patchResponsesUsage(body []byte, usagePath string)
 	return out
 }
 
-// ensureHeaders emits request-TTL bucket headers once. Call after apply or at
-// stream/buffer end so clients always see both Msh headers, even with zero write.
+// ensureHeaders emits request-TTL bucket headers once. For streaming, commit the
+// pre-usage estimate before the first SSE byte so the stream never stalls waiting
+// for the final usage chunk; apply still settles exact write into usage/billing.
 func (m *kimiCacheWriteMeter) ensureHeaders() {
-	if m == nil || m.ready {
+	if m == nil || m.headersWritten {
+		return
+	}
+	if m.streaming && !m.ready {
+		m.headersWritten = true
+		m.writeResponseHeadersFor(m.streamEstimate)
 		return
 	}
 	m.settle(0)
@@ -253,19 +277,27 @@ func (m *kimiCacheWriteMeter) settle(write int) {
 	}
 	m.write = write
 	m.ready = true
+	if m.headersWritten {
+		return
+	}
+	m.headersWritten = true
 	m.writeResponseHeaders()
 }
 
 func (m *kimiCacheWriteMeter) writeResponseHeaders() {
+	m.writeResponseHeadersFor(m.write)
+}
+
+func (m *kimiCacheWriteMeter) writeResponseHeadersFor(write int) {
 	if m == nil || m.header == nil {
 		return
 	}
 	five, one := 0, 0
 	switch m.ttl {
 	case kimiCacheTTL5m:
-		five = m.write
+		five = write
 	case kimiCacheTTL1h:
-		one = m.write
+		one = write
 	}
 	m.header.Set(kimiCacheWriteHeader5m, strconv.Itoa(five))
 	m.header.Set(kimiCacheWriteHeader1h, strconv.Itoa(one))
