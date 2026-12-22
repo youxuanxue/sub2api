@@ -84,17 +84,14 @@ func (s *messagesChatAnthropicOutputStage) emit(events []apicompat.AnthropicStre
 
 	if !s.semanticOutputReleased {
 		s.pendingSSE = append(s.pendingSSE, serialized...)
-		// Hold until semantic release AND Kimi cache-write headers are settled
-		// (same Chat settlement contract as raw /v1/chat/completions).
-		if !release || (s.cacheMeter != nil && !s.cacheMeter.ready) {
+		// Hold only until semantic output is safe to release; Kimi Msh headers
+		// are committed from a pre-usage estimate before the first SSE byte.
+		if !release {
 			return
 		}
 		s.semanticOutputReleased = true
 		serialized = s.pendingSSE
 		s.pendingSSE = nil
-	} else if s.cacheMeter != nil && !s.cacheMeter.ready {
-		s.pendingSSE = append(s.pendingSSE, serialized...)
-		return
 	} else if len(s.pendingSSE) > 0 {
 		serialized = append(append([]string{}, s.pendingSSE...), serialized...)
 		s.pendingSSE = nil

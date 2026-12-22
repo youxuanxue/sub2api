@@ -425,11 +425,10 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if clientDisconnected {
 			return
 		}
-		// Hold SSE until Kimi cache-write headers can be settled from usage so
-		// Msh-Usage-Cache-Write-Tokens-* match the final write bucket before
-		// WriteHeader. Independent of client stream_options.include_usage.
-		holdKimiCacheHeaders := cacheMeter != nil && !cacheMeter.ready
-		if !clientOutputStarted && (holdKimiCacheHeaders || !businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
+		// Release SSE as soon as business output is safe; Kimi cache-write headers
+		// use a pre-usage estimate committed before WriteHeader (ensureHeaders),
+		// never holding the stream until the final usage chunk.
+		if !clientOutputStarted && (!businessOutputSeen || !refusalDetector.ShouldReleaseClientOutput()) {
 			pendingLines = append(pendingLines, line)
 			pendingBytes += len(line) + 1
 			return
