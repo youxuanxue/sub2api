@@ -255,20 +255,25 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			if stickyAccountID > 0 && stickyAccountID == account.ID && s.concurrencyService != nil {
 				waitingCount, _ := s.concurrencyService.GetAccountWaitingCount(ctx, account.ID)
 				if waitingCount < cfg.StickySessionMaxWaiting {
-					return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
-						AccountID:      account.ID,
-						MaxConcurrency: account.Concurrency,
-						Timeout:        cfg.StickySessionWaitTimeout,
-						MaxWaiting:     cfg.StickySessionMaxWaiting,
-					})
+					if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.StickySessionWaitTimeout); shouldWait {
+						return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
+							AccountID:      account.ID,
+							MaxConcurrency: account.Concurrency,
+							Timeout:        waitTimeout,
+							MaxWaiting:     cfg.StickySessionMaxWaiting,
+						})
+					}
 				}
 			}
-			return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
-				AccountID:      account.ID,
-				MaxConcurrency: account.Concurrency,
-				Timeout:        cfg.FallbackWaitTimeout,
-				MaxWaiting:     cfg.FallbackMaxWaiting,
-			})
+			if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.FallbackWaitTimeout); shouldWait {
+				return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
+					AccountID:      account.ID,
+					MaxConcurrency: account.Concurrency,
+					Timeout:        waitTimeout,
+					MaxWaiting:     cfg.FallbackMaxWaiting,
+				})
+			}
+			continue
 		}
 	}
 
@@ -457,12 +462,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 										// 必须走 newSelectionResult 以 hydrate 账号凭证：
 										// 调度快照中的账号是精简版（OAuth token 等被剥离），
 										// 直接返回会导致后续转发缺少凭证而鉴权失败。
-										return s.newSelectionResult(ctx, groupID, stickyAccount, false, nil, &AccountWaitPlan{
-											AccountID:      stickyAccountID,
-											MaxConcurrency: stickyAccount.Concurrency,
-											Timeout:        cfg.StickySessionWaitTimeout,
-											MaxWaiting:     cfg.StickySessionMaxWaiting,
-										})
+										if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.StickySessionWaitTimeout); shouldWait {
+											return s.newSelectionResult(ctx, groupID, stickyAccount, false, nil, &AccountWaitPlan{
+												AccountID:      stickyAccountID,
+												MaxConcurrency: stickyAccount.Concurrency,
+												Timeout:        waitTimeout,
+												MaxWaiting:     cfg.StickySessionMaxWaiting,
+											})
+										}
 									}
 								} else {
 									stickyCacheMissReason = "wait_queue_full"
@@ -575,12 +582,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 					if s.debugModelRoutingEnabled() {
 						logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] routed wait: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), item.account.ID)
 					}
-					return s.newSelectionResult(ctx, groupID, item.account, false, nil, &AccountWaitPlan{
-						AccountID:      item.account.ID,
-						MaxConcurrency: item.account.Concurrency,
-						Timeout:        cfg.StickySessionWaitTimeout,
-						MaxWaiting:     cfg.StickySessionMaxWaiting,
-					})
+					if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.StickySessionWaitTimeout); shouldWait {
+						return s.newSelectionResult(ctx, groupID, item.account, false, nil, &AccountWaitPlan{
+							AccountID:      item.account.ID,
+							MaxConcurrency: item.account.Concurrency,
+							Timeout:        waitTimeout,
+							MaxWaiting:     cfg.StickySessionMaxWaiting,
+						})
+					}
 				}
 				// 所有路由账号会话限制都已满，继续到 Layer 2 回退
 			}
@@ -672,12 +681,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 								"session", shortSessionHash(sessionHash),
 								"result", "wait_plan",
 							)
-							return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
-								AccountID:      accountID,
-								MaxConcurrency: account.Concurrency,
-								Timeout:        cfg.StickySessionWaitTimeout,
-								MaxWaiting:     cfg.StickySessionMaxWaiting,
-							})
+							if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.StickySessionWaitTimeout); shouldWait {
+								return s.newSelectionResult(ctx, groupID, account, false, nil, &AccountWaitPlan{
+									AccountID:      accountID,
+									MaxConcurrency: account.Concurrency,
+									Timeout:        waitTimeout,
+									MaxWaiting:     cfg.StickySessionMaxWaiting,
+								})
+							}
 						}
 					}
 				} else if !clearSticky {
@@ -834,12 +845,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		if !s.checkAndRegisterSession(ctx, acc, sessionHash) {
 			continue // 会话限制已满，尝试下一个账号
 		}
-		return s.newSelectionResult(ctx, groupID, acc, false, nil, &AccountWaitPlan{
-			AccountID:      acc.ID,
-			MaxConcurrency: acc.Concurrency,
-			Timeout:        cfg.FallbackWaitTimeout,
-			MaxWaiting:     cfg.FallbackMaxWaiting,
-		})
+		if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.settingService, cfg.FallbackWaitTimeout); shouldWait {
+			return s.newSelectionResult(ctx, groupID, acc, false, nil, &AccountWaitPlan{
+				AccountID:      acc.ID,
+				MaxConcurrency: acc.Concurrency,
+				Timeout:        waitTimeout,
+				MaxWaiting:     cfg.FallbackMaxWaiting,
+			})
+		}
 	}
 	stats := s.logDetailedSelectionFailure(ctx, groupID, sessionHash, requestedModel, platform, accounts, excludedIDs, useMixed)
 	return nil, s.tkGroupUnsupportedModelRecordErr(groupID, requestedModel, tkWrapSelectionFailure(platform, requestedModel, stats))

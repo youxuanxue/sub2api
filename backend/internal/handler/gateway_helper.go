@@ -197,8 +197,35 @@ func (e *WaitQueueFullError) Error() string {
 // ConcurrencyHelper provides common concurrency slot management for gateway handlers
 type ConcurrencyHelper struct {
 	concurrencyService *service.ConcurrencyService
+	settingService     *service.SettingService
 	pingFormat         SSEPingFormat
 	pingInterval       time.Duration
+}
+
+// WithSettingService enables runtime capacity fast-fail 429 wait capping
+// without changing the NewConcurrencyHelper constructor signature.
+func (h *ConcurrencyHelper) WithSettingService(settingService *service.SettingService) *ConcurrencyHelper {
+	if h != nil {
+		h.settingService = settingService
+	}
+	return h
+}
+
+func (h *ConcurrencyHelper) clampWaitTimeout(ctx context.Context, base time.Duration) (time.Duration, bool) {
+	if h == nil || h.settingService == nil {
+		return base, true
+	}
+	capTimeout, hasOverride := h.settingService.GetGatewayCapacityWaitTimeout(ctx)
+	if !hasOverride {
+		return base, true
+	}
+	if capTimeout <= 0 {
+		return 0, false
+	}
+	if base <= 0 || base > capTimeout {
+		return capTimeout, true
+	}
+	return base, true
 }
 
 // NewConcurrencyHelper creates a new ConcurrencyHelper
@@ -384,6 +411,11 @@ func (h *ConcurrencyHelper) acquireUserSlotWithWaitTimeout(c *gin.Context, userI
 		return h.withAPIKeySlotFromGin(c, releaseFunc), nil
 	}
 
+	effectiveTimeout, shouldWait := h.clampWaitTimeout(ctx, timeout)
+	if !shouldWait {
+		return nil, &WaitQueueFullError{SlotType: "user"}
+	}
+
 	queueLimit := service.CalculateMaxWait(maxConcurrency) - maxConcurrency
 	if queueLimit < 1 {
 		queueLimit = 1
@@ -399,7 +431,7 @@ func (h *ConcurrencyHelper) acquireUserSlotWithWaitTimeout(c *gin.Context, userI
 
 	// Need to wait - handle streaming ping if needed
 	waitStart := time.Now()
-	releaseFunc, err = h.waitForSlotWithPingTimeout(c, "user", userID, maxConcurrency, timeout, isStream, streamStarted, false)
+	releaseFunc, err = h.waitForSlotWithPingTimeout(c, "user", userID, maxConcurrency, effectiveTimeout, isStream, streamStarted, false)
 	if err != nil {
 		return nil, err
 	}
@@ -449,20 +481,19 @@ func (h *ConcurrencyHelper) AcquireAccountSlotWithWait(c *gin.Context, accountID
 		return releaseFunc, nil
 	}
 
+	effectiveTimeout, shouldWait := h.clampWaitTimeout(ctx, maxConcurrencyWait)
+	if !shouldWait {
+		return nil, &WaitQueueFullError{SlotType: "account"}
+	}
+
 	// Need to wait - handle streaming ping if needed
 	waitStart := time.Now()
-	releaseFunc, err = h.waitForSlotWithPing(c, "account", accountID, maxConcurrency, isStream, streamStarted)
+	releaseFunc, err = h.waitForSlotWithPingTimeout(c, "account", accountID, maxConcurrency, effectiveTimeout, isStream, streamStarted, false)
 	if err != nil {
 		return nil, err
 	}
 	tkRecordGatewayQueueWait(c, waitStart)
 	return releaseFunc, nil
-}
-
-// waitForSlotWithPing waits for a concurrency slot, sending ping events for streaming requests.
-// streamStarted pointer is updated when streaming begins (for proper error handling by caller).
-func (h *ConcurrencyHelper) waitForSlotWithPing(c *gin.Context, slotType string, id int64, maxConcurrency int, isStream bool, streamStarted *bool) (func(), error) {
-	return h.waitForSlotWithPingTimeout(c, slotType, id, maxConcurrency, maxConcurrencyWait, isStream, streamStarted, false)
 }
 
 // waitForSlotWithPingTimeout waits for a concurrency slot with a custom timeout.
@@ -563,8 +594,12 @@ func (h *ConcurrencyHelper) waitForSlotWithPingTimeout(c *gin.Context, slotType 
 
 // AcquireAccountSlotWithWaitTimeout acquires an account slot with a custom timeout (keeps SSE ping).
 func (h *ConcurrencyHelper) AcquireAccountSlotWithWaitTimeout(c *gin.Context, accountID int64, maxConcurrency int, timeout time.Duration, isStream bool, streamStarted *bool) (func(), error) {
+	effectiveTimeout, shouldWait := h.clampWaitTimeout(c.Request.Context(), timeout)
+	if !shouldWait {
+		return nil, &WaitQueueFullError{SlotType: "account"}
+	}
 	waitStart := time.Now()
-	releaseFunc, err := h.waitForSlotWithPingTimeout(c, "account", accountID, maxConcurrency, timeout, isStream, streamStarted, true)
+	releaseFunc, err := h.waitForSlotWithPingTimeout(c, "account", accountID, maxConcurrency, effectiveTimeout, isStream, streamStarted, true)
 	if err != nil {
 		return nil, err
 	}
