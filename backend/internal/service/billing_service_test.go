@@ -2411,6 +2411,17 @@ func TestNewModelPricingRequiresRegistryOwner(t *testing.T) {
 		cost, err = billing.CalculateCost("claude-opus-5-5-thinking", UsageTokens{InputTokens: 1000, OutputTokens: 100}, 1)
 		require.NoError(t, err, "claude-opus-5-5 aliases must resolve to the overlay owner")
 		require.Greater(t, cost.TotalCost, 0.0)
+		// Claude Opus 5.6 ($4/$20, never Opus 5 $5/$25) and Sonnet 5.6 ($2/$10, cache read $0.10/M).
+		for _, opusModel := range []string{"claude-opus-5-6", "anthropic/claude-opus-5.6", "claude-opus-5-6-thinking"} {
+			c, err := billing.CalculateCost(opusModel, UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000}, 1)
+			require.NoError(t, err, opusModel)
+			require.InDelta(t, 24.0, c.TotalCost, 1e-6, opusModel)
+		}
+		for _, sonnetModel := range []string{"claude-sonnet-5-6", "anthropic/claude-sonnet-5.6", "claude-sonnet-5-6-thinking"} {
+			c, err := billing.CalculateCost(sonnetModel, UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}, 1)
+			require.NoError(t, err, sonnetModel)
+			require.InDelta(t, 12.1, c.TotalCost, 1e-6, sonnetModel)
+		}
 	}
 }
 
