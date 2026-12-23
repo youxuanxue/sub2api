@@ -1354,6 +1354,18 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 		}
 		return claude52FallbackPricing
 	}
+	if claude.IsOpus56(model) {
+		if pricing, ok := s.pricingData["claude-opus-5-6"]; ok {
+			return pricing
+		}
+		return nil
+	}
+	if claude.IsSonnet56(model) {
+		if pricing, ok := s.pricingData["claude-sonnet-5-6"]; ok {
+			return pricing
+		}
+		return nil
+	}
 	if claude.IsOpus55(model) {
 		if pricing, ok := s.pricingData["claude-opus-5-5"]; ok {
 			return pricing

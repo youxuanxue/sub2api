@@ -18,11 +18,13 @@ const ResponsesToAnthropicDefaultMaxTokens = 64000
 // enables Anthropic platform groups to accept OpenAI Responses API requests
 // by converting them to the native /v1/messages format before forwarding upstream.
 func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, error) {
+	isOpus56 := claude.IsOpus56(req.Model)
+	isSonnet56 := claude.IsSonnet56(req.Model)
 	isOpus55 := claude.IsOpus55(req.Model)
 	isSonnet55 := claude.IsSonnet55(req.Model)
 	isHaiku55 := claude.IsHaiku55(req.Model)
 	isFableOrMythos52 := claude.IsFable52(req.Model) || claude.IsMythos52(req.Model)
-	isAdaptiveModel := isOpus55 || isSonnet55 || isHaiku55 || isFableOrMythos52
+	isAdaptiveModel := isOpus56 || isSonnet56 || isOpus55 || isSonnet55 || isHaiku55 || isFableOrMythos52
 	system, messages, err := convertResponsesInputToAnthropic(req.Instructions, req.Input, isAdaptiveModel || IsSignedThinkingModel(req.Model))
 	if err != nil {
 		return nil, err
@@ -86,7 +88,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 			return nil, fmt.Errorf("%s does not support forced tool_choice; use auto or none", req.Model)
 		}
 		effort := "medium"
-		if isSonnet55 || isFableOrMythos52 {
+		if isSonnet55 || isSonnet56 || isFableOrMythos52 {
 			effort = "high"
 		}
 		if isSonnet55 {

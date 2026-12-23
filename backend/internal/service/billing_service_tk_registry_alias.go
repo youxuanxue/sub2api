@@ -169,7 +169,13 @@ func (s *BillingService) getRegistryAliasPricing(model string) *ModelPricing {
 		}
 	}
 
-	// Recognized Opus 5.5 aliases must never inherit the older Opus 5 floor.
+	// Recognized Opus 5.6 / Sonnet 5.6 / Opus 5.5 aliases must never inherit the older Opus 5 floor.
+	if claude.IsOpus56(lower) {
+		return tkRegistryAliasOwnerPricing("claude-opus-5-6")
+	}
+	if claude.IsSonnet56(lower) {
+		return tkRegistryAliasOwnerPricing("claude-sonnet-5-6")
+	}
 	if claude.IsOpus55(lower) {
 		return tkRegistryAliasOwnerPricing("claude-opus-5-5")
 	}

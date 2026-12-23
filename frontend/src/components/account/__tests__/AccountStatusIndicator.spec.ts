@@ -87,6 +87,8 @@ describe('AccountStatusIndicator', () => {
   })
 
   it.each([
+    ['claude-opus-5-6', 'COpus56'],
+    ['claude-sonnet-5-6', 'CSon56'],
     ['claude-fable-5-2', 'CFable52'],
     ['claude-mythos-5-2', 'CMythos52']
   ])('shows a short rate-limit badge for %s', (model, alias) => {

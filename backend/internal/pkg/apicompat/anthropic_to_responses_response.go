@@ -22,7 +22,7 @@ const anthropicThinkingEnvelopePrefix = "anthropic-thinking-v1:"
 // signatures must be preserved across protocol conversions (Claude 5.5+, Gemini, etc.).
 func IsSignedThinkingModel(model string) bool {
 	m := strings.ToLower(strings.TrimSpace(model))
-	return claude.IsOpus55(m) || claude.IsSonnet55(m) || claude.IsHaiku55(m) ||
+	return claude.IsOpus56(m) || claude.IsSonnet56(m) || claude.IsOpus55(m) || claude.IsSonnet55(m) || claude.IsHaiku55(m) ||
 		claude.IsFable52(m) || claude.IsMythos52(m) ||
 		strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "claude-")
 }
@@ -98,7 +98,7 @@ func AnthropicToResponsesResponse(resp *AnthropicResponse) *ResponsesResponse {
 				})
 			}
 		case "text":
-			if (claude.IsOpus55(resp.Model) || claude.IsSonnet55(resp.Model) || claude.IsHaiku55(resp.Model) || claude.IsFable52(resp.Model) || claude.IsMythos52(resp.Model)) && block.Text != "" {
+			if (claude.IsOpus56(resp.Model) || claude.IsSonnet56(resp.Model) || claude.IsOpus55(resp.Model) || claude.IsSonnet55(resp.Model) || claude.IsHaiku55(resp.Model) || claude.IsFable52(resp.Model) || claude.IsMythos52(resp.Model)) && block.Text != "" {
 				outputs = append(outputs, ResponsesOutput{Type: "message", ID: generateItemID(), Role: "assistant", Status: "completed", Content: []ResponsesContentPart{{Type: "output_text", Text: block.Text}}})
 				continue
 			}

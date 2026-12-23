@@ -19,12 +19,14 @@ var effortFamilies = []struct {
 	{family: "claude-mythos-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-fable-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-4-6", levels: effortLowMediumHighMax},
+	{family: "claude-sonnet-5-6", levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-5-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-8", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-7", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-6", levels: effortLowMediumHighMax},
 	{family: "claude-opus-4-5", levels: effortLowMediumHigh},
+	{family: "claude-opus-5-6", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-5-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-haiku-5-5", levels: effortLowMediumHighXHighMax},
@@ -42,9 +44,19 @@ func EffortLevelsForModel(model string) []string {
 	return nil
 }
 
+// IsOpus56 identifies the fixed Opus 5.6 ID after provider/local suffix normalization.
+func IsOpus56(model string) bool {
+	return normalizeEffortModelID(model) == "claude-opus-5-6"
+}
+
 // IsOpus55 identifies the fixed Opus 5.5 ID after provider/local suffix normalization.
 func IsOpus55(model string) bool {
 	return normalizeEffortModelID(model) == "claude-opus-5-5"
+}
+
+// IsSonnet56 identifies the fixed Sonnet 5.6 ID after provider/local suffix normalization.
+func IsSonnet56(model string) bool {
+	return normalizeEffortModelID(model) == "claude-sonnet-5-6"
 }
 
 // IsSonnet55 identifies the fixed Sonnet 5.5 ID after provider/local suffix normalization.
@@ -80,8 +92,14 @@ func normalizeEffortModelID(model string) string {
 	id = strings.TrimSuffix(id, "-thinking")
 	// OpenRouter uses dotted minor versions for some models. Normalize them
 	// before effort, thinking, and billing family lookups.
+	if id == "claude-opus-5.6" {
+		id = "claude-opus-5-6"
+	}
 	if id == "claude-opus-5.5" {
 		id = "claude-opus-5-5"
+	}
+	if id == "claude-sonnet-5.6" {
+		id = "claude-sonnet-5-6"
 	}
 	if id == "claude-sonnet-5.5" {
 		id = "claude-sonnet-5-5"
@@ -116,8 +134,8 @@ func HasFixedSampling(model string) bool {
 	switch normalizeEffortModelID(model) {
 	case "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
 		"claude-mythos-preview", "claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
-		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
-		"claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5":
+		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
+		"claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5":
 		return true
 	}
 	return false

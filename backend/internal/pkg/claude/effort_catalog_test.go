@@ -16,6 +16,10 @@ func TestEffortLevelsForModel(t *testing.T) {
 		{model: "claude-opus-4-6", want: []string{"low", "medium", "high", "max"}},
 		{model: "anthropic/claude-sonnet-4-6", want: []string{"low", "medium", "high", "max"}},
 		{model: "claude-opus-5", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{model: "anthropic/claude-opus-5.6", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{model: "claude-opus-5-6", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{model: "claude-sonnet-5-6", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{model: "anthropic/claude-sonnet-5.6", want: []string{"low", "medium", "high", "xhigh", "max"}},
 		{model: "anthropic/claude-opus-5.5", want: []string{"low", "medium", "high", "xhigh", "max"}},
 		{model: "claude-sonnet-5-5", want: []string{"low", "medium", "high", "xhigh", "max"}},
 		{model: "claude-haiku-5-5", want: []string{"low", "medium", "high", "xhigh", "max"}},
@@ -74,5 +78,36 @@ func TestIsHaiku55(t *testing.T) {
 	}
 	for _, model := range []string{"claude-haiku-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-5-5", "claude-opus-5-5"} {
 		require.False(t, IsHaiku55(model), model)
+	}
+}
+
+func TestIsOpus56AndSonnet56(t *testing.T) {
+	t.Parallel()
+	for _, model := range []string{
+		"claude-opus-5-6",
+		"anthropic/claude-opus-5.6",
+		"anthropic.claude-opus-5-6",
+		"global.anthropic.claude-opus-5-6-thinking",
+	} {
+		require.True(t, IsOpus56(model), model)
+		require.True(t, HasFixedSampling(model), model)
+		require.True(t, RejectsTemperature(model), model)
+	}
+	for _, model := range []string{"claude-opus-5", "claude-opus-5-5", "claude-opus-5-6-preview"} {
+		require.False(t, IsOpus56(model), model)
+	}
+	for _, model := range []string{
+		"claude-sonnet-5-6",
+		"anthropic/claude-sonnet-5.6",
+		"anthropic.claude-sonnet-5-6",
+		"us.anthropic.claude-sonnet-5-6",
+		"global.anthropic.claude-sonnet-5-6-thinking",
+	} {
+		require.True(t, IsSonnet56(model), model)
+		require.True(t, HasFixedSampling(model), model)
+		require.True(t, RejectsTemperature(model), model)
+	}
+	for _, model := range []string{"claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6-preview", "claude-opus-5-6"} {
+		require.False(t, IsSonnet56(model), model)
 	}
 }

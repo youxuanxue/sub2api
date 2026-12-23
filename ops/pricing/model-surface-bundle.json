@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "floor_sha256": "f87b8d8a21cfdab7cf9c959d8a2af110849fe29168fff543644f8675db5f0a06",
+  "floor_sha256": "bf82cec3a38c400064caec86db04b238f9456f50e83ff77260d40fbef4311b8c",
   "account_model_mapping": {
     "platforms": {
       "anthropic": {
@@ -13,9 +13,11 @@
         "claude-opus-4-6": "claude-opus-4-6",
         "claude-opus-4-7": "claude-opus-4-7",
         "claude-opus-4-8": "claude-opus-4-8",
+        "claude-opus-5-6": "claude-opus-5-6",
         "claude-sonnet-4-5": "claude-sonnet-4-5",
         "claude-sonnet-4-6": "claude-sonnet-4-6",
-        "claude-sonnet-5": "claude-sonnet-5"
+        "claude-sonnet-5": "claude-sonnet-5",
+        "claude-sonnet-5-6": "claude-sonnet-5-6"
       },
       "antigravity": {
         "gemini-3-flash": "gemini-3-flash",

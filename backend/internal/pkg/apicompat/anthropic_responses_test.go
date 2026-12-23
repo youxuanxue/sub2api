@@ -2407,6 +2407,35 @@ func TestOpus55ResponsesAdaptiveThinkingAndToolChoice(t *testing.T) {
 	require.Equal(t, "enabled", old.Thinking.Type)
 }
 
+func TestClaude56ResponsesAdaptiveThinkingAndEffort(t *testing.T) {
+	for _, tc := range []struct {
+		model         string
+		defaultEffort string
+	}{
+		{"claude-opus-5-6", "medium"},
+		{"claude-sonnet-5-6", "high"},
+	} {
+		for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max"} {
+			req := &ResponsesRequest{Model: tc.model, Input: json.RawMessage(`"hello"`), Reasoning: &ResponsesReasoning{Effort: effort}}
+			out, err := ResponsesToAnthropicRequest(req)
+			require.NoError(t, err, tc.model)
+			require.Equal(t, "adaptive", out.Thinking.Type)
+			require.Zero(t, out.Thinking.BudgetTokens)
+			wantEffort := effort
+			if wantEffort == "" {
+				wantEffort = tc.defaultEffort
+			}
+			require.Equal(t, wantEffort, out.OutputConfig.Effort, tc.model)
+		}
+		// Non-blocking sampling: temperature passed in is tolerated (stripped on outbound bridge).
+		temp := 0.7
+		_, err := ResponsesToAnthropicRequest(&ResponsesRequest{Model: tc.model, Input: json.RawMessage(`"hello"`), Temperature: &temp})
+		require.NoError(t, err, tc.model)
+		// Signed thinking round-trip flag.
+		require.True(t, IsSignedThinkingModel(tc.model), tc.model)
+	}
+}
+
 func TestOpus55SignedThinkingResponsesRoundTrip(t *testing.T) {
 	block := AnthropicContentBlock{Type: "thinking", Thinking: "", Signature: "upstream-signed-block"}
 	response := AnthropicToResponsesResponse(&AnthropicResponse{Model: "claude-opus-5-5", Content: []AnthropicContentBlock{block, {Type: "tool_use", ID: "toolu_1", Name: "lookup", Input: json.RawMessage(`{}`)}}})

@@ -252,6 +252,7 @@ const formatScopeName = (scope: string): string => {
     'claude-opus-4-6': 'COpus46',
     'claude-opus-4-6-thinking': 'COpus46T',
     'claude-opus-4-8': 'COpus48',
+    'claude-opus-5-6': 'COpus56',
     'claude-opus-5-5': 'COpus55',
     'claude-opus-5': 'COpus5',
     'claude-sonnet-4-6': 'CSon46',
@@ -260,6 +261,7 @@ const formatScopeName = (scope: string): string => {
     'claude-sonnet-4-5-thinking': 'CSon45T',
     'claude-haiku-4-5-20251001': 'CHaiku45',
     'claude-haiku-4-6': 'CHaiku46',
+    'claude-sonnet-5-6': 'CSon56',
     'claude-sonnet-5-5': 'CSon55',
     'claude-sonnet-5': 'CSon5',
     // Gemini converged public surface
