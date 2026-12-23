@@ -187,17 +187,25 @@ func (r *CandidateRequest) tkOrderOpenAIOAuthPoolByIdleAndLRU(
 	}
 
 	now := time.Now()
+	var userID int64
+	if r.key != nil {
+		userID = r.key.UserID
+	}
+	observe := !r.openAIBurstTracked
+	r.openAIBurstTracked = true
+	burstCaller := r.tkIsOpenAIOAuthBurstFairShareEnabled(ctx) &&
+		tkObserveAndIsOpenAIBurstCaller(userID, observe, now)
 	for start := 0; start < len(pool); {
 		end := start + 1
 		for end < len(pool) && tkCandidatePathSameBandIgnoringSticky(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
 			end++
 		}
-		tkOrderOpenAIOAuthBand(now, pool[start:end], loads)
+		tkOrderOpenAIOAuthBand(now, pool[start:end], loads, userID, burstCaller)
 		start = end
 	}
 }
 
-func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo) {
+func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, userID int64, burstCaller bool) {
 	if len(band) <= 1 {
 		return
 	}
@@ -237,6 +245,18 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 		spillSticky = tkShouldSpillStickyOpenAIOAuth(stickyPath.account, stickyLoad, minPeerInFlight, minPeerRatio, hasPeer)
 	}
 
+	var burstPartition *tkOpenAIOAuthBurstPartition
+	if burstCaller && userID > 0 {
+		allOAuthIDs := make([]int64, 0, len(band))
+		for _, path := range band {
+			if path == nil || !tkIsOpenAIOAuthCandidateAccount(path.account) || candidateFull(path.account, loads) {
+				continue
+			}
+			allOAuthIDs = append(allOAuthIDs, path.account.ID)
+		}
+		burstPartition = tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, userID)
+	}
+
 	positions := make([]int, 0, len(band))
 	peers := make([]*candidateExecutionPath, 0, len(band))
 	for i, path := range band {
@@ -244,7 +264,12 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 			continue
 		}
 		if path.sticky && !spillSticky {
-			continue
+			// A sticky session that landed on an interactive Reserve account
+			// before crossing the burst threshold must still step behind the
+			// burst subset once the caller enters Burst-Lane fencing.
+			if burstPartition == nil || burstPartition.tier(path.account.ID) < tkOpenAIBurstTierReserve {
+				continue
+			}
 		}
 		if candidateFull(path.account, loads) {
 			continue
@@ -259,6 +284,11 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 	sort.SliceStable(peers, func(i, j int) bool {
 		return tkOpenAIOAuthPeerBetter(now, loads, peers[i].account, peers[j].account)
 	})
+	if burstPartition != nil {
+		sort.SliceStable(peers, func(i, j int) bool {
+			return burstPartition.tier(peers[i].account.ID) < burstPartition.tier(peers[j].account.ID)
+		})
+	}
 	for i, pos := range positions {
 		band[pos] = peers[i]
 	}

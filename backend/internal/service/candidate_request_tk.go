@@ -68,6 +68,7 @@ type CandidateRequest struct {
 	// request's previous_response_id, so ingress reuses that answer instead of
 	// repeating the lookup with a narrower scope.
 	continuationDecided bool
+	openAIBurstTracked  bool
 }
 
 type candidateRequestContextKey struct{}

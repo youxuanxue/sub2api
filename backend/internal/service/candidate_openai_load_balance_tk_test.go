@@ -201,3 +201,114 @@ func TestCandidateOpenAIOAuth_StickyPreservedUnderNormalLoadAndSpillsOnBurst(t *
 	require.Equal(t, int64(201), selOff.Account.ID, "opt-out setting must restore pure sticky behavior without restart")
 	selOff.ReleaseFunc()
 }
+
+func TestCandidateOpenAIOAuth_BurstFenceProtectsReserveBandAndFailsOpen(t *testing.T) {
+	resetCandidateOpenAIOAuthIdleLRUCacheForTest()
+	resetOpenAIOAuthBurstFairShareStateForTest()
+	defer resetCandidateOpenAIOAuthIdleLRUCacheForTest()
+	defer resetOpenAIOAuthBurstFairShareStateForTest()
+
+	now := time.Now()
+	accounts := make([]Account, 0, 24)
+	loads := make(map[int64]*AccountLoadInfo, 24)
+	allOAuthIDs := make([]int64, 0, 23)
+	for i := int64(1); i <= 23; i++ {
+		last := now.Add(-time.Duration(i) * time.Minute)
+		acc := candidateOpenAIOAuthTestAccount(1000+i, 1, 12, &last, float64(i%20), now)
+		accounts = append(accounts, acc)
+		loads[acc.ID] = &AccountLoadInfo{AccountID: acc.ID, CurrentConcurrency: 0}
+		allOAuthIDs = append(allOAuthIDs, acc.ID)
+	}
+	paid139 := globalCandidateAccount(139, 50, 202)
+	paid139.Platform = PlatformNewAPI
+	paid139.Concurrency = 300
+	paid139.Credentials["model_mapping"] = map[string]any{"gpt-6-luna": "gpt-6-luna"}
+	attachTestProtocolCapability(&paid139, protocolrouter.ProtocolChatCompletions)
+	accounts = append(accounts, paid139)
+	loads[139] = &AccountLoadInfo{AccountID: 139, CurrentConcurrency: 0}
+
+	group := grp(202, PlatformOpenAI, 1, false)
+	r, _, burstKey := globalCandidateFixture([]Group{group}, accounts)
+	burstKey.UserID = 31
+	interactiveKey := *burstKey
+	interactiveKey.ID = burstKey.ID + 1
+	interactiveKey.UserID = 16
+	r.candidateGateway.concurrencyService = NewConcurrencyService(schedulerTestConcurrencyCache{loadMap: loads})
+
+	partition := tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, 31)
+	require.NotNil(t, partition)
+
+	body := []byte(`{"model":"gpt-6-luna","messages":[{"role":"user","content":"burst isolation test"}]}`)
+
+	// 1. High-RPM burst caller (user_id=31) reaches >=45 requests in 60s and is strictly fenced
+	// inside the 17-account Burst Subset; interactive Reserve Band (6 accounts) stays untouched.
+	var lastReserveTouched int
+	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s+15; i++ {
+		ctx, state, err := r.PrepareCandidateRequest(context.Background(), burstKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+		require.NoError(t, err)
+		sel, selErr := state.selectAccount(ctx, candidateSelectOptions{acquire: true})
+		require.NoError(t, selErr)
+		require.NotEqual(t, int64(139), sel.Account.ID, "burst caller must never spill onto paid #139 while OAuth slots exist")
+		if i >= tkOpenAIBurstFairShareMinReqPer60s {
+			tier := partition.tier(sel.Account.ID)
+			if tier == tkOpenAIBurstTierReserve {
+				lastReserveTouched++
+			}
+			require.Equal(t, tkOpenAIBurstTierPrimaryShard, tier, "fenced burst request must pack within user's primary burst shard while shard has free slots")
+		}
+		sel.ReleaseFunc()
+	}
+	require.Zero(t, lastReserveTouched, "reserve band must receive zero traffic after burst threshold activates")
+
+	// 2. Interactive caller (user_id=16) gets clean priority=1 OAuth without touching #139,
+	// even if Burst Subset accounts are busy with burst traffic.
+	for _, id := range allOAuthIDs {
+		if partition.tier(id) != tkOpenAIBurstTierReserve {
+			loads[id].CurrentConcurrency = 8
+		}
+	}
+	ctxInt, stateInt, err := r.PrepareCandidateRequest(context.Background(), &interactiveKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+	require.NoError(t, err)
+	selInt, err := stateInt.selectAccount(ctxInt, candidateSelectOptions{acquire: true})
+	require.NoError(t, err)
+	require.Equal(t, tkOpenAIBurstTierReserve, partition.tier(selInt.Account.ID), "interactive caller must land on zero-load Reserve Band rather than busy Burst accounts or paid #139")
+	selInt.ReleaseFunc()
+
+	// 3. Fail-Open: if all 17 Burst Subset accounts are full (12/12), burst caller falls back
+	// onto the Reserve Band OAuth accounts cleanly BEFORE paid fallback #139!
+	for _, id := range allOAuthIDs {
+		if partition.tier(id) != tkOpenAIBurstTierReserve {
+			loads[id].CurrentConcurrency = 12
+		}
+	}
+	ctxFailOpen, stateFailOpen, err := r.PrepareCandidateRequest(context.Background(), burstKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+	require.NoError(t, err)
+	selFailOpen, err := stateFailOpen.selectAccount(ctxFailOpen, candidateSelectOptions{acquire: true})
+	require.NoError(t, err)
+	require.Equal(t, tkOpenAIBurstTierReserve, partition.tier(selFailOpen.Account.ID), "burst caller must Fail-Open to Reserve OAuth before paid #139")
+	selFailOpen.ReleaseFunc()
+
+	// 4. Reset burst subset concurrency: sticky session pointing at a Reserve account must still
+	// move behind Burst Subset for a burst caller, unless hard continuationAccountID is set.
+	for _, id := range allOAuthIDs {
+		loads[id].CurrentConcurrency = 0
+	}
+	var reserveAccountID int64
+	for _, id := range allOAuthIDs {
+		if partition.tier(id) == tkOpenAIBurstTierReserve {
+			reserveAccountID = id
+			break
+		}
+	}
+	cache := &candidateIdentityTestCache{}
+	r.candidateGateway.cache = cache
+	ctxSticky, stateSticky := preparePromptCacheCandidate(t, r, burstKey, "gpt-6-luna", "long shared prompt prefix", "turn 1", "burst-reserve-sticky")
+	require.NoError(t, cache.SetSessionAccountID(ctxSticky, 0, stateSticky.session, reserveAccountID, 0))
+	if stateSticky.promptCacheSession != "" {
+		require.NoError(t, cache.SetSessionAccountID(ctxSticky, 0, stateSticky.promptCacheSession, reserveAccountID, 0))
+	}
+	selDemoted, err := stateSticky.selectAccount(ctxSticky, candidateSelectOptions{acquire: true})
+	require.NoError(t, err)
+	require.NotEqual(t, tkOpenAIBurstTierReserve, partition.tier(selDemoted.Account.ID), "reserve-pinned sticky session for burst caller must step back into Burst Subset")
+	selDemoted.ReleaseFunc()
+}
