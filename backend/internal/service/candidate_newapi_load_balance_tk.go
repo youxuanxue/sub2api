@@ -175,17 +175,25 @@ func (r *CandidateRequest) tkOrderNewAPIPoolByIdleAndLRU(
 		return
 	}
 	spillRatio := r.tkNewAPIStickySpillRatio(ctx)
+	var userID int64
+	if r.key != nil {
+		userID = r.key.UserID
+	}
+	observe := !r.newAPIBurstTracked
+	r.newAPIBurstTracked = true
+	burstCaller := r.tkIsNewAPIBurstFairShareEnabled(ctx) &&
+		tkObserveAndIsNewAPIBurstCaller(userID, observe, time.Now())
 	for start := 0; start < len(pool); {
 		end := start + 1
 		for end < len(pool) && tkCandidatePathSameBandIgnoringSticky(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
 			end++
 		}
-		tkOrderNewAPIBand(pool[start:end], loads, spillRatio)
+		tkOrderNewAPIBand(pool[start:end], loads, spillRatio, userID, burstCaller)
 		start = end
 	}
 }
 
-func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, spillRatio float64) {
+func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, spillRatio float64, userID int64, burstCaller bool) {
 	if len(band) <= 1 {
 		return
 	}
@@ -221,6 +229,18 @@ func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountL
 		spillSticky = tkShouldSpillStickyNewAPI(stickyPath.account, stickyLoad, minPeerInFlight, hasPeer, spillRatio)
 	}
 
+	var burstPartition *tkNewAPIBurstPartition
+	if burstCaller && userID > 0 {
+		allNewAPIIDs := make([]int64, 0, len(band))
+		for _, path := range band {
+			if path == nil || !tkIsNewAPICandidateAccount(path.account) || candidateFull(path.account, loads) {
+				continue
+			}
+			allNewAPIIDs = append(allNewAPIIDs, path.account.ID)
+		}
+		burstPartition = tkComputeNewAPIBurstPartition(allNewAPIIDs, userID)
+	}
+
 	positions := make([]int, 0, len(band))
 	peers := make([]*candidateExecutionPath, 0, len(band))
 	for i, path := range band {
@@ -228,7 +248,11 @@ func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountL
 			continue
 		}
 		if path.sticky && !spillSticky {
-			continue
+			// A sticky session that landed on an interactive Reserve account
+			// before crossing burst threshold steps behind the 80% burst subset.
+			if burstPartition == nil || burstPartition.tier(path.account.ID) < tkNewAPIBurstTierReserve {
+				continue
+			}
 		}
 		if candidateFull(path.account, loads) {
 			continue
@@ -242,6 +266,11 @@ func tkOrderNewAPIBand(band []*candidateExecutionPath, loads map[int64]*AccountL
 	sort.SliceStable(peers, func(i, j int) bool {
 		return tkNewAPIPeerBetter(loads, peers[i].account, peers[j].account)
 	})
+	if burstPartition != nil {
+		sort.SliceStable(peers, func(i, j int) bool {
+			return burstPartition.tier(peers[i].account.ID) < burstPartition.tier(peers[j].account.ID)
+		})
+	}
 	for i, pos := range positions {
 		band[pos] = peers[i]
 	}

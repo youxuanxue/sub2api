@@ -560,10 +560,14 @@ func (r *CandidateRequest) selectAccountOnce(ctx context.Context, options candid
 				continue
 			}
 			cfg := gw.schedulingConfig()
+			waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, gw.settingService, cfg.FallbackWaitTimeout)
+			if !shouldWait {
+				continue
+			}
 			r.selectionOptions = options
 			return attachSelectionProfitGate(busy.ctx, &AccountSelectionResult{Account: busy.account, ProtocolPlan: busy.plan,
 				WaitPlan: &AccountWaitPlan{AccountID: busy.account.ID, MaxConcurrency: busy.account.Concurrency,
-					Timeout: cfg.FallbackWaitTimeout, MaxWaiting: cfg.FallbackMaxWaiting}}), nil
+					Timeout: waitTimeout, MaxWaiting: cfg.FallbackMaxWaiting}}), nil
 		}
 	}
 	err := candidateSelectionError(supported, evaluationErr, r.model, capacityPlatform, r.capacityGroupHint, r.capacityDiag)

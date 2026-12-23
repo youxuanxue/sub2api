@@ -683,14 +683,18 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 	cfg := s.service.schedulingConfig()
 	// WaitPlan.MaxConcurrency 使用 Concurrency（非 EffectiveLoadFactor），因为 WaitPlan 控制的是 Redis 实际并发槽位等待。
 	if s.service.concurrencyService != nil {
-		waitPlan := &AccountSelectionResult{
-			Account: account,
-			WaitPlan: &AccountWaitPlan{
-				AccountID:      accountID,
-				MaxConcurrency: account.Concurrency,
-				Timeout:        cfg.StickySessionWaitTimeout,
-				MaxWaiting:     cfg.StickySessionMaxWaiting,
-			},
+		waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.service.settingService, cfg.StickySessionWaitTimeout)
+		var waitPlan *AccountSelectionResult
+		if shouldWait {
+			waitPlan = &AccountSelectionResult{
+				Account: account,
+				WaitPlan: &AccountWaitPlan{
+					AccountID:      accountID,
+					MaxConcurrency: account.Concurrency,
+					Timeout:        waitTimeout,
+					MaxWaiting:     cfg.StickySessionMaxWaiting,
+				},
+			}
 		}
 		if escapeCfg.enabled && !req.DisableStickyEscape && acquireErr == nil && result != nil && !result.Acquired {
 			errorRate, ttft, _ := s.stats.snapshot(accountID)
@@ -703,6 +707,9 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 			// Return WaitPlan as a fallback in case the pool is also full;
 			// escapedSticky=true signals the outer scheduler to try the pool first.
 			return waitPlan, true, accountID, nil
+		}
+		if waitPlan == nil {
+			return nil, false, 0, nil
 		}
 		return attachSelectionProfitGate(ctx, waitPlan), false, 0, nil
 	}
@@ -1432,15 +1439,17 @@ func (s *defaultOpenAIAccountScheduler) tryFallbackToWeightedSticky(
 		}
 		if s.service.concurrencyService != nil {
 			cfg := s.service.schedulingConfig()
-			return attachSelectionProfitGate(ctx, &AccountSelectionResult{
-				Account: account,
-				WaitPlan: &AccountWaitPlan{
-					AccountID:      account.ID,
-					MaxConcurrency: account.Concurrency,
-					Timeout:        cfg.StickySessionWaitTimeout,
-					MaxWaiting:     cfg.StickySessionMaxWaiting,
-				},
-			}), nil
+			if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.service.settingService, cfg.StickySessionWaitTimeout); shouldWait {
+				return attachSelectionProfitGate(ctx, &AccountSelectionResult{
+					Account: account,
+					WaitPlan: &AccountWaitPlan{
+						AccountID:      account.ID,
+						MaxConcurrency: account.Concurrency,
+						Timeout:        waitTimeout,
+						MaxWaiting:     cfg.StickySessionMaxWaiting,
+					},
+				}), nil
+			}
 		}
 	}
 	return nil, nil
@@ -1802,15 +1811,17 @@ func (s *defaultOpenAIAccountScheduler) finishLoadBalanceSelectionFallback(
 				compactBlocked = true
 				continue
 			}
-			return attachSelectionProfitGate(ctx, &AccountSelectionResult{
-				Account: fresh,
-				WaitPlan: &AccountWaitPlan{
-					AccountID:      fresh.ID,
-					MaxConcurrency: fresh.Concurrency,
-					Timeout:        cfg.FallbackWaitTimeout,
-					MaxWaiting:     cfg.FallbackMaxWaiting,
-				},
-			}), candidateCount, topK, loadSkew, nil
+			if waitTimeout, shouldWait := tkClampCapacityWaitTimeout(ctx, s.service.settingService, cfg.FallbackWaitTimeout); shouldWait {
+				return attachSelectionProfitGate(ctx, &AccountSelectionResult{
+					Account: fresh,
+					WaitPlan: &AccountWaitPlan{
+						AccountID:      fresh.ID,
+						MaxConcurrency: fresh.Concurrency,
+						Timeout:        waitTimeout,
+						MaxWaiting:     cfg.FallbackMaxWaiting,
+					},
+				}), candidateCount, topK, loadSkew, nil
+			}
 		}
 	}
 

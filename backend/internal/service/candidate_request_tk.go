@@ -69,6 +69,7 @@ type CandidateRequest struct {
 	// repeating the lookup with a narrower scope.
 	continuationDecided bool
 	openAIBurstTracked  bool
+	newAPIBurstTracked  bool
 }
 
 type candidateRequestContextKey struct{}

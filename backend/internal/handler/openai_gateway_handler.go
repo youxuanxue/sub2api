@@ -373,7 +373,7 @@ func NewOpenAIGatewayHandler(
 		errorPassthroughService:  errorPassthroughService,
 		contentModerationService: contentModerationService,
 		opsService:               opsService,
-		concurrencyHelper:        NewConcurrencyHelper(concurrencyService, SSEPingFormatComment, pingInterval),
+		concurrencyHelper:        NewConcurrencyHelper(concurrencyService, SSEPingFormatComment, pingInterval).WithSettingService(gatewayService.SettingService()),
 		imageLimiter:             &imageConcurrencyLimiter{},
 		maxAccountSwitches:       maxAccountSwitches,
 		cfg:                      cfg,
@@ -2903,7 +2903,11 @@ func (h *OpenAIGatewayHandler) acquireOpenAIAccountSlot(
 			writeError(status, errType, "", message)
 			return
 		}
-		writeError(concurrencyErrorResponse(err, "account"))
+		status, errType, code, message := concurrencyErrorResponse(err, "account")
+		if status == http.StatusTooManyRequests && c.Writer.Header().Get("Retry-After") == "" {
+			c.Header("Retry-After", tkNoAvailableAccountsRetryAfterSeconds)
+		}
+		writeError(status, errType, code, message)
 	}
 	fastReleaseFunc, fastAcquired, err := h.concurrencyHelper.TryAcquireAccountSlot(
 		ctx,
@@ -4247,6 +4251,9 @@ func (h *OpenAIGatewayHandler) acquireImageGenerationSlot(c *gin.Context, stream
 // handleConcurrencyError handles concurrency-related acquire errors.
 func (h *OpenAIGatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotType string, streamStarted bool) {
 	status, errType, code, message := concurrencyErrorResponse(err, slotType)
+	if status == http.StatusTooManyRequests && c.Writer.Header().Get("Retry-After") == "" {
+		c.Header("Retry-After", tkNoAvailableAccountsRetryAfterSeconds)
+	}
 	h.handleStreamingAwareErrorWithCode(c, status, errType, code, message, streamStarted, false)
 }
 
