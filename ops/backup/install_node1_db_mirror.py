@@ -64,23 +64,34 @@ def run(argv: list[str], *, check: bool = True) -> str:
 
 
 def service_unit(environments: list[str]) -> str:
-    """One oneshot service that mirrors each environment in turn.
+    """One oneshot service that mirrors each environment independently.
 
-    Nice/ionice keep the fetch behind anything else node1 is doing, and the
-    archive volume is a cold disk shared with the QA archive.
+    Uses run_db_mirror_all.py so a transient failure on prod does not skip
+    cn-prod (while still returning non-zero if any environment fails), and
+    KillMode=mixed so SIGTERM on timeout reaches child processes cleanly to
+    remove staging directories before exit.
     """
-    lines = []
-    for name in environments:
+    if len(environments) == 1:
+        name = environments[0]
         spec = ENVIRONMENTS[name]
-        lines.append(
+        exec_cmd = (
             "ExecStart=/usr/bin/python3 " + str(DEST / "mirror_once.py")
             + f" --environment {shlex.quote(name)}"
             + f" --bucket {shlex.quote(spec['bucket'])}"
             + f" --prefix {shlex.quote(spec['prefix'])}"
             + f" --endpoint {shlex.quote(spec['endpoint'])}"
             + f" --region {shlex.quote(spec['region'])}"
-            + f" --destination {ARCHIVE_ROOT}")
-    body = "\n".join(lines)
+            + f" --transfers 16"
+            + f" --destination {ARCHIVE_ROOT}"
+        )
+    else:
+        env_arg = ",".join(environments)
+        exec_cmd = (
+            "ExecStart=/usr/bin/python3 " + str(DEST / "run_db_mirror_all.py")
+            + f" --environments {shlex.quote(env_arg)}"
+            + f" --destination {ARCHIVE_ROOT}"
+            + " --transfers 16"
+        )
     return f"""[Unit]
 Description=TokenKey node1 COS database backup mirror
 After=network-online.target
@@ -89,8 +100,10 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile={ENV_FILE}
-{body}
+{exec_cmd}
 TimeoutStartSec=21600
+TimeoutStopSec=30
+KillMode=mixed
 UMask=0077
 Nice=19
 IOSchedulingClass=idle
@@ -128,6 +141,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -143,6 +157,7 @@ def main() -> int:
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--region", required=True)
     parser.add_argument("--destination", required=True)
+    parser.add_argument("--transfers", type=int, default=16)
     args = parser.parse_args()
 
     # One snapshot per calendar day: a re-run on the same day finds the
@@ -152,24 +167,105 @@ def main() -> int:
                "--namespace", "db", "--snapshot", snapshot,
                "--s3-bucket", args.bucket, "--s3-prefix", args.prefix,
                "--s3-endpoint", args.endpoint, "--s3-region", args.region,
+               "--transfers", str(args.transfers),
                "--destination", args.destination, "--apply"]
     started = dt.datetime.now(dt.timezone.utc)
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def _forward(signum: int, _frame) -> None:
+        if proc.poll() is None:
+            try:
+                proc.send_signal(signum)
+                proc.wait(timeout=20)
+            except Exception:
+                proc.kill()
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _forward)
+    signal.signal(signal.SIGINT, _forward)
+
+    stdout, stderr = proc.communicate()
     payload = {"environment": args.environment, "snapshot": snapshot,
-               "ok": result.returncode == 0,
+               "ok": proc.returncode == 0,
                "started_at": started.isoformat(),
                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat()}
-    if result.returncode:
-        payload["error"] = (result.stderr or result.stdout)[-600:]
+    if proc.returncode:
+        payload["error"] = (stderr or stdout)[-600:]
     else:
-        for line in result.stdout.strip().splitlines()[::-1]:
+        for line in stdout.strip().splitlines()[::-1]:
             try:
                 payload["result"] = json.loads(line)
                 break
             except ValueError:
                 continue
-    print(json.dumps(payload, sort_keys=True))
-    return result.returncode
+    print(json.dumps(payload, sort_keys=True), flush=True)
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
+def multi_runner_script() -> str:
+    """Run multiple configured environments independently without cascading abort."""
+    specs_json = json.dumps(ENVIRONMENTS, sort_keys=True)
+    return f'''#!/usr/bin/env python3
+"""Run configured COS -> node1 database mirrors independently."""
+from __future__ import annotations
+
+import argparse
+import json
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ENVIRONMENTS = json.loads({specs_json!r})
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--environments", default="prod,cn-prod")
+    parser.add_argument("--destination", default={ARCHIVE_ROOT!r})
+    parser.add_argument("--transfers", type=int, default=16)
+    args = parser.parse_args()
+
+    active: list[subprocess.Popen] = []
+
+    def _forward(signum: int, _frame) -> None:
+        for p in active:
+            if p.poll() is None:
+                try:
+                    p.send_signal(signum)
+                    p.wait(timeout=25)
+                except Exception:
+                    p.kill()
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _forward)
+    signal.signal(signal.SIGINT, _forward)
+
+    failed = 0
+    for name in [n.strip() for n in args.environments.split(",") if n.strip()]:
+        spec = ENVIRONMENTS[name]
+        cmd = [
+            sys.executable, str(HERE / "mirror_once.py"),
+            "--environment", name,
+            "--bucket", spec["bucket"],
+            "--prefix", spec["prefix"],
+            "--endpoint", spec["endpoint"],
+            "--region", spec["region"],
+            "--destination", args.destination,
+            "--transfers", str(args.transfers),
+        ]
+        proc = subprocess.Popen(cmd)
+        active.clear()
+        active.append(proc)
+        if proc.wait() != 0:
+            failed += 1
+    return 0 if failed == 0 else 1
 
 
 if __name__ == "__main__":
@@ -217,6 +313,9 @@ def install(args: argparse.Namespace) -> dict:
     runner = DEST / "mirror_once.py"
     runner.write_text(runner_script())
     runner.chmod(0o755)
+    multi_runner = DEST / "run_db_mirror_all.py"
+    multi_runner.write_text(multi_runner_script())
+    multi_runner.chmod(0o755)
 
     units = Path("/etc/systemd/system")
     (units / f"{UNIT}.service").write_text(service_unit(environments))
@@ -233,8 +332,8 @@ def main() -> int:
     parser.add_argument("install", choices=("install",))
     parser.add_argument("--source", default=str(DEST),
                         help="directory holding the mirror modules to install")
-    parser.add_argument("--environments", default="prod",
-                        help="comma separated; cn-prod needs its COS coordinates first")
+    parser.add_argument("--environments", default="prod,cn-prod",
+                        help="comma-separated environments to mirror independently (default: prod,cn-prod)")
     parser.add_argument("--expect-hostname", default="",
                         help="refuse to install unless the hostname matches")
     parser.add_argument("--apply", action="store_true",

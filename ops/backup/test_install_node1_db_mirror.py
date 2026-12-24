@@ -120,6 +120,13 @@ class RunnerScriptTest(unittest.TestCase):
 
     def test_runner_is_valid_python(self) -> None:
         compile(installer.runner_script(), "mirror_once.py", "exec")
+        compile(installer.multi_runner_script(), "run_db_mirror_all.py", "exec")
+
+    def test_multi_env_service_unit_uses_independent_runner_and_mixed_kill_mode(self) -> None:
+        unit = installer.service_unit(["prod", "cn-prod"])
+        self.assertIn("KillMode=mixed", unit)
+        self.assertIn("run_db_mirror_all.py", unit)
+        self.assertIn("--environments prod,cn-prod", unit)
 
 
 if __name__ == "__main__":

@@ -110,7 +110,7 @@ class TargetPathTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             staging = pathlib.Path(root) / "s"
             staging.mkdir()
-            for bad in (f"{PREFIX}/../../etc/passwd", f"{PREFIX}/"):
+            for bad in (f"{PREFIX}/../../etc/passwd", f"{PREFIX}/", f"{PREFIX}/.", f"{PREFIX}/a/.."):
                 with self.subTest(key=bad), self.assertRaises(fetch.FetchError):
                     fetch._target_for(staging, bad, PREFIX)
 
@@ -165,6 +165,83 @@ class DownloadTest(unittest.TestCase):
                                    region=REGION, staging=pathlib.Path(root),
                                    objects=[{"key": f"{PREFIX}/a", "bytes": 1}])
             self.assertIn("failed to download", str(caught.exception))
+
+    def test_mutable_pgbackrest_info_tolerates_growth_matching_content_length(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            staging = pathlib.Path(root)
+            client = mock.MagicMock()
+            grown = b"live-updated-backup-info-payload"
+            client.get_object.return_value = {"Body": self._body(grown), "ContentLength": len(grown)}
+            with mock.patch.object(fetch, "_client", return_value=client):
+                result = fetch.fetch_prefix(
+                    bucket=BUCKET, prefix=PREFIX, endpoint=ENDPOINT, region=REGION,
+                    staging=staging,
+                    objects=[{"key": f"{PREFIX}/backup/db/backup.info", "bytes": 10}],
+                )
+            self.assertEqual(result["total_bytes"], len(grown))
+            self.assertEqual((staging / "backup/db/backup.info").read_bytes(), grown)
+
+    def test_hardlink_reuses_immutable_objects_but_fetches_mutable_info_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            base = pathlib.Path(root)
+            prev = base / "prod-20261223"
+            staging = base / "staging"
+            (prev / "archive/db").mkdir(parents=True)
+            (prev / "backup/db").mkdir(parents=True)
+            (prev / "archive/db/wal-001.gz").write_bytes(b"immutable-wal-data")
+            (prev / "backup/db/backup.info").write_bytes(b"old-info")
+
+            client = mock.MagicMock()
+            client.get_object.return_value = {"Body": self._body(b"new-info-data"), "ContentLength": 13}
+            with mock.patch.object(fetch, "_client", return_value=client):
+                result = fetch.fetch_prefix(
+                    bucket=BUCKET, prefix=PREFIX, endpoint=ENDPOINT, region=REGION,
+                    staging=staging,
+                    reuse_from=prev,
+                    objects=[
+                        {"key": f"{PREFIX}/archive/db/wal-001.gz", "bytes": 18},
+                        {"key": f"{PREFIX}/backup/db/backup.info", "bytes": 8},
+                    ],
+                )
+            self.assertEqual(result["reused_count"], 1)
+            self.assertEqual(result["downloaded_count"], 1)
+            self.assertEqual(client.get_object.call_count, 1)
+            self.assertEqual(
+                (prev / "archive/db/wal-001.gz").stat().st_ino,
+                (staging / "archive/db/wal-001.gz").stat().st_ino,
+            )
+            self.assertEqual((staging / "backup/db/backup.info").read_bytes(), b"new-info-data")
+
+    def test_base_exception_during_pool_cancels_queued_futures_without_blocking(self) -> None:
+        import time
+
+        with tempfile.TemporaryDirectory() as root:
+            staging = pathlib.Path(root)
+            started_first = fetch.threading.Event()
+            release_workers = fetch.threading.Event()
+
+            def slow_download(_client, _bucket, _prefix, _staging, obj, cancel_event=None):
+                if obj["key"].endswith("/0"):
+                    started_first.set()
+                    time.sleep(0.05)
+                    raise SystemExit(143)
+                release_workers.wait(timeout=5.0)
+                return 1
+
+            objs = [{"key": f"{PREFIX}/{i}", "bytes": 1} for i in range(20)]
+            t0 = time.monotonic()
+            try:
+                with mock.patch.object(fetch, "_client", return_value=mock.MagicMock()), \
+                     mock.patch.object(fetch, "_download_one", side_effect=slow_download):
+                    with self.assertRaises(SystemExit):
+                        fetch.fetch_prefix(
+                            bucket=BUCKET, prefix=PREFIX, endpoint=ENDPOINT, region=REGION,
+                            staging=staging, objects=objs, workers=2,
+                        )
+                elapsed = time.monotonic() - t0
+                self.assertLess(elapsed, 1.5, "ThreadPoolExecutor must not block waiting for all 20 queued futures on SIGTERM")
+            finally:
+                release_workers.set()
 
 
 class ConcurrencyTest(unittest.TestCase):

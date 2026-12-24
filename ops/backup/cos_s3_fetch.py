@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Iterator
@@ -44,10 +45,17 @@ BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]-\d{5,}$")
 # 53% of the objects are WAL segments under 1 MiB where latency dominates.
 MAX_WORKERS = 16
 CHUNK = 8 * 1024 * 1024
+# pgBackRest updates backup.info / archive.info (and .copy) in place during live
+# backups. Their size may legitimately change between list_objects_v2 and get_object.
+MUTABLE_INFO_SUFFIXES = (".info", ".info.copy")
 
 
 class FetchError(RuntimeError):
     pass
+
+
+def _is_mutable_info_key(key: str) -> bool:
+    return key.endswith(MUTABLE_INFO_SUFFIXES)
 
 
 def _from_env(names: tuple[str, ...]) -> str:
@@ -79,6 +87,7 @@ def _client(endpoint: str, region: str):
         # COS uses virtual-host addressing, matching repo2-s3-uri-style=host.
         config=Config(s3={"addressing_style": "virtual"},
                       retries={"max_attempts": 5, "mode": "standard"},
+                      max_pool_connections=max(24, MAX_WORKERS + 8),
                       connect_timeout=20, read_timeout=120),
     )
 
@@ -135,26 +144,61 @@ def survey(*, bucket: str, prefix: str, endpoint: str, region: str) -> dict[str,
             "objects": objects}
 
 
-def _target_for(staging: Path, key: str, prefix: str) -> Path:
+def _relative_for(key: str, prefix: str) -> str:
     relative = key[len(prefix) + 1:] if key.startswith(prefix + "/") else key
     if not relative or relative.startswith("/"):
         raise FetchError(f"object key does not sit under the prefix: {key!r}")
+    return relative
+
+
+def _target_for(staging: Path, key: str, prefix: str) -> Path:
+    relative = _relative_for(key, prefix)
     target = (staging / relative).resolve()
     root = staging.resolve()
-    if root != target and root not in target.parents:
+    if root == target or root not in target.parents:
         raise FetchError(f"object key escapes the staging directory: {key!r}")
     return target
 
 
-def _download_one(client, bucket: str, prefix: str, staging: Path, obj: dict) -> int:
+def _try_hardlink_reuse(staging: Path, key: str, prefix: str, expected_bytes: int,
+                        reuse_from: Path | None) -> int | None:
+    if reuse_from is None or _is_mutable_info_key(key):
+        return None
+    relative = _relative_for(key, prefix)
+    target = _target_for(staging, key, prefix)
+    prev_root = reuse_from.resolve()
+    prev = (prev_root / relative).resolve()
+    if prev == prev_root or prev_root not in prev.parents:
+        return None
+    try:
+        if prev.is_file() and not prev.is_symlink() and prev.stat().st_size == expected_bytes:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.link(prev, target)
+            return expected_bytes
+    except OSError:
+        if target.exists():
+            target.unlink(missing_ok=True)
+    return None
+
+
+def _download_one(client, bucket: str, prefix: str, staging: Path, obj: dict,
+                  cancel_event: threading.Event | None = None) -> int:
+    if cancel_event is not None and cancel_event.is_set():
+        raise FetchError("fetch cancelled")
     target = _target_for(staging, obj["key"], prefix)
     target.parent.mkdir(parents=True, exist_ok=True)
+    mutable = _is_mutable_info_key(obj["key"])
     partial = target.with_name(target.name + ".part")
-    body = client.get_object(Bucket=bucket, Key=obj["key"])["Body"]
+    resp = client.get_object(Bucket=bucket, Key=obj["key"])
+    content_length = resp.get("ContentLength")
+    body = resp["Body"]
     written = 0
     try:
         with partial.open("wb") as handle:
             while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    partial.unlink(missing_ok=True)
+                    raise FetchError("fetch cancelled")
                 block = body.read(CHUNK)
                 if not block:
                     break
@@ -162,7 +206,10 @@ def _download_one(client, bucket: str, prefix: str, staging: Path, obj: dict) ->
                 written += len(block)
     finally:
         body.close()
-    if written != obj["bytes"]:
+    if content_length is not None and written != int(content_length):
+        partial.unlink(missing_ok=True)
+        raise FetchError(f"short read for {obj['key']}: {written} of {content_length}")
+    if not mutable and written != obj["bytes"]:
         partial.unlink(missing_ok=True)
         raise FetchError(f"short read for {obj['key']}: {written} of {obj['bytes']}")
     partial.replace(target)
@@ -172,13 +219,14 @@ def _download_one(client, bucket: str, prefix: str, staging: Path, obj: dict) ->
 
 def fetch_prefix(*, bucket: str, prefix: str, endpoint: str, region: str,
                  staging: Path, objects: list[dict] | None = None,
+                 reuse_from: Path | None = None,
                  workers: int = MAX_WORKERS) -> dict[str, Any]:
     """Download every object under one prefix into staging.
 
-    Each object lands as a .part file and is renamed only once its byte count
-    matches the listing, so an interrupted fetch leaves no file that a manifest
-    would accept. The caller still verifies the whole tree afterwards; this is
-    the cheap check that keeps a truncated object from reaching that stage.
+    Immutable objects that already exist with matching byte size in a verified
+    prior snapshot (``reuse_from``) are hardlinked before S3 download; live
+    pgBackRest ``*.info`` / ``*.info.copy`` metadata files are always fetched
+    fresh and validated against live ``ContentLength``.
     """
     bucket = validate_bucket(bucket)
     prefix = normalise_prefix(prefix)
@@ -190,18 +238,45 @@ def fetch_prefix(*, bucket: str, prefix: str, endpoint: str, region: str,
     staging.mkdir(parents=True, exist_ok=True)
 
     copied = 0
+    reused_count = 0
+    to_download: list[dict] = []
+    for obj in objects:
+        reused_bytes = _try_hardlink_reuse(staging, obj["key"], prefix, obj["bytes"], reuse_from)
+        if reused_bytes is not None:
+            copied += reused_bytes
+            reused_count += 1
+        else:
+            to_download.append(obj)
+
     failures: list[str] = []
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(_download_one, client, bucket, prefix, staging, o): o
-                   for o in objects}
-        for future in as_completed(futures):
-            try:
-                copied += future.result()
-            except Exception as exc:
-                failures.append(f"{futures[future]['key']}: {exc}")
+    if to_download:
+        cancel_event = threading.Event()
+        pool = ThreadPoolExecutor(max_workers=max(1, workers))
+        try:
+            futures = {
+                pool.submit(_download_one, client, bucket, prefix, staging, o, cancel_event): o
+                for o in to_download
+            }
+            for future in as_completed(futures):
+                try:
+                    copied += future.result()
+                except Exception as exc:
+                    failures.append(f"{futures[future]['key']}: {exc}")
+        except BaseException:
+            cancel_event.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        else:
+            pool.shutdown(wait=True)
     if failures:
         raise FetchError("objects failed to download: " + "; ".join(failures[:5]))
+    has_mutable = any(_is_mutable_info_key(o["key"]) for o in objects)
     expected = sum(o["bytes"] for o in objects)
-    if copied != expected:
+    if not has_mutable and copied != expected:
         raise FetchError(f"copied {copied} bytes, listing declared {expected}")
-    return {"object_count": len(objects), "total_bytes": copied}
+    return {
+        "object_count": len(objects),
+        "total_bytes": copied,
+        "reused_count": reused_count,
+        "downloaded_count": len(to_download),
+    }
