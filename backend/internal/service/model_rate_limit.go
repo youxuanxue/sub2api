@@ -146,6 +146,7 @@ var modelRateLimitDiagnosticReasonPrefixes = []string{
 	commandCodeSpendLimitReason,
 	bedrockThrottlingReason,
 	tk429FallbackModelCooldownReason,
+	openAIAstraSilentDowngradeReason,
 }
 
 // normalizeModelRateLimitDiagnosticReason 把持久化 reason 收敛到受控集合：
@@ -211,6 +212,7 @@ func (a *Account) modelRateLimitKeysForRequest(ctx context.Context, requestedMod
 			keys = append(keys, openAIImageGenerationRateLimitKey)
 		}
 		keys = appendOpenAICapacityRetryAfterWireAliases(a, keys, modelKey)
+		keys = appendOpenAIAstraRateLimitKey(keys, modelKey)
 	case PlatformAnthropic:
 		if classKey := tkAnthropicModelClassScopeKeyForModel(requestedModel); classKey != "" && classKey != modelKey {
 			keys = append(keys, classKey)

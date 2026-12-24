@@ -191,7 +191,7 @@ func (s *OpenAIGatewayService) forwardOpenAIV1JSON(
 	if resp.StatusCode >= 400 {
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
-		if s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody) {
+		if s.shouldFailoverOpenAIUpstreamResponseForModel(account, upstreamModel, resp.StatusCode, upstreamMsg, respBody) {
 			upstreamDetail := ""
 			if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
 				maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
@@ -212,13 +212,13 @@ func (s *OpenAIGatewayService) forwardOpenAIV1JSON(
 				Detail:             upstreamDetail,
 			})
 			s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, upstreamModel)
-			return nil, &UpstreamFailoverError{
+			return nil, markOpenAIAstraSilentDowngradeFailover(&UpstreamFailoverError{
 				StatusCode:   resp.StatusCode,
 				ResponseBody: respBody,
 				// TK: 用 account 级判定（含 TK 默认 503/529 + per-account 覆写）而非
 				// 裸 pkg 默认，与其它 pool 路径一致（见 account_tk_pool_retry.go）。
 				RetryableOnSameAccount: tkOpenAICompatRetryableOnSameAccount(account, resp.StatusCode, upstreamMsg, respBody, true),
-			}
+			}, account, upstreamModel)
 		}
 		return s.handleErrorResponse(ctx, resp, c, account, body)
 	}
