@@ -110,12 +110,12 @@ VERSION bump commits must not carry bracketed skip-ci markers; use
 `ci-skip` (no brackets) in PR text that lands on `main`. **Detail:**
 [`docs/global/claude-hard-rules.md`](docs/global/claude-hard-rules.md#9-release-discipline-arm--tag-triggers).
 
-### 10. Dev-rules Submodule
+### 10. CC Switch Governance & Preflight
 
-Process SSOT: `dev-rules/` → synced `.cursor/rules/`.
-`scripts/preflight.sh` wraps the template + TK checks (newapi compat-pool,
-sentinel registry). Edit rules in submodule first, `sync.sh --local`, commit
-submodule then parent. CI must `submodules: recursive`.
+Process SSOT: `cc-switch/platform/` → synced `.cc-switch/governance/` and
+`.cursor/rules/` (applied via CC Switch platform governance).
+`scripts/preflight.sh` wraps `.cc-switch/governance/templates/preflight.sh` +
+TK checks (newapi compat-pool, sentinel registries).
 
 ## SSOT index (pointers only)
 
