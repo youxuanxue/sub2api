@@ -37,7 +37,10 @@ import (
 // seconds-level 429 fallback.
 
 const (
-	tkNewAPIModelWindowReason        = "429_newapi_model_window"
+	tkNewAPIModelWindowReason = "429_newapi_model_window"
+	// NewAPIModelWindowCooldownReason is exported so SQL/Go cascade filters share
+	// the exact prefix while preserving tkNewAPIModelWindowReason anchors.
+	NewAPIModelWindowCooldownReason  = tkNewAPIModelWindowReason
 	NewAPIAccountWindowLockExtraKey  = "newapi_account_window_lock"
 	newAPIQianfanMonthlyQuotaMessage = "token plan person monthly quota limit exceeded"
 	newAPIMonthlyUtilExtraKey        = "newapi_monthly_utilization"

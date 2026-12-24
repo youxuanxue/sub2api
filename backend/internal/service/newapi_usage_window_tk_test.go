@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -707,4 +708,28 @@ func TestHandle429_AliTokenPlanQuotaWithModelCoolsWholeAccountImmediately(t *tes
 	svc.HandleUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{"Retry-After": {"5"}}, fiveHourBody, "happyhorse-1.1-t2v")
 	require.Equal(t, 2, repo.setRateLimitedCalls)
 	require.Equal(t, reset, repo.lastRateLimitedResetAt.UTC(), "shorter 5h reset must not shorten active 1-month lock")
+}
+
+func TestNewAPIModelWindowCooldownsCannotCascadeToWholeAccount(t *testing.T) {
+	account := volcAgentPlanUsageWindowAccount()
+	now := time.Now()
+	for i, model := range []string{"kimi-k3", "kimi-k3.1-pro", "deepseek-v4.1-flash-1214", "deepseek-v4.1-flash"} {
+		reason := tkNewAPIModelWindowReason + ":weekly"
+		if i == 3 {
+			reason = tkNewAPIModelWindowReason + ":5h"
+		}
+		setAccountModelRateLimitSnapshot(account, model, now.Add(2*time.Hour), reason, now)
+	}
+	require.True(t, account.IsSchedulable(), "4+ per-model NewAPI windows must not cascade-freeze unrelated models")
+	require.Nil(t, AccountWideRateLimitResetAt(account, now))
+	require.False(t, account.IsSchedulableForModel("kimi-k3.1-pro"))
+	require.True(t, account.IsSchedulableForModel("minimax-m4"))
+	require.True(t, account.IsSchedulableForModel("glm-5.3-flash"))
+
+	// Generic model rate-limit scopes still cascade at > AccountWideModelRateLimitThreshold.
+	for i := 0; i <= AccountWideModelRateLimitThreshold; i++ {
+		setAccountModelRateLimitSnapshot(account, fmt.Sprintf("generic-%d", i), now.Add(time.Hour), "quota_exhausted", now)
+	}
+	require.False(t, account.IsSchedulable())
+	require.NotNil(t, AccountWideRateLimitResetAt(account, now))
 }
