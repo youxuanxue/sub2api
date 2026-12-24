@@ -77,6 +77,11 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		return nil, err
 	}
 	ccReq.Model = mappedModel
+	// Claude refuses (reasoning_extraction) when earlier turns show reasoning as
+	// visible text, so it is dropped here; other upstreams still get it back.
+	if ResolveThinkingProtocol(mappedModel) == ThinkingProtocolAnthropicStrict || isClaudeAnthropicModel(mappedModel) {
+		dropChatHistoryReasoning(ccReq.Messages)
+	}
 	// 2. Convert to Messages while preserving tool and cache semantics.
 	anthropicReq, err := apicompat.ChatCompletionsToAnthropicRequest(&ccReq)
 	if err != nil {
