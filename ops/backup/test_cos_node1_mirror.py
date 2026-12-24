@@ -123,6 +123,44 @@ class CosNode1MirrorTest(unittest.TestCase):
             )
             self.assertEqual(capacity["free_percent"], 85.0)
 
+    def test_default_transfers_is_sixteen_and_orphaned_staging_is_purged_and_system_exit_cleans_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            destination = root / "node1"
+            source.mkdir()
+            (source / "wal").write_bytes(b"ok")
+
+            parsed = mirror.parse_args([
+                "copy", "--namespace", "db", "--snapshot", "prod-20261224",
+                "--source", str(source), "--destination", str(destination),
+            ])
+            self.assertEqual(parsed.transfers, 16)
+
+            orphan = destination / "db" / ".staging" / "prod-20261201.orphan"
+            orphan.mkdir(parents=True)
+            (orphan / "partial").write_bytes(b"leaked")
+
+            result = mirror.copy_snapshot(parsed)
+            self.assertEqual(result["status"], "copied")
+            self.assertFalse(orphan.exists(), "orphaned .staging directory must be purged under lock")
+
+            # Simulate SIGTERM -> SystemExit during fetch: active staging dir must be removed.
+            s3_args = mirror.parse_args([
+                "copy", "--namespace", "db", "--snapshot", "prod-20261225",
+                "--s3-bucket", "tokenkey-prod-backup-usw-1320330536",
+                "--s3-prefix", "prod/postgres",
+                "--s3-endpoint", "cos.na-siliconvalley.myqcloud.com",
+                "--s3-region", "na-siliconvalley",
+                "--destination", str(destination),
+            ])
+            with mock.patch("cos_s3_fetch.survey", return_value={"total_bytes": 2, "object_count": 1, "objects": [{"key": "prod/postgres/a", "bytes": 2}]}), \
+                 mock.patch.object(mirror, "run_s3_fetch", side_effect=SystemExit(143)):
+                with self.assertRaises(SystemExit):
+                    mirror.copy_snapshot(s3_args)
+            leftovers = [p.name for p in (destination / "db" / ".staging").iterdir() if p.name != ".mirror.lock"]
+            self.assertEqual(leftovers, [])
+
 
 def shutil_usage(total: int, used: int, free: int):
     import collections

@@ -12,12 +12,14 @@ credential store; no credentials are read from this repository.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,7 @@ from node1_storage_policy import (
 
 SCHEMA_VERSION = 1
 SNAPSHOT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._=-]{0,127}$")
+DATED_SNAPSHOT_RE = re.compile(r"^(.+-)\d{8}$")
 NAMESPACE_RE = re.compile(r"^(db|qa)$")
 DEFAULT_BWLIMIT = "20M"
 # The shared policy emits the 85% warning and blocks projected writes at 90%.
@@ -49,6 +52,10 @@ METADATA = {"_manifest.json", "_receipt.json"}
 
 class MirrorError(RuntimeError):
     pass
+
+
+def _handle_termination(signum: int, _frame: Any) -> None:
+    raise SystemExit(128 + signum)
 
 
 def utc_now() -> str:
@@ -203,21 +210,54 @@ def require_s3_args(args: argparse.Namespace) -> None:
                           ", ".join("--" + m.replace("_", "-") for m in missing))
 
 
-def run_s3_fetch(args: argparse.Namespace, staging: Path) -> dict[str, Any]:
-    """Pull the snapshot straight from COS over the S3 API.
+def _find_latest_verified_snapshot(namespace_root: Path, snapshot: str) -> Path | None:
+    match = DATED_SNAPSHOT_RE.match(snapshot)
+    if not match or not namespace_root.is_dir():
+        return None
+    env_prefix = match.group(1)
+    candidates: list[Path] = []
+    for p in namespace_root.iterdir():
+        if not p.is_dir() or p.is_symlink() or p.name == snapshot:
+            continue
+        cand_match = DATED_SNAPSHOT_RE.match(p.name)
+        if cand_match and cand_match.group(1) == env_prefix and (p / "_receipt.json").is_file():
+            candidates.append(p)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda p: p.name, reverse=True)
+    return candidates[0]
 
-    Preferred over rclone because neither host has rclone installed, while
-    node1 already carries boto3, and because node1 pulling measured 2.9 MiB/s
-    against 0.8 MiB/s for the host pushing over the jump host -- and the pull
-    costs the production host nothing at all.
-    """
+
+def _cleanup_orphaned_staging(staging_root: Path) -> int:
+    removed = 0
+    if not staging_root.is_dir():
+        return 0
+    for entry in staging_root.iterdir():
+        if entry.name == ".mirror.lock":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            try:
+                entry.unlink()
+            except OSError:
+                pass
+        removed += 1
+    return removed
+
+
+def run_s3_fetch(args: argparse.Namespace, staging: Path, *,
+                 objects: list[dict[str, Any]] | None = None,
+                 reuse_from: Path | None = None) -> dict[str, Any]:
+    """Pull the snapshot straight from COS over the S3 API."""
     import cos_s3_fetch
 
     try:
         return cos_s3_fetch.fetch_prefix(
             bucket=args.s3_bucket, prefix=args.s3_prefix,
             endpoint=args.s3_endpoint, region=args.s3_region,
-            staging=staging, workers=args.transfers)
+            staging=staging, objects=objects, reuse_from=reuse_from,
+            workers=args.transfers)
     except cos_s3_fetch.FetchError as exc:
         raise MirrorError(str(exc)) from exc
 
@@ -287,54 +327,95 @@ def copy_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         )
     except StoragePolicyError as exc:
         raise MirrorError(str(exc)) from exc
-    staging = namespace_root / ".staging" / f"{snapshot}.{uuid.uuid4().hex}"
-    staging.mkdir(parents=True, exist_ok=False)
+    staging_root = namespace_root / ".staging"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    lock_path = staging_root / ".mirror.lock"
+    lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        if source_path is not None:
-            for relative, source_file in iter_files(source_path):
-                target = safe_join(staging, relative)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source_file, target)
-        elif getattr(args, "s3_bucket", None):
-            run_s3_fetch(args, staging)
-        else:
-            run_rclone(args.source_uri, staging, bwlimit=args.bwlimit,
-                       transfers=args.transfers, checkers=args.checkers)
-        manifest = build_manifest(staging)
-        if source_path is None and manifest["total_bytes"] != source_bytes:
-            raise MirrorError(
-                "remote COS byte estimate does not match copied snapshot: "
-                f"expected={source_bytes} actual={manifest['total_bytes']}"
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        _cleanup_orphaned_staging(staging_root)
+
+        # Re-check final receipt after acquiring the namespace lock in case a
+        # concurrent pass published the same snapshot while we waited.
+        if final.exists():
+            if not receipt.is_file():
+                raise MirrorError(f"snapshot already exists without receipt: {final}")
+            verify_receipt(final, receipt)
+            return {"status": "already_verified", "snapshot": str(final)}
+
+        reuse_from = _find_latest_verified_snapshot(namespace_root, snapshot)
+        staging = staging_root / f"{snapshot}.{uuid.uuid4().hex}"
+        staging.mkdir(parents=True, exist_ok=False)
+        fetch_result: dict[str, Any] | None = None
+        try:
+            if source_path is not None:
+                for relative, source_file in iter_files(source_path):
+                    target = safe_join(staging, relative)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source_file, target)
+            elif getattr(args, "s3_bucket", None):
+                fetch_result = run_s3_fetch(
+                    args, staging,
+                    objects=survey["objects"] if survey else None,
+                    reuse_from=reuse_from,
+                )
+            else:
+                run_rclone(args.source_uri, staging, bwlimit=args.bwlimit,
+                           transfers=args.transfers, checkers=args.checkers)
+            manifest = build_manifest(staging)
+            expected_copied = (
+                fetch_result["total_bytes"]
+                if fetch_result is not None
+                else source_bytes
             )
-        verify_tree(staging, manifest)
-        write_json_atomic(staging / "_manifest.json", manifest)
-        receipt_payload = {
-            "schema_version": SCHEMA_VERSION,
-            "status": "verified",
-            "namespace": namespace,
-            "snapshot": snapshot,
-            "source": describe_source(args),
-            "created_at": utc_now(),
-            "manifest": manifest,
-            "capacity": check,
-            "storage_policy": policy,
-            "copy_policy": {
-                "source_immutable": True,
-                "destination_delete": False,
-                "bandwidth_limit": args.bwlimit,
-                "transfers": args.transfers,
-                "checkers": args.checkers,
-            },
-        }
-        write_json_atomic(staging / "_receipt.json", receipt_payload)
-        # The directory rename is the publication point.  A consumer never sees
-        # a partially copied snapshot at the final path.
-        final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staging, final)
-        return {"status": "copied", "snapshot": str(final), "receipt": str(receipt)}
-    except Exception:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
+            if source_path is None and manifest["total_bytes"] != expected_copied:
+                raise MirrorError(
+                    "remote COS byte estimate does not match copied snapshot: "
+                    f"expected={expected_copied} actual={manifest['total_bytes']}"
+                )
+            verify_tree(staging, manifest)
+            write_json_atomic(staging / "_manifest.json", manifest)
+            receipt_payload = {
+                "schema_version": SCHEMA_VERSION,
+                "status": "verified",
+                "namespace": namespace,
+                "snapshot": snapshot,
+                "source": describe_source(args),
+                "created_at": utc_now(),
+                "manifest": manifest,
+                "capacity": check,
+                "storage_policy": policy,
+                "copy_policy": {
+                    "source_immutable": True,
+                    "destination_delete": False,
+                    "bandwidth_limit": args.bwlimit,
+                    "transfers": args.transfers,
+                    "checkers": args.checkers,
+                    "reused_from": str(reuse_from) if reuse_from else None,
+                    "reused_count": fetch_result.get("reused_count", 0) if fetch_result else 0,
+                    "downloaded_count": fetch_result.get("downloaded_count", 0) if fetch_result else 0,
+                },
+            }
+            write_json_atomic(staging / "_receipt.json", receipt_payload)
+            # The directory rename is the publication point.  A consumer never sees
+            # a partially copied snapshot at the final path.
+            final.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(staging, final)
+            return {
+                "status": "copied",
+                "snapshot": str(final),
+                "receipt": str(receipt),
+                "reused_count": fetch_result.get("reused_count", 0) if fetch_result else 0,
+                "downloaded_count": fetch_result.get("downloaded_count", 0) if fetch_result else 0,
+            }
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def describe_source(args: argparse.Namespace) -> str:
@@ -433,7 +514,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                       help="expected source bytes for remote COS capacity reservation")
     copy.add_argument("--destination", required=True, help="node1 archive root")
     copy.add_argument("--bwlimit", default=DEFAULT_BWLIMIT)
-    copy.add_argument("--transfers", type=int, default=2)
+    copy.add_argument("--transfers", type=int, default=16)
     copy.add_argument("--checkers", type=int, default=4)
     copy.add_argument("--min-free-percent", type=float, default=DEFAULT_MIN_FREE_PERCENT)
     copy.add_argument("--reserve-multiplier", type=float, default=DEFAULT_RESERVE_MULTIPLIER)
@@ -461,6 +542,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    signal.signal(signal.SIGTERM, _handle_termination)
+    signal.signal(signal.SIGINT, _handle_termination)
     args = parse_args(argv or sys.argv[1:])
     try:
         if args.command == "copy":
