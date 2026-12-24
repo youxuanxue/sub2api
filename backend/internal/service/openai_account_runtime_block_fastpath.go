@@ -150,6 +150,11 @@ func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Cont
 	if s.tkHandleOpenAIImageScope401Fastpath(stateCtx, account, statusCode, responseBody) {
 		return true
 	}
+	// Silent downgrade sentinel: quarantine only gpt-6.3-astra for 24h on OAuth
+	// seats that confess via audio-modality 400, then fail over to another seat.
+	if s.tkHandleOpenAIAstraSilentDowngradeFastpath(stateCtx, account, firstRequestedModel(canonicalModel), statusCode, responseBody) {
+		return true
+	}
 
 	// Self-built images requests always carry a matching image_generation tool, so a
 	// "tool choice not found in 'tools'" 400 means upstream revoked this account's

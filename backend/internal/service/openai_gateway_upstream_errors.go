@@ -789,12 +789,12 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		Detail:             upstreamDetail,
 	})
 	if shouldDisable {
-		return nil, &UpstreamFailoverError{
+		return nil, markOpenAIAstraSilentDowngradeFailover(&UpstreamFailoverError{
 			StatusCode:             resp.StatusCode,
 			ResponseBody:           body,
 			ResponseHeaders:        resp.Header.Clone(),
 			RetryableOnSameAccount: false,
-		}
+		}, account, reqModel)
 	}
 
 	MarkResponseCommitted(c)
@@ -1017,12 +1017,12 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		Detail:             upstreamDetail,
 	})
 	if shouldDisable {
-		return nil, &UpstreamFailoverError{
+		return nil, markOpenAIAstraSilentDowngradeFailover(&UpstreamFailoverError{
 			StatusCode:             resp.StatusCode,
 			ResponseBody:           body,
 			ResponseHeaders:        resp.Header.Clone(),
 			RetryableOnSameAccount: false,
-		}
+		}, account, modelForCooldown)
 	}
 
 	MarkResponseCommitted(c)
