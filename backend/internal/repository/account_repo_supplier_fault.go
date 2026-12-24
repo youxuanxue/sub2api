@@ -29,7 +29,7 @@ func (r *accountRepository) UpdateSupplierCredentialFault(ctx context.Context, s
 	}
 	status := service.StatusError
 	if message == "" {
-		if snapshot.Status != service.StatusError || !service.IsSupplierCredentialFault(snapshot.ErrorMessage) {
+		if (snapshot.Status != service.StatusError && snapshot.Status != service.StatusActive) || !service.IsSupplierCredentialFault(snapshot.ErrorMessage) {
 			return false, nil
 		}
 		status = service.StatusActive

@@ -2675,6 +2675,13 @@ func (r *accountRepository) BindGroups(ctx context.Context, accountID int64, gro
 	return nil
 }
 
+func (r *accountRepository) ListSupplierAccountGroupIDs(ctx context.Context, accountID int64) ([]int64, error) {
+	if accountID <= 0 {
+		return nil, nil
+	}
+	return r.loadAccountGroupIDs(ctx, accountID)
+}
+
 // EnsureAccountGroups adds any missing required group IDs without removing or
 // reordering existing memberships. New groups append at max(priority)+1.
 func (r *accountRepository) EnsureAccountGroups(ctx context.Context, accountID int64, groupIDs []int64) error {

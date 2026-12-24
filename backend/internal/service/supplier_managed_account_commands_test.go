@@ -198,6 +198,87 @@ func TestUS048_EnsureSupplierRoutingGroupsMergesClaudeMembership(t *testing.T) {
 	require.Equal(t, 1, accounts.ensureCalls, "non-anthropic channel must not touch groups")
 }
 
+func TestEnsureSupplierRoutingGroups_PreservesIsolatedActiveAnthropicGroup(t *testing.T) {
+	accounts := &supplierManagedCommandsAccountRepoFake{
+		existing: &Account{ID: 657, GroupIDs: []int64{1746}},
+	}
+	groups := &supplierManagedCommandsGroupRepoFake{groups: []Group{
+		{ID: 1, Name: SupplierAnthropicRoutingGroupName, Platform: PlatformAnthropic},
+		{ID: 1746, Name: "claude-fable", Platform: PlatformAnthropic},
+		{ID: 1798, Name: "claude-a", Platform: PlatformAnthropic},
+	}}
+	svc := &adminServiceImpl{accountRepo: accounts, groupRepo: groups}
+
+	require.NoError(t, svc.EnsureSupplierRoutingGroups(context.Background(), 657, newapiconstant.ChannelTypeAnthropic))
+	require.Zero(t, accounts.ensureCalls, "isolated active Anthropic group must not be force-bound back into default claude")
+	require.Equal(t, []int64{1746}, accounts.existing.GroupIDs)
+}
+
+func TestEnsureSupplierRoutingGroups_FallsBackToClaudeWhenAssignedGroupNotActiveAnthropic(t *testing.T) {
+	accounts := &supplierManagedCommandsAccountRepoFake{
+		existing: &Account{ID: 654, GroupIDs: []int64{9999}},
+	}
+	groups := &supplierManagedCommandsGroupRepoFake{groups: []Group{
+		{ID: 1, Name: SupplierAnthropicRoutingGroupName, Platform: PlatformAnthropic},
+		{ID: 1746, Name: "claude-fable", Platform: PlatformAnthropic},
+	}}
+	svc := &adminServiceImpl{accountRepo: accounts, groupRepo: groups}
+
+	require.NoError(t, svc.EnsureSupplierRoutingGroups(context.Background(), 654, newapiconstant.ChannelTypeAnthropic))
+	require.Equal(t, 1, accounts.ensureCalls)
+	require.Equal(t, []int64{9999, 1}, accounts.ensuredGroupIDs)
+}
+
+func TestUpdateSupplierManagedAccount_ClearsStrandedSupplierCredentialFaultOnActiveRecovery(t *testing.T) {
+	baseAccount := &Account{
+		ID: 654, Name: "tokensea/claude-a · 档位 4", Platform: PlatformNewAPI, Type: AccountTypeAPIKey,
+		ChannelType: newapiconstant.ChannelTypeAnthropic,
+		Credentials: supplierManagedCredentials(
+			"https://agent.tokensea.ai", "secret", map[string]string{"claude-opus-4-6": "claude-opus-4-6"},
+			newapiconstant.ChannelTypeAnthropic,
+		),
+		Extra: map[string]any{
+			SupplierSourceIDExtraKey:     int64(20),
+			SupplierDiscountBandExtraKey: 4,
+		},
+		Priority: 72, Status: StatusError, ErrorMessage: "Supplier credential failure: Payment required (402): 用户额度不足",
+		Schedulable: false,
+	}
+	accounts := &supplierManagedCommandsFaultAwareRepoFake{
+		supplierManagedCommandsAccountRepoFake: supplierManagedCommandsAccountRepoFake{existing: baseAccount},
+	}
+	svc := &adminServiceImpl{accountRepo: accounts}
+
+	_, err := svc.UpdateSupplierManagedAccount(context.Background(), SupplierManagedAccountUpdateInput{
+		AccountID: 654, SourceID: 20, DiscountBand: 4, Name: "tokensea/claude-a · 档位 4",
+		Endpoint: "https://agent.tokensea.ai", Credential: "rotated-secret",
+		ChannelType:  newapiconstant.ChannelTypeAnthropic,
+		ModelMapping: map[string]string{"claude-opus-4-6": "claude-opus-4-6"},
+		Priority:     72, Status: StatusActive, Schedulable: true,
+		ProtocolProbePassed: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, accounts.projectionUpdateCalls)
+	require.Equal(t, 1, accounts.faultClearCalls)
+	require.Empty(t, accounts.updated.ErrorMessage)
+
+	// Unrelated runtime errors must remain untouched (US-048 contract).
+	unrelated := cloneSupplierManagedCommandsTestAccount(accounts.updated)
+	unrelated.ErrorMessage = "runtime error"
+	accounts.existing = unrelated
+	accounts.faultClearCalls = 0
+	_, err = svc.UpdateSupplierManagedAccount(context.Background(), SupplierManagedAccountUpdateInput{
+		AccountID: 654, SourceID: 20, DiscountBand: 4, Name: "tokensea/claude-a · 档位 4",
+		Endpoint: "https://agent.tokensea.ai", Credential: "rotated-secret",
+		ChannelType:  newapiconstant.ChannelTypeAnthropic,
+		ModelMapping: map[string]string{"claude-opus-4-6": "claude-opus-4-6"},
+		Priority:     72, Status: StatusActive, Schedulable: true,
+		ProtocolProbePassed: true,
+	})
+	require.NoError(t, err)
+	require.Zero(t, accounts.faultClearCalls)
+}
+
 func TestUS048_SupplierConfigurationUpdateRequiresPassedProtocolProbe(t *testing.T) {
 	accounts := &supplierManagedCommandsAccountRepoFake{existing: &Account{
 		ID: 41, Platform: PlatformNewAPI, Type: AccountTypeAPIKey, ChannelType: newapiconstant.ChannelTypeOpenAI,
@@ -454,6 +535,47 @@ func mergeTestGroupIDs(existing, required []int64) []int64 {
 		out = append(out, id)
 	}
 	return out
+}
+
+func (r *supplierManagedCommandsAccountRepoFake) ListSupplierAccountGroupIDs(_ context.Context, accountID int64) ([]int64, error) {
+	if r.existing == nil || r.existing.ID != accountID {
+		return nil, nil
+	}
+	return append([]int64(nil), r.existing.GroupIDs...), nil
+}
+
+type supplierManagedCommandsFaultAwareRepoFake struct {
+	supplierManagedCommandsAccountRepoFake
+	faultClearCalls int
+}
+
+func (r *supplierManagedCommandsFaultAwareRepoFake) ListSupplierCredentialFaultAccounts(context.Context) ([]Account, error) {
+	target := r.updated
+	if target == nil {
+		target = r.existing
+	}
+	if target == nil {
+		return nil, nil
+	}
+	copied := cloneSupplierManagedCommandsTestAccount(target)
+	if r.existing != nil && copied.ErrorMessage == "" {
+		copied.ErrorMessage = r.existing.ErrorMessage
+	}
+	return []Account{*copied}, nil
+}
+
+func (r *supplierManagedCommandsFaultAwareRepoFake) UpdateSupplierCredentialFault(_ context.Context, snapshot *Account, message string) (bool, error) {
+	if snapshot == nil || message != "" || !IsSupplierCredentialFault(snapshot.ErrorMessage) {
+		return false, nil
+	}
+	r.faultClearCalls++
+	if r.updated != nil && r.updated.ID == snapshot.ID {
+		r.updated.ErrorMessage = ""
+	}
+	if r.existing != nil && r.existing.ID == snapshot.ID {
+		r.existing.ErrorMessage = ""
+	}
+	return true, nil
 }
 
 func (r *supplierManagedCommandsAccountRepoFake) ListByGroup(context.Context, int64) ([]Account, error) {

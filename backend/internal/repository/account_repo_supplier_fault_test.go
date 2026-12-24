@@ -116,3 +116,47 @@ func TestSupplierCredentialFaultRejectsUnrelatedErrorsAndPropagatesStoreFailures
 	require.False(t, changed)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestSupplierCredentialFaultClearsStrandedMarkerOnAlreadyActiveProjectedAccount(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := newAccountRepositoryWithSQL(nil, db, nil, nil)
+	account := &service.Account{
+		ID:           654,
+		Platform:     service.PlatformNewAPI,
+		Type:         service.AccountTypeAPIKey,
+		Status:       service.StatusActive,
+		ErrorMessage: "Supplier credential failure: Account billing standing (403): 用户额度不足",
+		Credentials:  map[string]any{"api_key": "rotated-key", "base_url": "https://agent.tokensea.ai"},
+		Extra:        map[string]any{service.SupplierSourceIDExtraKey: int64(20)},
+	}
+	credentials, err := json.Marshal(account.Credentials)
+	require.NoError(t, err)
+	mock.ExpectExec(`(?s)WITH updated AS .*INSERT INTO scheduler_outbox`).
+		WithArgs(
+			service.StatusActive,
+			"",
+			account.ID,
+			service.PlatformNewAPI,
+			service.AccountTypeAPIKey,
+			string(credentials),
+			"20",
+			service.StatusActive,
+			account.ErrorMessage,
+			service.SchedulerOutboxEventAccountChanged,
+		).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	changed, err := repo.UpdateSupplierCredentialFault(context.Background(), account, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	// Non-supplier error messages on active accounts must still be ignored.
+	account.ErrorMessage = "runtime error"
+	changed, err = repo.UpdateSupplierCredentialFault(context.Background(), account, "")
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
