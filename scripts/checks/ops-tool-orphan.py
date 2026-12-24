@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SELF_REL = Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
 
 # Files under these roots may legitimately reference an ops tool. Backend/
 # frontend never call ops glue, so they are intentionally excluded (keeps the
@@ -29,7 +30,12 @@ _TEST_MARKERS = ("test_", "test-", "_test.")
 
 # Legit zero-reference tools (basename -> reason). Forced classification:
 # a stale key (now referenced, or no longer an ops tool) fails the check.
-EXEMPT: dict[str, str] = {}
+EXEMPT: dict[str, str] = {
+    "rehearse_postgres_backup.py": (
+        "Standalone local Docker rehearsal CLI for PostgreSQL 18 + pgBackRest "
+        "(physical-backup.yml retired in #3466)."
+    ),
+}
 
 
 def _git(args: list[str]) -> list[str]:
@@ -60,6 +66,7 @@ def collect_corpus() -> dict[str, str]:
     files = set(_git(["ls-files", *CORPUS_ROOTS]))
     for g in CORPUS_ROOT_GLOBS:
         files.update(_git(["ls-files", g]))
+    files.discard(SELF_REL)
     corpus: dict[str, str] = {}
     for f in files:
         try:
