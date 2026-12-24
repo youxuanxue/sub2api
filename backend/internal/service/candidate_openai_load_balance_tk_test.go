@@ -14,6 +14,7 @@ import (
 
 func resetCandidateOpenAIOAuthIdleLRUCacheForTest() {
 	tkCandidateOpenAIOAuthIdleLRUCache.Store((*tkOptOutFlagCacheEntry)(nil))
+	tkCandidateOpenAIOAuthKeyHomeAffinityCache.Store((*tkOptOutFlagCacheEntry)(nil))
 }
 
 func candidateOpenAIOAuthTestAccount(id int64, priority, concurrency int, lastUsed *time.Time, used7d float64, now time.Time) Account {
@@ -58,6 +59,13 @@ func TestCandidateOpenAIOAuth_StatelessAndPost503PrefersIdleAndLeastRecentlyUsed
 
 	group := grp(202, PlatformOpenAI, 1, false)
 	r, _, key := globalCandidateFixture([]Group{group}, []Account{acc101, acc102, acc103, acc104, paid139})
+	// Disable home-seat affinity so this test isolates pure idle/LRU ordering.
+	r.candidateGateway.settingService = NewSettingService(
+		&satSettingRepoStub{values: map[string]string{
+			SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled: "false",
+		}},
+		&config.Config{},
+	)
 	loads := map[int64]*AccountLoadInfo{
 		101: {AccountID: 101, CurrentConcurrency: 8},
 		102: {AccountID: 102, CurrentConcurrency: 0},
@@ -99,6 +107,12 @@ func TestCandidateOpenAIOAuth_StatelessAndPost503PrefersIdleAndLeastRecentlyUsed
 		"codex_usage_updated_at": now.Format(time.RFC3339),
 	}
 	rWarm, _, keyWarm := globalCandidateFixture([]Group{group}, []Account{acc102, warm103})
+	rWarm.candidateGateway.settingService = NewSettingService(
+		&satSettingRepoStub{values: map[string]string{
+			SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled: "false",
+		}},
+		&config.Config{},
+	)
 	rWarm.candidateGateway.concurrencyService = NewConcurrencyService(schedulerTestConcurrencyCache{
 		loadMap: map[int64]*AccountLoadInfo{
 			102: {AccountID: 102, CurrentConcurrency: 0},
@@ -132,6 +146,13 @@ func TestCandidateOpenAIOAuth_StickyPreservedUnderNormalLoadAndSpillsOnBurst(t *
 
 	group := grp(202, PlatformOpenAI, 1, false)
 	r, _, key := globalCandidateFixture([]Group{group}, []Account{acc1, acc2, acc3, paid139})
+	// Disable home-seat affinity so this test isolates pure sticky spill LRU ordering.
+	r.candidateGateway.settingService = NewSettingService(
+		&satSettingRepoStub{values: map[string]string{
+			SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled: "false",
+		}},
+		&config.Config{},
+	)
 	cache := &candidateIdentityTestCache{}
 	r.candidateGateway.cache = cache
 
@@ -230,12 +251,13 @@ func TestCandidateOpenAIOAuth_BurstFenceProtectsReserveBandAndFailsOpen(t *testi
 	group := grp(202, PlatformOpenAI, 1, false)
 	r, _, burstKey := globalCandidateFixture([]Group{group}, accounts)
 	burstKey.UserID = 31
+	burstKey.ID = 3101
 	interactiveKey := *burstKey
-	interactiveKey.ID = burstKey.ID + 1
+	interactiveKey.ID = 1601
 	interactiveKey.UserID = 16
 	r.candidateGateway.concurrencyService = NewConcurrencyService(schedulerTestConcurrencyCache{loadMap: loads})
 
-	partition := tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, 31)
+	partition := tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, burstKey.ID)
 	require.NotNil(t, partition)
 
 	body := []byte(`{"model":"gpt-6-luna","messages":[{"role":"user","content":"burst isolation test"}]}`)
@@ -311,4 +333,98 @@ func TestCandidateOpenAIOAuth_BurstFenceProtectsReserveBandAndFailsOpen(t *testi
 	require.NoError(t, err)
 	require.NotEqual(t, tkOpenAIBurstTierReserve, partition.tier(selDemoted.Account.ID), "reserve-pinned sticky session for burst caller must step back into Burst Subset")
 	selDemoted.ReleaseFunc()
+}
+
+func TestCandidateOpenAIOAuth_KeyScopedBurstIsolationAndHomeSeatAffinity(t *testing.T) {
+	resetCandidateOpenAIOAuthIdleLRUCacheForTest()
+	resetOpenAIOAuthBurstFairShareStateForTest()
+	defer resetCandidateOpenAIOAuthIdleLRUCacheForTest()
+	defer resetOpenAIOAuthBurstFairShareStateForTest()
+
+	now := time.Now()
+	accounts := make([]Account, 0, 12)
+	loads := make(map[int64]*AccountLoadInfo, 12)
+	allOAuthIDs := make([]int64, 0, 12)
+	for i := int64(1); i <= 12; i++ {
+		last := now.Add(-time.Duration(i) * time.Minute)
+		acc := candidateOpenAIOAuthTestAccount(2000+i, 1, 12, &last, 10, now)
+		accounts = append(accounts, acc)
+		loads[acc.ID] = &AccountLoadInfo{AccountID: acc.ID, CurrentConcurrency: 0}
+		allOAuthIDs = append(allOAuthIDs, acc.ID)
+	}
+
+	group := grp(202, PlatformOpenAI, 1, false)
+	r, _, baseKey := globalCandidateFixture([]Group{group}, accounts)
+	r.candidateGateway.concurrencyService = NewConcurrencyService(schedulerTestConcurrencyCache{loadMap: loads})
+
+	// Same user_id=16, two distinct API keys: 1601 bursts, 1602 stays interactive.
+	burstKey := *baseKey
+	burstKey.UserID = 16
+	burstKey.ID = 1601
+	siblingKey := *baseKey
+	siblingKey.UserID = 16
+	siblingKey.ID = 1602
+
+	body := []byte(`{"model":"gpt-6-luna","messages":[{"role":"user","content":"tenant key isolation"}]}`)
+	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s+5; i++ {
+		ctx, state, err := r.PrepareCandidateRequest(context.Background(), &burstKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+		require.NoError(t, err)
+		sel, selErr := state.selectAccount(ctx, candidateSelectOptions{acquire: true})
+		require.NoError(t, selErr)
+		sel.ReleaseFunc()
+	}
+
+	// Burst key 1601 is fenced; sibling key 1602 under the same user_id=16 is NOT.
+	require.True(t, tkObserveAndIsOpenAIBurstCallerScope(tkOpenAIBurstScope{isAPIKey: true, id: 1601}, false, time.Now()))
+	require.False(t, tkObserveAndIsOpenAIBurstCallerScope(tkOpenAIBurstScope{isAPIKey: true, id: 1602}, false, time.Now()))
+
+	// Sibling key 1602 deterministically hits its home seat across repeated requests.
+	expectedHome := allOAuthIDs[0]
+	expectedSecond := allOAuthIDs[1]
+	if tkOpenAIOAuthKeyHomeAffinityHash(1602, expectedSecond) < tkOpenAIOAuthKeyHomeAffinityHash(1602, expectedHome) {
+		expectedHome, expectedSecond = expectedSecond, expectedHome
+	}
+	for _, id := range allOAuthIDs[2:] {
+		h := tkOpenAIOAuthKeyHomeAffinityHash(1602, id)
+		if h < tkOpenAIOAuthKeyHomeAffinityHash(1602, expectedHome) {
+			expectedSecond = expectedHome
+			expectedHome = id
+		} else if h < tkOpenAIOAuthKeyHomeAffinityHash(1602, expectedSecond) {
+			expectedSecond = id
+		}
+	}
+
+	for range 8 {
+		ctx, state, err := r.PrepareCandidateRequest(context.Background(), &siblingKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+		require.NoError(t, err)
+		sel, selErr := state.selectAccount(ctx, candidateSelectOptions{acquire: true})
+		require.NoError(t, selErr)
+		require.Equal(t, expectedHome, sel.Account.ID)
+		sel.ReleaseFunc()
+	}
+
+	// When home seat gets hot (inFlight >= 4), smoothly escape to next deterministic cool seat.
+	loads[expectedHome].CurrentConcurrency = 4
+	ctxHot, stateHot, err := r.PrepareCandidateRequest(context.Background(), &siblingKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+	require.NoError(t, err)
+	selHot, err := stateHot.selectAccount(ctxHot, candidateSelectOptions{acquire: true})
+	require.NoError(t, err)
+	require.Equal(t, expectedSecond, selHot.Account.ID)
+	selHot.ReleaseFunc()
+
+	// Disable home-seat affinity flag -> reverts cleanly to idle/LRU order (oldest account 2012 wins).
+	loads[expectedHome].CurrentConcurrency = 0
+	resetCandidateOpenAIOAuthIdleLRUCacheForTest()
+	r.candidateGateway.settingService = NewSettingService(
+		&satSettingRepoStub{values: map[string]string{
+			SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled: "false",
+		}},
+		&config.Config{},
+	)
+	ctxOff, stateOff, err := r.PrepareCandidateRequest(context.Background(), &siblingKey, ShapeOpenAIChat, "/v1/chat/completions", "gpt-6-luna", body, "", "")
+	require.NoError(t, err)
+	selOff, err := stateOff.selectAccount(ctxOff, candidateSelectOptions{acquire: true})
+	require.NoError(t, err)
+	require.Equal(t, int64(2012), selOff.Account.ID, "disabling home-seat affinity must revert to LRU ordering")
+	selOff.ReleaseFunc()
 }

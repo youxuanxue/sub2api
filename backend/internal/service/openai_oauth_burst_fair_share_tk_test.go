@@ -88,7 +88,7 @@ func TestOpenAIOAuthBurstPartition_SplitsLargePoolsAndSkipsSmallPools(t *testing
 }
 
 func TestOpenAIBurstRateTracker_SlidingWindowAndBoundedRetries(t *testing.T) {
-	tracker := &tkOpenAIBurstRateTracker{users: make(map[int64]*tkOpenAIUserBurstWindow)}
+	tracker := &tkOpenAIBurstRateTracker{users: make(map[tkOpenAIBurstScope]*tkOpenAIUserBurstWindow)}
 	base := time.Unix(1700000010, 0)
 
 	for i := 1; i < tkOpenAIBurstFairShareMinReqPer60s; i++ {
@@ -102,6 +102,32 @@ func TestOpenAIBurstRateTracker_SlidingWindowAndBoundedRetries(t *testing.T) {
 	require.False(t, tracker.observeAndCheck(16, true, base.Add(31*time.Second)))
 	// Window decays cleanly after >60s idle.
 	require.False(t, tracker.observeAndCheck(31, true, base.Add(120*time.Second)))
+}
+
+func TestOpenAIBurstRateTracker_APIKeyIsolationAndNoUserNamespaceCollision(t *testing.T) {
+	tracker := &tkOpenAIBurstRateTracker{users: make(map[tkOpenAIBurstScope]*tkOpenAIUserBurstWindow)}
+	base := time.Unix(1700000010, 0)
+
+	// Same tenant (user_id=16) with two keys: api_key_id=1601 bursts, 1602 stays interactive.
+	burstScope, ok := tkResolveOpenAIBurstScope(1601, 16)
+	require.True(t, ok)
+	siblingScope, ok := tkResolveOpenAIBurstScope(1602, 16)
+	require.True(t, ok)
+
+	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s; i++ {
+		tracker.observeAndCheckScope(burstScope, true, base)
+	}
+	require.True(t, tracker.observeAndCheckScope(burstScope, false, base))
+	require.False(t, tracker.observeAndCheckScope(siblingScope, true, base))
+
+	// Numeric equality (api_key_id=16 vs user_id=16 fallback) must not collide.
+	key16Scope, _ := tkResolveOpenAIBurstScope(16, 99)
+	user16FallbackScope, _ := tkResolveOpenAIBurstScope(0, 16)
+	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s; i++ {
+		tracker.observeAndCheckScope(key16Scope, true, base)
+	}
+	require.True(t, tracker.observeAndCheckScope(key16Scope, false, base))
+	require.False(t, tracker.observeAndCheckScope(user16FallbackScope, true, base))
 }
 
 func TestOpenAIAccountScheduler_BurstFenceProtectsReserveAndFailsOpenBeforePaid139(t *testing.T) {
@@ -193,4 +219,130 @@ func TestOpenAIAccountScheduler_BurstFenceProtectsReserveAndFailsOpenBeforePaid1
 	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s+5; i++ {
 		require.False(t, scheduler.tkResolveOpenAIBurstFence(burstCtx, OpenAIAccountScheduleRequest{UserID: 31}))
 	}
+}
+
+func TestOpenAIAccountScheduler_KeyScopedBurstIsolationAndHomeSeatAffinity(t *testing.T) {
+	resetOpenAIOAuthBurstFairShareStateForTest()
+	defer resetOpenAIOAuthBurstFairShareStateForTest()
+
+	now := time.Now()
+	accounts, loads := buildSchedulerOpenAIOAuthPool23(now)
+	cfg := &config.Config{}
+	cfg.Gateway.OpenAIWS.LBTopK = 24
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 0.4
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 1.0
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 0.7
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate = 0.8
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT = 0.5
+
+	svc := &OpenAIGatewayService{
+		cfg:            cfg,
+		settingService: NewSettingService(&burstFenceSettingRepoStub{}, cfg),
+	}
+	scheduler := &defaultOpenAIAccountScheduler{service: svc}
+
+	// Drive api_key_id=1601 (user_id=16) past burst threshold; sibling api_key_id=1602 (same user_id=16) stays interactive.
+	burstKeyCtx := WithHeaderOverrideRequestScope(context.Background(), 16, 1601, nil)
+	siblingKeyCtx := WithHeaderOverrideRequestScope(context.Background(), 16, 1602, nil)
+	for i := 0; i < tkOpenAIBurstFairShareMinReqPer60s; i++ {
+		_ = scheduler.tkResolveOpenAIBurstFence(burstKeyCtx, OpenAIAccountScheduleRequest{
+			UserID:   tkOpenAIRequestUserID(burstKeyCtx),
+			APIKeyID: tkOpenAIRequestAPIKeyID(burstKeyCtx),
+		})
+	}
+	require.True(t, scheduler.tkResolveOpenAIBurstFence(burstKeyCtx, OpenAIAccountScheduleRequest{
+		UserID:   tkOpenAIRequestUserID(burstKeyCtx),
+		APIKeyID: tkOpenAIRequestAPIKeyID(burstKeyCtx),
+	}))
+	require.False(t, scheduler.tkResolveOpenAIBurstFence(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		UserID:   tkOpenAIRequestUserID(siblingKeyCtx),
+		APIKeyID: tkOpenAIRequestAPIKeyID(siblingKeyCtx),
+	}))
+
+	// Deterministic home-seat affinity for siblingKeyCtx (api_key_id=1602) on cool OAuth pool.
+	plan1 := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	plan2 := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	require.Equal(t, plan1.selectionOrder[0].account.ID, plan2.selectionOrder[0].account.ID)
+
+	// Verify exact hash rank order matches tkOpenAIOAuthKeyHomeAffinityHash.
+	homeID := plan1.selectionOrder[0].account.ID
+	secondID := plan1.selectionOrder[1].account.ID
+	require.Less(t,
+		tkOpenAIOAuthKeyHomeAffinityHash(1602, homeID),
+		tkOpenAIOAuthKeyHomeAffinityHash(1602, secondID),
+	)
+
+	// When home seat hits each hot threshold, smoothly escape to next deterministic cool seat:
+	// (a) inFlight >= 4
+	loads[homeID].CurrentConcurrency = 4
+	planHotInFlight := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	require.Equal(t, secondID, planHotInFlight.selectionOrder[0].account.ID)
+	loads[homeID].CurrentConcurrency = 0
+
+	// (b) ratio >= 0.40 (set concurrency=5, inFlight=2 -> 0.40)
+	var homeAcc *Account
+	for _, acc := range accounts {
+		if acc.ID == homeID {
+			homeAcc = acc
+			break
+		}
+	}
+	origConc := homeAcc.Concurrency
+	homeAcc.Concurrency = 5
+	loads[homeID].CurrentConcurrency = 2
+	planHotRatio := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	require.Equal(t, secondID, planHotRatio.selectionOrder[0].account.ID)
+	homeAcc.Concurrency = origConc
+	loads[homeID].CurrentConcurrency = 0
+
+	// (c) fresh 7d >= 70%
+	homeAcc.Extra = map[string]any{
+		"codex_7d_used_percent":  75.0,
+		"codex_usage_updated_at": now.Format(time.RFC3339),
+	}
+	planHot7d := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	require.Equal(t, secondID, planHot7d.selectionOrder[0].account.ID)
+	homeAcc.Extra = nil
+
+	// Flag disabled reverts cleanly: home-seat affinity no longer overrides scheduler order.
+	resetOpenAIOAuthBurstFairShareStateForTest()
+	svc.settingService = NewSettingService(&burstFenceSettingRepoStub{
+		values: map[string]string{
+			SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled: "false",
+		},
+	}, cfg)
+	// Make account #1001 strictly oldest/best by LRU; with affinity disabled, home seat is not forced.
+	oldest := now.Add(-10 * time.Hour)
+	for _, acc := range accounts[:23] {
+		recent := now.Add(-1 * time.Second)
+		acc.LastUsedAt = &recent
+	}
+	accounts[0].LastUsedAt = &oldest
+	planOff := scheduler.buildOpenAIAccountLoadPlan(siblingKeyCtx, OpenAIAccountScheduleRequest{
+		RequestedModel: "gpt-6-luna",
+	}, accounts, loads)
+	require.NotEmpty(t, planOff.selectionOrder)
+	require.False(t, planOff.selectionOrder[0].account == nil)
+	require.False(t, svc.settingService.IsCandidateOpenAIOAuthKeyHomeAffinityEnabled(siblingKeyCtx))
+
+	// Parity check: CandidateRequest band ordering produces the exact same cool home-seat order.
+	resetOpenAIOAuthBurstFairShareStateForTest()
+	svc.settingService = NewSettingService(&burstFenceSettingRepoStub{}, cfg)
+	band := make([]*candidateExecutionPath, 0, 23)
+	for _, acc := range accounts[:23] {
+		band = append(band, &candidateExecutionPath{account: acc})
+	}
+	tkOrderOpenAIOAuthBandWithAffinity(now, band, loads, 1602, 1602, false, true)
+	require.Equal(t, homeID, band[0].account.ID)
+	require.Equal(t, secondID, band[1].account.ID)
 }
