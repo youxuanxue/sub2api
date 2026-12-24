@@ -68,18 +68,20 @@ var openAIAdvancedSchedulerSettingCache atomic.Value // *cachedOpenAIAdvancedSch
 var openAIAdvancedSchedulerSettingSF singleflight.Group
 
 type OpenAIAccountScheduleRequest struct {
-	GroupID                 *int64
-	GroupPlatform           string // TK: scheduling pool ("openai" | "newapi"); empty → PlatformOpenAI
-	Platform                string // upstream compat alias for tests / legacy callers
-	UserID                  int64
-	SessionHash             string
-	openAIBurstFenceActive  bool
-	StickyAccountID         int64
-	GuardianParentAccountID int64
-	StickyPreviousAccountID int64
-	StickyWeighted          bool
-	SubscriptionPriority    bool
-	PreserveStickyBinding   bool
+	GroupID                      *int64
+	GroupPlatform                string // TK: scheduling pool ("openai" | "newapi"); empty → PlatformOpenAI
+	Platform                     string // upstream compat alias for tests / legacy callers
+	APIKeyID                     int64
+	UserID                       int64
+	SessionHash                  string
+	openAIBurstFenceActive       bool
+	openAIKeyHomeAffinityEnabled bool
+	StickyAccountID              int64
+	GuardianParentAccountID      int64
+	StickyPreviousAccountID      int64
+	StickyWeighted               bool
+	SubscriptionPriority         bool
+	PreserveStickyBinding        bool
 	// DisableStickyEscape keeps task-owner lookups on their account even when
 	// generic sticky health or concurrency heuristics would prefer another.
 	DisableStickyEscape     bool
@@ -473,6 +475,9 @@ func (s *defaultOpenAIAccountScheduler) Select(
 	}
 	if req.UserID <= 0 {
 		req.UserID = tkOpenAIRequestUserID(ctx)
+	}
+	if req.APIKeyID <= 0 {
+		req.APIKeyID = tkOpenAIRequestAPIKeyID(ctx)
 	}
 	ctx = withOpenAIImageSizeStickyAccount(withOpenAIImageSizeStickyAccount(ctx, req.StickyAccountID), req.StickyPreviousAccountID)
 	start := time.Now()
@@ -985,9 +990,16 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 		}
 	}
 
+	if req.UserID <= 0 {
+		req.UserID = tkOpenAIRequestUserID(ctx)
+	}
+	if req.APIKeyID <= 0 {
+		req.APIKeyID = tkOpenAIRequestAPIKeyID(ctx)
+	}
 	if !req.openAIBurstFenceActive {
 		req.openAIBurstFenceActive = s.tkResolveOpenAIBurstFence(ctx, req)
 	}
+	req.openAIKeyHomeAffinityEnabled = s.tkIsOpenAIOAuthKeyHomeAffinityEnabled(ctx)
 	plan := openAIAccountLoadPlan{
 		allCandidates:             allCandidates,
 		candidates:                candidates,

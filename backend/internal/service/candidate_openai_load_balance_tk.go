@@ -187,25 +187,31 @@ func (r *CandidateRequest) tkOrderOpenAIOAuthPoolByIdleAndLRU(
 	}
 
 	now := time.Now()
-	var userID int64
+	var userID, apiKeyID int64
 	if r.key != nil {
 		userID = r.key.UserID
+		apiKeyID = r.key.ID
 	}
+	scope, hasScope := tkResolveOpenAIBurstScope(apiKeyID, userID)
 	observe := !r.openAIBurstTracked
 	r.openAIBurstTracked = true
-	burstCaller := r.tkIsOpenAIOAuthBurstFairShareEnabled(ctx) &&
-		tkObserveAndIsOpenAIBurstCaller(userID, observe, now)
+	burstCaller := hasScope &&
+		r.tkIsOpenAIOAuthBurstFairShareEnabled(ctx) &&
+		tkObserveAndIsOpenAIBurstCallerScope(scope, observe, now)
+	homeAffinityEnabled := !burstCaller &&
+		apiKeyID > 0 &&
+		r.tkIsOpenAIOAuthKeyHomeAffinityEnabled(ctx)
 	for start := 0; start < len(pool); {
 		end := start + 1
 		for end < len(pool) && tkCandidatePathSameBandIgnoringSticky(r.key, r.shape, counts, failureCounts, pool[start], pool[end]) {
 			end++
 		}
-		tkOrderOpenAIOAuthBand(now, pool[start:end], loads, userID, burstCaller)
+		tkOrderOpenAIOAuthBandWithAffinity(now, pool[start:end], loads, scope.id, apiKeyID, burstCaller, homeAffinityEnabled)
 		start = end
 	}
 }
 
-func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, userID int64, burstCaller bool) {
+func tkOrderOpenAIOAuthBandWithAffinity(now time.Time, band []*candidateExecutionPath, loads map[int64]*AccountLoadInfo, scopeID, apiKeyID int64, burstCaller, homeAffinityEnabled bool) {
 	if len(band) <= 1 {
 		return
 	}
@@ -246,7 +252,7 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 	}
 
 	var burstPartition *tkOpenAIOAuthBurstPartition
-	if burstCaller && userID > 0 {
+	if burstCaller && scopeID > 0 {
 		allOAuthIDs := make([]int64, 0, len(band))
 		for _, path := range band {
 			if path == nil || !tkIsOpenAIOAuthCandidateAccount(path.account) || candidateFull(path.account, loads) {
@@ -254,7 +260,7 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 			}
 			allOAuthIDs = append(allOAuthIDs, path.account.ID)
 		}
-		burstPartition = tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, userID)
+		burstPartition = tkComputeOpenAIOAuthBurstPartition(allOAuthIDs, scopeID)
 	}
 
 	positions := make([]int, 0, len(band))
@@ -287,6 +293,23 @@ func tkOrderOpenAIOAuthBand(now time.Time, band []*candidateExecutionPath, loads
 	if burstPartition != nil {
 		sort.SliceStable(peers, func(i, j int) bool {
 			return burstPartition.tier(peers[i].account.ID) < burstPartition.tier(peers[j].account.ID)
+		})
+	} else if homeAffinityEnabled && stickyPath == nil && apiKeyID > 0 {
+		sort.SliceStable(peers, func(i, j int) bool {
+			ci := tkIsCoolOpenAIOAuthPeer(now, peers[i].account, loads[peers[i].account.ID])
+			cj := tkIsCoolOpenAIOAuthPeer(now, peers[j].account, loads[peers[j].account.ID])
+			if ci != cj {
+				return ci
+			}
+			if !ci {
+				return false
+			}
+			hi := tkOpenAIOAuthKeyHomeAffinityHash(apiKeyID, peers[i].account.ID)
+			hj := tkOpenAIOAuthKeyHomeAffinityHash(apiKeyID, peers[j].account.ID)
+			if hi != hj {
+				return hi < hj
+			}
+			return peers[i].account.ID < peers[j].account.ID
 		})
 	}
 	for i, pos := range positions {

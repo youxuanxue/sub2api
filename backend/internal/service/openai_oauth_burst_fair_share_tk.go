@@ -18,6 +18,11 @@ const (
 	// without restart).
 	SettingKeyCandidateOpenAIOAuthBurstFairShareEnabled = "candidate_openai_oauth_burst_fair_share_enabled"
 
+	// SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled is an opt-out runtime
+	// kill-switch (default true; set to literal "false" in settings to disable
+	// without restart).
+	SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled = "candidate_openai_oauth_key_home_affinity_enabled"
+
 	tkOpenAIBurstFairShareSettingCacheTTL  = 60 * time.Second
 	tkOpenAIBurstFairShareSettingErrorTTL  = 5 * time.Second
 	tkOpenAIBurstFairShareSettingDBTimeout = 5 * time.Second
@@ -44,9 +49,28 @@ const (
 )
 
 var (
-	tkCandidateOpenAIOAuthBurstFairShareCache atomic.Value // *tkOptOutFlagCacheEntry
-	tkCandidateOpenAIOAuthBurstFairShareSF    singleflight.Group
+	tkCandidateOpenAIOAuthBurstFairShareCache  atomic.Value // *tkOptOutFlagCacheEntry
+	tkCandidateOpenAIOAuthBurstFairShareSF     singleflight.Group
+	tkCandidateOpenAIOAuthKeyHomeAffinityCache atomic.Value // *tkOptOutFlagCacheEntry
+	tkCandidateOpenAIOAuthKeyHomeAffinitySF    singleflight.Group
 )
+
+// tkOpenAIBurstScope separates api_key_id and user_id fallback namespaces so
+// numeric collisions (e.g. api_key_id=16 vs user_id=16) never share counters.
+type tkOpenAIBurstScope struct {
+	isAPIKey bool
+	id       int64
+}
+
+func tkResolveOpenAIBurstScope(apiKeyID, userID int64) (tkOpenAIBurstScope, bool) {
+	if apiKeyID > 0 {
+		return tkOpenAIBurstScope{isAPIKey: true, id: apiKeyID}, true
+	}
+	if userID > 0 {
+		return tkOpenAIBurstScope{isAPIKey: false, id: userID}, true
+	}
+	return tkOpenAIBurstScope{}, false
+}
 
 type tkOpenAIUserBurstWindow struct {
 	curBucket int64
@@ -56,16 +80,16 @@ type tkOpenAIUserBurstWindow struct {
 
 type tkOpenAIBurstRateTracker struct {
 	mu    sync.Mutex
-	users map[int64]*tkOpenAIUserBurstWindow
+	users map[tkOpenAIBurstScope]*tkOpenAIUserBurstWindow
 }
 
 var tkGlobalOpenAIBurstRateTracker = tkOpenAIBurstRateTracker{
-	users: make(map[int64]*tkOpenAIUserBurstWindow),
+	users: make(map[tkOpenAIBurstScope]*tkOpenAIUserBurstWindow),
 }
 
-// IsCandidateOpenAIOAuthBurstFairShareEnabled returns whether single-user
-// high-RPM burst fencing and interactive reserve protection are active for
-// OpenAI OAuth pools. Defaults to true (fail-open opt-out).
+// IsCandidateOpenAIOAuthBurstFairShareEnabled returns whether per-key (or
+// user_id fallback) high-RPM burst fencing and interactive reserve protection
+// are active for OpenAI OAuth pools. Defaults to true (fail-open opt-out).
 func (s *SettingService) IsCandidateOpenAIOAuthBurstFairShareEnabled(ctx context.Context) bool {
 	if s == nil || s.settingRepo == nil {
 		return true
@@ -88,6 +112,38 @@ func (r *CandidateRequest) tkIsOpenAIOAuthBurstFairShareEnabled(ctx context.Cont
 	return r.resolver.candidateGateway.settingService.IsCandidateOpenAIOAuthBurstFairShareEnabled(ctx)
 }
 
+// IsCandidateOpenAIOAuthKeyHomeAffinityEnabled returns whether non-burst,
+// non-sticky interactive OpenAI OAuth requests deterministically prefer cool
+// low-load home-seat peers hashed by api_key_id. Defaults to true (opt-out).
+func (s *SettingService) IsCandidateOpenAIOAuthKeyHomeAffinityEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return true
+	}
+	return tkReadOptOutFlag(ctx, s.settingRepo, tkOptOutFlagSpec{
+		key:       SettingKeyCandidateOpenAIOAuthKeyHomeAffinityEnabled,
+		warnMsg:   "failed to get candidate openai oauth key home-affinity setting",
+		cache:     &tkCandidateOpenAIOAuthKeyHomeAffinityCache,
+		sf:        &tkCandidateOpenAIOAuthKeyHomeAffinitySF,
+		okTTL:     tkOpenAIBurstFairShareSettingCacheTTL,
+		errorTTL:  tkOpenAIBurstFairShareSettingErrorTTL,
+		dbTimeout: tkOpenAIBurstFairShareSettingDBTimeout,
+	})
+}
+
+func (r *CandidateRequest) tkIsOpenAIOAuthKeyHomeAffinityEnabled(ctx context.Context) bool {
+	if r == nil || r.resolver == nil || r.resolver.candidateGateway == nil {
+		return true
+	}
+	return r.resolver.candidateGateway.settingService.IsCandidateOpenAIOAuthKeyHomeAffinityEnabled(ctx)
+}
+
+func (s *defaultOpenAIAccountScheduler) tkIsOpenAIOAuthKeyHomeAffinityEnabled(ctx context.Context) bool {
+	if s == nil || s.service == nil || s.service.settingService == nil {
+		return true
+	}
+	return s.service.settingService.IsCandidateOpenAIOAuthKeyHomeAffinityEnabled(ctx)
+}
+
 func tkOpenAIRequestUserID(ctx context.Context) int64 {
 	if ctx == nil {
 		return 0
@@ -101,12 +157,29 @@ func tkOpenAIRequestUserID(ctx context.Context) int64 {
 	return 0
 }
 
-func tkObserveAndIsOpenAIBurstCaller(userID int64, observe bool, now time.Time) bool {
-	return tkGlobalOpenAIBurstRateTracker.observeAndCheck(userID, observe, now)
+func tkOpenAIRequestAPIKeyID(ctx context.Context) int64 {
+	if ctx == nil {
+		return 0
+	}
+	if scope := headerOverrideScopeFromContext(ctx); scope != nil && scope.apiKeyID > 0 {
+		return scope.apiKeyID
+	}
+	return 0
+}
+
+func tkObserveAndIsOpenAIBurstCallerScope(scope tkOpenAIBurstScope, observe bool, now time.Time) bool {
+	return tkGlobalOpenAIBurstRateTracker.observeAndCheckScope(scope, observe, now)
 }
 
 func (t *tkOpenAIBurstRateTracker) observeAndCheck(userID int64, observe bool, now time.Time) bool {
-	if t == nil || userID <= 0 {
+	if userID <= 0 {
+		return false
+	}
+	return t.observeAndCheckScope(tkOpenAIBurstScope{isAPIKey: false, id: userID}, observe, now)
+}
+
+func (t *tkOpenAIBurstRateTracker) observeAndCheckScope(scope tkOpenAIBurstScope, observe bool, now time.Time) bool {
+	if t == nil || scope.id <= 0 {
 		return false
 	}
 	bucket := now.Unix() / tkOpenAIBurstFairShareWindowBucketSec
@@ -115,9 +188,9 @@ func (t *tkOpenAIBurstRateTracker) observeAndCheck(userID int64, observe bool, n
 	defer t.mu.Unlock()
 
 	if len(t.users) >= tkOpenAIBurstFairShareMaxTrackedUsers {
-		for uid, entry := range t.users {
+		for k, entry := range t.users {
 			if bucket-entry.curBucket > 2 {
-				delete(t.users, uid)
+				delete(t.users, k)
 			}
 		}
 		if len(t.users) >= tkOpenAIBurstFairShareMaxTrackedUsers {
@@ -125,13 +198,13 @@ func (t *tkOpenAIBurstRateTracker) observeAndCheck(userID int64, observe bool, n
 		}
 	}
 
-	entry := t.users[userID]
+	entry := t.users[scope]
 	if entry == nil {
 		if !observe {
 			return false
 		}
 		entry = &tkOpenAIUserBurstWindow{curBucket: bucket}
-		t.users[userID] = entry
+		t.users[scope] = entry
 	} else if bucket != entry.curBucket {
 		if bucket == entry.curBucket+1 {
 			entry.prevCount = entry.curCount
@@ -150,6 +223,7 @@ func (t *tkOpenAIBurstRateTracker) observeAndCheck(userID int64, observe bool, n
 
 func resetOpenAIOAuthBurstFairShareStateForTest() {
 	tkCandidateOpenAIOAuthBurstFairShareCache.Store((*tkOptOutFlagCacheEntry)(nil))
+	tkCandidateOpenAIOAuthKeyHomeAffinityCache.Store((*tkOptOutFlagCacheEntry)(nil))
 	tkGlobalOpenAIBurstRateTracker.mu.Lock()
 	clear(tkGlobalOpenAIBurstRateTracker.users)
 	tkGlobalOpenAIBurstRateTracker.mu.Unlock()
@@ -245,8 +319,39 @@ func tkComputeOpenAIOAuthBurstPartition(accountIDs []int64, userID int64) *tkOpe
 	return &tkOpenAIOAuthBurstPartition{tiers: tiers}
 }
 
+// tkOpenAIOAuthKeyHomeAffinityHash computes a deterministic per-(api_key_id, account_id)
+// affinity rank for non-burst, non-sticky interactive requests.
+func tkOpenAIOAuthKeyHomeAffinityHash(apiKeyID, accountID int64) uint64 {
+	return tkSplitMix64(uint64(apiKeyID) ^ tkSplitMix64(uint64(accountID)))
+}
+
+// tkIsCoolOpenAIOAuthPeer reports whether an OpenAI OAuth account is cool and
+// eligible for deterministic home-seat affinity (inFlight < 4, load ratio < 0.40,
+// and fresh 7d quota utilization < 70%).
+func tkIsCoolOpenAIOAuthPeer(now time.Time, account *Account, load *AccountLoadInfo) bool {
+	if account == nil || !tkIsOpenAIOAuthCandidateAccount(account) || load == nil || load.CurrentConcurrency < 0 || account.Concurrency <= 0 {
+		return false
+	}
+	inFlight := load.CurrentConcurrency
+	if inFlight >= tkOpenAIOAuthStickySpillMinConcurrency {
+		return false
+	}
+	ratio := float64(inFlight) / float64(account.Concurrency)
+	if ratio >= tkOpenAIOAuthStickySpillLoadRatio {
+		return false
+	}
+	if used7d, ok := tkFreshOpenAIOAuth7dUsedPercent(account, now); ok && used7d >= tkOpenAIOAuthWarm7dPercentThreshold {
+		return false
+	}
+	return true
+}
+
 func (s *defaultOpenAIAccountScheduler) tkResolveOpenAIBurstFence(ctx context.Context, req OpenAIAccountScheduleRequest) bool {
-	if s == nil || req.UserID <= 0 || req.RequirePreviousResponseAccount {
+	if s == nil || req.RequirePreviousResponseAccount {
+		return false
+	}
+	scope, ok := tkResolveOpenAIBurstScope(req.APIKeyID, req.UserID)
+	if !ok {
 		return false
 	}
 	if strings.TrimSpace(req.PreviousResponseID) != "" && !req.PreviousResponseCanMove {
@@ -257,7 +362,7 @@ func (s *defaultOpenAIAccountScheduler) tkResolveOpenAIBurstFence(ctx context.Co
 		return false
 	}
 	observe := len(req.ExcludedIDs) == 0
-	return tkObserveAndIsOpenAIBurstCaller(req.UserID, observe, time.Now())
+	return tkObserveAndIsOpenAIBurstCallerScope(scope, observe, time.Now())
 }
 
 func tkIsNonFullOpenAIOAuthCandidateScore(c openAIAccountCandidateScore) bool {
@@ -273,15 +378,31 @@ func tkIsNonFullOpenAIOAuthCandidateScore(c openAIAccountCandidateScore) bool {
 	return true
 }
 
-// tkOrderOpenAISchedulerBandByBurstFence enforces burst-lane tiering on the
-// top equal-priority non-full OpenAI OAuth band produced by OpenAIAccountScheduler,
-// keeping parity with CandidateRequest while strictly preserving priority tiers
-// and Fail-Open fallback behind the burst subset.
+// tkOrderOpenAISchedulerBandByBurstFence enforces burst-lane tiering (when
+// bursting) or deterministic home-seat affinity (for non-burst, non-sticky
+// interactive keys) on the top equal-priority non-full OpenAI OAuth band
+// produced by OpenAIAccountScheduler, keeping parity with CandidateRequest while
+// strictly preserving priority tiers and Fail-Open fallback behind the burst subset.
 func tkOrderOpenAISchedulerBandByBurstFence(
 	ordered []openAIAccountCandidateScore,
 	req OpenAIAccountScheduleRequest,
 ) []openAIAccountCandidateScore {
-	if !req.openAIBurstFenceActive || req.UserID <= 0 || len(ordered) < tkOpenAIBurstFairShareMinPoolSize {
+	if len(ordered) == 0 {
+		return ordered
+	}
+	scope, hasScope := tkResolveOpenAIBurstScope(req.APIKeyID, req.UserID)
+	burstActive := req.openAIBurstFenceActive && hasScope && len(ordered) >= tkOpenAIBurstFairShareMinPoolSize
+	hasSticky := req.StickyWeighted && (req.StickyAccountID > 0 || req.StickyPreviousAccountID > 0)
+	isHardPin := req.RequirePreviousResponseAccount ||
+		(strings.TrimSpace(req.PreviousResponseID) != "" && !req.PreviousResponseCanMove)
+	homeAffinityActive := !burstActive &&
+		!req.openAIBurstFenceActive &&
+		req.openAIKeyHomeAffinityEnabled &&
+		req.APIKeyID > 0 &&
+		!hasSticky &&
+		!isHardPin &&
+		len(ordered) > 1
+	if !burstActive && !homeAffinityActive {
 		return ordered
 	}
 
@@ -305,25 +426,54 @@ func tkOrderOpenAISchedulerBandByBurstFence(
 		peers = append(peers, c)
 		peerIDs = append(peerIDs, c.account.ID)
 	}
-	partition := tkComputeOpenAIOAuthBurstPartition(peerIDs, req.UserID)
-	if partition == nil || len(peers) < tkOpenAIBurstFairShareMinPoolSize {
+	if len(peers) <= 1 {
 		return ordered
 	}
 
-	effectiveTier := func(c openAIAccountCandidateScore) int {
-		t := partition.tier(c.account.ID)
-		// Keep soft sticky Prompt Cache affinity if the pinned account already
-		// sits inside the Burst Subset; only demote sticky hits that landed on
-		// the Interactive Reserve Band before the caller crossed burst rate.
-		if req.StickyWeighted && c.account.ID == req.StickyAccountID && t < tkOpenAIBurstTierReserve {
-			return tkOpenAIBurstTierPrimaryShard
+	if burstActive {
+		partition := tkComputeOpenAIOAuthBurstPartition(peerIDs, scope.id)
+		if partition == nil || len(peers) < tkOpenAIBurstFairShareMinPoolSize {
+			return ordered
 		}
-		return t
+
+		effectiveTier := func(c openAIAccountCandidateScore) int {
+			t := partition.tier(c.account.ID)
+			// Keep soft sticky Prompt Cache affinity if the pinned account already
+			// sits inside the Burst Subset; only demote sticky hits that landed on
+			// the Interactive Reserve Band before the caller crossed burst rate.
+			if req.StickyWeighted && c.account.ID == req.StickyAccountID && t < tkOpenAIBurstTierReserve {
+				return tkOpenAIBurstTierPrimaryShard
+			}
+			return t
+		}
+
+		out := append([]openAIAccountCandidateScore(nil), ordered...)
+		sort.SliceStable(peers, func(i, j int) bool {
+			return effectiveTier(peers[i]) < effectiveTier(peers[j])
+		})
+		for i, pos := range positions {
+			out[pos] = peers[i]
+		}
+		return out
 	}
 
+	now := time.Now()
 	out := append([]openAIAccountCandidateScore(nil), ordered...)
 	sort.SliceStable(peers, func(i, j int) bool {
-		return effectiveTier(peers[i]) < effectiveTier(peers[j])
+		ci := tkIsCoolOpenAIOAuthPeer(now, peers[i].account, peers[i].loadInfo)
+		cj := tkIsCoolOpenAIOAuthPeer(now, peers[j].account, peers[j].loadInfo)
+		if ci != cj {
+			return ci
+		}
+		if !ci {
+			return false
+		}
+		hi := tkOpenAIOAuthKeyHomeAffinityHash(req.APIKeyID, peers[i].account.ID)
+		hj := tkOpenAIOAuthKeyHomeAffinityHash(req.APIKeyID, peers[j].account.ID)
+		if hi != hj {
+			return hi < hj
+		}
+		return peers[i].account.ID < peers[j].account.ID
 	})
 	for i, pos := range positions {
 		out[pos] = peers[i]
