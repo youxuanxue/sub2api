@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"strings"
 )
@@ -194,7 +195,35 @@ func (s *adminServiceImpl) UpdateSupplierManagedAccount(
 	if err := updateSupplierProjection(ctx, s.accountRepo, account, input.ProtocolProbePassed); err != nil {
 		return nil, err
 	}
+	if account.Status == StatusActive {
+		s.clearRecoveredSupplierCredentialFaultOnProjection(ctx, account.ID)
+	}
 	return account, nil
+}
+
+func (s *adminServiceImpl) clearRecoveredSupplierCredentialFaultOnProjection(ctx context.Context, accountID int64) {
+	if s == nil || s.accountRepo == nil || accountID <= 0 {
+		return
+	}
+	faultStore, ok := s.accountRepo.(SupplierCredentialFaultStore)
+	if !ok {
+		return
+	}
+	faultAccounts, err := faultStore.ListSupplierCredentialFaultAccounts(ctx)
+	if err != nil {
+		slog.Warn("supplier_projection_fault_cleanup_lookup_failed", "account_id", accountID, "error", err)
+		return
+	}
+	for index := range faultAccounts {
+		snapshot := &faultAccounts[index]
+		if snapshot.ID != accountID || !IsSupplierCredentialFault(snapshot.ErrorMessage) {
+			continue
+		}
+		if _, clearErr := faultStore.UpdateSupplierCredentialFault(ctx, snapshot, ""); clearErr != nil {
+			slog.Warn("supplier_projection_fault_cleanup_write_failed", "account_id", accountID, "error", clearErr)
+		}
+		return
+	}
 }
 
 func (s *adminServiceImpl) UpdateSupplierManagedAccountConcurrency(

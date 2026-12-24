@@ -134,7 +134,7 @@ func (s *RateLimitService) RecoverSupplierCredentialPeers(ctx context.Context, a
 	}
 	for i := range peers {
 		peer := &peers[i]
-		if peer.ID == account.ID || peer.Status != StatusError || !IsSupplierCredentialFault(peer.ErrorMessage) {
+		if peer.ID == account.ID || (peer.Status != StatusError && peer.Status != StatusActive) || !IsSupplierCredentialFault(peer.ErrorMessage) {
 			continue
 		}
 		updated, updateErr := store.UpdateSupplierCredentialFault(ctx, peer, "")
