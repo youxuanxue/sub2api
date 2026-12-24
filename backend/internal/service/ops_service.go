@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -80,6 +82,10 @@ type OpsService struct {
 	runtimeRefreshSuccess        atomic.Uint64
 	runtimeRefreshFailure        atomic.Uint64
 	runtimeRefreshLastFailureLog atomic.Int64
+
+	cockpitHistoryMu    sync.RWMutex
+	cockpitHistoryCache map[string]opsCockpitHistoryCacheEntry
+	cockpitHistorySF    singleflight.Group
 }
 
 // CleanupReloader 由 OpsCleanupService 实现。
