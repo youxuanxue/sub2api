@@ -106,11 +106,155 @@ type OpsCockpitInsightsResponse struct {
 }
 
 const (
-	opsCockpitModelLimit   = 12
-	opsCockpitUserLimit    = 10
-	opsCockpitQueryTTL     = 2500 * time.Millisecond
-	opsCockpitLongQueryTTL = 10 * time.Second
+	opsCockpitModelLimit       = 12
+	opsCockpitUserLimit        = 10
+	opsCockpitQueryTTL         = 3 * time.Second
+	opsCockpitLongQueryTTL     = 18 * time.Second
+	opsCockpitLongWindowThresh = 24 * time.Hour
+	opsCockpitLongCacheTTL     = 60 * time.Second
+	opsCockpitLongCacheMaxKeys = 64
 )
+
+type opsCockpitHistoryPayload struct {
+	funnel     *OpsCockpitFallbackFunnel
+	models     []*OpsCockpitModelHealthItem
+	errorUsers []*OpsCockpitErrorUserItem
+	complete   bool
+}
+
+type opsCockpitHistoryCacheEntry struct {
+	payload   opsCockpitHistoryPayload
+	expiresAt time.Time
+}
+
+func cockpitHistoryCacheKey(filter *OpsDashboardFilter) string {
+	var gid int64
+	if filter.GroupID != nil {
+		gid = *filter.GroupID
+	}
+	return fmt.Sprintf(
+		"%s|%d|%s|%d|%d",
+		filter.Platform,
+		gid,
+		filter.QueryMode,
+		filter.StartTime.Truncate(time.Minute).Unix(),
+		filter.EndTime.Truncate(time.Minute).Unix(),
+	)
+}
+
+func cloneCockpitHistoryPayload(src opsCockpitHistoryPayload) opsCockpitHistoryPayload {
+	dst := opsCockpitHistoryPayload{complete: src.complete}
+	if src.funnel != nil {
+		fCopy := *src.funnel
+		if len(src.funnel.Tiers) > 0 {
+			fCopy.Tiers = append([]OpsCockpitFallbackTier(nil), src.funnel.Tiers...)
+		}
+		dst.funnel = &fCopy
+	}
+	if len(src.models) > 0 {
+		dst.models = make([]*OpsCockpitModelHealthItem, len(src.models))
+		for i, item := range src.models {
+			if item != nil {
+				cp := *item
+				dst.models[i] = &cp
+			}
+		}
+	} else if src.models != nil {
+		dst.models = []*OpsCockpitModelHealthItem{}
+	}
+	if len(src.errorUsers) > 0 {
+		dst.errorUsers = make([]*OpsCockpitErrorUserItem, len(src.errorUsers))
+		for i, item := range src.errorUsers {
+			if item != nil {
+				cp := *item
+				dst.errorUsers[i] = &cp
+			}
+		}
+	} else if src.errorUsers != nil {
+		dst.errorUsers = []*OpsCockpitErrorUserItem{}
+	}
+	return dst
+}
+
+func (s *OpsService) getCachedCockpitHistory(key string, now time.Time) (opsCockpitHistoryPayload, bool) {
+	s.cockpitHistoryMu.RLock()
+	entry, ok := s.cockpitHistoryCache[key]
+	s.cockpitHistoryMu.RUnlock()
+	if !ok || now.After(entry.expiresAt) {
+		return opsCockpitHistoryPayload{}, false
+	}
+	return cloneCockpitHistoryPayload(entry.payload), true
+}
+
+func (s *OpsService) putCachedCockpitHistory(key string, payload opsCockpitHistoryPayload, now time.Time) {
+	if !payload.complete {
+		return
+	}
+	s.cockpitHistoryMu.Lock()
+	defer s.cockpitHistoryMu.Unlock()
+	if s.cockpitHistoryCache == nil {
+		s.cockpitHistoryCache = make(map[string]opsCockpitHistoryCacheEntry)
+	}
+	if len(s.cockpitHistoryCache) >= opsCockpitLongCacheMaxKeys {
+		for k, v := range s.cockpitHistoryCache {
+			if now.After(v.expiresAt) {
+				delete(s.cockpitHistoryCache, k)
+			}
+		}
+		if len(s.cockpitHistoryCache) >= opsCockpitLongCacheMaxKeys {
+			clear(s.cockpitHistoryCache)
+		}
+	}
+	s.cockpitHistoryCache[key] = opsCockpitHistoryCacheEntry{
+		payload:   cloneCockpitHistoryPayload(payload),
+		expiresAt: now.Add(opsCockpitLongCacheTTL),
+	}
+}
+
+func (s *OpsService) fetchCockpitHistory(
+	ctx context.Context,
+	repo OpsCockpitInsightsRepository,
+	normalized *OpsDashboardFilter,
+	queryTTL time.Duration,
+) opsCockpitHistoryPayload {
+	var (
+		funnel     *OpsCockpitFallbackFunnel
+		models     []*OpsCockpitModelHealthItem
+		errorUsers []*OpsCockpitErrorUserItem
+		funnelErr  error
+		modelErr   error
+		userErr    error
+		wg         sync.WaitGroup
+	)
+
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		funnel, funnelErr = repo.GetCockpitFallbackFunnel(qCtx, normalized)
+	}()
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		models, modelErr = repo.GetCockpitModelHealth(qCtx, normalized, opsCockpitModelLimit)
+	}()
+	go func() {
+		defer wg.Done()
+		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer cancel()
+		errorUsers, userErr = repo.GetCockpitTopErrorUsers(qCtx, normalized, opsCockpitUserLimit)
+	}()
+	wg.Wait()
+
+	return opsCockpitHistoryPayload{
+		funnel:     funnel,
+		models:     models,
+		errorUsers: errorUsers,
+		complete:   funnelErr == nil && modelErr == nil && userErr == nil,
+	}
+}
 
 // GetCockpitInsights returns aggregated operational intelligence for the Ops Cockpit.
 func (s *OpsService) GetCockpitInsights(ctx context.Context, filter *OpsDashboardFilter) (*OpsCockpitInsightsResponse, error) {
@@ -153,57 +297,68 @@ func (s *OpsService) GetCockpitInsights(ctx context.Context, filter *OpsDashboar
 		resp.PoolWatermarks = watermarks
 	}
 
-	// 2. Database-backed insights via optional companion interface (run in parallel).
+	// 2. Database-backed insights via optional companion interface.
 	repo, ok := s.opsRepo.(OpsCockpitInsightsRepository)
 	if !ok || repo == nil {
 		return resp, nil
 	}
 
+	isLongWindow := normalized.EndTime.Sub(normalized.StartTime) > opsCockpitLongWindowThresh
 	queryTTL := opsCockpitQueryTTL
-	if normalized.EndTime.Sub(normalized.StartTime) > 24*time.Hour {
+	if isLongWindow {
 		queryTTL = opsCockpitLongQueryTTL
 	}
 
-	var wg sync.WaitGroup
-	wg.Add(4)
-
+	// Active alerts count is always fetched live (never cached).
+	var (
+		alertsWG sync.WaitGroup
+		hist     opsCockpitHistoryPayload
+	)
+	alertsWG.Add(1)
 	go func() {
-		defer wg.Done()
-		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
+		defer alertsWG.Done()
+		qCtx, cancel := context.WithTimeout(ctx, opsCockpitQueryTTL)
 		defer cancel()
 		if cnt, err := repo.GetCockpitActiveAlertsCount(qCtx); err == nil {
 			resp.ActiveAlertCount = cnt
 		}
 	}()
 
-	go func() {
-		defer wg.Done()
-		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
-		defer cancel()
-		if funnel, err := repo.GetCockpitFallbackFunnel(qCtx, normalized); err == nil && funnel != nil {
-			resp.FallbackFunnel = funnel
+	if isLongWindow {
+		cacheKey := cockpitHistoryCacheKey(normalized)
+		now := time.Now()
+		if cached, hit := s.getCachedCockpitHistory(cacheKey, now); hit {
+			hist = cached
+		} else {
+			v, _, _ := s.cockpitHistorySF.Do(cacheKey, func() (any, error) {
+				if cached2, hit2 := s.getCachedCockpitHistory(cacheKey, time.Now()); hit2 {
+					return cached2, nil
+				}
+				// Detach cancellation inside singleflight so one disconnecting tab
+				// does not abort a shared long-window query bounded by queryTTL.
+				fetched := s.fetchCockpitHistory(context.WithoutCancel(ctx), repo, normalized, queryTTL)
+				s.putCachedCockpitHistory(cacheKey, fetched, time.Now())
+				return fetched, nil
+			})
+			if payload, ok := v.(opsCockpitHistoryPayload); ok {
+				hist = cloneCockpitHistoryPayload(payload)
+			}
 		}
-	}()
+	} else {
+		hist = s.fetchCockpitHistory(ctx, repo, normalized, queryTTL)
+	}
 
-	go func() {
-		defer wg.Done()
-		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
-		defer cancel()
-		if models, err := repo.GetCockpitModelHealth(qCtx, normalized, opsCockpitModelLimit); err == nil && models != nil {
-			resp.ModelHealth = models
-		}
-	}()
+	alertsWG.Wait()
 
-	go func() {
-		defer wg.Done()
-		qCtx, cancel := context.WithTimeout(ctx, queryTTL)
-		defer cancel()
-		if users, err := repo.GetCockpitTopErrorUsers(qCtx, normalized, opsCockpitUserLimit); err == nil && users != nil {
-			resp.TopErrorUsers = users
-		}
-	}()
-
-	wg.Wait()
+	if hist.funnel != nil {
+		resp.FallbackFunnel = hist.funnel
+	}
+	if hist.models != nil {
+		resp.ModelHealth = hist.models
+	}
+	if hist.errorUsers != nil {
+		resp.TopErrorUsers = hist.errorUsers
+	}
 
 	return resp, nil
 }

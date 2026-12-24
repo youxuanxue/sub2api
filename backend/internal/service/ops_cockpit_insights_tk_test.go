@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,21 +95,35 @@ type cockpitInsightsRepoStub struct {
 	funnel       *OpsCockpitFallbackFunnel
 	models       []*OpsCockpitModelHealthItem
 	errorUsers   []*OpsCockpitErrorUserItem
+
+	alertsCalls atomic.Int64
+	funnelCalls atomic.Int64
+	modelCalls  atomic.Int64
+	userCalls   atomic.Int64
+
+	userErr error
 }
 
 func (s *cockpitInsightsRepoStub) GetCockpitActiveAlertsCount(_ context.Context) (int64, error) {
+	s.alertsCalls.Add(1)
 	return s.activeAlerts, nil
 }
 
 func (s *cockpitInsightsRepoStub) GetCockpitFallbackFunnel(_ context.Context, _ *OpsDashboardFilter) (*OpsCockpitFallbackFunnel, error) {
+	s.funnelCalls.Add(1)
 	return s.funnel, nil
 }
 
 func (s *cockpitInsightsRepoStub) GetCockpitModelHealth(_ context.Context, _ *OpsDashboardFilter, _ int) ([]*OpsCockpitModelHealthItem, error) {
+	s.modelCalls.Add(1)
 	return s.models, nil
 }
 
 func (s *cockpitInsightsRepoStub) GetCockpitTopErrorUsers(_ context.Context, _ *OpsDashboardFilter, _ int) ([]*OpsCockpitErrorUserItem, error) {
+	s.userCalls.Add(1)
+	if s.userErr != nil {
+		return nil, s.userErr
+	}
 	return s.errorUsers, nil
 }
 
@@ -157,5 +173,94 @@ func TestOpsServiceGetCockpitInsights_AggregatesCompanionRepo(t *testing.T) {
 	}
 	if len(resp.TopErrorUsers) != 1 || resp.TopErrorUsers[0].UserID != 16 {
 		t.Fatalf("unexpected top error users: %+v", resp.TopErrorUsers)
+	}
+}
+
+func TestOpsServiceGetCockpitInsights_LongWindowCachesHistoryButNotLiveAlerts(t *testing.T) {
+	stub := &cockpitInsightsRepoStub{
+		activeAlerts: 1,
+		funnel: &OpsCockpitFallbackFunnel{
+			TotalRequests: 500,
+			Tiers:         defaultEmptyFallbackTiers(),
+		},
+		models: []*OpsCockpitModelHealthItem{
+			{Model: "gpt-6.3-astra", Platform: "openai", SuccessCount: 495, PlatformErrorCount: 5, TotalRequests: 500, SLAPct: 99.0},
+		},
+		errorUsers: []*OpsCockpitErrorUserItem{
+			{UserID: 31, UserEmail: "u@example.com", PlatformErrorCount: 5, TotalErrorCount: 5, LatestStatusCode: 429},
+		},
+	}
+
+	svc := &OpsService{opsRepo: stub}
+	now := time.Now().UTC().Truncate(time.Minute)
+	filter := &OpsDashboardFilter{
+		StartTime: now.Add(-7 * 24 * time.Hour),
+		EndTime:   now,
+	}
+
+	resp1, err := svc.GetCockpitInsights(context.Background(), filter)
+	if err != nil {
+		t.Fatalf("call 1 error: %v", err)
+	}
+	if resp1.ActiveAlertCount != 1 || len(resp1.ModelHealth) != 1 {
+		t.Fatalf("unexpected call 1 resp: %+v", resp1)
+	}
+
+	// Mutate live alerts and call again within cache TTL.
+	stub.activeAlerts = 4
+	resp2, err := svc.GetCockpitInsights(context.Background(), filter)
+	if err != nil {
+		t.Fatalf("call 2 error: %v", err)
+	}
+	if resp2.ActiveAlertCount != 4 {
+		t.Fatalf("expected live active alerts=4, got %d", resp2.ActiveAlertCount)
+	}
+	if stub.alertsCalls.Load() != 2 {
+		t.Fatalf("expected active alerts queried twice, got %d", stub.alertsCalls.Load())
+	}
+	if stub.funnelCalls.Load() != 1 || stub.modelCalls.Load() != 1 || stub.userCalls.Load() != 1 {
+		t.Fatalf("expected long-window historical queries cached (1 each), got funnel=%d model=%d users=%d",
+			stub.funnelCalls.Load(), stub.modelCalls.Load(), stub.userCalls.Load())
+	}
+}
+
+func TestOpsServiceGetCockpitInsights_DoesNotCachePartialFailureOrShortWindow(t *testing.T) {
+	stub := &cockpitInsightsRepoStub{
+		activeAlerts: 0,
+		funnel:       &OpsCockpitFallbackFunnel{TotalRequests: 10, Tiers: defaultEmptyFallbackTiers()},
+		models:       []*OpsCockpitModelHealthItem{{Model: "claude-opus-5-5", SuccessCount: 10, TotalRequests: 10, SLAPct: 100}},
+		userErr:      errors.New("timeout"),
+	}
+
+	svc := &OpsService{opsRepo: stub}
+	now := time.Now().UTC().Truncate(time.Minute)
+	longFilter := &OpsDashboardFilter{
+		StartTime: now.Add(-30 * 24 * time.Hour),
+		EndTime:   now,
+	}
+
+	if _, err := svc.GetCockpitInsights(context.Background(), longFilter); err != nil {
+		t.Fatalf("call 1 error: %v", err)
+	}
+	// Clear error and retry: must NOT have cached the failed/partial response.
+	stub.userErr = nil
+	stub.errorUsers = []*OpsCockpitErrorUserItem{{UserID: 16, PlatformErrorCount: 3, TotalErrorCount: 3}}
+	resp2, err := svc.GetCockpitInsights(context.Background(), longFilter)
+	if err != nil {
+		t.Fatalf("call 2 error: %v", err)
+	}
+	if len(resp2.TopErrorUsers) != 1 || stub.userCalls.Load() != 2 {
+		t.Fatalf("expected retry after partial failure, users=%d calls=%d", len(resp2.TopErrorUsers), stub.userCalls.Load())
+	}
+
+	// Short window (<= 24h) should always hit DB without caching.
+	shortFilter := &OpsDashboardFilter{
+		StartTime: now.Add(-time.Hour),
+		EndTime:   now,
+	}
+	_, _ = svc.GetCockpitInsights(context.Background(), shortFilter)
+	_, _ = svc.GetCockpitInsights(context.Background(), shortFilter)
+	if stub.funnelCalls.Load() != 4 {
+		t.Fatalf("expected short window uncached (total 4 funnel calls), got %d", stub.funnelCalls.Load())
 	}
 }
