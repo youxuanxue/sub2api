@@ -646,11 +646,12 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					sawTerminalEvent = true
 				}
 				useful := trimmed != "" && trimmed != "[DONE]"
-
-				if firstTokenMs == nil && useful {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
+				if useful {
 					firstOutputGuard.Commit()
+					if firstTokenMs == nil && !anthropicStreamDataIsPing(trimmed) {
+						ms := int(time.Since(startTime).Milliseconds())
+						firstTokenMs = &ms
+					}
 				}
 				parseSSEUsagePassthrough(data, usage)
 				if gjson.Get(trimmed, "type").String() == "message_start" {
