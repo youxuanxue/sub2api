@@ -70,7 +70,8 @@ SCAN_BASENAMES = {
 # Path prefixes whose tracked files we never scan. Each excluded path is
 # justified by a class of false positives:
 #   dev-rules/        submodule with its own scripts/ namespace
-#   .cursor/rules/    synced from dev-rules; references other consumers'
+#   .cc-switch/governance/  CC Switch managed governance bundle (own scripts/ & self-tests)
+#   .cursor/rules/    synced from governance; references other consumers'
 #                     scripts that TK doesn't implement (per the rule's
 #                     own "Each project must maintain its own ..." escape)
 #   backend/ent/      generated; backend/ent/schema/ is scanned via SCAN_EXTS
@@ -82,6 +83,7 @@ SCAN_BASENAMES = {
 #                     reported by the watchdog for older records
 EXCLUDE_PREFIXES = (
     "dev-rules/",
+    ".cc-switch/governance/",
     ".cursor/rules/",
     "backend/ent/",
     "backend/internal/web/dist/",
