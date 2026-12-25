@@ -1,9 +1,15 @@
 /**
  * Lightweight GA4 & Google Ads attribution / conversion tracker for CallModel facade.
- * - Captures incoming utm_* / gclid / ref / lang query params into localStorage.
- * - Loads gtag.js lazily when VITE_GA4_ID or VITE_GOOGLE_ADS_ID is configured (or uses existing window.gtag).
- * - Deduplicates sign_up / purchase events per session to prevent double-counting on refresh.
+ * - Captures incoming utm_* / gclid / gbraid / wbraid / ref / aff / promo / lang query params into localStorage.
+ * - Defaults GA4 measurement ID to CallModel's G-PDZXB89J5Y strictly on the CallModel facade
+ *   (app.callmodel.io / callmodel.io) so tokenkey.dev stays completely untouched.
+ * - Configures cross-domain GA4 linker between callmodel.io and app.callmodel.io.
+ * - Deduplicates purchase events per session to prevent double-counting on refresh.
  */
+import { resolveFacade } from '@/features/home/marketProfile.tk'
+
+export const CALLMODEL_DEFAULT_GA4_ID = 'G-PDZXB89J5Y'
+const CALLMODEL_LINKER_DOMAINS = ['callmodel.io', 'app.callmodel.io']
 
 const ATTRIBUTION_STORAGE_KEY = 'callmodel_ads_attribution_v1'
 const TRACKED_EVENTS_STORAGE_KEY = 'callmodel_ads_tracked_events_v1'
@@ -14,7 +20,12 @@ const ATTRIBUTION_KEYS = [
   'utm_term',
   'utm_content',
   'gclid',
+  'gbraid',
+  'wbraid',
   'ref',
+  'aff',
+  'aff_code',
+  'promo',
   'lang',
 ] as const
 
@@ -39,6 +50,23 @@ let gtagBootstrapped = false
 function readEnv(key: string): string {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
   return (env?.[key] || '').trim()
+}
+
+export function resolveAnalyticsIds(hostname?: string): {
+  ga4Id: string
+  gadsId: string
+  isCallModelFacade: boolean
+} {
+  const host = hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  const isCallModelFacade = resolveFacade(host).id === 'callmodel'
+  const envGa4Id = readEnv('VITE_GA4_ID')
+  const ga4Id = envGa4Id || (isCallModelFacade ? CALLMODEL_DEFAULT_GA4_ID : '')
+  const gadsId = readEnv('VITE_GOOGLE_ADS_ID')
+  return { ga4Id, gadsId, isCallModelFacade }
+}
+
+export function __resetAnalyticsStateForTests(): void {
+  gtagBootstrapped = false
 }
 
 export function getStoredAttribution(): AttributionParams {
@@ -79,11 +107,10 @@ export function captureAttributionParams(search?: string): AttributionParams {
   return next
 }
 
-export function initGoogleTagIfConfigured(): void {
+export function initGoogleTagIfConfigured(hostname?: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined' || gtagBootstrapped) return
 
-  const ga4Id = readEnv('VITE_GA4_ID')
-  const gadsId = readEnv('VITE_GOOGLE_ADS_ID')
+  const { ga4Id, gadsId, isCallModelFacade } = resolveAnalyticsIds(hostname)
   const primaryId = ga4Id || gadsId
   if (!primaryId) return
 
@@ -104,6 +131,9 @@ export function initGoogleTagIfConfigured(): void {
   }
 
   window.gtag('js', new Date())
+  if (isCallModelFacade) {
+    window.gtag('set', 'linker', { domains: CALLMODEL_LINKER_DOMAINS })
+  }
   if (ga4Id) window.gtag('config', ga4Id)
   if (gadsId) window.gtag('config', gadsId)
 }
