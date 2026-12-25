@@ -176,6 +176,12 @@ ${GLOBAL_VHOST_DOMAINS} {
 	import tokenkey_reverse_proxy
 	import tokenkey_limits_log
 }
+
+www.${GLOBAL_SITE_DOMAIN} {
+	import tokenkey_tls
+	redir https://${GLOBAL_SITE_DOMAIN}{uri} permanent
+	import tokenkey_limits_log
+}
 # END_GLOBAL_VHOST
 
 # BEGIN_API_MACHINE_SNIPPET

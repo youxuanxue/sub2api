@@ -347,7 +347,14 @@ class RenderProdCaddyfileTest(unittest.TestCase):
             global_site_phase="live",
         )
         self.assertIn("callmodel.io, app.callmodel.io {", rendered)
+        self.assertIn("www.callmodel.io {", rendered)
+        self.assertIn("redir https://callmodel.io{uri} permanent", rendered)
         self.assertNotIn("GLOBAL_VHOST_DOMAINS", rendered)
+
+    def test_global_www_redirect_omitted_when_global_disabled(self) -> None:
+        rendered = _render(api_domain="api.tokenkey.dev")
+        self.assertNotIn("www.callmodel.io {", rendered)
+        self.assertNotIn("www.${GLOBAL_SITE_DOMAIN}", rendered)
 
 
 if __name__ == "__main__":
