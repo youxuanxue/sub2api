@@ -230,7 +230,7 @@ test.describe('dual-market homepage', () => {
       chinaExportRegisterHref,
     )
     await expect(page.locator('header')).toContainText('CallModel')
-    await expect(page.locator('header img')).toHaveAttribute('src', '/logo.png')
+    await expect(page.locator('header img')).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/)
     await expect(page.locator('footer')).toContainText('CallModel')
     await expect(page.locator('footer')).not.toContainText('Sub2API')
     await expect(page.locator('[data-testid="china-export-home"]')).toContainText(/free trial/i)

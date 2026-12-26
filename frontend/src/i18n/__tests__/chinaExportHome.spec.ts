@@ -15,13 +15,13 @@ describe('China export homepage copy', () => {
   })
 
   it.each(['en', 'zh'] as const)(
-    'keeps shared-product copy on TokenKey while the overseas face brand is CallModel in %s',
+    'keeps overseas copy isolated to CallModel with zero TokenKey leakage in %s',
     (locale) => {
       const serialized = JSON.stringify(chinaExportCopy(locale))
 
       expect(CHINA_EXPORT_BRAND).toBe('CallModel')
-      expect(serialized).toContain('TokenKey')
-      expect(serialized).not.toMatch(/CallModel (catalog|checkout)|across CallModel|CallModel 全站|CallModel 完整|CallModel 共用/)
+      expect(serialized).toContain('CallModel')
+      expect(serialized).not.toMatch(/tokenkey/i)
     },
   )
 

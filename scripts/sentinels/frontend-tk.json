@@ -398,7 +398,8 @@
       "path": "frontend/src/utils/branding.ts",
       "must_contain": [
         "export const DEFAULT_SITE_LOGO = '/logo.png'",
-        "export function resolveSiteLogo"
+        "export function resolveSiteLogo",
+        "resolveFacadeLogo"
       ],
       "must_not_contain": [
         "DEFAULT_SITE_LOGO = '/logo.svg'"
@@ -1271,11 +1272,14 @@
         "CHINA_EXPORT_HOSTNAME = 'callmodel.io'",
         "CHINA_EXPORT_API_ORIGIN = 'https://api.callmodel.io'",
         "CHINA_EXPORT_BRAND = 'CallModel'",
+        "CN_GATEWAY_HOSTNAME",
         "export function resolveFacade",
         "export function resolveChromeBrand",
         "export function resolveFacadeApiBaseUrl",
         "export function resolveHomepageProfile",
         "export function resolveGlobalProductRedirect",
+        "resolveFacadeLogo",
+        "resolveFacadeSkinId",
         "return resolveFacade(hostname).brand",
         "return null"
       ],
