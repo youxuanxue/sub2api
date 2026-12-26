@@ -120,6 +120,16 @@ func TestModelRateLimitCascadeSQLMatchesSchedulingAndCapacity(t *testing.T) {
 		Status: service.StatusActive, Schedulable: true, Extra: capabilityExtra,
 	})
 	require.True(t, capability.IsSchedulable())
+	newapiWindowExtra := mkLimits(service.AccountWideModelRateLimitThreshold + 1)
+	for _, limit := range newapiWindowExtra["model_rate_limits"].(map[string]any) {
+		limit.(map[string]any)["reason"] = service.NewAPIModelWindowCooldownReason + ":weekly"
+	}
+	newapiWindow := mustCreateAccount(t, client, &service.Account{
+		Name: "newapi-model-window-only", Platform: service.PlatformNewAPI, Type: service.AccountTypeAPIKey,
+		Status: service.StatusActive, Schedulable: true, Extra: newapiWindowExtra,
+	})
+	require.True(t, newapiWindow.IsSchedulable())
+	mustBindAccountToGroup(t, client, newapiWindow.ID, group.ID, 4)
 	mustBindAccountToGroup(t, client, capability.ID, group.ID, 3)
 	mustBindAccountToGroup(t, client, under.ID, group.ID, 1)
 	mustBindAccountToGroup(t, client, over.ID, group.ID, 2)
@@ -131,11 +141,12 @@ func TestModelRateLimitCascadeSQLMatchesSchedulingAndCapacity(t *testing.T) {
 
 	grouped, err := repo.ListSchedulableByGroupID(ctx, group.ID)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []int64{under.ID, capability.ID}, idsOfAccounts(grouped))
+	require.ElementsMatch(t, []int64{under.ID, capability.ID, newapiWindow.ID}, idsOfAccounts(grouped))
 
 	all, err := repo.ListSchedulable(ctx)
 	require.NoError(t, err)
 	require.Contains(t, idsOfAccounts(all), under.ID)
+	require.Contains(t, idsOfAccounts(all), newapiWindow.ID)
 	require.NotContains(t, idsOfAccounts(all), over.ID)
 
 	platform, err := repo.ListSchedulableByPlatform(ctx, service.PlatformAnthropic)
@@ -144,7 +155,7 @@ func TestModelRateLimitCascadeSQLMatchesSchedulingAndCapacity(t *testing.T) {
 
 	batch, err := repo.ListSchedulableByGroupIDs(ctx, []int64{group.ID})
 	require.NoError(t, err)
-	require.ElementsMatch(t, []int64{under.ID, capability.ID}, idsOfAccounts(batch[group.ID]))
+	require.ElementsMatch(t, []int64{under.ID, capability.ID, newapiWindow.ID}, idsOfAccounts(batch[group.ID]))
 
 	capacity, err := repo.ListSchedulableCapacityByGroupIDs(ctx, []int64{group.ID})
 	require.NoError(t, err)
@@ -154,11 +165,11 @@ func TestModelRateLimitCascadeSQLMatchesSchedulingAndCapacity(t *testing.T) {
 			capacityIDs = append(capacityIDs, row.AccountID)
 		}
 	}
-	require.ElementsMatch(t, []int64{under.ID, capability.ID}, capacityIDs)
+	require.ElementsMatch(t, []int64{under.ID, capability.ID, newapiWindow.ID}, capacityIDs)
 
 	active, _, err := repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 100}, "", "", service.StatusActive, "", group.ID, "", 0)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []int64{under.ID, capability.ID}, idsOfAccounts(active))
+	require.ElementsMatch(t, []int64{under.ID, capability.ID, newapiWindow.ID}, idsOfAccounts(active))
 
 	limited, _, err := repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 100}, "", "", "rate_limited", "", group.ID, "", 0)
 	require.NoError(t, err)

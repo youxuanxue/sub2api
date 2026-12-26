@@ -21,4 +21,6 @@ func TestAccountWideRateLimitNotBlockingSQL_IncludesModelCountCascade(t *testing
 	countSQL := activeModelRateLimitCountNotOverflowingSQL("a.extra", "NOW()", time.Time{})
 	require.Contains(t, countSQL, "NOW()")
 	require.Contains(t, countSQL, "<= 3")
+	require.Contains(t, countSQL, service.NewAPIModelWindowCooldownReason)
+	require.Contains(t, countSQL, service.NewAPIModelWindowCooldownReason+":%")
 }
