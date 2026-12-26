@@ -199,4 +199,14 @@ describe('multi-brand zero-link facade isolation', () => {
     expect(JSON.stringify(homeOverlay.en.home.chinaExport)).not.toMatch(/tokenkey/i)
     expect(JSON.stringify(homeOverlay.zh.home.chinaExport)).not.toMatch(/tokenkey/i)
   })
+
+  it('normalizes optional ports/trailing dots and ignores Object.prototype keys', () => {
+    expect(resolveFacade('callmodel.io:443').id).toBe('callmodel')
+    expect(resolveFacade('api.galaxywaveai.com.:8443').id).toBe('cn-gateway')
+    expect(resolveFacade('constructor').id).toBe('tokenkey')
+    expect(resolveFacade('toString').id).toBe('tokenkey')
+    expect(resolveFacade('__proto__').id).toBe('tokenkey')
+    expect(resolveFacadeApiBaseUrl('toString', 'https://custom.local', '')).toBe('https://custom.local')
+    expect(resolveFacadeLogo('constructor')).toBeNull()
+  })
 })

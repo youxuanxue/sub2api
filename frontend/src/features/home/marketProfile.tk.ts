@@ -1,5 +1,5 @@
 export type HomepageProfile = 'current' | 'china-export'
-export type FacadeId = 'tokenkey' | 'callmodel' | 'cn-gateway' | string
+export type FacadeId = 'tokenkey' | 'callmodel' | 'cn-gateway' | (string & {})
 export type FacadeSkinId = '02' | '03' | '04' | '06'
 
 export interface SiteFacade {
@@ -99,8 +99,14 @@ const TOKENKEY_FACADE: SiteFacade = {
   homeProfile: 'current',
 }
 
+function getExtraBrandFacade(host: string): ExtraBrandFacadeEntry | undefined {
+  return Object.prototype.hasOwnProperty.call(EXTRA_BRAND_FACADES, host)
+    ? EXTRA_BRAND_FACADES[host]
+    : undefined
+}
+
 export function normalizeHostname(hostname: string): string {
-  return hostname.trim().toLowerCase().replace(/\.$/, '')
+  return hostname.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '')
 }
 
 /** Single owner for multi-brand facade chrome + homepage narrative. */
@@ -109,7 +115,7 @@ export function resolveFacade(hostname: string): SiteFacade {
   if (host === CHINA_EXPORT_HOSTNAME) return CALLMODEL_FACADE
   if (host === CHINA_EXPORT_APP_HOSTNAME) return CALLMODEL_APP_FACADE
   if (host === CN_GATEWAY_HOSTNAME) return CN_GATEWAY_FACADE
-  const extra = EXTRA_BRAND_FACADES[host]
+  const extra = getExtraBrandFacade(host)
   if (extra) return extra.facade
   return TOKENKEY_FACADE
 }
@@ -130,7 +136,7 @@ export function resolveFacadeThemeMeta(hostname: string): FacadeThemeMeta {
       keyPrefix: 'xy_ent_',
     }
   }
-  const extra = EXTRA_BRAND_FACADES[host]
+  const extra = getExtraBrandFacade(host)
   if (extra) {
     return {
       skinId: extra.skinId,
@@ -185,7 +191,7 @@ export function resolveFacadeApiBaseUrl(
   if (host === CN_GATEWAY_HOSTNAME) {
     return CN_GATEWAY_API_ORIGIN
   }
-  const extra = EXTRA_BRAND_FACADES[host]
+  const extra = getExtraBrandFacade(host)
   if (extra) {
     return stripTrailingSlashes(extra.facade.apiOrigin)
   }

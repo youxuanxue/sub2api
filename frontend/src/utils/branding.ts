@@ -9,7 +9,13 @@ export function resolveSiteLogo(logoUrl: string | undefined | null, hostname?: s
   if (host) {
     const facadeLogo = resolveFacadeLogo(host)
     if (facadeLogo) {
-      return facadeLogo
+      const sanitizedFacadeLogo = sanitizeUrl(facadeLogo, {
+        allowRelative: true,
+        allowDataUrl: true,
+      })
+      if (sanitizedFacadeLogo) {
+        return sanitizedFacadeLogo
+      }
     }
   }
   return (

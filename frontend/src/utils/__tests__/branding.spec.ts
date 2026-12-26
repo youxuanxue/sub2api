@@ -34,4 +34,19 @@ describe('updateFavicon', () => {
     expect(setHref).toHaveBeenCalledTimes(1)
     setHref.mockRestore()
   })
+
+  it('sets image/svg+xml type for SVG data URL favicons and stays idempotent on repeat calls', () => {
+    const svgDataUrl =
+      'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg=='
+    updateFavicon(svgDataUrl)
+
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!
+    expect(link.type).toBe('image/svg+xml')
+    expect(link.getAttribute('href')).toBe(svgDataUrl)
+
+    const setHref = vi.spyOn(link, 'href', 'set')
+    updateFavicon(svgDataUrl)
+    expect(setHref).not.toHaveBeenCalled()
+    setHref.mockRestore()
+  })
 })

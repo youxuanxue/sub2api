@@ -748,7 +748,9 @@ const props = withDefaults(defineProps<{
 
 const { t, locale } = useI18n()
 const isChinaExport = computed(() => props.profile === 'china-export')
-const brandName = computed(() => (isChinaExport.value ? CHINA_EXPORT_BRAND : 'TokenKey'))
+const brandName = computed(() =>
+  isChinaExport.value && siteName.value === 'TokenKey' ? CHINA_EXPORT_BRAND : siteName.value,
+)
 
 const CHINA_EXPORT_QUICKSTART = '/quickstart?model=deepseek-flash&protocol=openai'
 
@@ -899,10 +901,11 @@ const {
   isDark,
   showModelPlazaEntry,
   siteLogo,
+  siteName,
   toggleTheme,
   userInitial,
 } = useHomeShell()
-const headerLogo = computed(() => (isChinaExport.value ? '/logo.png' : siteLogo.value))
+const headerLogo = computed(() => siteLogo.value)
 </script>
 
 <style scoped>
