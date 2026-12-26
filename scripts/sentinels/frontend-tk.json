@@ -3182,6 +3182,54 @@
         "'/admin/users/platform-quotas/batch'"
       ],
       "rationale": "Admin users API client must expose getBatchPlatformQuotas for UsersView batch platform-quota loading."
+    },
+    {
+      "path": "frontend/src/utils/theme.tk.ts",
+      "must_contain": [
+        "export function shouldUseDarkTheme(",
+        "export function applyStoredTheme(",
+        "export function applyFacadeSkin(",
+        "resolveFacadeSkinId"
+      ],
+      "must_not_contain": [
+        "prefers-color-scheme"
+      ],
+      "rationale": "Single source of truth for default-light theme locking (no OS prefers-color-scheme dark auto-follow) and multi-brand data-tk-skin injection across all routes."
+    },
+    {
+      "path": "frontend/src/styles/facade-skins.tk.css",
+      "must_contain": [
+        "html[data-tk-skin=\"04\"]",
+        "html[data-tk-skin=\"02\"]",
+        "html[data-tk-skin=\"03\"]",
+        "html[data-tk-skin=\"06\"]",
+        "--tk-canvas:",
+        "--tk-primary:",
+        "html:not(.dark)[data-tk-skin] .code-block"
+      ],
+      "rationale": "Multi-brand light skin CSS token engine (Daylight Bento 04, Sky Robin 02, Washi Klein Blue 03, Terracotta Pioneer 06) scoped under html:not(.dark)[data-tk-skin] so manual dark mode and :root stay clean."
+    },
+    {
+      "path": "frontend/src/main.ts",
+      "must_contain": [
+        "applyFacadeSkin(window.location.hostname)",
+        "applyStoredTheme()"
+      ],
+      "must_not_contain": [
+        "prefers-color-scheme"
+      ],
+      "rationale": "Bootstrap must inject data-tk-skin and apply the default-light lock before app mount so first-frame paint never flashes upstream dark mode or wrong brand colors."
+    },
+    {
+      "path": "frontend/src/components/layout/AppSidebar.vue",
+      "must_contain": [
+        "<VersionBadge v-if=\"isAdmin\"",
+        "applyStoredTheme()"
+      ],
+      "must_not_contain": [
+        "prefers-color-scheme"
+      ],
+      "rationale": "Hide internal VersionBadge (and upstream release links) from non-admin customer chrome, and keep sidebar theme hydration converged on default-light applyStoredTheme()."
     }
   ]
 }

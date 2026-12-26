@@ -460,6 +460,7 @@ import { STATUS_ACTIVE } from '@/constants/channel'
 import { formatDateLocalInput } from '@/utils/format'
 import { resolveSiteLogo } from '@/utils/branding'
 import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
+import { applyStoredTheme } from '@/utils/theme.tk'
 import { sanitizeUrl } from '@/utils/url'
 
 const { t, locale } = useI18n()
@@ -959,11 +960,7 @@ async function queryKey() {
 // ==================== Lifecycle ====================
 
 function initTheme() {
-  const savedTheme = localStorage.getItem('theme')
-  if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    isDark.value = true
-    document.documentElement.classList.add('dark')
-  }
+  isDark.value = applyStoredTheme()
 }
 
 function formatResetTime(resetAt: string | null | undefined): string {
