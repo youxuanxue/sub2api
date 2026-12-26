@@ -11,7 +11,7 @@
       <!-- Custom Logo or Default Logo -->
       <router-link
         :to="homePath"
-        class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shadow-glow transition-opacity hover:opacity-80"
+        class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-gray-200/80 shadow-sm transition-opacity hover:opacity-80 dark:border-dark-700/80"
         @click="handleMenuItemClick(homePath)"
       >
         <img v-if="settingsLoaded" :src="siteLogo" alt="Logo" class="h-full w-full object-contain" />
@@ -24,8 +24,8 @@
         >
           {{ siteName }}
         </router-link>
-        <!-- Version Badge -->
-        <VersionBadge :version="siteVersion" />
+        <!-- Version Badge (admin-only: keep internal release/GitHub links off customer chrome) -->
+        <VersionBadge v-if="isAdmin" :version="siteVersion" />
       </div>
     </div>
 
@@ -200,6 +200,7 @@ import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
 import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
 import { TK_SIDEBAR_WIDTH_CLASS } from '@/constants/layout'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { applyStoredTheme } from '@/utils/theme.tk'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 
 interface NavItem {
@@ -991,15 +992,8 @@ function handleGroupClick(item: NavItem) {
   groupExpandOverrides.value.set(item.path, true)
 }
 
-// Initialize theme
-const savedTheme = localStorage.getItem('theme')
-if (
-  savedTheme === 'dark' ||
-  (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-) {
-  isDark.value = true
-  document.documentElement.classList.add('dark')
-}
+// Initialize theme (default light unless user explicitly chose dark)
+isDark.value = applyStoredTheme()
 
 // Fetch admin settings (for feature-gated nav items like Ops).
 watch(

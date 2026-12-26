@@ -3,6 +3,7 @@ import { useAppStore, useAuthStore } from '@/stores'
 import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
 import { resolveSiteLogo } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
+import { applyStoredTheme } from '@/utils/theme.tk'
 import { sanitizeUrl } from '@/utils/url'
 
 export function useHomeShell() {
@@ -46,14 +47,7 @@ export function useHomeShell() {
   }
 
   function initTheme() {
-    const savedTheme = localStorage.getItem('theme')
-    if (
-      savedTheme === 'dark' ||
-      (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    ) {
-      isDark.value = true
-      document.documentElement.classList.add('dark')
-    }
+    isDark.value = applyStoredTheme()
   }
 
   onMounted(() => {

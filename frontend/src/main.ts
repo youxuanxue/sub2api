@@ -9,6 +9,7 @@ import { resolveDocumentTitle } from '@/router/title'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import { captureAttributionParams, initGoogleTagIfConfigured } from '@/utils/analytics.tk'
+import { applyFacadeSkin, applyStoredTheme } from '@/utils/theme.tk'
 import './style.css'
 
 function initIOSViewportZoomFix() {
@@ -25,17 +26,10 @@ function initIOSViewportZoomFix() {
   viewport.setAttribute('content', `${content}, maximum-scale=1.0`)
 }
 
-function initThemeClass() {
-  const savedTheme = localStorage.getItem('theme')
-  const shouldUseDark =
-    savedTheme === 'dark' ||
-    (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.classList.toggle('dark', shouldUseDark)
-}
-
 async function bootstrap() {
-  // Apply theme class globally before app mount to keep all routes consistent.
-  initThemeClass()
+  // Apply facade skin and stored theme globally before app mount to prevent first-frame flicker.
+  applyFacadeSkin(window.location.hostname)
+  applyStoredTheme()
   initIOSViewportZoomFix()
   captureAttributionParams()
   initGoogleTagIfConfigured()
