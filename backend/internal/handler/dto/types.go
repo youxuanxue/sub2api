@@ -121,6 +121,9 @@ type APIKey struct {
 	// Per-API-key model allowlist (TokenKey: optional intersection with group allowlist)
 	ModelAllowlist service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 
+	// Per-API-key server-side hosted tools config (TokenKey TKDEV-T13; omitted when unconfigured)
+	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }

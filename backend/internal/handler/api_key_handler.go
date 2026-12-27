@@ -59,6 +59,9 @@ type CreateAPIKeyRequest struct {
 
 	// Per-API-key model allowlist (TokenKey)
 	ModelAllowlist *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
+	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13)
+	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -90,6 +93,9 @@ type UpdateAPIKeyRequest struct {
 
 	// Per-API-key model allowlist (TokenKey; nil = no change)
 	ModelAllowlist *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
+	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13; nil = no change)
+	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
 }
 
 func validAPIKeyLimit(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -238,6 +244,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
 		ModelAllowlist:          req.ModelAllowlist,
+		HostedTools:             req.HostedTools,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -302,6 +309,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
 		ModelAllowlist:          req.ModelAllowlist,
+		HostedTools:             req.HostedTools,
 	}
 	if req.Name != "" {
 		svcReq.Name = &req.Name

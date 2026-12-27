@@ -46,6 +46,9 @@ type APIKeyAuthSnapshot struct {
 
 	// Per-API-key model allowlist (TokenKey)
 	ModelAllowlist GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
+	// Per-API-key server-side hosted tools config (TokenKey TKDEV-T13)
+	HostedTools HostedToolsConfig `json:"hosted_tools,omitempty"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照

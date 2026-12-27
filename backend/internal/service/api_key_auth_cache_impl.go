@@ -358,6 +358,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		QuotaNotifyThresholdPct: apiKey.QuotaNotifyThresholdPct,
 		AutoRouteMode:           apiKey.AutoRouteMode,
 		ModelAllowlist:          apiKey.ModelAllowlist,
+		HostedTools:             apiKey.HostedTools,
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -486,6 +487,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		QuotaNotifyThresholdPct: snapshot.QuotaNotifyThresholdPct,
 		AutoRouteMode:           snapshot.AutoRouteMode,
 		ModelAllowlist:          snapshot.ModelAllowlist,
+		HostedTools:             snapshot.HostedTools,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

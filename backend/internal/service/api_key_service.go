@@ -102,6 +102,8 @@ type APIKeyUpdateFields struct {
 	AutoRouteMode bool
 	// ModelAllowlist 覆盖 model_allowlist 单 Key 模型白名单字段。
 	ModelAllowlist bool
+	// HostedTools 覆盖 hosted_tools 单 Key 服务端托管工具配置字段（TKDEV-T13）。
+	HostedTools bool
 }
 
 // IsEmpty 报告该次 Update 是否不写任何列。
@@ -264,6 +266,9 @@ type CreateAPIKeyRequest struct {
 
 	// Per-API-key model allowlist (TokenKey)
 	ModelAllowlist *GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
+	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13)
+	HostedTools *HostedToolsConfig `json:"hosted_tools,omitempty"`
 }
 
 // UpdateAPIKeyRequest 更新API Key请求
@@ -299,6 +304,9 @@ type UpdateAPIKeyRequest struct {
 
 	// Per-API-key model allowlist (TokenKey; nil = no change)
 	ModelAllowlist *GroupModelAllowlist `json:"model_allowlist,omitempty"`
+
+	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13; nil = no change)
+	HostedTools *HostedToolsConfig `json:"hosted_tools,omitempty"`
 }
 
 func validateAPIKeyLimit(v float64) error {
@@ -764,6 +772,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	if err := applyAPIKeyModelAllowlistCreate(apiKey, req); err != nil {
 		return nil, err
 	}
+	if err := applyAPIKeyHostedToolsCreate(apiKey, req); err != nil {
+		return nil, err
+	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
 		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
@@ -1148,6 +1159,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		return nil, err
 	}
 	if err := applyAPIKeyModelAllowlistUpdate(apiKey, req, &fields); err != nil {
+		return nil, err
+	}
+	if err := applyAPIKeyHostedToolsUpdate(apiKey, req, &fields); err != nil {
 		return nil, err
 	}
 

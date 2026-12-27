@@ -798,6 +798,23 @@ export interface CompositeRouteDecision {
 
 export type ApiKeyAutoRouteMode = '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
 
+export type HostedToolName =
+  | 'tk_web_search'
+  | 'tk_url_reader'
+  | 'tk_safe_calc'
+  | 'tk_regulation_lookup'
+
+export type HostedToolBillingMode = 'per_call' | 'included'
+
+export interface HostedToolsConfig {
+  enabled: boolean
+  tools?: HostedToolName[]
+  max_steps?: number
+  include_trace?: boolean
+  billing_mode?: HostedToolBillingMode
+  max_tool_cost_per_req?: number
+}
+
 export interface ApiKey {
   id: number
   user_id: number
@@ -807,6 +824,7 @@ export interface ApiKey {
   routing_mode?: KeyRoutingMode
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
+  hosted_tools?: HostedToolsConfig
   status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
   ip_whitelist: string[]
   ip_blacklist: string[]
@@ -855,6 +873,7 @@ export interface CreateApiKeyRequest {
   quota_notify_threshold_pct?: number
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
+  hosted_tools?: HostedToolsConfig
 }
 
 export interface UpdateApiKeyRequest {
@@ -863,6 +882,7 @@ export interface UpdateApiKeyRequest {
   routing_mode?: KeyRoutingMode
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
+  hosted_tools?: HostedToolsConfig
   status?: 'active' | 'inactive'
   ip_whitelist?: string[]
   ip_blacklist?: string[]

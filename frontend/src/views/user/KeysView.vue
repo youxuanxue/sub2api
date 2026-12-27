@@ -219,6 +219,14 @@
             >
               <span>{{ t('keys.modelAllowlistBadge', { count: row.model_allowlist.models.length }) }}</span>
             </span>
+            <span
+              v-if="row.hosted_tools?.enabled && row.hosted_tools.tools?.length"
+              data-testid="key-hosted-tools-badge"
+              class="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700 ring-1 ring-inset ring-teal-200 dark:bg-teal-900/25 dark:text-teal-300 dark:ring-teal-800/60"
+              :title="row.hosted_tools.tools.join(', ')"
+            >
+              <span>{{ t('keys.hostedToolsBadge', { count: row.hosted_tools.tools.length }) }}</span>
+            </span>
             </div>
           </template>
 
@@ -701,6 +709,9 @@
           :candidates="allowlistCandidateModels"
           :loading-candidates="loadingAllowlistCandidates"
         />
+
+        <!-- Per-API-Key Server-Side Hosted Tools (Meta-Harness Option 2 / TKDEV-T13) -->
+        <ApiKeyHostedToolsEditor v-model="formData.hosted_tools" />
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
@@ -1404,8 +1415,9 @@ import KeyUsageTrendDialog from '@/components/keys/KeyUsageTrendDialog.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
 import ApiKeyModelAllowlistEditor from '@/components/keys/ApiKeyModelAllowlistEditor.vue'
+import ApiKeyHostedToolsEditor from '@/components/keys/ApiKeyHostedToolsEditor.tk.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, ApiKeyAutoRouteMode, Group, ModelAllowlist, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+	import type { ApiKey, ApiKeyAutoRouteMode, Group, HostedToolsConfig, ModelAllowlist, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
 import { getMePricingCatalog } from '@/api/me-pricing'
 import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 import type { Column } from '@/components/common/types'
@@ -1677,6 +1689,7 @@ const formData = ref({
   group_id: null as number | null,
   auto_route_mode: '' as ApiKeyAutoRouteMode,
   model_allowlist: { enabled: false, models: [] } as ModelAllowlist,
+  hosted_tools: { enabled: false, tools: [], max_steps: 4, include_trace: false, billing_mode: 'per_call', max_tool_cost_per_req: 0.25 } as HostedToolsConfig,
   status: 'active' as 'active' | 'inactive',
   use_custom_key: false,
   custom_key: '',
@@ -2049,6 +2062,14 @@ const editKey = (key: ApiKey) => {
       enabled: !!key.model_allowlist?.enabled,
       models: [...(key.model_allowlist?.models || [])]
     },
+    hosted_tools: {
+      enabled: !!key.hosted_tools?.enabled,
+      tools: [...(key.hosted_tools?.tools || [])],
+      max_steps: key.hosted_tools?.max_steps || 4,
+      include_trace: !!key.hosted_tools?.include_trace,
+      billing_mode: key.hosted_tools?.billing_mode || 'per_call',
+      max_tool_cost_per_req: key.hosted_tools?.max_tool_cost_per_req ?? 0.25
+    },
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
     use_custom_key: false,
     custom_key: '',
@@ -2187,6 +2208,19 @@ const handleSubmit = async () => {
     enabled: formData.value.model_allowlist.enabled,
     models: normalizedAllowlistModels
   }
+  const normalizedHostedTools = [...(formData.value.hosted_tools.tools || [])]
+  if (formData.value.hosted_tools.enabled && normalizedHostedTools.length === 0) {
+    appStore.showError(t('keys.hostedToolsEmptyError'))
+    return
+  }
+  const hostedToolsPayload: HostedToolsConfig = {
+    enabled: formData.value.hosted_tools.enabled,
+    tools: normalizedHostedTools,
+    max_steps: formData.value.hosted_tools.max_steps || 4,
+    include_trace: !!formData.value.hosted_tools.include_trace,
+    billing_mode: formData.value.hosted_tools.billing_mode || 'per_call',
+    max_tool_cost_per_req: formData.value.hosted_tools.max_tool_cost_per_req ?? 0.25
+  }
 
   // Validate custom key if enabled
   if (!showEditModal.value && formData.value.use_custom_key) {
@@ -2252,6 +2286,7 @@ const handleSubmit = async () => {
         routing_mode: routingMode,
         auto_route_mode: formData.value.auto_route_mode,
         model_allowlist: modelAllowlistPayload,
+        hosted_tools: hostedToolsPayload,
         group_id: effectiveGroupId,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
@@ -2281,7 +2316,8 @@ const handleSubmit = async () => {
         routingMode,
         quotaNotifyData,
         formData.value.auto_route_mode,
-        modelAllowlistPayload.enabled ? modelAllowlistPayload : undefined
+        modelAllowlistPayload.enabled ? modelAllowlistPayload : undefined,
+        hostedToolsPayload.enabled ? hostedToolsPayload : undefined
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -2330,6 +2366,7 @@ const closeModals = () => {
     group_id: null,
     auto_route_mode: '',
     model_allowlist: { enabled: false, models: [] },
+    hosted_tools: { enabled: false, tools: [], max_steps: 4, include_trace: false, billing_mode: 'per_call', max_tool_cost_per_req: 0.25 },
     status: 'active',
     use_custom_key: false,
     custom_key: '',

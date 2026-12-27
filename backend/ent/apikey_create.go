@@ -420,6 +420,20 @@ func (_c *APIKeyCreate) SetNillableModelAllowlist(v *domain.GroupModelAllowlist)
 	return _c
 }
 
+// SetHostedTools sets the "hosted_tools" field.
+func (_c *APIKeyCreate) SetHostedTools(v domain.HostedToolsConfig) *APIKeyCreate {
+	_c.mutation.SetHostedTools(v)
+	return _c
+}
+
+// SetNillableHostedTools sets the "hosted_tools" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableHostedTools(v *domain.HostedToolsConfig) *APIKeyCreate {
+	if v != nil {
+		_c.SetHostedTools(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -808,6 +822,10 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ModelAllowlist(); ok {
 		_spec.SetField(apikey.FieldModelAllowlist, field.TypeJSON, value)
 		_node.ModelAllowlist = value
+	}
+	if value, ok := _c.mutation.HostedTools(); ok {
+		_spec.SetField(apikey.FieldHostedTools, field.TypeJSON, value)
+		_node.HostedTools = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1382,6 +1400,24 @@ func (u *APIKeyUpsert) UpdateModelAllowlist() *APIKeyUpsert {
 // ClearModelAllowlist clears the value of the "model_allowlist" field.
 func (u *APIKeyUpsert) ClearModelAllowlist() *APIKeyUpsert {
 	u.SetNull(apikey.FieldModelAllowlist)
+	return u
+}
+
+// SetHostedTools sets the "hosted_tools" field.
+func (u *APIKeyUpsert) SetHostedTools(v domain.HostedToolsConfig) *APIKeyUpsert {
+	u.Set(apikey.FieldHostedTools, v)
+	return u
+}
+
+// UpdateHostedTools sets the "hosted_tools" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateHostedTools() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldHostedTools)
+	return u
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (u *APIKeyUpsert) ClearHostedTools() *APIKeyUpsert {
+	u.SetNull(apikey.FieldHostedTools)
 	return u
 }
 
@@ -1980,6 +2016,27 @@ func (u *APIKeyUpsertOne) UpdateModelAllowlist() *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) ClearModelAllowlist() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearModelAllowlist()
+	})
+}
+
+// SetHostedTools sets the "hosted_tools" field.
+func (u *APIKeyUpsertOne) SetHostedTools(v domain.HostedToolsConfig) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetHostedTools(v)
+	})
+}
+
+// UpdateHostedTools sets the "hosted_tools" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateHostedTools() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateHostedTools()
+	})
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (u *APIKeyUpsertOne) ClearHostedTools() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearHostedTools()
 	})
 }
 
@@ -2744,6 +2801,27 @@ func (u *APIKeyUpsertBulk) UpdateModelAllowlist() *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) ClearModelAllowlist() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearModelAllowlist()
+	})
+}
+
+// SetHostedTools sets the "hosted_tools" field.
+func (u *APIKeyUpsertBulk) SetHostedTools(v domain.HostedToolsConfig) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetHostedTools(v)
+	})
+}
+
+// UpdateHostedTools sets the "hosted_tools" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateHostedTools() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateHostedTools()
+	})
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (u *APIKeyUpsertBulk) ClearHostedTools() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearHostedTools()
 	})
 }
 

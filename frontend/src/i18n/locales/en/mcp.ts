@@ -57,5 +57,18 @@ export default {
   deny: 'Deny',
   invalidRequest: 'This authorization request is invalid or incomplete. No access has been granted.',
   invalidRedirect: 'The server returned an unexpected return address. Please reconnect from your client.',
-  consentSubmitFailed: 'Unable to complete authorization. Please try again.'
+  consentSubmitFailed: 'Unable to complete authorization. Please try again.',
+  hostedToolsTitle: 'Gateway Hosted Tools Bay (Server-Side Tool Loop)',
+  hostedToolsBetaBadge: 'Canary Beta',
+  hostedToolsDescription: 'Enable read-only server-side tools per API key so plain /v1/chat/completions and /v1/responses calls automatically run a bounded multi-step tool loop in the gateway without local MCP setup.',
+  hostedToolsConfigureAction: 'Configure in API Keys',
+  hostedToolWebSearchTitle: 'Live Web Search',
+  hostedToolWebSearchDesc: 'Search live news, docs, releases, and prices with structured titles, URLs, and snippets.',
+  hostedToolUrlReaderTitle: 'Clean URL Reader',
+  hostedToolUrlReaderDesc: 'Fetch public web pages and extract clean readable text with strict SSRF and redirect protection.',
+  hostedToolSafeCalcTitle: 'Deterministic Safe Calc',
+  hostedToolSafeCalcDesc: 'Server-side math and financial formula evaluation (pct_change, compound, avg) with zero shell execution.',
+  hostedToolRegulationTitle: 'Regulation Lookup (Vertical MCP Hook)',
+  hostedToolRegulationDesc: 'Reserved read-only vertical compliance hook for authoritative current-statute verification.',
+  hostedToolsFootnote: 'Strictly Fail-Open: activates only on allowlisted canary keys when the client sends no local tools[], preserving per-call billing metadata without interfering with Claude Code / Codex / Cline.'
 }

@@ -78,6 +78,8 @@ const (
 	FieldAutoRouteMode = "auto_route_mode"
 	// FieldModelAllowlist holds the string denoting the model_allowlist field in the database.
 	FieldModelAllowlist = "model_allowlist"
+	// FieldHostedTools holds the string denoting the hosted_tools field in the database.
+	FieldHostedTools = "hosted_tools"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -143,6 +145,7 @@ var Columns = []string{
 	FieldQuotaNotifyThresholdPct,
 	FieldAutoRouteMode,
 	FieldModelAllowlist,
+	FieldHostedTools,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).

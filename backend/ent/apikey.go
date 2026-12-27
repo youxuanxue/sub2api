@@ -83,6 +83,8 @@ type APIKey struct {
 	AutoRouteMode string `json:"auto_route_mode,omitempty"`
 	// Optional per-API-key model allowlist JSON {enabled: bool, models: string[]}
 	ModelAllowlist domain.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+	// Optional per-API-key server-side hosted tools config JSON
+	HostedTools domain.HostedToolsConfig `json:"hosted_tools,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the APIKeyQuery when eager-loading is set.
 	Edges        APIKeyEdges `json:"edges"`
@@ -138,7 +140,7 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist, apikey.FieldModelAllowlist:
+		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist, apikey.FieldModelAllowlist, apikey.FieldHostedTools:
 			values[i] = new([]byte)
 		case apikey.FieldQuotaNotifyEnabled:
 			values[i] = new(sql.NullBool)
@@ -370,6 +372,14 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field model_allowlist: %w", err)
 				}
 			}
+		case apikey.FieldHostedTools:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field hosted_tools", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.HostedTools); err != nil {
+					return fmt.Errorf("unmarshal field hosted_tools: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -527,6 +537,9 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("model_allowlist=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ModelAllowlist))
+	builder.WriteString(", ")
+	builder.WriteString("hosted_tools=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HostedTools))
 	builder.WriteByte(')')
 	return builder.String()
 }

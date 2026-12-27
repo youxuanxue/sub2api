@@ -136,6 +136,10 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		User:                    UserFromServiceShallow(k.User),
 		Group:                   GroupFromServiceShallow(k.Group),
 	}
+	if k.HostedTools.Enabled || len(k.HostedTools.Tools) > 0 {
+		ht := k.HostedTools
+		out.HostedTools = &ht
+	}
 	if k.Window5hStart != nil && !service.IsWindowExpired(k.Window5hStart, service.RateLimitWindow5h) {
 		t := k.Window5hStart.Add(service.RateLimitWindow5h)
 		out.Reset5hAt = &t
