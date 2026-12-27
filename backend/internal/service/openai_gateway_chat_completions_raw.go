@@ -460,8 +460,10 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 	}
 
+	toolHealer := NewTKStreamingChatToolCallHealer(originalModel)
 	handleLine := func(line string) bool {
 		line = stripEmptyChatToolCallIdentityFromSSELine(line)
+		line = toolHealer.HealChatSSELine(line)
 		refusalDetector.ObserveSSELine(line)
 		if payload, ok := extractOpenAISSEDataLine(line); ok {
 			// TK fix for upstream Wei-Shaw/sub2api#2298: drop empty / whitespace-only
@@ -788,6 +790,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	respBody = applyRawChatCompletionsReasoningCompatResponse(account, upstreamModel, respBody)
 	respBody = applyGrokRawChatCompletionsUsage(account, respBody)
 	respBody = applyVolcKimiRawChatCompletionsResponse(account, originalModel, respBody)
+	respBody, _ = HealOpenAIBufferedChatToolCallsJSON(originalModel, respBody)
 	respBody = s.replaceModelInResponseBody(respBody, upstreamModel, originalModel)
 
 	result := &OpenAIForwardResult{

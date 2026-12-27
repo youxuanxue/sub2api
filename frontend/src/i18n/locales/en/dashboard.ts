@@ -584,6 +584,8 @@ export default {
       healthAvoidedHint: 'Automatically bypassed degraded or high-TTFT pools',
       autoEscalated: 'Auto-Escalations',
       autoEscalatedHint: 'Upgraded to frontier Complex model upon tool errors or retries',
+      autoRescueBadge: 'Auto-Rescued {count} loop(s) · Est. stop-loss ${amount}',
+      autoRescueHint: 'Triggered single-turn frontier rescue upon repeated tool_result errors',
       emptyTitle: 'Enable Autopilot Smart Routing to Save 45%–80% Without Losing Frontier Quality',
       emptyDesc: 'Bind auto-code (recommended for Codeg / Claude Code / Codex) on any API key or pass tokenkey/auto-code directly—no client code changes required, with prompt-cache sticky locking and automatic error escalation built in.',
       configureKeyCta: 'Enable Autopilot on an API Key',

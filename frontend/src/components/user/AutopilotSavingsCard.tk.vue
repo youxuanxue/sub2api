@@ -106,7 +106,7 @@
           </div>
         </div>
 
-        <!-- Auto-Escalations -->
+        <!-- Auto-Escalations & Auto-Rescue Stop-Loss -->
         <div
           class="rounded-xl border border-gray-200/70 bg-white/80 p-3.5 dark:border-dark-600 dark:bg-dark-800/70"
           :title="t('usage.autopilot.autoEscalatedHint')"
@@ -114,6 +114,19 @@
           <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('usage.autopilot.autoEscalated') }}</span>
           <div class="mt-1.5 text-xl font-semibold text-amber-600 tabular-nums dark:text-amber-400">
             {{ summary.escalated_count.toLocaleString() }}
+          </div>
+          <div
+            v-if="(summary.auto_rescue_count ?? 0) > 0"
+            data-testid="autopilot-auto-rescue-badge"
+            :title="t('usage.autopilot.autoRescueHint')"
+            class="mt-1.5 inline-flex items-center rounded-full bg-amber-100/90 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
+          >
+            {{
+              t('usage.autopilot.autoRescueBadge', {
+                count: summary.auto_rescue_count ?? 0,
+                amount: formatUSD(summary.est_loop_stop_loss_usd),
+              })
+            }}
           </div>
         </div>
       </div>

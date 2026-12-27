@@ -145,7 +145,9 @@ SELECT
 	COALESCE(SUM(saved_cost), 0),
 	COALESCE(SUM(CASE WHEN health_avoided THEN 1 ELSE 0 END), 0),
 	COALESCE(SUM(CASE WHEN sticky_hit THEN 1 ELSE 0 END), 0),
-	COALESCE(SUM(CASE WHEN escalated THEN 1 ELSE 0 END), 0)
+	COALESCE(SUM(CASE WHEN escalated THEN 1 ELSE 0 END), 0),
+	COALESCE(SUM(CASE WHEN escalated AND (LOWER(route_reason) LIKE '%tool_error%' OR LOWER(route_reason) LIKE '%auto_rescue%') THEN 1 ELSE 0 END), 0),
+	COALESCE(SUM(CASE WHEN escalated AND (LOWER(route_reason) LIKE '%tool_error%' OR LOWER(route_reason) LIKE '%auto_rescue%') THEN baseline_cost * 3.0 ELSE 0 END), 0)
 FROM tk_auto_routing_ledger
 ` + whereClause
 
@@ -157,6 +159,8 @@ FROM tk_auto_routing_ledger
 		&out.HealthAvoidedCount,
 		&out.StickyProtectedCount,
 		&out.EscalatedCount,
+		&out.AutoRescueCount,
+		&out.EstLoopStopLossUSD,
 	); err != nil {
 		return nil, fmt.Errorf("query tk_auto_routing_ledger summary: %w", err)
 	}

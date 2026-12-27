@@ -196,6 +196,7 @@ func (h *UsageHandler) enrichAutopilotUsageLogs(
 		receipt.ClassifierSource = entry.ClassifierSource
 		receipt.StickyHit = entry.StickyHit
 		receipt.Escalated = entry.Escalated
+		receipt.AutoRescue = entry.Escalated && service.IsTKAutoRescueReason(entry.RouteReason)
 		receipt.HealthAvoided = entry.HealthAvoided
 		receipt.ActualCost = entry.ActualCost
 		receipt.BaselineCost = entry.BaselineCost

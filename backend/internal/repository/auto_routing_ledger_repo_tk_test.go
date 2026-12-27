@@ -70,8 +70,8 @@ func TestAutoRoutingLedgerRepository_RecordAndQuerySummary(t *testing.T) {
 	mock.ExpectQuery("SELECT\\s+COUNT\\(\\*\\)").
 		WithArgs(int64(7), int64(5)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"count", "actual_cost", "baseline_cost", "saved_cost", "health_avoided", "sticky_hit", "escalated",
-		}).AddRow(int64(10), 0.40, 1.00, 0.60, int64(2), int64(4), int64(1)))
+			"count", "actual_cost", "baseline_cost", "saved_cost", "health_avoided", "sticky_hit", "escalated", "auto_rescue_count", "est_loop_stop_loss_usd",
+		}).AddRow(int64(10), 0.40, 1.00, 0.60, int64(2), int64(4), int64(1), int64(1), 0.45))
 
 	mock.ExpectQuery("SELECT\\s+route_mode").
 		WithArgs(int64(7), int64(5)).
@@ -91,6 +91,8 @@ func TestAutoRoutingLedgerRepository_RecordAndQuerySummary(t *testing.T) {
 	require.Equal(t, int64(2), summary.HealthAvoidedCount)
 	require.Equal(t, int64(4), summary.StickyProtectedCount)
 	require.Equal(t, int64(1), summary.EscalatedCount)
+	require.Equal(t, int64(1), summary.AutoRescueCount)
+	require.InDelta(t, 0.45, summary.EstLoopStopLossUSD, 1e-9)
 	require.Len(t, summary.ByMode, 2)
 	require.InDelta(t, 70.0, summary.ByMode[0].SavingsPct, 1e-6)
 

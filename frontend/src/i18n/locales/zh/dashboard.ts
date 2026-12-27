@@ -589,6 +589,8 @@ export default {
       healthAvoidedHint: '自动绕开高延迟或异常号池',
       autoEscalated: '防重试自动升档',
       autoEscalatedHint: '检测到工具报错或纠正信号时自动直升旗舰模型',
+      autoRescueBadge: '死循环救场 {count} 次 · 预估止损 ${amount}',
+      autoRescueHint: '连续 tool_result 报错自动触发总监模型单轮破局后回落',
       emptyTitle: '开启 Autopilot 智能选模型，无感省下 45%–80% 算力成本',
       emptyDesc: '在「API 密钥」中为任意全能 Key 绑定 auto-code（编程推荐）或直接请求 tokenkey/auto-code，Codeg / Claude Code / Codex 无需改任何业务代码即可自动按难度分流并享受会话缓存锁定与报错直升旗舰兜底。',
       configureKeyCta: '去为 API Key 开启 Autopilot',

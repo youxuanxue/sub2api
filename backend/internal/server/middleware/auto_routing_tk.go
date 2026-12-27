@@ -230,7 +230,20 @@ func rewriteTKAutoRouteJSONModel(body []byte, resolvedModel string) ([]byte, err
 			}
 		}
 	}
-	return sjson.SetBytes(rewritten, "model", resolvedModel)
+	updated, err := sjson.SetBytes(rewritten, "model", resolvedModel)
+	if err != nil {
+		return nil, err
+	}
+	// Strip non-default temperature when Autopilot routes to an adaptive-thinking
+	// or reasoning model that rejects temperature != 1.0 (e.g. OpenCode/Cline temperature=0).
+	if service.IsTKSamplingParamsRestrictedModel(resolvedModel) {
+		if temp := gjson.GetBytes(updated, "temperature"); temp.Exists() && temp.Type == gjson.Number && temp.Float() != 1.0 {
+			if cleaned, delErr := sjson.DeleteBytes(updated, "temperature"); delErr == nil {
+				updated = cleaned
+			}
+		}
+	}
+	return updated, nil
 }
 
 func applyTKAutoRouteHeaders(c *gin.Context, decision *service.TKAutoRouteDecision) {
@@ -246,6 +259,9 @@ func applyTKAutoRouteHeaders(c *gin.Context, decision *service.TKAutoRouteDecisi
 	}
 	if decision.Escalated {
 		c.Header(service.TKAutoRouteHeaderEscalated, "true")
+	}
+	if decision.ClientHarness != "" {
+		c.Header(service.TKAutoRouteHeaderClientHarness, decision.ClientHarness)
 	}
 	if decision.HasEstSavedUSD {
 		c.Header(service.TKAutoRouteHeaderEstSavedUSD, fmt.Sprintf("%.6f", decision.EstSavedUSD))

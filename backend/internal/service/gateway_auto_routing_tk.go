@@ -183,6 +183,8 @@ type TKAutoRoutingConfig struct {
 	RoutingFeePct           float64                          `json:"routing_fee_pct,omitempty"`
 	Modes                   map[string]TKAutoRouteTierModels `json:"modes,omitempty"`
 	HealthOverrides         map[string]TKAutoModelHealth     `json:"health_overrides,omitempty"`
+	HarnessWeights          map[string]map[string]float64    `json:"harness_weights,omitempty"`
+	SingleTurnAutoRescue    bool                             `json:"single_turn_auto_rescue,omitempty"`
 	Layer2                  *TKAutoLayer2Config              `json:"layer2,omitempty"`
 }
 
@@ -326,6 +328,7 @@ func dedupPositiveInt64(in []int64) []int64 {
 func normalizeTKAutoRoutingConfig(in TKAutoRoutingConfig) TKAutoRoutingConfig {
 	out := DefaultTKAutoRoutingConfig()
 	out.Enabled = in.Enabled
+	out.SingleTurnAutoRescue = in.SingleTurnAutoRescue
 	out.AllowedUserIDs = dedupPositiveInt64(in.AllowedUserIDs)
 	out.AllowedAPIKeyIDs = dedupPositiveInt64(in.AllowedAPIKeyIDs)
 
@@ -413,6 +416,28 @@ func normalizeTKAutoRoutingConfig(in TKAutoRoutingConfig) TKAutoRoutingConfig {
 		}
 		if len(overrides) > 0 {
 			out.HealthOverrides = overrides
+		}
+	}
+	if len(in.HarnessWeights) > 0 {
+		hw := make(map[string]map[string]float64, len(in.HarnessWeights))
+		for rawHarness, modelMap := range in.HarnessWeights {
+			hk := strings.ToLower(strings.TrimSpace(rawHarness))
+			if hk == "" || len(modelMap) == 0 {
+				continue
+			}
+			cleanModels := make(map[string]float64, len(modelMap))
+			for rawModel, weight := range modelMap {
+				mk := strings.ToLower(strings.TrimSpace(rawModel))
+				if mk != "" && weight > 0 && !math.IsNaN(weight) && !math.IsInf(weight, 0) {
+					cleanModels[mk] = weight
+				}
+			}
+			if len(cleanModels) > 0 {
+				hw[hk] = cleanModels
+			}
+		}
+		if len(hw) > 0 {
+			out.HarnessWeights = hw
 		}
 	}
 	return out
@@ -632,7 +657,9 @@ type TKAutoRouteDecision struct {
 	Signals            []string
 	StickyHit          bool
 	Escalated          bool
+	AutoRescue         bool
 	HealthAvoided      bool
+	ClientHarness      string
 	EstSavedUSD        float64
 	HasEstSavedUSD     bool
 	Duration           time.Duration
@@ -761,7 +788,7 @@ func detectTKAutoEscalationReason(
 	admit func(string) bool,
 ) string {
 	switch {
-	case f.ToolErrorCount >= 2:
+	case f.ToolErrorCount >= 2 && (!cfg.SingleTurnAutoRescue || f.LastTurnHasToolError):
 		return "tool_error_loop"
 	case f.LastTurnHasToolError && stickyModel != "" && !isTKAutoAlreadyTopComplexCandidate(cfg, mode, stickyModel, admit):
 		return "tool_error_after_downgrade"
@@ -791,6 +818,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 	}
 
 	features := ExtractTKAutoRouteFeatures(input.Body, input.UserAgent, input.IsClaudeCode)
+	clientHarness := DetectTKClientHarness(input.UserAgent, input.Endpoint, input.Body, input.IsClaudeCode)
 	scopedStickyKey := buildTKAutoStickyKey(mode, input.APIKeyID, input.SessionKey)
 
 	var stickyModel string
@@ -815,10 +843,18 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 	}
 
 	// --- Layer 0a: Persistent Escalated Session Lock (<0.1ms) ---
+	// Single-Turn Boss-Model Auto-Rescue release: when a previously escalated
+	// session returns a clean tool_result (no error, no user correction), drop
+	// the escalated lock so the session steps back down to cost-saving models.
 	stickyBypassedDisabled := false
 	stickyBypassedUnentitled := false
+	stickyReleasedAfterRescue := false
 	if stickyWasEscalated && stickyModel != "" {
-		if tkAutoModelDisabled(cfg, stickyModel) || !tkAutoModelHealthy(cfg, stickyModel) {
+		if cfg.SingleTurnAutoRescue && features.HasToolResult && !features.LastTurnHasToolError && !features.HasUserCorrectionSignal {
+			stickyReleasedAfterRescue = true
+			stickyWasEscalated = false
+			stickyModel = ""
+		} else if tkAutoModelDisabled(cfg, stickyModel) || !tkAutoModelHealthy(cfg, stickyModel) {
 			stickyBypassedDisabled = true
 		} else if !tkAutoAdmitsCandidate(input.ModelAdmitted, stickyModel) {
 			stickyBypassedUnentitled = true
@@ -834,6 +870,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 				Signals:          append(tkAutoStickySignals(features), "escalated_sticky"),
 				StickyHit:        true,
 				Escalated:        true,
+				ClientHarness:    clientHarness,
 				Duration:         time.Since(start),
 			})
 			return decision, nil
@@ -842,7 +879,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 
 	// --- Layer 0b: Session Auto-Escalation Circuit Breaker (Anti-Retry-Tax) ---
 	if escTrigger := detectTKAutoEscalationReason(cfg, mode, features, stickyModel, rapidRetry, input.ModelAdmitted); escTrigger != "" {
-		escModel, escNote, escErr := selectHealthyTKAutoCandidateWithScope(cfg, mode, TKAutoRouteTierComplex, input.ModelAdmitted)
+		escModel, escNote, escErr := selectHealthyTKAutoCandidateWithScopeAndHarness(cfg, mode, TKAutoRouteTierComplex, clientHarness, input.ModelAdmitted)
 		if escErr != nil {
 			return nil, escErr
 		}
@@ -851,6 +888,13 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 			reason += "+" + escNote
 		}
 		escSignals := append(tkAutoStickySignals(features), escTrigger)
+		if clientHarness != "" {
+			escSignals = append(escSignals, "harness:"+clientHarness)
+		}
+		isRescue := IsTKAutoRescueReason(reason)
+		if isRescue {
+			escSignals = append(escSignals, "auto_rescue")
+		}
 		r.persistSticky(ctx, scopedStickyKey, tkAutoStickyEscalatedPrefix+escModel, cfg.StickyTTLSec)
 		decision := r.finalizeDecision(cfg, input, features, &TKAutoRouteDecision{
 			RequestedModel:    input.RequestedModel,
@@ -862,6 +906,8 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 			RecommendedEffort: "high",
 			Signals:           escSignals,
 			Escalated:         true,
+			AutoRescue:        isRescue,
+			ClientHarness:     clientHarness,
 			HealthAvoided:     strings.Contains(escNote, "health_"),
 			Duration:          time.Since(start),
 		})
@@ -892,6 +938,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 					ClassifierSource: TKAutoClassifierLayer0Sticky,
 					Signals:          tkAutoStickySignals(features),
 					StickyHit:        true,
+					ClientHarness:    clientHarness,
 					Duration:         time.Since(start),
 				})
 				return decision, nil
@@ -923,6 +970,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 				ClassifierSource: TKAutoClassifierLayer0Thinking,
 				ComplexityScore:  score,
 				Signals:          signals,
+				ClientHarness:    clientHarness,
 				Duration:         time.Since(start),
 			})
 			return decision, nil
@@ -968,11 +1016,18 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 		}
 	}
 
-	resolvedModel, healthNote, selErr := selectHealthyTKAutoCandidateWithScope(cfg, mode, tier, input.ModelAdmitted)
+	resolvedModel, healthNote, selErr := selectHealthyTKAutoCandidateWithScopeAndHarness(cfg, mode, tier, clientHarness, input.ModelAdmitted)
 	if selErr != nil {
 		return nil, selErr
 	}
 	reason := baseReason
+	if stickyReleasedAfterRescue {
+		reason += "+auto_rescue_released"
+		signals = append(signals, "auto_rescue_released")
+	}
+	if clientHarness != "" {
+		signals = append(signals, "harness:"+clientHarness)
+	}
 	if stickyBypassedDisabled {
 		reason += "+sticky_disabled_reselect"
 	}
@@ -988,6 +1043,7 @@ func (r *TKAutoRouter) Resolve(ctx context.Context, input TKAutoRouteInput) (*TK
 		RequestedModel:    input.RequestedModel,
 		ResolvedModel:     resolvedModel,
 		Mode:              mode,
+		ClientHarness:     clientHarness,
 		Tier:              tier,
 		Reason:            reason,
 		ClassifierSource:  classifierSource,
@@ -1637,6 +1693,14 @@ func selectHealthyTKAutoCandidateWithScope(
 	mode, tier string,
 	admit func(string) bool,
 ) (model, healthNote string, err error) {
+	return selectHealthyTKAutoCandidateWithScopeAndHarness(cfg, mode, tier, "", admit)
+}
+
+func selectHealthyTKAutoCandidateWithScopeAndHarness(
+	cfg TKAutoRoutingConfig,
+	mode, tier, harness string,
+	admit func(string) bool,
+) (model, healthNote string, err error) {
 	tiers, ok := cfg.Modes[mode]
 	if !ok {
 		tiers = DefaultTKAutoRoutingConfig().Modes[TKAutoRouteModeAuto]
@@ -1647,6 +1711,7 @@ func selectHealthyTKAutoCandidateWithScope(
 	if mode == TKAutoRouteModeAutoQuality {
 		orderedPrimary = rankAutoQualityCandidates(cfg, primary)
 	}
+	orderedPrimary = orderCandidatesByTKHarnessWeights(orderedPrimary, harness, cfg.HarnessWeights)
 
 	skippedUnhealthy := false
 	skippedKeyScope := false
