@@ -55,6 +55,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		apiKey, allowedModelIDs, err = h.resolveCodexDiscoveryAPIKey(c.Request.Context(), apiKey)
 	}
 	if err != nil {
+		if isDiscoveryClientCanceled(c, err) {
+			return
+		}
 		status := http.StatusInternalServerError
 		message := "Codex model discovery unavailable"
 		if errors.Is(err, service.ErrUniversalNoEntitledGroup) {
@@ -113,6 +116,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			// 让 ops 错误日志携带实际拉取成功的首个固定账号。
 			setOpsSelectedAccountFrom(c, pinnedAccount)
 			if err := h.gatewayService.MergeGroupConfiguredCodexModels(c.Request.Context(), apiKey.Group, pinnedManifest, ifNoneMatch); err != nil {
+				if isDiscoveryClientCanceled(c, err) {
+					return
+				}
 				h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
 				return
 			}
@@ -214,6 +220,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 		if err := h.gatewayService.MergeGroupConfiguredCodexModels(c.Request.Context(), apiKey.Group, manifest, ifNoneMatch); err != nil {
+			if isDiscoveryClientCanceled(c, err) {
+				return
+			}
 			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
 			return
 		}

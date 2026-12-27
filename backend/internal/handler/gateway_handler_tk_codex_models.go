@@ -12,6 +12,9 @@ import (
 )
 
 func (h *GatewayHandler) CodexModels(c *gin.Context) {
+	if isDiscoveryClientCanceled(c, nil) {
+		return
+	}
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.Group == nil {
 		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", "API key group is required")
@@ -26,6 +29,9 @@ func (h *GatewayHandler) CodexModels(c *gin.Context) {
 	if useCandidateModelDiscovery(h.tkCapabilities, apiKey) {
 		capabilities, err := h.universalCapabilities(c.Request.Context(), apiKey, service.UniversalProtocolCodex)
 		if err != nil {
+			if isDiscoveryClientCanceled(c, err) {
+				return
+			}
 			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Codex model discovery unavailable")
 			return
 		}
@@ -46,6 +52,9 @@ func (h *GatewayHandler) CodexModels(c *gin.Context) {
 		modelIDs,
 	)
 	if err != nil {
+		if isDiscoveryClientCanceled(c, err) {
+			return
+		}
 		h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to build Codex models manifest")
 		return
 	}

@@ -38,6 +38,9 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 	if useCandidateModelDiscovery(h.tkCapabilities, apiKey) {
 		capabilities, err := h.universalCapabilities(c.Request.Context(), apiKey, service.UniversalProtocolGemini)
 		if err != nil {
+			if isDiscoveryClientCanceled(c, err) {
+				return
+			}
 			requestLogger(c, "gateway.gemini_models", zap.String("protocol", string(service.UniversalProtocolGemini))).Warn("capability_discovery_failed", zap.Error(err))
 			googleError(c, http.StatusInternalServerError, "Model discovery unavailable")
 			return
@@ -298,6 +301,9 @@ func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 	if useCandidateModelDiscovery(h.tkCapabilities, apiKey) {
 		capabilities, err := h.universalCapabilities(c.Request.Context(), apiKey, service.UniversalProtocolGemini)
 		if err != nil {
+			if isDiscoveryClientCanceled(c, err) {
+				return
+			}
 			requestLogger(c, "gateway.gemini_model", zap.String("model", modelName)).Warn("capability_discovery_failed", zap.Error(err))
 			googleError(c, http.StatusInternalServerError, "Model discovery unavailable")
 			return
