@@ -140,6 +140,10 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		ht := k.HostedTools
 		out.HostedTools = &ht
 	}
+	if !k.ToolDLPPolicy.IsZero() {
+		dlp := k.ToolDLPPolicy
+		out.ToolDLPPolicy = &dlp
+	}
 	if k.Window5hStart != nil && !service.IsWindowExpired(k.Window5hStart, service.RateLimitWindow5h) {
 		t := k.Window5hStart.Add(service.RateLimitWindow5h)
 		out.Reset5hAt = &t

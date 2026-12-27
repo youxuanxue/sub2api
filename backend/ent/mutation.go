@@ -164,6 +164,7 @@ type APIKeyMutation struct {
 	auto_route_mode               *string
 	model_allowlist               *domain.GroupModelAllowlist
 	hosted_tools                  *domain.HostedToolsConfig
+	tool_dlp_policy               *domain.APIKeyToolDLPPolicy
 	clearedFields                 map[string]struct{}
 	user                          *int64
 	cleareduser                   bool
@@ -1782,6 +1783,55 @@ func (m *APIKeyMutation) ResetHostedTools() {
 	delete(m.clearedFields, apikey.FieldHostedTools)
 }
 
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (m *APIKeyMutation) SetToolDlpPolicy(dktdp domain.APIKeyToolDLPPolicy) {
+	m.tool_dlp_policy = &dktdp
+}
+
+// ToolDlpPolicy returns the value of the "tool_dlp_policy" field in the mutation.
+func (m *APIKeyMutation) ToolDlpPolicy() (r domain.APIKeyToolDLPPolicy, exists bool) {
+	v := m.tool_dlp_policy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldToolDlpPolicy returns the old "tool_dlp_policy" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldToolDlpPolicy(ctx context.Context) (v domain.APIKeyToolDLPPolicy, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldToolDlpPolicy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldToolDlpPolicy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldToolDlpPolicy: %w", err)
+	}
+	return oldValue.ToolDlpPolicy, nil
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (m *APIKeyMutation) ClearToolDlpPolicy() {
+	m.tool_dlp_policy = nil
+	m.clearedFields[apikey.FieldToolDlpPolicy] = struct{}{}
+}
+
+// ToolDlpPolicyCleared returns if the "tool_dlp_policy" field was cleared in this mutation.
+func (m *APIKeyMutation) ToolDlpPolicyCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldToolDlpPolicy]
+	return ok
+}
+
+// ResetToolDlpPolicy resets all changes to the "tool_dlp_policy" field.
+func (m *APIKeyMutation) ResetToolDlpPolicy() {
+	m.tool_dlp_policy = nil
+	delete(m.clearedFields, apikey.FieldToolDlpPolicy)
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1924,7 +1974,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 32)
+	fields := make([]string, 0, 33)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -2021,6 +2071,9 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.hosted_tools != nil {
 		fields = append(fields, apikey.FieldHostedTools)
 	}
+	if m.tool_dlp_policy != nil {
+		fields = append(fields, apikey.FieldToolDlpPolicy)
+	}
 	return fields
 }
 
@@ -2093,6 +2146,8 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.ModelAllowlist()
 	case apikey.FieldHostedTools:
 		return m.HostedTools()
+	case apikey.FieldToolDlpPolicy:
+		return m.ToolDlpPolicy()
 	}
 	return nil, false
 }
@@ -2166,6 +2221,8 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldModelAllowlist(ctx)
 	case apikey.FieldHostedTools:
 		return m.OldHostedTools(ctx)
+	case apikey.FieldToolDlpPolicy:
+		return m.OldToolDlpPolicy(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2399,6 +2456,13 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetHostedTools(v)
 		return nil
+	case apikey.FieldToolDlpPolicy:
+		v, ok := value.(domain.APIKeyToolDLPPolicy)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetToolDlpPolicy(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2573,6 +2637,9 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	if m.FieldCleared(apikey.FieldHostedTools) {
 		fields = append(fields, apikey.FieldHostedTools)
 	}
+	if m.FieldCleared(apikey.FieldToolDlpPolicy) {
+		fields = append(fields, apikey.FieldToolDlpPolicy)
+	}
 	return fields
 }
 
@@ -2619,6 +2686,9 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldHostedTools:
 		m.ClearHostedTools()
+		return nil
+	case apikey.FieldToolDlpPolicy:
+		m.ClearToolDlpPolicy()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey nullable field %s", name)
@@ -2723,6 +2793,9 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldHostedTools:
 		m.ResetHostedTools()
+		return nil
+	case apikey.FieldToolDlpPolicy:
+		m.ResetToolDlpPolicy()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)

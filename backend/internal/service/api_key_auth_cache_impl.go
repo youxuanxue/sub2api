@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 33 // v33: carry per-API-key model_allowlist
+const apiKeyAuthSnapshotVersion = 35 // v35: carry per-API-key tool_dlp_policy
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -359,6 +359,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		AutoRouteMode:           apiKey.AutoRouteMode,
 		ModelAllowlist:          apiKey.ModelAllowlist,
 		HostedTools:             apiKey.HostedTools,
+		ToolDLPPolicy:           apiKey.ToolDLPPolicy,
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -488,6 +489,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		AutoRouteMode:           snapshot.AutoRouteMode,
 		ModelAllowlist:          snapshot.ModelAllowlist,
 		HostedTools:             snapshot.HostedTools,
+		ToolDLPPolicy:           snapshot.ToolDLPPolicy,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

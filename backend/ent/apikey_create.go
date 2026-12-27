@@ -434,6 +434,20 @@ func (_c *APIKeyCreate) SetNillableHostedTools(v *domain.HostedToolsConfig) *API
 	return _c
 }
 
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (_c *APIKeyCreate) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyCreate {
+	_c.mutation.SetToolDlpPolicy(v)
+	return _c
+}
+
+// SetNillableToolDlpPolicy sets the "tool_dlp_policy" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableToolDlpPolicy(v *domain.APIKeyToolDLPPolicy) *APIKeyCreate {
+	if v != nil {
+		_c.SetToolDlpPolicy(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -826,6 +840,10 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.HostedTools(); ok {
 		_spec.SetField(apikey.FieldHostedTools, field.TypeJSON, value)
 		_node.HostedTools = value
+	}
+	if value, ok := _c.mutation.ToolDlpPolicy(); ok {
+		_spec.SetField(apikey.FieldToolDlpPolicy, field.TypeJSON, value)
+		_node.ToolDlpPolicy = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1418,6 +1436,24 @@ func (u *APIKeyUpsert) UpdateHostedTools() *APIKeyUpsert {
 // ClearHostedTools clears the value of the "hosted_tools" field.
 func (u *APIKeyUpsert) ClearHostedTools() *APIKeyUpsert {
 	u.SetNull(apikey.FieldHostedTools)
+	return u
+}
+
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (u *APIKeyUpsert) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyUpsert {
+	u.Set(apikey.FieldToolDlpPolicy, v)
+	return u
+}
+
+// UpdateToolDlpPolicy sets the "tool_dlp_policy" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateToolDlpPolicy() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldToolDlpPolicy)
+	return u
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (u *APIKeyUpsert) ClearToolDlpPolicy() *APIKeyUpsert {
+	u.SetNull(apikey.FieldToolDlpPolicy)
 	return u
 }
 
@@ -2037,6 +2073,27 @@ func (u *APIKeyUpsertOne) UpdateHostedTools() *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) ClearHostedTools() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearHostedTools()
+	})
+}
+
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (u *APIKeyUpsertOne) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetToolDlpPolicy(v)
+	})
+}
+
+// UpdateToolDlpPolicy sets the "tool_dlp_policy" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateToolDlpPolicy() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateToolDlpPolicy()
+	})
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (u *APIKeyUpsertOne) ClearToolDlpPolicy() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearToolDlpPolicy()
 	})
 }
 
@@ -2822,6 +2879,27 @@ func (u *APIKeyUpsertBulk) UpdateHostedTools() *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) ClearHostedTools() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearHostedTools()
+	})
+}
+
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (u *APIKeyUpsertBulk) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetToolDlpPolicy(v)
+	})
+}
+
+// UpdateToolDlpPolicy sets the "tool_dlp_policy" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateToolDlpPolicy() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateToolDlpPolicy()
+	})
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (u *APIKeyUpsertBulk) ClearToolDlpPolicy() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearToolDlpPolicy()
 	})
 }
 

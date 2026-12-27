@@ -85,6 +85,8 @@ type APIKey struct {
 	ModelAllowlist domain.GroupModelAllowlist `json:"model_allowlist,omitempty"`
 	// Optional per-API-key server-side hosted tools config JSON
 	HostedTools domain.HostedToolsConfig `json:"hosted_tools,omitempty"`
+	// Optional per-API-key Enterprise Tool-Call DLP firewall policy JSON
+	ToolDlpPolicy domain.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the APIKeyQuery when eager-loading is set.
 	Edges        APIKeyEdges `json:"edges"`
@@ -140,7 +142,7 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist, apikey.FieldModelAllowlist, apikey.FieldHostedTools:
+		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist, apikey.FieldModelAllowlist, apikey.FieldHostedTools, apikey.FieldToolDlpPolicy:
 			values[i] = new([]byte)
 		case apikey.FieldQuotaNotifyEnabled:
 			values[i] = new(sql.NullBool)
@@ -380,6 +382,14 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field hosted_tools: %w", err)
 				}
 			}
+		case apikey.FieldToolDlpPolicy:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field tool_dlp_policy", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ToolDlpPolicy); err != nil {
+					return fmt.Errorf("unmarshal field tool_dlp_policy: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -540,6 +550,9 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("hosted_tools=")
 	builder.WriteString(fmt.Sprintf("%v", _m.HostedTools))
+	builder.WriteString(", ")
+	builder.WriteString("tool_dlp_policy=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ToolDlpPolicy))
 	builder.WriteByte(')')
 	return builder.String()
 }

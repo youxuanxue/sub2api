@@ -132,11 +132,11 @@ func TestAPIKeyModelAllowlist_CreateUpdateAndAuthSnapshotV33RoundTrip(t *testing
 		ModelAllowlist: &GroupModelAllowlist{Enabled: true, Models: []string{}},
 	}))
 
-	// Snapshot v33 round-trip preserves ModelAllowlist.
+	// Snapshot v33+ round-trip preserves ModelAllowlist.
 	svc := &APIKeyService{}
 	snap := svc.snapshotFromAPIKey(context.Background(), k)
 	require.NotNil(t, snap)
-	require.Equal(t, 33, apiKeyAuthSnapshotVersion)
+	require.GreaterOrEqual(t, apiKeyAuthSnapshotVersion, 33)
 	require.Equal(t, apiKeyAuthSnapshotVersion, snap.Version)
 	require.Equal(t, k.ModelAllowlist, snap.ModelAllowlist)
 

@@ -49,6 +49,8 @@ type APIKeyAuthSnapshot struct {
 
 	// Per-API-key server-side hosted tools config (TokenKey TKDEV-T13)
 	HostedTools HostedToolsConfig `json:"hosted_tools,omitempty"`
+	// Per-API-key Enterprise Tool-Call DLP policy (TokenKey)
+	ToolDLPPolicy domain.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照

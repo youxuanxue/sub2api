@@ -227,6 +227,15 @@
             >
               <span>{{ t('keys.hostedToolsBadge', { count: row.hosted_tools.tools.length }) }}</span>
             </span>
+            <span
+              v-if="row.tool_dlp_policy?.enabled"
+              data-testid="key-tool-dlp-badge"
+              class="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-900/25 dark:text-indigo-300 dark:ring-indigo-800/60"
+              :title="t('keys.toolDlp.sectionHint')"
+            >
+              <span>🛡</span>
+              <span>{{ t('keys.toolDlp.badge', { mode: t('keys.toolDlp.modes.' + (row.tool_dlp_policy.mode || 'redact')) }) }}</span>
+            </span>
             </div>
           </template>
 
@@ -712,6 +721,9 @@
 
         <!-- Per-API-Key Server-Side Hosted Tools (Meta-Harness Option 2 / TKDEV-T13) -->
         <ApiKeyHostedToolsEditor v-model="formData.hosted_tools" />
+
+        <!-- Per-API-Key Enterprise Tool-Call DLP Firewall Section -->
+        <ApiKeyToolDlpEditor v-model="formData.tool_dlp_policy" />
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
@@ -1416,8 +1428,9 @@ import KeyUsageTrendDialog from '@/components/keys/KeyUsageTrendDialog.vue'
 import UniversalKeyBadge from '@/components/keys/UniversalKeyBadge.vue'
 import ApiKeyModelAllowlistEditor from '@/components/keys/ApiKeyModelAllowlistEditor.vue'
 import ApiKeyHostedToolsEditor from '@/components/keys/ApiKeyHostedToolsEditor.tk.vue'
+import ApiKeyToolDlpEditor from '@/components/keys/ApiKeyToolDlpEditor.tk.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, ApiKeyAutoRouteMode, Group, HostedToolsConfig, ModelAllowlist, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+	import type { ApiKey, ApiKeyAutoRouteMode, ApiKeyToolDLPPolicy, Group, HostedToolsConfig, ModelAllowlist, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
 import { getMePricingCatalog } from '@/api/me-pricing'
 import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 import type { Column } from '@/components/common/types'
@@ -1690,6 +1703,15 @@ const formData = ref({
   auto_route_mode: '' as ApiKeyAutoRouteMode,
   model_allowlist: { enabled: false, models: [] } as ModelAllowlist,
   hosted_tools: { enabled: false, tools: [], max_steps: 4, include_trace: false, billing_mode: 'per_call', max_tool_cost_per_req: 0.25 } as HostedToolsConfig,
+  tool_dlp_policy: {
+    enabled: false,
+    mode: 'redact',
+    redact_secrets: true,
+    redact_pii: true,
+    block_destructive_shell: true,
+    block_destructive_sql: true,
+    custom_blocked_patterns: [],
+  } as ApiKeyToolDLPPolicy,
   status: 'active' as 'active' | 'inactive',
   use_custom_key: false,
   custom_key: '',
@@ -2070,6 +2092,15 @@ const editKey = (key: ApiKey) => {
       billing_mode: key.hosted_tools?.billing_mode || 'per_call',
       max_tool_cost_per_req: key.hosted_tools?.max_tool_cost_per_req ?? 0.25
     },
+    tool_dlp_policy: {
+      enabled: !!key.tool_dlp_policy?.enabled,
+      mode: key.tool_dlp_policy?.mode || 'redact',
+      redact_secrets: key.tool_dlp_policy?.redact_secrets ?? true,
+      redact_pii: key.tool_dlp_policy?.redact_pii ?? true,
+      block_destructive_shell: key.tool_dlp_policy?.block_destructive_shell ?? true,
+      block_destructive_sql: key.tool_dlp_policy?.block_destructive_sql ?? true,
+      custom_blocked_patterns: [...(key.tool_dlp_policy?.custom_blocked_patterns || [])],
+    },
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
     use_custom_key: false,
     custom_key: '',
@@ -2281,12 +2312,24 @@ const handleSubmit = async () => {
   submitting.value = true
   try {
     if (showEditModal.value && selectedKey.value) {
+      const toolDlpPayload: ApiKeyToolDLPPolicy = {
+        enabled: !!formData.value.tool_dlp_policy.enabled,
+        mode: formData.value.tool_dlp_policy.mode || 'redact',
+        redact_secrets: !!formData.value.tool_dlp_policy.redact_secrets,
+        redact_pii: !!formData.value.tool_dlp_policy.redact_pii,
+        block_destructive_shell: !!formData.value.tool_dlp_policy.block_destructive_shell,
+        block_destructive_sql: !!formData.value.tool_dlp_policy.block_destructive_sql,
+        custom_blocked_patterns: (formData.value.tool_dlp_policy.custom_blocked_patterns || [])
+          .map((p) => p.trim())
+          .filter(Boolean),
+      }
       const updates: UpdateApiKeyRequest = {
         name: formData.value.name,
         routing_mode: routingMode,
         auto_route_mode: formData.value.auto_route_mode,
         model_allowlist: modelAllowlistPayload,
         hosted_tools: hostedToolsPayload,
+        tool_dlp_policy: toolDlpPayload,
         group_id: effectiveGroupId,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
@@ -2304,6 +2347,19 @@ const handleSubmit = async () => {
       appStore.showSuccess(t('keys.keyUpdatedSuccess'))
     } else {
       const customKey = formData.value.use_custom_key ? formData.value.custom_key : undefined
+      const createToolDlpPayload: ApiKeyToolDLPPolicy | undefined = formData.value.tool_dlp_policy.enabled
+        ? {
+            enabled: true,
+            mode: formData.value.tool_dlp_policy.mode || 'redact',
+            redact_secrets: !!formData.value.tool_dlp_policy.redact_secrets,
+            redact_pii: !!formData.value.tool_dlp_policy.redact_pii,
+            block_destructive_shell: !!formData.value.tool_dlp_policy.block_destructive_shell,
+            block_destructive_sql: !!formData.value.tool_dlp_policy.block_destructive_sql,
+            custom_blocked_patterns: (formData.value.tool_dlp_policy.custom_blocked_patterns || [])
+              .map((p) => p.trim())
+              .filter(Boolean),
+          }
+        : undefined
       await keysAPI.create(
         formData.value.name,
         effectiveGroupId,
@@ -2317,7 +2373,8 @@ const handleSubmit = async () => {
         quotaNotifyData,
         formData.value.auto_route_mode,
         modelAllowlistPayload.enabled ? modelAllowlistPayload : undefined,
-        hostedToolsPayload.enabled ? hostedToolsPayload : undefined
+        hostedToolsPayload.enabled ? hostedToolsPayload : undefined,
+        createToolDlpPayload
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -2367,6 +2424,15 @@ const closeModals = () => {
     auto_route_mode: '',
     model_allowlist: { enabled: false, models: [] },
     hosted_tools: { enabled: false, tools: [], max_steps: 4, include_trace: false, billing_mode: 'per_call', max_tool_cost_per_req: 0.25 },
+    tool_dlp_policy: {
+      enabled: false,
+      mode: 'redact',
+      redact_secrets: true,
+      redact_pii: true,
+      block_destructive_shell: true,
+      block_destructive_sql: true,
+      custom_blocked_patterns: [],
+    },
     status: 'active',
     use_custom_key: false,
     custom_key: '',

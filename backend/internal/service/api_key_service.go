@@ -104,6 +104,8 @@ type APIKeyUpdateFields struct {
 	ModelAllowlist bool
 	// HostedTools 覆盖 hosted_tools 单 Key 服务端托管工具配置字段（TKDEV-T13）。
 	HostedTools bool
+	// ToolDLPPolicy 覆盖 tool_dlp_policy 企业级 Tool-Call DLP 防火墙策略字段。
+	ToolDLPPolicy bool
 }
 
 // IsEmpty 报告该次 Update 是否不写任何列。
@@ -269,6 +271,9 @@ type CreateAPIKeyRequest struct {
 
 	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13)
 	HostedTools *HostedToolsConfig `json:"hosted_tools,omitempty"`
+
+	// Per-API-key Enterprise Tool-Call DLP policy (TokenKey)
+	ToolDLPPolicy *APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 // UpdateAPIKeyRequest 更新API Key请求
@@ -307,6 +312,9 @@ type UpdateAPIKeyRequest struct {
 
 	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13; nil = no change)
 	HostedTools *HostedToolsConfig `json:"hosted_tools,omitempty"`
+
+	// Per-API-key Enterprise Tool-Call DLP policy (TokenKey; nil = no change)
+	ToolDLPPolicy *APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 func validateAPIKeyLimit(v float64) error {
@@ -775,6 +783,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	if err := applyAPIKeyHostedToolsCreate(apiKey, req); err != nil {
 		return nil, err
 	}
+	if err := applyAPIKeyToolDLPPolicyCreate(apiKey, req); err != nil {
+		return nil, err
+	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
 		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
@@ -1162,6 +1173,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		return nil, err
 	}
 	if err := applyAPIKeyHostedToolsUpdate(apiKey, req, &fields); err != nil {
+		return nil, err
+	}
+	if err := applyAPIKeyToolDLPPolicyUpdate(apiKey, req, &fields); err != nil {
 		return nil, err
 	}
 

@@ -255,16 +255,23 @@
                 />
               </div>
 
+              <HarnessRecipeCards
+                :client-id="selectedClient.id"
+                :client-name="selectedClient.name"
+                :active-recipe-id="selectedRecipeId"
+                @apply="applyHarnessRecipe"
+              />
+
               <UseKeyGuide
                 ref="useKeyGuideRef"
-                :key="selectedKey?.id ?? 'preview'"
+                :key="`${selectedKey?.id ?? 'preview'}-${selectedRecipeId ?? 'default'}`"
                 :preview="preview"
                 :api-key="selectedKey?.key ?? 'YOUR_TOKENKEY_API_KEY'"
                 :api-key-id="selectedKey?.id"
                 :base-url="baseUrl"
                 :platform="selectedKey?.group?.platform ?? null"
                 :routing-mode="selectedKey?.routing_mode ?? 'universal'"
-                :initial-model="initialModelFromQuery"
+                :initial-model="effectiveInitialModel"
                 :initial-ratio="selectedRatio"
                 :initial-count="selectedCount"
                 :claude-code-only="selectedKey?.group?.claude_code_only || false"
@@ -319,7 +326,9 @@ import { getPublicPlatformStyleKey } from '@/utils/publicPlatforms'
 import Icon from '@/components/icons/Icon.vue'
 import QuickstartClientPicker, { type QuickstartClientGroup } from '@/components/keys/QuickstartClientPicker.vue'
 import QuickstartConnectionHealth from '@/components/keys/QuickstartConnectionHealth.vue'
+import HarnessRecipeCards from '@/components/quickstart/HarnessRecipeCards.tk.vue'
 import UseKeyGuide from '@/components/keys/UseKeyGuide.vue'
+import type { HarnessRecipeCard } from '@/constants/harnessRecipes.tk'
 import type { TestState } from '@/composables/useTkUseKey'
 import {
   resolveTkClientIntegrationUrl,
@@ -353,6 +362,8 @@ const selectedClientId = ref(pickDefaultClientId())
 const selectedProtocol = ref<'anthropic' | 'openai'>(parseStringQuery('protocol') === 'openai' ? 'openai' : 'anthropic')
 const selectedTransport = ref<'http' | 'websocket'>(parseStringQuery('transport') === 'websocket' ? 'websocket' : 'http')
 const selectedModel = ref(parseModelFromQuery() ?? '')
+const selectedRecipeId = ref<string | null>(null)
+const selectedRecipeModel = ref<string | null>(null)
 const selectedRatio = ref(parseStringQuery('ratio') ?? '')
 const selectedCount = ref(Number(parseStringQuery('n')) || 1)
 const requestedModel = parseModelFromQuery()
@@ -491,9 +502,17 @@ function applyRecommendedKey(client = selectedClient.value, preserveManual = key
 
 function selectClient(id: string): void {
   selectedClientId.value = id
+  selectedRecipeId.value = null
+  selectedRecipeModel.value = null
   keyManuallySelected.value = false
   connectionTestState.value = { status: 'idle' }
   applyRecommendedKey(TK_QUICKSTART_CLIENTS.find((client) => client.id === id) ?? null)
+}
+
+function applyHarnessRecipe(recipe: HarnessRecipeCard): void {
+  selectedRecipeId.value = recipe.id
+  selectedRecipeModel.value = recipe.recommendedModel
+  selectedModel.value = recipe.recommendedModel
 }
 
 function onKeyManuallySelected(): void {
@@ -577,6 +596,7 @@ function parseStringQuery(name: string): string | null {
 }
 
 const initialModelFromQuery = computed(() => requestedModel)
+const effectiveInitialModel = computed(() => selectedRecipeModel.value || initialModelFromQuery.value)
 
 function pickDefaultClientId(): string {
   const requested = parseStringQuery('client')

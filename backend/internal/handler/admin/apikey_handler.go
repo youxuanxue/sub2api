@@ -55,6 +55,7 @@ type AdminCreateUserAPIKeyRequest struct {
 	QuotaNotifyThresholdPct *int                         `json:"quota_notify_threshold_pct"`
 	AutoRouteMode           *string                      `json:"auto_route_mode"`
 	ModelAllowlist          *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+	ToolDLPPolicy           *service.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 // AdminUpdateAPIKeyGroupRequest represents the request to update an API key.
@@ -68,6 +69,7 @@ type AdminUpdateAPIKeyGroupRequest struct {
 	QuotaNotifyThresholdPct *int                         `json:"quota_notify_threshold_pct"`
 	AutoRouteMode           *string                      `json:"auto_route_mode"`
 	ModelAllowlist          *service.GroupModelAllowlist `json:"model_allowlist,omitempty"`
+	ToolDLPPolicy           *service.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 // UpdateGroup handles updating an API key's admin-managed fields.
@@ -108,7 +110,8 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		req.QuotaNotifyWebhookURL != nil ||
 		req.QuotaNotifyThresholdPct != nil ||
 		req.AutoRouteMode != nil ||
-		req.ModelAllowlist != nil {
+		req.ModelAllowlist != nil ||
+		req.ToolDLPPolicy != nil {
 		if h.apiKeyUpdater == nil || result.APIKey == nil {
 			response.InternalError(c, "API key updater is not configured")
 			return
@@ -121,6 +124,7 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 			QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 			AutoRouteMode:           req.AutoRouteMode,
 			ModelAllowlist:          req.ModelAllowlist,
+			ToolDLPPolicy:           req.ToolDLPPolicy,
 		})
 		if updateErr != nil {
 			response.ErrorFrom(c, updateErr)
@@ -173,6 +177,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		QuotaNotifyThresholdPct: req.QuotaNotifyThresholdPct,
 		AutoRouteMode:           req.AutoRouteMode,
 		ModelAllowlist:          req.ModelAllowlist,
+		ToolDLPPolicy:           req.ToolDLPPolicy,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -195,6 +200,7 @@ func (h *AdminAPIKeyHandler) CreateForUser(c *gin.Context) {
 		"routing_preference": req.RoutingPreference,
 		"auto_route_mode":    req.AutoRouteMode,
 		"model_allowlist":    req.ModelAllowlist,
+		"tool_dlp_policy":    req.ToolDLPPolicy,
 	}
 
 	executeAdminIdempotentJSON(c, "admin.users.api_keys.create", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
