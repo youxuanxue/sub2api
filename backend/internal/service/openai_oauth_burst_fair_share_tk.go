@@ -43,9 +43,9 @@ const (
 )
 
 const (
-	tkOpenAIBurstTierPrimaryShard = 0
-	tkOpenAIBurstTierSecondary    = 1
-	tkOpenAIBurstTierReserve      = 2
+	tkOpenAIBurstTierPrimaryShard = tkBurstTierPrimaryShard
+	tkOpenAIBurstTierSecondary    = tkBurstTierSecondary
+	tkOpenAIBurstTierReserve      = tkBurstTierReserve
 )
 
 var (
@@ -229,28 +229,7 @@ func resetOpenAIOAuthBurstFairShareStateForTest() {
 	tkGlobalOpenAIBurstRateTracker.mu.Unlock()
 }
 
-// tkSplitMix64 mixes an integer deterministically so account hashing is uniform,
-// stateless across processes, and avoids ordering bias from auto-increment IDs.
-func tkSplitMix64(x uint64) uint64 {
-	x += 0x9e3779b97f4a7c15
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
-	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
-	return x ^ (x >> 31)
-}
-
-type tkOpenAIOAuthBurstPartition struct {
-	tiers map[int64]int
-}
-
-func (p *tkOpenAIOAuthBurstPartition) tier(accountID int64) int {
-	if p == nil {
-		return tkOpenAIBurstTierPrimaryShard
-	}
-	if tier, ok := p.tiers[accountID]; ok {
-		return tier
-	}
-	return tkOpenAIBurstTierSecondary
-}
+type tkOpenAIOAuthBurstPartition = tkBurstPartition
 
 // tkComputeOpenAIOAuthBurstPartition splits a >=8 OpenAI OAuth peer set into:
 //   - Tier 0 (primary burst shard): ~half of burst subset rotated per userID
@@ -258,65 +237,12 @@ func (p *tkOpenAIOAuthBurstPartition) tier(accountID int64) int {
 //   - Tier 2 (interactive reserve band): ~25% (>=2) accounts kept free of burst
 //     noise unless all burst accounts are full/cooling/excluded (Fail-Open).
 func tkComputeOpenAIOAuthBurstPartition(accountIDs []int64, userID int64) *tkOpenAIOAuthBurstPartition {
-	if len(accountIDs) < tkOpenAIBurstFairShareMinPoolSize || userID <= 0 {
-		return nil
-	}
-	seen := make(map[int64]struct{}, len(accountIDs))
-	unique := make([]int64, 0, len(accountIDs))
-	for _, id := range accountIDs {
-		if id <= 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-	}
-	if len(unique) < tkOpenAIBurstFairShareMinPoolSize {
-		return nil
-	}
-
-	sort.Slice(unique, func(i, j int) bool {
-		hi, hj := tkSplitMix64(uint64(unique[i])), tkSplitMix64(uint64(unique[j]))
-		if hi != hj {
-			return hi < hj
-		}
-		return unique[i] < unique[j]
+	return tkComputeBurstPartition(accountIDs, userID, tkBurstPartitionParams{
+		minPoolSize:     tkOpenAIBurstFairShareMinPoolSize,
+		reserveDivisor:  tkOpenAIBurstFairShareReserveDivisor,
+		minReserveCount: tkOpenAIBurstFairShareMinReserveCount,
+		minShardSize:    tkOpenAIBurstFairShareMinShardSize,
 	})
-
-	reserveCount := (len(unique) + tkOpenAIBurstFairShareReserveDivisor - 1) / tkOpenAIBurstFairShareReserveDivisor
-	if reserveCount < tkOpenAIBurstFairShareMinReserveCount {
-		reserveCount = tkOpenAIBurstFairShareMinReserveCount
-	}
-	if reserveCount >= len(unique) {
-		return nil
-	}
-
-	burstIDs := unique[:len(unique)-reserveCount]
-	reserveIDs := unique[len(unique)-reserveCount:]
-
-	shardSize := (len(burstIDs) + 1) / 2
-	if shardSize < tkOpenAIBurstFairShareMinShardSize {
-		shardSize = tkOpenAIBurstFairShareMinShardSize
-	}
-	if shardSize > len(burstIDs) {
-		shardSize = len(burstIDs)
-	}
-	startIdx := int(tkSplitMix64(uint64(userID)) % uint64(len(burstIDs)))
-
-	tiers := make(map[int64]int, len(unique))
-	for _, id := range reserveIDs {
-		tiers[id] = tkOpenAIBurstTierReserve
-	}
-	for _, id := range burstIDs {
-		tiers[id] = tkOpenAIBurstTierSecondary
-	}
-	for offset := range shardSize {
-		id := burstIDs[(startIdx+offset)%len(burstIDs)]
-		tiers[id] = tkOpenAIBurstTierPrimaryShard
-	}
-	return &tkOpenAIOAuthBurstPartition{tiers: tiers}
 }
 
 // tkOpenAIOAuthKeyHomeAffinityHash computes a deterministic per-(api_key_id, account_id)

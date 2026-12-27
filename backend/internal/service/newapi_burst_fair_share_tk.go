@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,9 +27,9 @@ const (
 )
 
 const (
-	tkNewAPIBurstTierPrimaryShard = 0
-	tkNewAPIBurstTierSecondary    = 1
-	tkNewAPIBurstTierReserve      = 2
+	tkNewAPIBurstTierPrimaryShard = tkBurstTierPrimaryShard
+	tkNewAPIBurstTierSecondary    = tkBurstTierSecondary
+	tkNewAPIBurstTierReserve      = tkBurstTierReserve
 )
 
 var (
@@ -124,19 +123,7 @@ func (t *tkNewAPIBurstRateTracker) observeAndCheck(userID int64, observe bool, n
 	return entry.curCount+entry.prevCount >= tkNewAPIBurstFairShareMinReqPer60s
 }
 
-type tkNewAPIBurstPartition struct {
-	tiers map[int64]int
-}
-
-func (p *tkNewAPIBurstPartition) tier(accountID int64) int {
-	if p == nil {
-		return tkNewAPIBurstTierPrimaryShard
-	}
-	if tier, ok := p.tiers[accountID]; ok {
-		return tier
-	}
-	return tkNewAPIBurstTierSecondary
-}
+type tkNewAPIBurstPartition = tkBurstPartition
 
 // tkComputeNewAPIBurstPartition splits a >=8 PlatformNewAPI peer set into:
 //   - Tier 0 (primary burst shard): ~half of burst subset rotated per userID
@@ -144,63 +131,10 @@ func (p *tkNewAPIBurstPartition) tier(accountID int64) int {
 //   - Tier 2 (interactive reserve band): ~20% (>=2) accounts kept free of burst
 //     noise unless all burst accounts are full/cooling/excluded (Fail-Open).
 func tkComputeNewAPIBurstPartition(accountIDs []int64, userID int64) *tkNewAPIBurstPartition {
-	if len(accountIDs) < tkNewAPIBurstFairShareMinPoolSize || userID <= 0 {
-		return nil
-	}
-	seen := make(map[int64]struct{}, len(accountIDs))
-	unique := make([]int64, 0, len(accountIDs))
-	for _, id := range accountIDs {
-		if id <= 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-	}
-	if len(unique) < tkNewAPIBurstFairShareMinPoolSize {
-		return nil
-	}
-
-	sort.Slice(unique, func(i, j int) bool {
-		hi, hj := tkSplitMix64(uint64(unique[i])), tkSplitMix64(uint64(unique[j]))
-		if hi != hj {
-			return hi < hj
-		}
-		return unique[i] < unique[j]
+	return tkComputeBurstPartition(accountIDs, userID, tkBurstPartitionParams{
+		minPoolSize:     tkNewAPIBurstFairShareMinPoolSize,
+		reserveDivisor:  tkNewAPIBurstFairShareReserveDivisor,
+		minReserveCount: tkNewAPIBurstFairShareMinReserveCount,
+		minShardSize:    tkNewAPIBurstFairShareMinShardSize,
 	})
-
-	reserveCount := (len(unique) + tkNewAPIBurstFairShareReserveDivisor - 1) / tkNewAPIBurstFairShareReserveDivisor
-	if reserveCount < tkNewAPIBurstFairShareMinReserveCount {
-		reserveCount = tkNewAPIBurstFairShareMinReserveCount
-	}
-	if reserveCount >= len(unique) {
-		return nil
-	}
-
-	burstIDs := unique[:len(unique)-reserveCount]
-	reserveIDs := unique[len(unique)-reserveCount:]
-
-	shardSize := (len(burstIDs) + 1) / 2
-	if shardSize < tkNewAPIBurstFairShareMinShardSize {
-		shardSize = tkNewAPIBurstFairShareMinShardSize
-	}
-	if shardSize > len(burstIDs) {
-		shardSize = len(burstIDs)
-	}
-	startIdx := int(tkSplitMix64(uint64(userID)) % uint64(len(burstIDs)))
-
-	tiers := make(map[int64]int, len(unique))
-	for _, id := range reserveIDs {
-		tiers[id] = tkNewAPIBurstTierReserve
-	}
-	for _, id := range burstIDs {
-		tiers[id] = tkNewAPIBurstTierSecondary
-	}
-	for offset := range shardSize {
-		id := burstIDs[(startIdx+offset)%len(burstIDs)]
-		tiers[id] = tkNewAPIBurstTierPrimaryShard
-	}
-	return &tkNewAPIBurstPartition{tiers: tiers}
 }
