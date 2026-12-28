@@ -83,6 +83,9 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	if service.HostedToolsConfigHasValue(key.HostedTools) {
 		builder.SetHostedTools(service.DomainHostedToolsConfig(key.HostedTools))
 	}
+	if !key.ToolDLPPolicy.IsZero() {
+		builder.SetToolDlpPolicy(key.ToolDLPPolicy)
+	}
 
 	created, err := builder.Save(ctx)
 	if err == nil {
@@ -177,6 +180,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldAutoRouteMode,
 			apikey.FieldModelAllowlist,
 			apikey.FieldHostedTools,
+			apikey.FieldToolDlpPolicy,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -370,6 +374,13 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 			builder.SetHostedTools(service.DomainHostedToolsConfig(key.HostedTools))
 		} else {
 			builder.ClearHostedTools()
+		}
+	}
+	if fields.ToolDLPPolicy {
+		if !key.ToolDLPPolicy.IsZero() {
+			builder.SetToolDlpPolicy(key.ToolDLPPolicy)
+		} else {
+			builder.ClearToolDlpPolicy()
 		}
 	}
 	if fields.GroupID {
@@ -991,6 +1002,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		AutoRouteMode:           m.AutoRouteMode,
 		ModelAllowlist:          service.GroupModelAllowlistFromDomain(m.ModelAllowlist),
 		HostedTools:             service.HostedToolsConfigFromDomain(m.HostedTools),
+		ToolDLPPolicy:           m.ToolDlpPolicy,
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

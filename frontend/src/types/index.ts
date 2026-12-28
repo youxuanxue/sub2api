@@ -723,6 +723,18 @@ export interface ModelAllowlist {
   models: string[]
 }
 
+export type ToolDLPMode = 'audit' | 'redact' | 'block'
+
+export interface ApiKeyToolDLPPolicy {
+  enabled: boolean
+  mode?: ToolDLPMode
+  redact_secrets?: boolean
+  redact_pii?: boolean
+  block_destructive_shell?: boolean
+  block_destructive_sql?: boolean
+  custom_blocked_patterns?: string[]
+}
+
 export interface ModelsListConfig {
   enabled: boolean
   models: string[]
@@ -825,6 +837,7 @@ export interface ApiKey {
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
   hosted_tools?: HostedToolsConfig
+  tool_dlp_policy?: ApiKeyToolDLPPolicy
   status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
   ip_whitelist: string[]
   ip_blacklist: string[]
@@ -874,6 +887,7 @@ export interface CreateApiKeyRequest {
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
   hosted_tools?: HostedToolsConfig
+  tool_dlp_policy?: ApiKeyToolDLPPolicy
 }
 
 export interface UpdateApiKeyRequest {
@@ -883,6 +897,7 @@ export interface UpdateApiKeyRequest {
   auto_route_mode?: ApiKeyAutoRouteMode
   model_allowlist?: ModelAllowlist
   hosted_tools?: HostedToolsConfig
+  tool_dlp_policy?: ApiKeyToolDLPPolicy
   status?: 'active' | 'inactive'
   ip_whitelist?: string[]
   ip_blacklist?: string[]

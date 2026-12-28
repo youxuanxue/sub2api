@@ -4,7 +4,15 @@
  */
 
 import { apiClient } from './client'
-import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, ModelAllowlist, HostedToolsConfig, PaginatedResponse } from '@/types'
+import type {
+  ApiKey,
+  ApiKeyToolDLPPolicy,
+  CreateApiKeyRequest,
+  UpdateApiKeyRequest,
+  ModelAllowlist,
+  HostedToolsConfig,
+  PaginatedResponse,
+} from '@/types'
 
 /**
  * List all API keys for current user
@@ -75,7 +83,8 @@ export async function create(
   },
   autoRouteMode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco',
   modelAllowlist?: ModelAllowlist,
-  hostedTools?: HostedToolsConfig
+  hostedTools?: HostedToolsConfig,
+  toolDlpPolicy?: ApiKeyToolDLPPolicy
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (routingMode) {
@@ -131,6 +140,9 @@ export async function create(
   }
   if (hostedTools !== undefined) {
     payload.hosted_tools = hostedTools
+  }
+  if (toolDlpPolicy !== undefined) {
+    payload.tool_dlp_policy = toolDlpPolicy
   }
 
   const { data } = await apiClient.post<ApiKey>('/keys', payload)

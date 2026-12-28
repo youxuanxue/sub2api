@@ -80,6 +80,8 @@ const (
 	FieldModelAllowlist = "model_allowlist"
 	// FieldHostedTools holds the string denoting the hosted_tools field in the database.
 	FieldHostedTools = "hosted_tools"
+	// FieldToolDlpPolicy holds the string denoting the tool_dlp_policy field in the database.
+	FieldToolDlpPolicy = "tool_dlp_policy"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -146,6 +148,7 @@ var Columns = []string{
 	FieldAutoRouteMode,
 	FieldModelAllowlist,
 	FieldHostedTools,
+	FieldToolDlpPolicy,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).

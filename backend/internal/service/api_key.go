@@ -100,6 +100,8 @@ type APIKey struct {
 
 	// Per-API-key server-side hosted tools & MCP injection config (TokenKey TKDEV-T13)
 	HostedTools HostedToolsConfig
+	// Per-API-key Enterprise Tool-Call DLP firewall policy (TokenKey)
+	ToolDLPPolicy APIKeyToolDLPPolicy
 }
 
 func (k *APIKey) IsActive() bool {
