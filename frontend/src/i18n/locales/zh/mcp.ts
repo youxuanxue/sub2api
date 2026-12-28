@@ -57,5 +57,18 @@ export default {
   deny: '拒绝',
   invalidRequest: '授权请求无效或不完整，尚未授予任何访问权限。',
   invalidRedirect: '服务器返回了非预期的地址，请从客户端重新发起连接。',
-  consentSubmitFailed: '无法完成授权，请重试。'
+  consentSubmitFailed: '无法完成授权，请重试。',
+  hostedToolsTitle: '网关托管工具舱（Server-Side Tool Loop）',
+  hostedToolsBetaBadge: '灰度 Beta',
+  hostedToolsDescription: '在 API 密钥中按需开启后，普通 /v1/chat/completions 与 /v1/responses 纯聊天请求无需本地 MCP 客户端即可由网关代为执行多步只读工具闭环并返回最终答案。',
+  hostedToolsConfigureAction: '前往 API 密钥配置',
+  hostedToolWebSearchTitle: '实时联网搜索',
+  hostedToolWebSearchDesc: '检索最新资讯、技术文档、版本发布与实时价格，返回结构化摘要与来源链接。',
+  hostedToolUrlReaderTitle: '网页正文纯净抓取',
+  hostedToolUrlReaderDesc: '读取公开网页并自动清洗脚本/样式，内置私网 SSRF 防护与重定向校验。',
+  hostedToolSafeCalcTitle: '确定性公式验算',
+  hostedToolSafeCalcDesc: '纯服务端确定性数学与金融公式求值（增长率、复利、均值等），消除计算幻觉。',
+  hostedToolRegulationTitle: '现行法规核验（垂直 MCP Hook）',
+  hostedToolRegulationDesc: '预留集团高壁垒现行法规库只读检索扩展槽位，面向政企合规核验场景。',
+  hostedToolsFootnote: '严格 Fail-Open：仅在未携带客户端 tools[] 且命中灰度密钥白名单时启用，按次单价账本预留，绝不干扰 Claude Code / Codex / Cline 等本地工具链。'
 }

@@ -564,6 +564,26 @@ func (_u *APIKeyUpdate) ClearModelAllowlist() *APIKeyUpdate {
 	return _u
 }
 
+// SetHostedTools sets the "hosted_tools" field.
+func (_u *APIKeyUpdate) SetHostedTools(v domain.HostedToolsConfig) *APIKeyUpdate {
+	_u.mutation.SetHostedTools(v)
+	return _u
+}
+
+// SetNillableHostedTools sets the "hosted_tools" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableHostedTools(v *domain.HostedToolsConfig) *APIKeyUpdate {
+	if v != nil {
+		_u.SetHostedTools(*v)
+	}
+	return _u
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (_u *APIKeyUpdate) ClearHostedTools() *APIKeyUpdate {
+	_u.mutation.ClearHostedTools()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -871,6 +891,12 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ModelAllowlistCleared() {
 		_spec.ClearField(apikey.FieldModelAllowlist, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HostedTools(); ok {
+		_spec.SetField(apikey.FieldHostedTools, field.TypeJSON, value)
+	}
+	if _u.mutation.HostedToolsCleared() {
+		_spec.ClearField(apikey.FieldHostedTools, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1526,6 +1552,26 @@ func (_u *APIKeyUpdateOne) ClearModelAllowlist() *APIKeyUpdateOne {
 	return _u
 }
 
+// SetHostedTools sets the "hosted_tools" field.
+func (_u *APIKeyUpdateOne) SetHostedTools(v domain.HostedToolsConfig) *APIKeyUpdateOne {
+	_u.mutation.SetHostedTools(v)
+	return _u
+}
+
+// SetNillableHostedTools sets the "hosted_tools" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableHostedTools(v *domain.HostedToolsConfig) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetHostedTools(*v)
+	}
+	return _u
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (_u *APIKeyUpdateOne) ClearHostedTools() *APIKeyUpdateOne {
+	_u.mutation.ClearHostedTools()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1863,6 +1909,12 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if _u.mutation.ModelAllowlistCleared() {
 		_spec.ClearField(apikey.FieldModelAllowlist, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HostedTools(); ok {
+		_spec.SetField(apikey.FieldHostedTools, field.TypeJSON, value)
+	}
+	if _u.mutation.HostedToolsCleared() {
+		_spec.ClearField(apikey.FieldHostedTools, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

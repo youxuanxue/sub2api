@@ -191,9 +191,9 @@ func tkGuardResponsesSubpath(h *handler.Handlers) func(gin.HandlerFunc) gin.Hand
 }
 
 func tkOpenAICompatResponsesPOST(h *handler.Handlers) gin.HandlerFunc {
-	return func(c *gin.Context) {
+	return tkWrapHostedToolsLoop(hostedToolProtocolResponses, func(c *gin.Context) {
 		dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Responses, h.Gateway.Responses)
-	}
+	})
 }
 
 func tkOpenAICompatResponsesWebSocketGET(h *handler.Handlers) gin.HandlerFunc {
@@ -203,13 +203,13 @@ func tkOpenAICompatResponsesWebSocketGET(h *handler.Handlers) gin.HandlerFunc {
 }
 
 func tkOpenAICompatChatCompletionsPOST(h *handler.Handlers) gin.HandlerFunc {
-	return func(c *gin.Context) {
+	return tkWrapHostedToolsLoop(hostedToolProtocolChat, func(c *gin.Context) {
 		if getGroupPlatform(c) == service.PlatformComposite && !service.GenericCompositePoolActive(c.Request.Context()) {
 			h.OpenAIGateway.ChatCompletions(c)
 			return
 		}
 		dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.ChatCompletions, h.Gateway.ChatCompletions)
-	}
+	})
 }
 
 func isGrokNativeVideoGenerationRoute(c *gin.Context) bool {

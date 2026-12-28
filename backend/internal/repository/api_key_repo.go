@@ -80,6 +80,9 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	if key.ModelAllowlist.Enabled || len(key.ModelAllowlist.Models) > 0 {
 		builder.SetModelAllowlist(service.DomainGroupModelAllowlist(key.ModelAllowlist))
 	}
+	if service.HostedToolsConfigHasValue(key.HostedTools) {
+		builder.SetHostedTools(service.DomainHostedToolsConfig(key.HostedTools))
+	}
 
 	created, err := builder.Save(ctx)
 	if err == nil {
@@ -173,6 +176,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldQuotaNotifyThresholdPct,
 			apikey.FieldAutoRouteMode,
 			apikey.FieldModelAllowlist,
+			apikey.FieldHostedTools,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -359,6 +363,13 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 			builder.SetModelAllowlist(service.DomainGroupModelAllowlist(key.ModelAllowlist))
 		} else {
 			builder.ClearModelAllowlist()
+		}
+	}
+	if fields.HostedTools {
+		if service.HostedToolsConfigHasValue(key.HostedTools) {
+			builder.SetHostedTools(service.DomainHostedToolsConfig(key.HostedTools))
+		} else {
+			builder.ClearHostedTools()
 		}
 	}
 	if fields.GroupID {
@@ -979,6 +990,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		QuotaNotifyThresholdPct: m.QuotaNotifyThresholdPct,
 		AutoRouteMode:           m.AutoRouteMode,
 		ModelAllowlist:          service.GroupModelAllowlistFromDomain(m.ModelAllowlist),
+		HostedTools:             service.HostedToolsConfigFromDomain(m.HostedTools),
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

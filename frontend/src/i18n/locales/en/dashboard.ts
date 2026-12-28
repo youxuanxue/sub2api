@@ -378,6 +378,20 @@ export default {
     modelAllowlistEmptyError: 'Please select or enter at least 1 model when Model Allowlist is enabled',
     modelAllowlistDuplicateError: 'Model or pattern already added',
     modelAllowlistUnrestricted: 'All models',
+    hostedToolsSection: 'Gateway Hosted Tools (Server-Side Tool Loop)',
+    hostedToolsHint: 'Injects selected read-only tools and runs a bounded multi-step loop in the gateway for plain chat/curl requests (automatically passes through when the client sends its own tools[]).',
+    hostedToolsBadge: '{count} hosted tools',
+    hostedToolsEmptyError: 'Please select at least 1 read-only tool when Hosted Tools is enabled',
+    hostedToolsMaxSteps: 'Max Tool Steps (1-6)',
+    hostedToolsMaxCost: 'Per-Req Tool Cap ($)',
+    hostedToolsIncludeTrace: 'Prepend collapsible trace',
+    hostedToolsCanaryNote: 'Canary guarded & strictly Fail-Open: active only on allowlisted canary keys with per-call billing metadata reserved.',
+    hostedToolsCatalog: {
+      webSearch: 'Live Web Search',
+      urlReader: 'Clean URL Reader',
+      safeCalc: 'Safe Formula Calc',
+      regulationLookup: 'Regulation Lookup Hook'
+    },
     autopilotModes: {
       off: 'Off (Follow Client Model)',
       offDesc: 'Only auto-routes when the client explicitly passes a tokenkey/auto* virtual model.',

@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from './client'
-import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, ModelAllowlist, PaginatedResponse } from '@/types'
+import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, ModelAllowlist, HostedToolsConfig, PaginatedResponse } from '@/types'
 
 /**
  * List all API keys for current user
@@ -74,7 +74,8 @@ export async function create(
     quota_notify_threshold_pct?: number
   },
   autoRouteMode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco',
-  modelAllowlist?: ModelAllowlist
+  modelAllowlist?: ModelAllowlist,
+  hostedTools?: HostedToolsConfig
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (routingMode) {
@@ -127,6 +128,9 @@ export async function create(
   }
   if (modelAllowlist !== undefined) {
     payload.model_allowlist = modelAllowlist
+  }
+  if (hostedTools !== undefined) {
+    payload.hosted_tools = hostedTools
   }
 
   const { data } = await apiClient.post<ApiKey>('/keys', payload)

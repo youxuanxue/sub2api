@@ -38,6 +38,40 @@
         </div>
       </section>
 
+      <section class="card p-5 sm:p-6" aria-labelledby="mcp-hosted-tools-title" data-testid="mcp-hosted-tools-section">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="max-w-2xl">
+            <div class="flex items-center gap-2">
+              <h2 id="mcp-hosted-tools-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('mcp.hostedToolsTitle') }}</h2>
+              <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">{{ t('mcp.hostedToolsBetaBadge') }}</span>
+            </div>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('mcp.hostedToolsDescription') }}</p>
+          </div>
+          <a href="/keys" data-testid="configure-hosted-tools-link" class="btn btn-secondary btn-sm shrink-0">
+            {{ t('mcp.hostedToolsConfigureAction') }}
+          </a>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div
+            v-for="tool in hostedToolsCatalog"
+            :key="tool.name"
+            class="rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-gray-900 dark:text-white">{{ t(tool.titleKey) }}</span>
+              <span class="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-teal-700 ring-1 ring-inset ring-teal-200 dark:bg-dark-800 dark:text-teal-300 dark:ring-teal-800/60">{{ tool.unitPrice }}</span>
+            </div>
+            <p class="mt-1 font-mono text-[11px] text-gray-400">{{ tool.name }}</p>
+            <p class="mt-1.5 text-xs leading-5 text-gray-600 dark:text-gray-300">{{ t(tool.descKey) }}</p>
+          </div>
+        </div>
+
+        <p class="mt-4 border-t border-gray-100 pt-3.5 text-xs text-gray-500 dark:border-dark-700 dark:text-gray-400">
+          {{ t('mcp.hostedToolsFootnote') }}
+        </p>
+      </section>
+
       <section :class="vcSkinId === '03' ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white' : vcSkinId === '04' ? 'overflow-hidden rounded-[24px] border border-[#e6defc] bg-white shadow-[0_12px_28px_rgba(91,61,245,0.06)]' : 'card'" aria-labelledby="mcp-grants-title">
         <div class="flex flex-wrap items-start justify-between gap-4 border-b p-5 sm:p-6" :class="vcSkinId === '03' ? 'border-b-2 border-[#f59e0b] bg-[#0b2254] text-white py-3' : 'border-gray-100 dark:border-dark-700'">
           <div class="max-w-xl">
@@ -103,6 +137,32 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 const { copyToClipboard } = useClipboard()
+const hostedToolsCatalog = [
+  {
+    name: 'tk_web_search',
+    titleKey: 'mcp.hostedToolWebSearchTitle',
+    descKey: 'mcp.hostedToolWebSearchDesc',
+    unitPrice: '$0.003 / call'
+  },
+  {
+    name: 'tk_url_reader',
+    titleKey: 'mcp.hostedToolUrlReaderTitle',
+    descKey: 'mcp.hostedToolUrlReaderDesc',
+    unitPrice: '$0.004 / call'
+  },
+  {
+    name: 'tk_safe_calc',
+    titleKey: 'mcp.hostedToolSafeCalcTitle',
+    descKey: 'mcp.hostedToolSafeCalcDesc',
+    unitPrice: '$0.005 / call'
+  },
+  {
+    name: 'tk_regulation_lookup',
+    titleKey: 'mcp.hostedToolRegulationTitle',
+    descKey: 'mcp.hostedToolRegulationDesc',
+    unitPrice: '$0.020 / call'
+  }
+]
 const endpoint = ref('')
 const connectionLoading = ref(false)
 const connectionError = ref('')

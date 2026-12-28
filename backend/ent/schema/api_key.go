@@ -153,6 +153,11 @@ func (APIKey) Fields() []ent.Field {
 		field.JSON("model_allowlist", domain.GroupModelAllowlist{}).
 			Optional().
 			Comment("Optional per-API-key model allowlist JSON {enabled: bool, models: string[]}"),
+
+		// ========== Per-API-key server-side hosted tools (TokenKey TKDEV-T13) ==========
+		field.JSON("hosted_tools", domain.HostedToolsConfig{}).
+			Optional().
+			Comment("Optional per-API-key server-side hosted tools config JSON"),
 	}
 }
 

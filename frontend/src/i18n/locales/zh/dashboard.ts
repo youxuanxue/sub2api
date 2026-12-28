@@ -383,6 +383,20 @@ export default {
     modelAllowlistEmptyError: '开启模型权限限制时，请至少选择或输入 1 个模型',
     modelAllowlistDuplicateError: '该模型或规则已存在',
     modelAllowlistUnrestricted: '不限模型',
+    hostedToolsSection: '网关托管工具（Server-Side Tool Loop）',
+    hostedToolsHint: '开启后，普通 Chat / curl 纯文本请求将由网关自动注入所选只读工具并完成多步执行回喂（若客户端已自带 tools[] 则自动透明透传）。',
+    hostedToolsBadge: '托管 {count} 工具',
+    hostedToolsEmptyError: '开启网关托管工具时，请至少勾选 1 个只读工具',
+    hostedToolsMaxSteps: '最大工具步数 (1-6)',
+    hostedToolsMaxCost: '单次工具费用上限 ($)',
+    hostedToolsIncludeTrace: '正文附带可折叠轨迹',
+    hostedToolsCanaryNote: '灰度保护：默认仅内部灰度 Key 激活，按次计费元数据随响应头与账本留痕，任何异常均 Fail-Open 无损透传。',
+    hostedToolsCatalog: {
+      webSearch: '实时联网搜索',
+      urlReader: '网页正文抓取',
+      safeCalc: '安全公式验算',
+      regulationLookup: '现行法规核验 Hook'
+    },
     autopilotModes: {
       off: '关闭（遵循客户端请求模型）',
       offDesc: '仅在客户端显式传入 tokenkey/auto* 虚拟模型时触发智能路由。',

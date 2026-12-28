@@ -97,6 +97,9 @@ type APIKey struct {
 
 	// Per-API-key model allowlist (TokenKey: optional intersection with group allowlist)
 	ModelAllowlist GroupModelAllowlist
+
+	// Per-API-key server-side hosted tools & MCP injection config (TokenKey TKDEV-T13)
+	HostedTools HostedToolsConfig
 }
 
 func (k *APIKey) IsActive() bool {

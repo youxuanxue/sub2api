@@ -163,6 +163,7 @@ type APIKeyMutation struct {
 	addquota_notify_threshold_pct *int
 	auto_route_mode               *string
 	model_allowlist               *domain.GroupModelAllowlist
+	hosted_tools                  *domain.HostedToolsConfig
 	clearedFields                 map[string]struct{}
 	user                          *int64
 	cleareduser                   bool
@@ -1732,6 +1733,55 @@ func (m *APIKeyMutation) ResetModelAllowlist() {
 	delete(m.clearedFields, apikey.FieldModelAllowlist)
 }
 
+// SetHostedTools sets the "hosted_tools" field.
+func (m *APIKeyMutation) SetHostedTools(dtc domain.HostedToolsConfig) {
+	m.hosted_tools = &dtc
+}
+
+// HostedTools returns the value of the "hosted_tools" field in the mutation.
+func (m *APIKeyMutation) HostedTools() (r domain.HostedToolsConfig, exists bool) {
+	v := m.hosted_tools
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHostedTools returns the old "hosted_tools" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldHostedTools(ctx context.Context) (v domain.HostedToolsConfig, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHostedTools is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHostedTools requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHostedTools: %w", err)
+	}
+	return oldValue.HostedTools, nil
+}
+
+// ClearHostedTools clears the value of the "hosted_tools" field.
+func (m *APIKeyMutation) ClearHostedTools() {
+	m.hosted_tools = nil
+	m.clearedFields[apikey.FieldHostedTools] = struct{}{}
+}
+
+// HostedToolsCleared returns if the "hosted_tools" field was cleared in this mutation.
+func (m *APIKeyMutation) HostedToolsCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldHostedTools]
+	return ok
+}
+
+// ResetHostedTools resets all changes to the "hosted_tools" field.
+func (m *APIKeyMutation) ResetHostedTools() {
+	m.hosted_tools = nil
+	delete(m.clearedFields, apikey.FieldHostedTools)
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1874,7 +1924,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 31)
+	fields := make([]string, 0, 32)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1968,6 +2018,9 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.model_allowlist != nil {
 		fields = append(fields, apikey.FieldModelAllowlist)
 	}
+	if m.hosted_tools != nil {
+		fields = append(fields, apikey.FieldHostedTools)
+	}
 	return fields
 }
 
@@ -2038,6 +2091,8 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.AutoRouteMode()
 	case apikey.FieldModelAllowlist:
 		return m.ModelAllowlist()
+	case apikey.FieldHostedTools:
+		return m.HostedTools()
 	}
 	return nil, false
 }
@@ -2109,6 +2164,8 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldAutoRouteMode(ctx)
 	case apikey.FieldModelAllowlist:
 		return m.OldModelAllowlist(ctx)
+	case apikey.FieldHostedTools:
+		return m.OldHostedTools(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2335,6 +2392,13 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetModelAllowlist(v)
 		return nil
+	case apikey.FieldHostedTools:
+		v, ok := value.(domain.HostedToolsConfig)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHostedTools(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2506,6 +2570,9 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	if m.FieldCleared(apikey.FieldModelAllowlist) {
 		fields = append(fields, apikey.FieldModelAllowlist)
 	}
+	if m.FieldCleared(apikey.FieldHostedTools) {
+		fields = append(fields, apikey.FieldHostedTools)
+	}
 	return fields
 }
 
@@ -2549,6 +2616,9 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldModelAllowlist:
 		m.ClearModelAllowlist()
+		return nil
+	case apikey.FieldHostedTools:
+		m.ClearHostedTools()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey nullable field %s", name)
@@ -2650,6 +2720,9 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldModelAllowlist:
 		m.ResetModelAllowlist()
+		return nil
+	case apikey.FieldHostedTools:
+		m.ResetHostedTools()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)

@@ -1445,6 +1445,16 @@ func ModelAllowlistNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldModelAllowlist))
 }
 
+// HostedToolsIsNil applies the IsNil predicate on the "hosted_tools" field.
+func HostedToolsIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldHostedTools))
+}
+
+// HostedToolsNotNil applies the NotNil predicate on the "hosted_tools" field.
+func HostedToolsNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldHostedTools))
+}
+
 // HasUser applies the HasEdge predicate on the "user" edge.
 func HasUser() predicate.APIKey {
 	return predicate.APIKey(func(s *sql.Selector) {
