@@ -356,6 +356,28 @@ class RenderProdCaddyfileTest(unittest.TestCase):
         self.assertNotIn("www.callmodel.io {", rendered)
         self.assertNotIn("www.${GLOBAL_SITE_DOMAIN}", rendered)
 
+    def test_api_alias_redirects_oauth_callbacks_to_global_app_or_site_host(self) -> None:
+        rendered_site = _render(
+            api_domain="api.tokenkey.dev",
+            global_site_domain="callmodel.io",
+            global_site_phase="live",
+            api_alias_domain="api.callmodel.io",
+        )
+        alias_site = rendered_site[rendered_site.index("api.callmodel.io {") :]
+        self.assertIn("redir @alias_oauth_callback https://callmodel.io{uri} 302", alias_site)
+        self.assertNotIn("GLOBAL_OAUTH_HOST", rendered_site)
+
+        rendered_app = _render(
+            api_domain="api.tokenkey.dev",
+            global_site_domain="callmodel.io",
+            global_app_domain="app.callmodel.io",
+            global_site_phase="live",
+            api_alias_domain="api.callmodel.io",
+        )
+        alias_app = rendered_app[rendered_app.index("api.callmodel.io {") :]
+        self.assertIn("redir @alias_oauth_callback https://app.callmodel.io{uri} 302", alias_app)
+        self.assertNotIn("GLOBAL_OAUTH_HOST", rendered_app)
+
 
 if __name__ == "__main__":
     unittest.main()
