@@ -3266,6 +3266,23 @@
         "export function buildCnComplianceBulletinHtml("
       ],
       "rationale": "Polymorphic trust-report HTML builders ensuring distinct visual identities across the three brand consoles."
+    },
+    {
+      "path": "frontend/src/views/admin/DashboardView.vue",
+      "must_contain": [
+        "admin-dashboard-1c-right-stack",
+        ":fill-height=\"true\""
+      ],
+      "rationale": "1C admin dashboard stacks Recent Usage (Top 12) directly under Token Usage Trend inside the right Bento column and stretches ModelDistributionChart flush."
+    },
+    {
+      "path": "frontend/src/components/common/PlatformTypeBadge.vue",
+      "must_contain": [
+        "flex-wrap",
+        "max-w-full",
+        "国产扩展引擎"
+      ],
+      "rationale": "PlatformTypeBadge must wrap cleanly inside fixed-width fluid table columns so long localized labels (e.g. 国产扩展引擎 / Extension Engine) + type chips never bleed into the capacity column."
     }
   ]
 }

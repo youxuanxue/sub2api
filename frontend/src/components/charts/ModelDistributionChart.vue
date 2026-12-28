@@ -1,7 +1,8 @@
 <template>
   <div
     class="card p-4"
-    :class="
+    :class="[
+      fillHeight ? 'flex h-full flex-col' : '',
       skinId === '02'
         ? 'border-t-[3px] border-t-[#00848b]'
         : skinId === '03'
@@ -9,7 +10,7 @@
           : skinId === '04'
             ? 'rounded-[24px] border border-[#e6defc] bg-gradient-to-b from-[#fcfbff] to-white shadow-[0_10px_26px_rgba(91,61,245,0.055)]'
             : ''
-    "
+    ]"
   >
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
@@ -113,11 +114,12 @@
     </div>
     <div
       v-else-if="activeView === 'model_distribution' && displayModelStats.length > 0 && chartData"
-      :class="
+      :class="[
         skinId === '04'
           ? 'flex flex-col items-center gap-3'
-          : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-5'
-      "
+          : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-5',
+        fillHeight ? 'min-h-0 flex-1' : '',
+      ]"
     >
       <!-- 3C: Unified Solid Sector Pie (cutout 0%) + Caption Below Pie -->
       <div
@@ -164,9 +166,17 @@
         </div>
       </div>
 
-      <div :class="skinId === '04' ? 'w-full min-w-0' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
+      <div
+        :class="
+          fillHeight
+            ? 'max-h-80 min-h-0 w-full flex-1 overflow-y-auto pr-1 lg:max-h-none'
+            : skinId === '04'
+              ? 'max-h-56 w-full min-w-0 overflow-y-auto pr-1'
+              : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'
+        "
+      >
         <table class="w-full text-xs">
-          <thead>
+          <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('admin.dashboard.model') }}</th>
               <th v-if="skinId === '04'" class="pb-2 text-right">占比</th>
@@ -263,11 +273,12 @@
     </div>
     <div
       v-else-if="rankingDisplayItems.length > 0 && rankingChartData"
-      :class="
+      :class="[
         skinId === '04'
           ? 'flex flex-col items-center gap-3'
-          : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-5'
-      "
+          : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-5',
+        fillHeight ? 'min-h-0 flex-1' : '',
+      ]"
     >
       <div
         v-if="skinId === '03'"
@@ -299,9 +310,17 @@
           <span class="font-mono text-sm font-bold tabular-nums text-[#18152e]">${{ formatCost(rankingTotalValue) }}</span>
         </div>
       </div>
-      <div :class="skinId === '04' ? 'w-full min-w-0' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
+      <div
+        :class="
+          fillHeight
+            ? 'max-h-80 min-h-0 w-full flex-1 overflow-y-auto pr-1 lg:max-h-none'
+            : skinId === '04'
+              ? 'max-h-56 w-full min-w-0 overflow-y-auto pr-1'
+              : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'
+        "
+      >
         <table class="w-full text-xs">
-          <thead>
+          <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('admin.dashboard.spendingRankingUser') }}</th>
               <th class="pb-2 text-right">{{ t('admin.dashboard.spendingRankingRequests') }}</th>
@@ -378,6 +397,7 @@ const props = withDefaults(defineProps<{
   mappingModelStats?: ModelStat[]
   source?: ModelSource
   enableRankingView?: boolean
+  fillHeight?: boolean
   rankingItems?: UserSpendingRankingItem[]
   rankingTotalActualCost?: number
   rankingTotalRequests?: number
@@ -402,6 +422,7 @@ const props = withDefaults(defineProps<{
   mappingModelStats: () => [],
   source: 'requested',
   enableRankingView: false,
+  fillHeight: false,
   rankingItems: () => [],
   rankingTotalActualCost: 0,
   rankingTotalRequests: 0,

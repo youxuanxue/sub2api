@@ -1,16 +1,16 @@
 <template>
-  <div class="inline-flex flex-col gap-0.5 text-xs font-medium">
+  <div class="inline-flex max-w-full flex-col gap-1 text-xs font-medium">
     <!-- Row 1: Platform + Type -->
-    <div class="inline-flex shrink-0 items-center whitespace-nowrap overflow-hidden rounded-md">
-      <span :class="['inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1', platformClass]">
-        <PlatformIcon :platform="platform" size="xs" />
-        <span class="whitespace-nowrap">{{ platformLabel }}</span>
+    <div class="inline-flex max-w-full flex-wrap items-center gap-1">
+      <span :class="['inline-flex max-w-full items-center gap-1 rounded px-2 py-0.5', platformClass]">
+        <PlatformIcon :platform="platform" size="xs" class="shrink-0" />
+        <span class="truncate">{{ platformLabel }}</span>
       </span>
-      <span :class="['inline-flex items-center gap-1 px-1.5 py-1', typeClass]">
+      <span :class="['inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5', typeClass]">
         <!-- OAuth icon -->
         <svg
           v-if="type === 'oauth'"
-          class="h-3 w-3"
+          class="h-3 w-3 shrink-0"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -23,16 +23,16 @@
           />
         </svg>
         <!-- Setup Token icon -->
-        <Icon v-else-if="type === 'setup-token'" name="shield" size="xs" />
+        <Icon v-else-if="type === 'setup-token'" name="shield" size="xs" class="shrink-0" />
         <!-- API Key icon -->
-        <Icon v-else-if="type === 'service_account'" name="cloud" size="xs" />
-        <Icon v-else name="key" size="xs" />
-        <span>{{ typeLabel }}</span>
+        <Icon v-else-if="type === 'service_account'" name="cloud" size="xs" class="shrink-0" />
+        <Icon v-else name="key" size="xs" class="shrink-0" />
+        <span class="whitespace-nowrap">{{ typeLabel }}</span>
       </span>
     </div>
     <!-- Row 2: Plan type + Privacy mode (only if either exists) -->
-    <div v-if="planLabel || privacyBadge" class="inline-flex items-center overflow-hidden rounded-md">
-      <span v-if="planLabel" :class="['inline-flex items-center gap-1 px-1.5 py-1', planBadgeClass]">
+    <div v-if="planLabel || privacyBadge" class="inline-flex max-w-full flex-wrap items-center gap-1">
+      <span v-if="planLabel" :class="['inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5', planBadgeClass]">
         <GrokFreeIcon
           v-if="isGrokFreePlan"
           data-testid="grok-free-plan-icon"
@@ -44,17 +44,17 @@
           data-testid="grok-plan-icon"
           aria-hidden="true"
         />
-        <span>{{ planLabel }}</span>
+        <span class="truncate">{{ planLabel }}</span>
       </span>
       <span
         v-if="privacyBadge"
-        :class="['inline-flex items-center gap-1 px-1.5 py-1', privacyBadge.class]"
+        :class="['inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5', privacyBadge.class]"
         :title="privacyBadge.title"
       >
-        <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <svg class="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" :d="privacyBadge.icon" />
         </svg>
-        <span>{{ privacyBadge.label }}</span>
+        <span class="truncate">{{ privacyBadge.label }}</span>
       </span>
     </div>
     <!-- Row 3: Subscription expiration (non-free paid accounts only) -->

@@ -228,8 +228,8 @@
             <span class="font-mono text-xs text-gray-500 dark:text-gray-400">#{{ value }}</span>
           </template>
           <template #cell-name="{ row, value }">
-            <div class="flex items-start gap-1.5">
-              <div class="flex min-w-0 flex-col">
+            <div class="flex min-w-0 items-start gap-1.5 overflow-hidden">
+              <div class="flex min-w-0 w-full flex-1 flex-col">
                 <HelpTooltip
                   v-if="accountHomepageUrl(row)"
                   :content="accountHomepageUrl(row)"
@@ -241,13 +241,13 @@
                       :href="accountHomepageUrl(row)"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="border-b border-dotted border-gray-300 font-medium text-gray-900 dark:border-dark-600 dark:text-white"
+                      class="break-words border-b border-dotted border-gray-300 font-medium text-gray-900 dark:border-dark-600 dark:text-white"
                     >
                       {{ value }}
                     </a>
                   </template>
                 </HelpTooltip>
-                <span v-else class="font-medium text-gray-900 dark:text-white">{{ value }}</span>
+                <span v-else class="break-words font-medium text-gray-900 dark:text-white">{{ value }}</span>
                 <button
                   v-if="row.type === 'apikey' || (row.platform === 'antigravity' && row.type === 'upstream')"
                   type="button"
@@ -263,14 +263,14 @@
                 <SupplierManagedBadge :account="row" class="mt-1" />
                 <span
                   v-if="accountDisplayEmail(row)"
-                  class="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[200px]"
+                  class="text-xs text-gray-500 dark:text-gray-400 truncate max-w-full"
                   :title="accountDisplayEmail(row) + (row.parent_chatgpt_account_id ? ' · ' + row.parent_chatgpt_account_id : '')"
                 >
                   {{ accountDisplayEmail(row) }}
                 </span>
                 <span
                   v-if="row.notes"
-                  class="mt-0.5 max-w-[10rem] whitespace-pre-wrap break-words text-xs text-gray-400 dark:text-gray-500"
+                  class="mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs text-gray-400 dark:text-gray-500"
                   :title="row.notes"
                 >{{ row.notes }}</span>
               </div>
@@ -281,7 +281,7 @@
             <span v-else class="text-sm text-gray-400 dark:text-dark-500">-</span>
           </template>
           <template #cell-platform_type="{ row }">
-            <div class="flex min-w-0 flex-col gap-1">
+            <div class="flex min-w-0 max-w-full flex-col gap-1 overflow-hidden">
               <div class="flex flex-wrap items-center gap-1">
                 <PlatformTypeBadge :platform="row.platform" :type="row.type"
                   :auth-mode="getOpenAIAuthMode(row)"
@@ -415,7 +415,7 @@
             </div>
           </template>
           <template #cell-scheduler_score="{ row }">
-            <div v-if="getSchedulerScoreRows(row).length" class="flex min-w-[7rem] flex-col gap-0.5 font-mono text-[11px] leading-4">
+            <div v-if="getSchedulerScoreRows(row).length" class="flex min-w-0 max-w-full flex-col gap-0.5 overflow-hidden font-mono text-[11px] leading-4">
               <div
                 v-for="score in getSchedulerScoreRows(row)"
                 :key="String(score.group_id)"
@@ -1985,10 +1985,10 @@ const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
   select: '3%',
   name: '13%',
   id: '6%',
-  platform_type: '11%',
-  capacity: '9%',
-  status: '8%',
-  schedulable: '6%',
+  platform_type: '14%',
+  capacity: '8%',
+  status: '7%',
+  schedulable: '5%',
   today_stats: '9%',
   groups: '9%',
   usage: '16%',

@@ -366,4 +366,36 @@ describe('admin DashboardView', () => {
       true
     ])
   })
+
+  it('stacks recent usage (Top 12) directly inside the 1C right column and enables fillHeight on ModelDistributionChart', async () => {
+    getSnapshotV2.mockResolvedValue({
+      stats: createDashboardStats(),
+      trend: [],
+      models: [],
+      users_trend: [
+        {
+          date: '2026-07-10',
+          user_id: 1,
+          username: 'alice',
+          email: 'alice@example.com',
+          requests: 1,
+          tokens: 100,
+          cost: 0,
+          actual_cost: 0
+        }
+      ]
+    })
+
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const rightStack = wrapper.get('[data-testid="admin-dashboard-1c-right-stack"]')
+    expect(rightStack.findComponent({ name: 'TokenUsageTrend' }).exists() || rightStack.find('token-usage-trend-stub').exists()).toBe(true)
+    expect(rightStack.findAll('[data-test="recent-usage-legend"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-test="recent-usage-legend"]')).toHaveLength(1)
+
+    const modelDist = wrapper.find('model-distribution-chart-stub')
+    expect(modelDist.attributes('fill-height') ?? modelDist.attributes('fillheight')).toBe('true')
+    wrapper.unmount()
+  })
 })

@@ -70,4 +70,12 @@ describe('PlatformTypeBadge (US-017 — fifth platform newapi must not be mislab
     expect(mountBadge('anthropic', 'setup-token').text()).toContain('Token')
     expect(mountBadge('anthropic', 'bedrock').text()).toContain('AWS')
   })
+
+  it('wraps platform and type chips inside fixed-width table columns without overflowing', () => {
+    const wrapper = mountBadge('newapi', 'apikey')
+    expect(wrapper.classes()).toContain('max-w-full')
+    const row1 = wrapper.find(':scope > div')
+    expect(row1.classes()).toContain('flex-wrap')
+    expect(row1.classes()).toContain('max-w-full')
+  })
 })
