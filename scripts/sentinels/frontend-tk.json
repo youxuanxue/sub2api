@@ -155,9 +155,11 @@
       "must_contain": [
         "refreshRegistrationOffer()",
         "applyRegistrationSettings",
-        "safeInternalRedirect"
+        "safeInternalRedirect",
+        "data-testid=\"register-signup-bonus-banner\"",
+        "data-testid=\"optional-codes-disclosure\""
       ],
-      "rationale": "Submission revalidates the shared policy and form settings; email verification retains the local return path."
+      "rationale": "Submission revalidates the shared policy and form settings; email verification retains the local return path; cold-traffic signup shows the no-code bonus callout and keeps optional code fields collapsed by default."
     },
     {
       "path": "frontend/src/views/auth/EmailVerifyView.vue",

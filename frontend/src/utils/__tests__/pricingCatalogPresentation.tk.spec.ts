@@ -10,6 +10,7 @@ import {
   formatCatalogUsd,
   formatCatalogUsdNumeric,
   pricingCatalogModality,
+  sortCatalogForCallModel,
 } from '../pricingCatalogPresentation.tk'
 
 describe('pricingCatalogPresentation', () => {
@@ -81,5 +82,32 @@ describe('pricingCatalogPresentation', () => {
     })
     expect(catalogImagePrice({})).toEqual({ kind: 'missing' })
     expect(formatCatalogTokenPrice(catalogImageTokenPricePer1K(3e-5)!)).toBe('$30')
+  })
+
+  it('prioritizes standard international models ahead of specialty codenames only on CallModel host', () => {
+    const items = [
+      { model_id: 'claude-fable-5-2' },
+      { model_id: 'gpt-6.3-astra' },
+      { model_id: 'gemini-3-flash' },
+      { model_id: 'claude-opus-4-6' },
+      { model_id: 'deepseek-v4-pro' },
+      { model_id: 'claude-sonnet-4-6' },
+    ]
+    expect(sortCatalogForCallModel(items, false).map((i) => i.model_id)).toEqual([
+      'claude-fable-5-2',
+      'gpt-6.3-astra',
+      'gemini-3-flash',
+      'claude-opus-4-6',
+      'deepseek-v4-pro',
+      'claude-sonnet-4-6',
+    ])
+    expect(sortCatalogForCallModel(items, true).map((i) => i.model_id)).toEqual([
+      'claude-sonnet-4-6',
+      'claude-opus-4-6',
+      'deepseek-v4-pro',
+      'gemini-3-flash',
+      'claude-fable-5-2',
+      'gpt-6.3-astra',
+    ])
   })
 })

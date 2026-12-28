@@ -386,7 +386,8 @@ import CatalogAudioPrice from '@/components/catalog/CatalogAudioPrice.tk.vue'
 import CatalogEmbeddingPrice from '@/components/catalog/CatalogEmbeddingPrice.tk.vue'
 import CatalogSignatureBanner from '@/components/catalog/CatalogSignatureBanner.tk.vue'
 import type { CatalogTieredPriceLine } from '@/components/catalog/CatalogTieredPriceGrid.tk.vue'
-import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
+import { resolveChromeBrand, resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
+import { sortCatalogForCallModel } from '@/utils/pricingCatalogPresentation.tk'
 import { getActiveFacadeVariant } from '@/utils/theme.tk'
 
 withDefaults(
@@ -405,6 +406,7 @@ const authStore = useAuthStore()
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 const skinId = computed(() => resolveFacadeSkinId(hostname))
+const isCallModelHost = computed(() => resolveChromeBrand(hostname) === 'CallModel')
 const isVariantC = computed(() => getActiveFacadeVariant() === 'c')
 
 const loading = ref(true)
@@ -575,7 +577,7 @@ const filteredModels = computed(() => {
     result = result.filter(m => m.model_id.toLowerCase().includes(q))
   }
 
-  return result
+  return sortCatalogForCallModel(result, isCallModelHost.value)
 })
 
 function formatCapabilityLabel(cap: string): string {

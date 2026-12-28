@@ -10,6 +10,14 @@
         <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">
           {{ t('auth.signUpToStart', { siteName }) }}
         </p>
+        <div
+          v-if="registrationEnabled && formattedSignupBonusUsd"
+          data-testid="register-signup-bonus-banner"
+          class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/95 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-xs dark:border-emerald-800/60 dark:bg-emerald-900/25 dark:text-emerald-300"
+        >
+          <Icon name="gift" size="sm" class="shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span>{{ t('auth.signupBonusInstantNoCode', { amount: formattedSignupBonusUsd }) }}</span>
+        </div>
       </div>
 
       <!-- Registration Disabled Message -->
@@ -165,74 +173,103 @@
           </transition>
         </div>
 
-        <!-- Affiliate Invitation Code Input (Optional) -->
-        <div v-else-if="affiliateEnabled" data-testid="affiliate-invitation-field">
-          <label for="affiliate_code" class="input-label">
-            {{ t('auth.invitationCodeLabel') }}
-            <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
-          </label>
-          <div class="relative">
-            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-              <Icon name="key" size="md" class="text-gray-400 dark:text-dark-500" />
+        <!-- Optional Affiliate Invitation / Promo Codes (Collapsed by default for cold traffic) -->
+        <details
+          v-if="(!invitationCodeEnabled && affiliateEnabled) || promoCodeEnabled"
+          :open="optionalCodesExpanded || undefined"
+          data-testid="optional-codes-disclosure"
+          class="group rounded-xl border border-gray-200/80 bg-gray-50/60 px-3.5 py-2.5 transition-colors hover:border-gray-300 dark:border-dark-700 dark:bg-dark-800/40"
+          @toggle="optionalCodesExpanded = ($event.target as HTMLDetailsElement).open"
+        >
+          <summary
+            data-testid="optional-codes-summary"
+            class="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-gray-600 select-none hover:text-gray-900 dark:text-dark-300 dark:hover:text-white [&::-webkit-details-marker]:hidden"
+          >
+            <span class="inline-flex items-center gap-1.5">
+              <Icon name="gift" size="sm" class="text-gray-400 dark:text-dark-400" />
+              {{ t('auth.optionalCodesToggle') }}
+            </span>
+            <svg
+              class="h-4 w-4 text-gray-400 transition-transform duration-200 group-open:rotate-180"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </summary>
+          <div class="mt-3 space-y-4 border-t border-gray-200/70 pt-3 dark:border-dark-700">
+            <!-- Affiliate Invitation Code Input (Optional) -->
+            <div v-if="!invitationCodeEnabled && affiliateEnabled" data-testid="affiliate-invitation-field">
+              <label for="affiliate_code" class="input-label">
+                {{ t('auth.invitationCodeLabel') }}
+                <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
+              </label>
+              <div class="relative">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
+                  <Icon name="key" size="md" class="text-gray-400 dark:text-dark-500" />
+                </div>
+                <input
+                  id="affiliate_code"
+                  v-model="formData.aff_code"
+                  type="text"
+                  :disabled="registrationActionDisabled"
+                  class="input pl-11"
+                  :placeholder="t('auth.invitationCodePlaceholder')"
+                />
+              </div>
             </div>
-            <input
-              id="affiliate_code"
-              v-model="formData.aff_code"
-              type="text"
-              :disabled="registrationActionDisabled"
-              class="input pl-11"
-              :placeholder="t('auth.invitationCodePlaceholder')"
-            />
-          </div>
-        </div>
 
-        <!-- Promo Code Input (Optional) -->
-        <div v-if="promoCodeEnabled">
-          <label for="promo_code" class="input-label">
-            {{ t('auth.promoCodeLabel') }}
-            <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
-          </label>
-          <div class="relative">
-            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-              <Icon name="gift" size="md" :class="promoValidation.valid ? 'text-green-500' : 'text-gray-400 dark:text-dark-500'" />
-            </div>
-            <input
-              id="promo_code"
-              v-model="formData.promo_code"
-              type="text"
-              :disabled="registrationActionDisabled"
-              class="input pl-11 pr-10"
-              :class="{
-                'border-green-500 focus:border-green-500 focus:ring-green-500': promoValidation.valid,
-                'border-red-500 focus:border-red-500 focus:ring-red-500': promoValidation.invalid
-              }"
-              :placeholder="t('auth.promoCodePlaceholder')"
-              @input="handlePromoCodeInput"
-            />
-            <!-- Validation indicator -->
-            <div v-if="promoValidating" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
-              <svg class="h-4 w-4 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-            </div>
-            <div v-else-if="promoValidation.valid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
-              <Icon name="checkCircle" size="md" class="text-green-500" />
-            </div>
-            <div v-else-if="promoValidation.invalid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
-              <Icon name="exclamationCircle" size="md" class="text-red-500" />
+            <!-- Promo Code Input (Optional) -->
+            <div v-if="promoCodeEnabled">
+              <label for="promo_code" class="input-label">
+                {{ t('auth.promoCodeLabel') }}
+                <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
+              </label>
+              <div class="relative">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
+                  <Icon name="gift" size="md" :class="promoValidation.valid ? 'text-green-500' : 'text-gray-400 dark:text-dark-500'" />
+                </div>
+                <input
+                  id="promo_code"
+                  v-model="formData.promo_code"
+                  type="text"
+                  :disabled="registrationActionDisabled"
+                  class="input pl-11 pr-10"
+                  :class="{
+                    'border-green-500 focus:border-green-500 focus:ring-green-500': promoValidation.valid,
+                    'border-red-500 focus:border-red-500 focus:ring-red-500': promoValidation.invalid
+                  }"
+                  :placeholder="t('auth.promoCodePlaceholder')"
+                  @input="handlePromoCodeInput"
+                />
+                <!-- Validation indicator -->
+                <div v-if="promoValidating" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+                  <svg class="h-4 w-4 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                </div>
+                <div v-else-if="promoValidation.valid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+                  <Icon name="checkCircle" size="md" class="text-green-500" />
+                </div>
+                <div v-else-if="promoValidation.invalid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+                  <Icon name="exclamationCircle" size="md" class="text-red-500" />
+                </div>
+              </div>
+              <!-- Promo code validation result -->
+              <transition name="fade">
+                <div v-if="promoValidation.valid" class="mt-2 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 dark:bg-green-900/20">
+                  <Icon name="gift" size="sm" class="text-green-600 dark:text-green-400" />
+                  <span class="text-sm text-green-700 dark:text-green-400">
+                    {{ t('auth.promoCodeValid', { amount: promoValidation.bonusAmount?.toFixed(2) }) }}
+                  </span>
+                </div>
+              </transition>
             </div>
           </div>
-          <!-- Promo code validation result -->
-          <transition name="fade">
-            <div v-if="promoValidation.valid" class="mt-2 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 dark:bg-green-900/20">
-              <Icon name="gift" size="sm" class="text-green-600 dark:text-green-400" />
-              <span class="text-sm text-green-700 dark:text-green-400">
-                {{ t('auth.promoCodeValid', { amount: promoValidation.bonusAmount?.toFixed(2) }) }}
-              </span>
-            </div>
-          </transition>
-        </div>
+        </details>
 
         <!-- Turnstile Widget -->
         <div v-if="captchaEnabled" data-testid="registration-turnstile">
@@ -428,7 +465,15 @@ const showConfirmPassword = ref<boolean>(false)
 const confirmPassword = ref('')
 
 // Public settings
-const { canRegister: registrationEnabled, offer: registrationOffer, refresh: refreshRegistrationOffer } = useRegistrationOffer()
+const { canRegister: registrationEnabled, offer: registrationOffer, bonus: registrationBonusRaw, refresh: refreshRegistrationOffer } = useRegistrationOffer()
+const formattedSignupBonusUsd = computed<string | null>(() => {
+  const raw = registrationBonusRaw.value?.trim()
+  if (!raw) return null
+  const num = Number(raw)
+  if (!Number.isFinite(num) || num <= 0) return null
+  return num.toFixed(2)
+})
+const optionalCodesExpanded = ref<boolean>(false)
 const emailVerifyEnabled = ref<boolean>(false)
 const promoCodeEnabled = ref<boolean>(true)
 const invitationCodeEnabled = computed(() => registrationOffer.value.state === 'invitation_required')
@@ -554,6 +599,7 @@ function syncAffiliateReferralCode(): string {
   const code = resolveAffiliateReferralCode(route.query.aff, route.query.aff_code)
   if (code) {
     formData.aff_code = code
+    optionalCodesExpanded.value = true
   }
   return code
 }
@@ -604,6 +650,7 @@ onMounted(async () => {
       const promoParam = route.query.promo as string
       if (promoParam) {
         formData.promo_code = promoParam
+        optionalCodesExpanded.value = true
         // Validate the promo code from URL
         await validatePromoCodeDebounced(promoParam)
       }

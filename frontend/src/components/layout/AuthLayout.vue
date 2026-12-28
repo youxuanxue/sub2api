@@ -189,7 +189,7 @@
   <span class="text-amber-300">-H</span> <span class="text-emerald-300">"Authorization: Bearer $API_KEY"</span> \
   <span class="text-amber-300">-H</span> <span class="text-emerald-300">"Content-Type: application/json"</span> \
   <span class="text-amber-300">-d</span> '{
-    <span class="text-sky-300">"model"</span>: <span class="text-orange-300">"claude-sonnet-4-5"</span>,
+    <span class="text-sky-300">"model"</span>: <span class="text-orange-300">"claude-sonnet-4-6"</span>,
     <span class="text-sky-300">"messages"</span>: [{<span class="text-sky-300">"role"</span>: <span class="text-emerald-300">"user"</span>, <span class="text-sky-300">"content"</span>: <span class="text-emerald-300">"ping"</span>}]
   }'</code></pre>
               <div class="flex items-center justify-between border-t border-[#143d49] bg-[#05151c] px-4 py-2 font-mono text-[10.5px]">
@@ -217,7 +217,7 @@
               <img v-if="settingsLoaded" :src="siteLogo" alt="Logo" class="h-8 w-8 rounded-full border border-[#c7e3e8] bg-white object-contain" />
               <span class="text-sm font-bold text-[#0f1f26]">{{ siteName }}</span>
             </router-link>
-            <span class="hidden font-mono text-[11px] uppercase tracking-[0.12em] text-[#42707b] lg:inline">CONSOLE // SIGN IN</span>
+            <span class="hidden font-mono text-[11px] uppercase tracking-[0.12em] text-[#42707b] lg:inline">{{ isRegisterRoute ? 'CONSOLE // CREATE ACCOUNT' : 'CONSOLE // SIGN IN' }}</span>
             <nav class="flex items-center gap-2 font-mono text-[11px] font-semibold">
               <router-link to="/home" class="rounded-md border border-[#c5e0e5] bg-white px-2.5 py-1 text-[#0d3b46] transition hover:border-[#00848b]">Home</router-link>
               <router-link to="/models" class="rounded-md border border-[#c5e0e5] bg-white px-2.5 py-1 text-[#0d3b46] transition hover:border-[#00848b]">Catalog</router-link>
@@ -483,12 +483,15 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { resolveChromeBrand, resolveFacadeApiBaseUrl, resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 import { resolveSiteLogo } from '@/utils/branding'
 import { getActiveFacadeVariant } from '@/utils/theme.tk'
 
 const appStore = useAppStore()
+const route = useRoute()
+const isRegisterRoute = computed(() => route.path.startsWith('/register'))
 
 const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 const skinId = computed(() => resolveFacadeSkinId(hostname))
