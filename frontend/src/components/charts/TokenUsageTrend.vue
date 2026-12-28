@@ -150,11 +150,11 @@ const chartColors = computed(() => {
     return {
       text: '#334155',
       grid: '#e1ebfa',
-      input: '#1d4ed8',
-      output: '#0ea5e9',
-      cacheCreation: '#f59e0b',
-      cacheRead: '#0d265c',
-      cacheHitRate: '#d97706'
+      input: '#1e40af',
+      output: '#0284c7',
+      cacheCreation: '#6366f1',
+      cacheRead: '#0b2254',
+      cacheHitRate: '#7c3aed'
     }
   }
   return {

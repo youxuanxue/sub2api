@@ -137,24 +137,25 @@
               <span class="font-mono text-sm font-extrabold tabular-nums text-[#0f1f26]">{{ formatTokens(totalModelTokens) }}</span>
             </div>
           </div>
-          <div :class="skinId === '04' ? 'max-h-40 w-full min-w-0 overflow-y-auto pr-1' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
-            <table class="w-full text-xs">
-              <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
+          <div :class="skinId === '04' ? 'max-h-40 w-full min-w-0 overflow-y-auto pr-1' : 'max-h-56 w-full min-w-0 flex-1 overflow-auto'">
+            <table class="w-full text-[11px] leading-tight">
+              <thead class="sticky top-0 z-10 bg-white/95 text-[10.5px] backdrop-blur-sm dark:bg-dark-800/95">
                 <tr class="text-gray-500 dark:text-gray-400">
-                  <th class="pb-2 text-left">{{ t('dashboard.model') }}</th>
-                  <th v-if="skinId === '04'" class="pb-2 text-right">占比</th>
-                  <th v-if="skinId !== '04'" class="pb-2 text-right">{{ t('dashboard.requests') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.tokens') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.actual') }}</th>
+                  <th class="pb-1.5 text-left font-semibold">{{ t('dashboard.model') }}</th>
+                  <th v-if="skinId === '04'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">占比</th>
+                  <th v-if="skinId !== '04'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('dashboard.requests') }}</th>
+                  <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('dashboard.tokens') }}</th>
+                  <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('dashboard.actual') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(model, idx) in models" :key="model.model" class="border-t border-gray-100 dark:border-dark-700">
-                  <td :class="['truncate py-1.5 font-medium text-gray-900 dark:text-white', skinId === '04' ? 'max-w-[140px]' : 'max-w-[130px]']" :title="model.model">
-                    <span class="inline-flex items-center gap-1.5">
+                  <td :class="['truncate py-1 font-medium text-gray-900 dark:text-white', skinId === '04' ? 'max-w-[165px]' : 'max-w-[175px]']" :title="model.model">
+                    <span class="inline-flex max-w-full items-center gap-1.5">
                       <span
                         v-if="skinId"
-                        class="h-2 w-2 shrink-0 rounded-full"
+                        class="h-2 w-2 shrink-0"
+                        :class="skinId === '03' ? 'rounded-[2px]' : 'rounded-full'"
                         :style="`background-color: ${activePalette[idx % activePalette.length]};`"
                       />
                       <span class="truncate">{{ model.model }}</span>
@@ -166,12 +167,12 @@
                       />
                     </div>
                   </td>
-                  <td v-if="skinId === '04'" class="py-1.5 text-right font-mono text-[11px] tabular-nums">
+                  <td v-if="skinId === '04'" class="whitespace-nowrap py-1 pl-1.5 text-right font-mono text-[10.5px] tabular-nums">
                     <span class="rounded-full bg-[#f1ecfe] px-1.5 py-0.5 font-semibold text-[#5b3df5]">{{ modelSharePct(model).toFixed(0) }}%</span>
                   </td>
-                  <td v-if="skinId !== '04'" class="py-1.5 text-right text-gray-600 dark:text-gray-400">{{ formatNumber(model.requests) }}</td>
-                  <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">{{ formatTokens(model.total_tokens) }}</td>
-                  <td class="py-1.5 text-right text-green-600 dark:text-green-400">${{ formatCost(model.actual_cost) }}</td>
+                  <td v-if="skinId !== '04'" class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">{{ formatNumber(model.requests) }}</td>
+                  <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">{{ formatTokens(model.total_tokens) }}</td>
+                  <td :class="['whitespace-nowrap py-1 pl-1.5 text-right tabular-nums', actualCostClass]">${{ formatCost(model.actual_cost) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -217,9 +218,16 @@ const activePalette = computed(() => {
     return ['#00848b', '#f96322', '#22c1d6', '#0ea5e9', '#14b8a6', '#fb923c', '#38bdf8', '#99f6e4']
   }
   if (skinId.value === '03') {
-    return ['#0b2254', '#1d4ed8', '#f59e0b', '#0284c7', '#4f46e5', '#0d9488', '#d97706', '#60a5fa']
+    return ['#0b2254', '#1e40af', '#2563eb', '#4f46e5', '#0284c7', '#6366f1', '#3b82f6', '#64748b']
   }
   return ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16']
+})
+
+const actualCostClass = computed(() => {
+  if (skinId.value === '03') return 'font-semibold text-[#1e3a8a]'
+  if (skinId.value === '04') return 'font-semibold text-[#5b3df5]'
+  if (skinId.value === '02') return 'font-semibold text-[#007076]'
+  return 'font-medium text-indigo-700 dark:text-indigo-400'
 })
 
 const totalModelTokens = computed(() =>

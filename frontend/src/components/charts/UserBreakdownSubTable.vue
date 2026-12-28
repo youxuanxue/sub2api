@@ -6,29 +6,29 @@
     <div v-else-if="items.length === 0" class="py-2 text-center text-xs text-gray-400">
       {{ t('admin.dashboard.noDataAvailable') }}
     </div>
-    <table v-else class="w-full text-xs">
+    <table v-else class="w-full text-[10.5px] leading-tight">
       <tbody>
         <tr
           v-for="user in items"
           :key="user.user_id"
           class="border-t border-gray-100/50 dark:border-dark-700/50"
         >
-          <td class="max-w-[120px] truncate py-1 pl-6 text-gray-600 dark:text-gray-300" :title="user.email">
+          <td class="max-w-[165px] truncate py-1 pl-6 text-slate-600 dark:text-gray-300" :title="user.email">
             {{ user.email || `User #${user.user_id}` }}
           </td>
-          <td class="py-1 text-right text-gray-500 dark:text-gray-400">
+          <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-500 dark:text-gray-400">
             {{ user.requests.toLocaleString() }}
           </td>
-          <td class="py-1 text-right text-gray-500 dark:text-gray-400">
+          <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-500 dark:text-gray-400">
             {{ formatTokens(user.total_tokens) }}
           </td>
-          <td class="py-1 text-right text-green-600 dark:text-green-400">
+          <td class="whitespace-nowrap py-1 pl-1.5 text-right font-medium tabular-nums text-[#1e3a8a] dark:text-indigo-400">
             ${{ formatCost(user[breakdownCostField]) }}
           </td>
-          <td v-if="showAccountCost" class="py-1 text-right text-orange-500 dark:text-orange-400">
+          <td v-if="showAccountCost" class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-500 dark:text-slate-400">
             ${{ formatCost(user.account_cost) }}
           </td>
-          <td v-if="showStandardCost" class="py-1 pr-1 text-right text-gray-400 dark:text-gray-500">
+          <td v-if="showStandardCost" class="whitespace-nowrap py-1 pl-1.5 pr-1 text-right tabular-nums text-slate-400 dark:text-gray-500">
             ${{ formatCost(user.cost) }}
           </td>
         </tr>

@@ -40,6 +40,7 @@
                 </span>
                 <span class="text-sm font-bold tracking-tight" style="color: #18152e;">{{ siteName }}</span>
               </router-link>
+              <VersionBadge v-if="isAdmin" :version="siteVersion" data-testid="vc-admin-version-badge" />
             </div>
 
             <!-- 15 Direct 1-Click First-Level Links spanning cleanly to ☰ + 🔔 -->
@@ -383,6 +384,7 @@
                 <Icon name="menu" size="sm" />
               </button>
               <span class="truncate text-sm font-bold" style="color: #0f1f26;">{{ siteName }}</span>
+              <VersionBadge v-if="isAdmin" :version="siteVersion" data-testid="vc-admin-version-badge" />
             </div>
 
             <!-- Single Direct Horizontal Tab Strip (12 direct modules, zero redundant sub-ribbon!) -->
@@ -563,19 +565,21 @@
       <header class="sticky top-0 z-30 shadow-sm">
         <!-- Row 1: Deep Royal Sapphire Gradient Masthead with Animated Light-Beam Arc -->
         <div
-          class="relative overflow-hidden"
+          data-testid="vc3-masthead-row"
+          class="relative z-20"
           style="background: linear-gradient(112deg, #07193f 0%, #0e2d6d 52%, #1d4ed8 100%);"
         >
-          <svg
-            viewBox="0 0 1440 52"
-            preserveAspectRatio="none"
-            class="pointer-events-none absolute inset-0 h-full w-full opacity-55"
-            aria-hidden="true"
-          >
-            <path d="M-40 44 C280 -8, 620 62, 980 14 C1180 -10, 1340 28, 1480 8" fill="none" stroke="rgba(147,197,253,0.18)" stroke-width="1.2" />
-            <path d="M-40 44 C280 -8, 620 62, 980 14 C1180 -10, 1340 28, 1480 8" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" class="tk-beam-glide" style="animation-delay:-1.4s;" />
-            <path d="M-40 16 C320 56, 740 -6, 1120 38 C1280 54, 1380 22, 1480 28" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" opacity="0.85" class="tk-beam-glide-slow" style="animation-delay:-3.1s;" />
-          </svg>
+          <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <svg
+              viewBox="0 0 1440 52"
+              preserveAspectRatio="none"
+              class="h-full w-full opacity-55"
+            >
+              <path d="M-40 44 C280 -8, 620 62, 980 14 C1180 -10, 1340 28, 1480 8" fill="none" stroke="rgba(147,197,253,0.18)" stroke-width="1.2" />
+              <path d="M-40 44 C280 -8, 620 62, 980 14 C1180 -10, 1340 28, 1480 8" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" class="tk-beam-glide" style="animation-delay:-1.4s;" />
+              <path d="M-40 16 C320 56, 740 -6, 1120 38 C1280 54, 1380 22, 1480 28" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" opacity="0.85" class="tk-beam-glide-slow" style="animation-delay:-3.1s;" />
+            </svg>
+          </div>
 
           <div class="relative z-10 mx-auto flex h-12 max-w-[1520px] items-center justify-between gap-3 px-4 sm:px-6">
             <div class="flex min-w-0 items-center gap-2.5">
@@ -594,6 +598,7 @@
                 <span class="truncate text-xs font-bold uppercase tracking-[0.12em] text-white">{{ siteName }}</span>
                 <span class="hidden text-[10px] tracking-[0.1em] text-blue-200/90 md:inline">· RIVIERA ENTERPRISE COMPUTE</span>
               </router-link>
+              <VersionBadge v-if="isAdmin" :version="siteVersion" tone="dark" data-testid="vc-admin-version-badge" />
             </div>
 
             <div class="flex shrink-0 items-center gap-2">
@@ -795,7 +800,10 @@
       <div class="absolute inset-0 bg-black/40" @click="mobileDrawerOpen = false"></div>
       <div class="relative flex h-full w-80 max-w-[85vw] flex-col bg-white p-4 shadow-2xl">
         <div class="mb-4 flex items-center justify-between border-b pb-3">
-          <span class="text-sm font-bold" style="color: var(--tk-ink);">{{ siteName }}</span>
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="truncate text-sm font-bold" style="color: var(--tk-ink);">{{ siteName }}</span>
+            <VersionBadge v-if="isAdmin" :version="siteVersion" />
+          </div>
           <button type="button" class="rounded-md p-1 hover:bg-gray-100" @click="mobileDrawerOpen = false">
             <Icon name="x" size="sm" />
           </button>
@@ -892,6 +900,7 @@ import { useI18n } from 'vue-i18n'
 import { useAdminSettingsStore, useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import VersionBadge from '@/components/common/VersionBadge.vue'
 import VariantCModuleBanner from './VariantCModuleBanner.tk.vue'
 import Icon from '@/components/icons/Icon.vue'
 import {
@@ -928,6 +937,7 @@ const user = computed(() => authStore.user)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 const siteName = computed(() => resolveChromeBrand(hostname, appStore.siteName))
 const siteLogo = computed(() => resolveSiteLogo(appStore.siteLogo))
+const siteVersion = computed(() => appStore.siteVersion)
 const contactInfo = computed(() => appStore.contactInfo)
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))

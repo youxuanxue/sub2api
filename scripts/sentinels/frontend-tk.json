@@ -3240,9 +3240,12 @@
       "must_contain": [
         "useConsoleNavigation",
         "data-tour=\"sidebar-my-keys\"",
+        "VersionBadge",
+        "vc-admin-version-badge",
+        "vc3-masthead-row",
         "sanitizeSvg"
       ],
-      "rationale": "Variant C multi-brand console shell must consume shared navigation SSOT, keep tour anchors mounted, and sanitize custom SVG icons."
+      "rationale": "Variant C multi-brand console shell must consume shared navigation SSOT, mount admin-only VersionBadge across all 3 skins without clipping, keep tour anchors mounted, and sanitize custom SVG icons."
     },
     {
       "path": "frontend/src/composables/useConsoleNavigation.tk.ts",

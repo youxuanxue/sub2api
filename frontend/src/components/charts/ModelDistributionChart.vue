@@ -172,45 +172,45 @@
             ? 'max-h-80 min-h-0 w-full flex-1 overflow-y-auto pr-1 lg:max-h-none'
             : skinId === '04'
               ? 'max-h-56 w-full min-w-0 overflow-y-auto pr-1'
-              : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'
+              : 'max-h-56 w-full min-w-0 flex-1 overflow-auto'
         "
       >
-        <table class="w-full text-xs">
-          <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
+        <table class="w-full text-[11px] leading-tight">
+          <thead class="sticky top-0 z-10 bg-white/95 text-[10.5px] backdrop-blur-sm dark:bg-dark-800/95">
             <tr class="text-gray-500 dark:text-gray-400">
-              <th class="pb-2 text-left">{{ t('admin.dashboard.model') }}</th>
-              <th v-if="skinId === '04'" class="pb-2 text-right">占比</th>
-              <th v-if="skinId !== '04'" class="pb-2 text-right">{{ t('admin.dashboard.requests') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.tokens') }}</th>
-              <th class="pb-2 text-right">{{ costColumnLabel }}</th>
-              <th v-if="showAccountCost && skinId !== '04' && skinId !== '02'" class="pb-2 text-right">{{ t('admin.dashboard.accountCost') }}</th>
-              <th v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="pb-2 text-right">{{ t('admin.dashboard.standard') }}</th>
+              <th class="pb-1.5 text-left font-semibold">{{ t('admin.dashboard.model') }}</th>
+              <th v-if="skinId === '04'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">占比</th>
+              <th v-if="skinId !== '04'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.requests') }}</th>
+              <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.tokens') }}</th>
+              <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ costColumnLabel }}</th>
+              <th v-if="showAccountCost && skinId !== '04' && skinId !== '02'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.accountCost') }}</th>
+              <th v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.standard') }}</th>
             </tr>
           </thead>
           <tbody>
             <template v-for="(model, idx) in displayModelStats" :key="model.model">
               <tr
                 class="border-t border-gray-100 transition-colors dark:border-dark-700"
-                :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                :class="enableBreakdown ? 'cursor-pointer hover:bg-slate-50/90 dark:hover:bg-dark-700/40' : ''"
                 @click="enableBreakdown && toggleBreakdown('model', model.model)"
               >
                 <td
                   :class="[
-                    'truncate py-1.5 font-medium',
-                    skinId === '04' ? 'max-w-[160px]' : 'max-w-[140px]',
-                    enableBreakdown ? 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300' : 'text-gray-900 dark:text-white',
+                    'truncate py-1 font-medium',
+                    skinId === '04' ? 'max-w-[175px]' : 'max-w-[175px] xl:max-w-[210px]',
+                    enableBreakdown ? nameLinkClass : 'text-gray-900 dark:text-white',
                   ]"
                   :title="model.model"
                 >
-                  <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex max-w-full items-center gap-1.5">
                     <span
                       v-if="skinId"
                       class="h-2 w-2 shrink-0"
                       :class="skinId === '03' ? 'rounded-[2px]' : 'rounded-full'"
                       :style="`background-color: ${activePalette[idx % activePalette.length]};`"
                     />
-                    <svg v-if="enableBreakdown && expandedKey === `model-${model.model}`" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                    <svg v-else-if="enableBreakdown" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    <svg v-if="enableBreakdown && expandedKey === `model-${model.model}`" class="h-3 w-3 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    <svg v-else-if="enableBreakdown" class="h-3 w-3 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     <span class="truncate">{{ model.model }}</span>
                   </span>
                   <div v-if="skinId === '02'" class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#e3f3f5]">
@@ -220,22 +220,22 @@
                     />
                   </div>
                 </td>
-                <td v-if="skinId === '04'" class="py-1.5 text-right font-mono text-[11px] tabular-nums">
+                <td v-if="skinId === '04'" class="whitespace-nowrap py-1 pl-1.5 text-right font-mono text-[10.5px] tabular-nums">
                   <span class="rounded-full bg-[#f1ecfe] px-1.5 py-0.5 font-semibold text-[#5b3df5]">{{ modelSharePct(model).toFixed(0) }}%</span>
                 </td>
-                <td v-if="skinId !== '04'" class="py-1.5 text-right text-gray-600 dark:text-gray-400">
+                <td v-if="skinId !== '04'" class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">
                   {{ formatNumber(model.requests) }}
                 </td>
-                <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">
+                <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">
                   {{ formatTokens(model.total_tokens) }}
                 </td>
-                <td class="py-1.5 text-right text-green-600 dark:text-green-400">
+                <td :class="['whitespace-nowrap py-1 pl-1.5 text-right tabular-nums', actualCostClass]">
                   ${{ formatCost(model.actual_cost) }}
                 </td>
-                <td v-if="showAccountCost && skinId !== '04' && skinId !== '02'" class="py-1.5 text-right text-orange-500 dark:text-orange-400">
+                <td v-if="showAccountCost && skinId !== '04' && skinId !== '02'" :class="['whitespace-nowrap py-1 pl-1.5 text-right tabular-nums', accountCostClass]">
                   ${{ formatCost(model.account_cost) }}
                 </td>
-                <td v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="py-1.5 text-right text-gray-400 dark:text-gray-500">
+                <td v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-400 dark:text-gray-500">
                   ${{ formatCost(model.cost) }}
                 </td>
               </tr>
@@ -316,16 +316,16 @@
             ? 'max-h-80 min-h-0 w-full flex-1 overflow-y-auto pr-1 lg:max-h-none'
             : skinId === '04'
               ? 'max-h-56 w-full min-w-0 overflow-y-auto pr-1'
-              : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'
+              : 'max-h-56 w-full min-w-0 flex-1 overflow-auto'
         "
       >
-        <table class="w-full text-xs">
-          <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
+        <table class="w-full text-[11px] leading-tight">
+          <thead class="sticky top-0 z-10 bg-white/95 text-[10.5px] backdrop-blur-sm dark:bg-dark-800/95">
             <tr class="text-gray-500 dark:text-gray-400">
-              <th class="pb-2 text-left">{{ t('admin.dashboard.spendingRankingUser') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.spendingRankingRequests') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.spendingRankingTokens') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.spendingRankingSpend') }}</th>
+              <th class="pb-1.5 text-left font-semibold">{{ t('admin.dashboard.spendingRankingUser') }}</th>
+              <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.spendingRankingRequests') }}</th>
+              <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.spendingRankingTokens') }}</th>
+              <th class="pb-1.5 pl-1.5 text-right font-semibold whitespace-nowrap">{{ t('admin.dashboard.spendingRankingSpend') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -351,13 +351,13 @@
                   </span>
                 </div>
               </td>
-              <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">
+              <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">
                 {{ formatNumber(item.requests) }}
               </td>
-              <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">
+              <td class="whitespace-nowrap py-1 pl-1.5 text-right tabular-nums text-slate-600 dark:text-gray-400">
                 {{ formatTokens(item.tokens) }}
               </td>
-              <td class="py-1.5 text-right text-green-600 dark:text-green-400">
+              <td :class="['whitespace-nowrap py-1 pl-1.5 text-right tabular-nums', actualCostClass]">
                 ${{ formatCost(item.actual_cost) }}
               </td>
             </tr>
@@ -512,11 +512,27 @@ const paletteBySkin: Record<string, string[]> = {
   '04': ['#5b3df5', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#6366f1', '#14b8a6', '#a855f7', '#fb7185', '#34d399'],
   // 2C — 180° Semi-Circle Launch-Track Gauge (Teal & Coral)
   '02': ['#00848b', '#f96322', '#22c1d6', '#0ea5e9', '#14b8a6', '#fb923c', '#38bdf8', '#99f6e4', '#0e7490', '#67e8f9', '#7dd3fc', '#fdba74'],
-  // 3C — Riviera Sapphire & Gold Solid Sector Pie
-  '03': ['#0b2254', '#1d4ed8', '#f59e0b', '#0284c7', '#4f46e5', '#0d9488', '#d97706', '#60a5fa', '#1e40af', '#38bdf8', '#94a3b8', '#fbbf24'],
+  // 3C — Riviera Sapphire Executive Spectrum (zero garish yellow/green clash)
+  '03': ['#0b2254', '#1e40af', '#2563eb', '#4f46e5', '#0284c7', '#6366f1', '#3b82f6', '#64748b', '#7c3aed', '#38bdf8', '#475569', '#93c5fd'],
 }
 
 const activePalette = computed(() => paletteBySkin[skinId.value] || defaultChartColors)
+const nameLinkClass = computed(() => {
+  if (skinId.value === '03') return 'text-[#0f295c] hover:text-[#1d4ed8]'
+  if (skinId.value === '04') return 'text-[#1e1838] hover:text-[#5b3df5]'
+  if (skinId.value === '02') return 'text-[#0f2933] hover:text-[#007076]'
+  return 'text-slate-800 hover:text-indigo-700 dark:text-blue-400 dark:hover:text-blue-300'
+})
+const actualCostClass = computed(() => {
+  if (skinId.value === '03') return 'font-semibold text-[#1e3a8a]'
+  if (skinId.value === '04') return 'font-semibold text-[#5b3df5]'
+  if (skinId.value === '02') return 'font-semibold text-[#007076]'
+  return 'font-medium text-indigo-700 dark:text-indigo-400'
+})
+const accountCostClass = computed(() => {
+  if (skinId.value === '03') return 'font-medium text-[#475569]'
+  return 'text-slate-600 dark:text-slate-400'
+})
 const othersColor = computed(() => (skinId.value ? '#cbd5e1' : '#94a3b8'))
 
 const displayModelStats = computed(() => {
