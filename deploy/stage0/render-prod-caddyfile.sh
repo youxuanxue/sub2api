@@ -180,17 +180,23 @@ if [[ -n "${global_app_domain}" && "${global_app_domain}" != "${global_site_doma
   global_vhost_domains="${global_site_domain}, ${global_app_domain}"
 fi
 
+global_oauth_host="${global_site_domain}"
+if [[ -n "${global_app_domain}" && "${global_app_domain}" != "${global_site_domain}" ]]; then
+  global_oauth_host="${global_app_domain}"
+fi
+
 export API_DOMAIN ACME_EMAIL
 export SITE_DOMAIN="${site_domain}"
 export GLOBAL_SITE_DOMAIN="${global_site_domain}"
 export GLOBAL_VHOST_DOMAINS="${global_vhost_domains}"
+export GLOBAL_OAUTH_HOST="${global_oauth_host}"
 export GLOBAL_REDIRECT_STATUS="${global_redirect_status}"
 export API_ALIAS_DOMAIN="${api_alias_domain}"
 export API_CN_DOMAIN="${api_cn_domain}"
 export CADDY_UPSTREAM_TARGET="${caddy_upstream_target}"
 export CADDY_UPSTREAM_WEIGHTS="${caddy_upstream_weights}"
 export CADDY_DIAL_TIMEOUT="${caddy_dial_timeout}"
-envsubst '$API_DOMAIN $ACME_EMAIL $SITE_DOMAIN $GLOBAL_SITE_DOMAIN $GLOBAL_VHOST_DOMAINS $GLOBAL_REDIRECT_STATUS $API_ALIAS_DOMAIN $API_CN_DOMAIN $CADDY_UPSTREAM_TARGET $CADDY_UPSTREAM_WEIGHTS $CADDY_DIAL_TIMEOUT' < "${template}" > "${tmp}"
+envsubst '$API_DOMAIN $ACME_EMAIL $SITE_DOMAIN $GLOBAL_SITE_DOMAIN $GLOBAL_VHOST_DOMAINS $GLOBAL_OAUTH_HOST $GLOBAL_REDIRECT_STATUS $API_ALIAS_DOMAIN $API_CN_DOMAIN $CADDY_UPSTREAM_TARGET $CADDY_UPSTREAM_WEIGHTS $CADDY_DIAL_TIMEOUT' < "${template}" > "${tmp}"
 
 strip_render_markers() {
   sed \

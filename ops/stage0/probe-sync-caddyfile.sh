@@ -132,6 +132,8 @@ else
   fi
   if [ "$APPLY_GLOBAL_APP" = "true" ]; then
     export GLOBAL_APP_DOMAIN="$TARGET_GLOBAL_APP_DOMAIN"
+  elif grep -Eq '(^|[[:space:],])app\.callmodel\.io([[:space:],{]|$)' "$LIVE"; then
+    export GLOBAL_APP_DOMAIN="app.callmodel.io"
   fi
 fi
 
