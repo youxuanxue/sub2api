@@ -318,5 +318,26 @@ describe('ModelDistributionChart', () => {
       const chartData = JSON.parse(wrapper.find('.chart-data').text())
       expect(chartData.datasets[0].backgroundColor[0]).toBe('#0b2254')
     })
+
+    it('caps 1C table height when fillHeight is false and stretches flush when fillHeight is true', () => {
+      document.documentElement.dataset.tkSkin = '04'
+      const capped = mount(ModelDistributionChart, {
+        props: { modelStats, fillHeight: false },
+        global: { stubs: { LoadingSpinner: true } },
+      })
+      const cappedScroll = capped.find('table').element.parentElement!
+      expect(cappedScroll.className).toContain('max-h-56')
+      expect(cappedScroll.className).toContain('overflow-y-auto')
+
+      const stretched = mount(ModelDistributionChart, {
+        props: { modelStats, fillHeight: true },
+        global: { stubs: { LoadingSpinner: true } },
+      })
+      expect(stretched.classes()).toContain('h-full')
+      const stretchedScroll = stretched.find('table').element.parentElement!
+      expect(stretchedScroll.className).toContain('flex-1')
+      expect(stretchedScroll.className).toContain('overflow-y-auto')
+      expect(stretchedScroll.className).toContain('lg:max-h-none')
+    })
   })
 })

@@ -417,14 +417,111 @@
             </div>
           </div>
           <div
+            v-else-if="vcSkinId === '04'"
+            class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch"
+          >
+            <div class="min-w-0 lg:relative lg:col-span-4 lg:min-h-[600px]">
+              <div class="lg:absolute lg:inset-0">
+                <ModelDistributionChart
+                  :model-stats="modelStats"
+                  :enable-ranking-view="true"
+                  :fill-height="true"
+                  :ranking-items="rankingItems"
+                  :ranking-total-actual-cost="rankingTotalActualCost"
+                  :ranking-total-requests="rankingTotalRequests"
+                  :ranking-total-tokens="rankingTotalTokens"
+                  :loading="modelStatsLoading"
+                  :ranking-loading="rankingLoading"
+                  :ranking-error="rankingError"
+                  :start-date="startDate"
+                  :end-date="endDate"
+                  @ranking-click="goToUserUsage"
+                />
+              </div>
+            </div>
+            <div
+              data-testid="admin-dashboard-1c-right-stack"
+              class="flex min-w-0 flex-col gap-5 lg:col-span-8"
+            >
+              <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
+
+              <!-- User Usage Trend (Stacked directly under Token Usage Trend in 1C) -->
+              <div class="card rounded-[24px] border border-[#e6defc] bg-gradient-to-b from-[#fcfbff] to-white p-4 shadow-[0_10px_26px_rgba(91,61,245,0.055)]">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                  <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.dashboard.recentUsage') }} (Top 12)</h3>
+                  <div class="flex gap-1" role="group" :aria-label="t('admin.dashboard.recentUsage')">
+                    <button v-for="metric in (['tokens', 'actual_cost'] as const)" :key="metric" type="button"
+                      class="rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+                      :class="userTrendMetric === metric ? 'bg-[#5b3df5] text-white' : 'bg-[#f3effe] text-[#464062] hover:bg-[#e8e0fc]'"
+                      :aria-pressed="userTrendMetric === metric" @click="setUserTrendMetric(metric)">
+                      {{ t(metric === 'tokens' ? 'admin.dashboard.tokens' : 'admin.dashboard.actualSpending') }}
+                    </button>
+                  </div>
+                </div>
+                <div class="h-64">
+                  <div v-if="userTrendLoading" class="flex h-full items-center justify-center">
+                    <LoadingSpinner size="md" />
+                  </div>
+                  <div v-else-if="userTrendChartData" class="flex h-full flex-col">
+                    <div
+                      v-if="userTrendLegendItems.length > 0"
+                      class="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-2"
+                      data-test="recent-usage-legend"
+                    >
+                      <button
+                        v-for="item in userTrendLegendItems"
+                        :key="item.userId"
+                        type="button"
+                        class="inline-flex h-7 max-w-full items-center gap-1.5 rounded px-1.5 text-xs font-medium transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500/40 dark:hover:bg-dark-700"
+                        :class="
+                          isUserTrendHidden(item.userId)
+                            ? 'text-gray-400 dark:text-gray-500'
+                            : 'text-gray-600 dark:text-gray-300'
+                        "
+                        :aria-pressed="!isUserTrendHidden(item.userId)"
+                        :title="item.name"
+                        @click="toggleUserTrendDataset(item.userId)"
+                      >
+                        <span
+                          class="h-3 w-3 flex-shrink-0 rounded-full border-2"
+                          :style="{
+                            borderColor: item.color,
+                            backgroundColor: isUserTrendHidden(item.userId)
+                              ? 'transparent'
+                              : `${item.color}26`,
+                          }"
+                        ></span>
+                        <span
+                          class="max-w-[12rem] truncate"
+                          :class="{ 'line-through': isUserTrendHidden(item.userId) }"
+                        >
+                          {{ item.name }}
+                        </span>
+                      </button>
+                    </div>
+                    <div class="min-h-0 flex-1">
+                      <Line :data="userTrendChartData" :options="lineOptions" />
+                    </div>
+                  </div>
+                  <div
+                    v-else
+                    class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
+                  >
+                    {{ t('admin.dashboard.noDataAvailable') }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div
             v-else
             :class="
-              vcSkinId === '04' || vcSkinId === '02'
+              vcSkinId === '02'
                 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-12'
                 : 'grid grid-cols-1 gap-6 lg:grid-cols-2'
             "
           >
-            <div :class="vcSkinId === '04' ? 'lg:col-span-4' : vcSkinId === '02' ? 'lg:order-2 lg:col-span-5' : ''">
+            <div :class="vcSkinId === '02' ? 'lg:order-2 lg:col-span-5' : ''">
               <ModelDistributionChart
                 :model-stats="modelStats"
                 :enable-ranking-view="true"
@@ -440,13 +537,13 @@
                 @ranking-click="goToUserUsage"
               />
             </div>
-            <div :class="vcSkinId === '04' ? 'lg:col-span-8' : vcSkinId === '02' ? 'lg:order-1 lg:col-span-7' : ''">
+            <div :class="vcSkinId === '02' ? 'lg:order-1 lg:col-span-7' : ''">
               <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
             </div>
           </div>
 
-          <!-- User Usage Trend (Full Width) -->
-          <div class="card p-4">
+          <!-- User Usage Trend (Full Width for non-1C skins) -->
+          <div v-if="vcSkinId !== '04'" class="card p-4">
             <div class="mb-4 flex items-center justify-between gap-3">
               <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.dashboard.recentUsage') }} (Top 12)</h3>
               <div class="flex gap-1" role="group" :aria-label="t('admin.dashboard.recentUsage')">

@@ -95,7 +95,7 @@
             <div v-if="models.length === 0" class="py-4 text-center text-xs text-[#5e7884]">
               No model activity in selected window.
             </div>
-            <div v-else class="space-y-2">
+            <div v-else class="max-h-64 space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="(m, idx) in models"
                 :key="m.model"
@@ -449,9 +449,9 @@
             <router-link to="/usage" class="text-[11px] font-semibold text-amber-300 hover:underline">查看完整流水 →</router-link>
           </div>
 
-          <div class="overflow-x-auto">
+          <div class="max-h-72 overflow-auto">
             <table class="w-full border-collapse text-xs">
-              <thead>
+              <thead class="sticky top-0 z-10 bg-[#f2f6ff]">
                 <tr class="border-b border-[#d7e3f6] bg-[#f2f6ff] text-[#334155]">
                   <th class="w-12 border-r border-[#e2eaf8] px-2 py-2 text-center font-semibold">序号</th>
                   <th class="border-r border-[#e2eaf8] px-3 py-2 text-left font-semibold">模型标识</th>

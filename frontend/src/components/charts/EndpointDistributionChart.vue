@@ -135,9 +135,9 @@
         </div>
       </div>
 
-      <div :class="skinId === '04' ? 'w-full min-w-0' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
+      <div :class="skinId === '04' ? 'max-h-56 w-full min-w-0 overflow-y-auto pr-1' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
         <table class="w-full text-xs">
-          <thead>
+          <thead class="sticky top-0 z-10 bg-white/95 backdrop-blur-sm dark:bg-dark-800/95">
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('usage.endpoint') }}</th>
               <th v-if="skinId === '04'" class="pb-2 text-right">占比</th>
