@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import ModelDistributionChart from '../ModelDistributionChart.vue'
@@ -271,5 +271,52 @@ describe('ModelDistributionChart', () => {
     expect(rows[3].text()).toContain('4')
     expect(rows[3].text()).toContain('400')
     expect(rows[3].text()).toContain('$10.00')
+  })
+
+  describe('polymorphic geometries across multi-brand skins', () => {
+    afterEach(() => {
+      delete document.documentElement.dataset.tkSkin
+    })
+
+    it('renders 1C (04) thin rounded jewel ring with center total readout', () => {
+      document.documentElement.dataset.tkSkin = '04'
+      const wrapper = mount(ModelDistributionChart, {
+        props: { modelStats },
+        global: { stubs: { LoadingSpinner: true } },
+      })
+      const options = (wrapper.vm as any).$?.setupState.doughnutOptions
+      expect(options.cutout).toBe('72%')
+      expect(wrapper.find('[data-testid="chart-jewel-ring-total"]').exists()).toBe(true)
+      const chartData = JSON.parse(wrapper.find('.chart-data').text())
+      expect(chartData.datasets[0].backgroundColor[0]).toBe('#5b3df5')
+    })
+
+    it('renders 2C (02) 180-degree semi-circle cyan-teal arch gauge', () => {
+      document.documentElement.dataset.tkSkin = '02'
+      const wrapper = mount(ModelDistributionChart, {
+        props: { modelStats },
+        global: { stubs: { LoadingSpinner: true } },
+      })
+      const options = (wrapper.vm as any).$?.setupState.doughnutOptions
+      expect(options.rotation).toBe(-90)
+      expect(options.circumference).toBe(180)
+      expect(options.cutout).toBe('68%')
+      expect(wrapper.find('[data-testid="chart-semi-gauge"]').exists()).toBe(true)
+      const chartData = JSON.parse(wrapper.find('.chart-data').text())
+      expect(chartData.datasets[0].backgroundColor[0]).toBe('#00848b')
+    })
+
+    it('renders 3C (03) solid sector pie in Riviera Sapphire & Gold palette', () => {
+      document.documentElement.dataset.tkSkin = '03'
+      const wrapper = mount(ModelDistributionChart, {
+        props: { modelStats },
+        global: { stubs: { LoadingSpinner: true } },
+      })
+      const options = (wrapper.vm as any).$?.setupState.doughnutOptions
+      expect(options.cutout).toBe('0%')
+      expect(wrapper.find('[data-testid="chart-solid-pie"]').exists()).toBe(true)
+      const chartData = JSON.parse(wrapper.find('.chart-data').text())
+      expect(chartData.datasets[0].backgroundColor[0]).toBe('#0b2254')
+    })
   })
 })

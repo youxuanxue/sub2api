@@ -388,10 +388,12 @@ export function platformGradientSubtextClass(p: string): string {
   return isPlatform(p) ? GRADIENT_SUBTEXT[p] : GRADIENT_SUBTEXT_DEFAULT
 }
 
+import { getActiveVcSkinId } from '@/utils/vcSkin.tk'
+
 /** 平台展示名：来自平台清单（后端 domain/platforms.go），新登记的平台同样适用。 */
 export function platformLabel(p: string): string {
   if (p === 'composite') return 'Composite'
-  if (p === 'newapi') return 'Extension Engine'
+  if (p === 'newapi') return getActiveVcSkinId() === '03' ? '国产扩展引擎' : 'Extension Engine'
   if (p === 'kiro') return 'Kiro'
   return getPlatformSpec(p)?.display_name ?? (p || 'API')
 }

@@ -1,7 +1,14 @@
 <template>
   <div>
-    <div class="mx-auto max-w-5xl space-y-6">
-      <section class="card p-5 sm:p-6" aria-labelledby="mcp-connection-title" :aria-busy="connectionLoading">
+    <div class="mx-auto space-y-6" :class="vcSkinId === '02' ? 'tk-vc2-dual-grid max-w-[1360px]' : vcSkinId === '03' ? 'max-w-[1280px]' : 'max-w-5xl'">
+      <section
+        :class="vcSkinId === '03' ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white' : vcSkinId === '04' ? 'rounded-[24px] border border-[#e6defc] bg-white p-5 shadow-[0_12px_28px_rgba(91,61,245,0.06)] sm:p-6' : 'card p-5 sm:p-6'"
+        :style="vcSkinId === '02' ? 'background: linear-gradient(150deg, #06161d 0%, #0d2e3a 100%) !important; color: #e6f7f8; border-color: #16424f !important;' : ''"
+        aria-labelledby="mcp-connection-title"
+        :aria-busy="connectionLoading"
+      >
+        <div v-if="vcSkinId === '03'" class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">§ 01 企业 MCP 协议网关接入规范</div>
+        <div :class="vcSkinId === '03' ? 'p-5 sm:p-6' : ''">
         <div class="flex items-start gap-3">
           <div class="rounded-xl bg-primary-50 p-3 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400">
             <Icon name="mcp" size="lg" />
@@ -28,12 +35,13 @@
           </ol>
         </div>
         <p class="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">{{ t('mcp.capabilities') }}</p>
+        </div>
       </section>
 
-      <section class="card" aria-labelledby="mcp-grants-title">
-        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 p-5 dark:border-dark-700 sm:p-6">
+      <section :class="vcSkinId === '03' ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white' : vcSkinId === '04' ? 'overflow-hidden rounded-[24px] border border-[#e6defc] bg-white shadow-[0_12px_28px_rgba(91,61,245,0.06)]' : 'card'" aria-labelledby="mcp-grants-title">
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b p-5 sm:p-6" :class="vcSkinId === '03' ? 'border-b-2 border-[#f59e0b] bg-[#0b2254] text-white py-3' : 'border-gray-100 dark:border-dark-700'">
           <div class="max-w-xl">
-            <h2 id="mcp-grants-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('mcp.grantsTitle') }}</h2>
+            <h2 id="mcp-grants-title" :class="vcSkinId === '03' ? 'text-xs font-semibold text-white' : 'text-lg font-semibold text-gray-900 dark:text-white'">{{ vcSkinId === '03' ? '§ 02 已授权客户端准入台账' : t('mcp.grantsTitle') }}</h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('mcp.grantsDescription') }}</p>
           </div>
           <button data-testid="refresh-grants" type="button" class="btn btn-secondary" :disabled="loading || revoking" @click="loadGrants">{{ t('common.refresh') }}</button>
@@ -80,7 +88,10 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 import { mcpAPI, type MCPGrant } from '@/api/mcp'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { Icon } from '@/components/icons'
@@ -90,6 +101,7 @@ import { formatDate } from '@/utils/format'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 const { copyToClipboard } = useClipboard()
 const endpoint = ref('')
 const connectionLoading = ref(false)

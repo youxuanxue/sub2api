@@ -114,4 +114,39 @@ describe('UserDashboardStats', () => {
 
     expect(wrapper.text()).toContain('1.25s')
   })
+
+  it('formats dashboard and platform breakdown costs to at most 2 decimal places', () => {
+    const wrapper = mount(UserDashboardStats, {
+      props: {
+        stats: {
+          ...baseStats,
+          today_actual_cost: 0.1234,
+          total_actual_cost: 1.2,
+          by_platform: [
+            {
+              platform: 'openai',
+              total_requests: 50,
+              total_tokens: 1500,
+              total_actual_cost: 1.2,
+              today_requests: 5,
+              today_tokens: 150,
+              today_actual_cost: 0.1234,
+            },
+          ],
+        },
+        balance: 50,
+        isSimple: false,
+      },
+      global: {
+        stubs: {
+          Icon: true,
+        },
+      },
+    })
+
+    const text = wrapper.text()
+    expect(text).toContain('$0.12')
+    expect(text).toContain('$1.20')
+    expect(text).not.toMatch(/\$\d+\.\d{3,}/)
+  })
 })

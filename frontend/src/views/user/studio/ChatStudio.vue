@@ -1,50 +1,71 @@
 <template>
-  <div class="flex flex-col gap-5">
-    <!-- Controls: the SHELL owns the key picker; chat owns model + sampling. -->
-    <div class="flex flex-wrap items-end gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-900">
-      <div class="min-w-[220px] flex-1">
-        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-model">{{
-          t('studio.chat.model')
-        }}</label>
-        <select
-          id="chat-model"
-          v-model="selectedModelId"
-          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-600 dark:bg-dark-950 dark:text-white"
-          :disabled="!chatModels.length || sending"
-        >
-          <option v-if="!chatModels.length" disabled value="">{{ t('studio.chat.pickModelPlaceholder') }}</option>
-          <option v-for="m in chatModels" :key="m" :value="m">{{ m }}</option>
-        </select>
+  <div :class="vcSkinId === '02' ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[276px_minmax(0,1fr)]' : 'flex flex-col gap-5'">
+    <!-- Controls: the SHELL owns the key picker; chat owns model + sampling. On 2C this merges into the left IDE inspector rail! -->
+    <div
+      :class="
+        vcSkinId === '02'
+          ? 'overflow-hidden rounded-xl border border-[#144350] bg-white shadow-sm lg:sticky lg:top-4'
+          : vcSkinId === '03'
+            ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm'
+            : vcSkinId === '04'
+              ? 'flex flex-wrap items-end gap-4 rounded-[22px] border border-[#e6defc] bg-gradient-to-r from-[#f8f5ff] to-white p-4 shadow-[0_8px_22px_rgba(91,61,245,0.05)]'
+              : 'flex flex-wrap items-end gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-900'
+      "
+    >
+      <div v-if="vcSkinId === '02'" class="border-b border-cyan-500/20 bg-[#06161d] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
+        MODEL & SAMPLING // INSPECTOR
       </div>
-      <div class="min-w-[80px]">
-        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-temp">{{
-          t('studio.chat.temperature')
-        }}</label>
-        <input
-          id="chat-temp"
-          v-model.number="temperature"
-          type="number"
-          min="0"
-          max="2"
-          step="0.1"
-          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-950 dark:text-white"
-          :disabled="sending"
-        />
+      <div v-else-if="vcSkinId === '03'" class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+        § 01 在线模型能力核验参数规范
       </div>
-      <div class="min-w-[100px]">
-        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-max">{{
-          t('studio.chat.maxTokens')
-        }}</label>
-        <input
-          id="chat-max"
-          v-model.number="maxTokens"
-          type="number"
-          min="1"
-          :max="PLAYGROUND_MAX_TOKENS_CAP"
-          step="1"
-          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-950 dark:text-white"
-          :disabled="sending"
-        />
+
+      <div :class="vcSkinId === '02' ? 'space-y-3.5 p-4' : vcSkinId === '03' ? 'grid grid-cols-1 gap-4 p-4 sm:grid-cols-[minmax(220px,1fr)_120px_140px]' : 'contents'">
+        <div :class="vcSkinId === '02' ? '' : 'min-w-[220px] flex-1'">
+          <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-model">{{
+            t('studio.chat.model')
+          }}</label>
+          <select
+            id="chat-model"
+            v-model="selectedModelId"
+            class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-600 dark:bg-dark-950 dark:text-white"
+            :disabled="!chatModels.length || sending"
+          >
+            <option v-if="!chatModels.length" disabled value="">{{ t('studio.chat.pickModelPlaceholder') }}</option>
+            <option v-for="m in chatModels" :key="m" :value="m">{{ m }}</option>
+          </select>
+        </div>
+        <div :class="vcSkinId === '02' ? 'grid grid-cols-2 gap-2.5' : 'contents'">
+          <div class="min-w-[80px]">
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-temp">{{
+              t('studio.chat.temperature')
+            }}</label>
+            <input
+              id="chat-temp"
+              v-model.number="temperature"
+              type="number"
+              min="0"
+              max="2"
+              step="0.1"
+              class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-950 dark:text-white"
+              :disabled="sending"
+            />
+          </div>
+          <div class="min-w-[100px]">
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-dark-400" for="chat-max">{{
+              t('studio.chat.maxTokens')
+            }}</label>
+            <input
+              id="chat-max"
+              v-model.number="maxTokens"
+              type="number"
+              min="1"
+              :max="PLAYGROUND_MAX_TOKENS_CAP"
+              step="1"
+              class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-950 dark:text-white"
+              :disabled="sending"
+            />
+          </div>
+        </div>
       </div>
     </div>
 
@@ -55,10 +76,25 @@
       {{ t('studio.chat.noModels') }}
     </div>
 
-    <div class="grid gap-6 lg:grid-cols-[1fr_minmax(240px,280px)]">
+    <div :class="vcSkinId === '02' ? 'grid gap-4 lg:grid-cols-1' : 'grid gap-6 lg:grid-cols-[1fr_minmax(240px,280px)]'">
       <div
-        class="flex min-h-[420px] flex-col rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-900"
+        :class="
+          vcSkinId === '02'
+            ? 'flex min-h-[460px] flex-col overflow-hidden rounded-xl border border-[#144350] bg-white shadow-sm'
+            : vcSkinId === '03'
+              ? 'flex min-h-[440px] flex-col overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm'
+              : vcSkinId === '04'
+                ? 'flex min-h-[420px] flex-col rounded-[24px] border border-[#e6defc] bg-white shadow-[0_12px_28px_rgba(91,61,245,0.06)]'
+                : 'flex min-h-[420px] flex-col rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-900'
+        "
       >
+        <div v-if="vcSkinId === '02'" class="flex items-center justify-between border-b border-cyan-500/20 bg-[#0b2229] px-4 py-2.5 text-cyan-50">
+          <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">LIVE PLAYGROUND // {{ selectedModelId || 'STREAMING' }}</span>
+          <span class="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">READY</span>
+        </div>
+        <div v-else-if="vcSkinId === '03'" class="border-b border-[#d5e0f2] bg-[#f4f7fd] px-4 py-2 text-xs font-semibold text-[#0b2254]">
+          § 02 对话核验视口 · {{ selectedModelId || '待选择模型' }}
+        </div>
         <div class="scrollbar-thin flex-1 space-y-4 overflow-y-auto p-4">
           <div v-if="!displayMessages.length" class="py-16 text-center text-sm text-gray-500 dark:text-dark-400">
             {{ t('studio.chat.emptyHint') }}
@@ -273,6 +309,9 @@ const props = defineProps<{
   availableIds: Set<string>
 }>()
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
 

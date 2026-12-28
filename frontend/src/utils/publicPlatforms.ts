@@ -53,9 +53,14 @@ export function normalizePublicPlatform(platform: string | null | undefined): st
   return value
 }
 
+import { getActiveVcSkinId } from '@/utils/vcSkin.tk'
+
 export function getPublicPlatformLabel(platform: string | null | undefined): string {
   const canonical = normalizePublicPlatform(platform)
   if (!canonical) return '-'
+  if (canonical === 'newapi' && getActiveVcSkinId() === '03') {
+    return '国产扩展引擎'
+  }
   return PUBLIC_PLATFORM_LABELS[canonical] ?? canonical
 }
 

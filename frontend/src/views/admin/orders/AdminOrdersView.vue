@@ -1,61 +1,130 @@
 <template>
-    <div class="space-y-4">
-      <!-- Filters -->
-      <div class="card p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex-1 sm:max-w-64">
-            <input v-model="orderSearch" type="text" :placeholder="t('payment.admin.searchOrders')" class="input" @input="debounceLoadOrders" />
+    <div :class="vcSkinId === '02' || vcSkinId === '03' ? 'mx-auto max-w-[1380px] space-y-5' : 'space-y-4'">
+      <!-- 2C (02): Asymmetric Left Vertical Order Filter Rail + Right Dark-Thead Grid -->
+      <div v-if="vcSkinId === '02'" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+        <aside class="overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm">
+          <div class="border-b border-cyan-500/20 bg-[#06161d] p-4 text-cyan-50">
+            <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/75">ORDER OPS LEDGER</p>
+            <p class="mt-1 font-mono text-2xl font-bold text-white tabular-nums">{{ orderPagination.total }}</p>
+            <p class="mt-0.5 font-mono text-[11px] text-emerald-300">${{ pageOrderVolume.toFixed(2) }} page vol</p>
           </div>
-          <Select v-model="orderFilters.status" :options="statusFilterOptions" class="w-36" @change="loadOrders" />
-          <Select v-model="orderFilters.payment_type" :options="paymentTypeFilterOptions" class="w-40" @change="loadOrders" />
-          <Select v-model="orderFilters.order_type" :options="orderTypeFilterOptions" class="w-36" @change="loadOrders" />
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
-            <button @click="loadOrders" :disabled="ordersLoading" class="btn btn-secondary" :title="t('common.refresh')">
-              <Icon name="refresh" size="md" :class="ordersLoading ? 'animate-spin' : ''" />
+          <div class="space-y-3 p-3.5">
+            <input v-model="orderSearch" type="text" :placeholder="t('payment.admin.searchOrders')" class="input w-full text-xs" @input="debounceLoadOrders" />
+            <div>
+              <p class="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#4d6f77]">Status</p>
+              <Select v-model="orderFilters.status" :options="statusFilterOptions" class="w-full" @change="loadOrders" />
+            </div>
+            <div>
+              <p class="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#4d6f77]">Method</p>
+              <Select v-model="orderFilters.payment_type" :options="paymentTypeFilterOptions" class="w-full" @change="loadOrders" />
+            </div>
+            <div>
+              <p class="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#4d6f77]">Order Type</p>
+              <Select v-model="orderFilters.order_type" :options="orderTypeFilterOptions" class="w-full" @change="loadOrders" />
+            </div>
+            <button @click="loadOrders" :disabled="ordersLoading" class="w-full rounded-lg bg-[#0b2229] py-2 font-mono text-xs font-semibold text-cyan-50 hover:bg-[#00848b]">
+              {{ t('common.refresh') }}
             </button>
           </div>
+        </aside>
+        <div class="min-w-0 space-y-4">
+          <div class="overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm tk-vc-order-table">
+            <OrderTable :orders="orders" :loading="ordersLoading" show-user>
+              <template #actions="{ row }">
+                <div class="flex items-center gap-1">
+                  <button @click="showOrderDetail(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100"><Icon name="eye" size="sm" />{{ t('common.view') }}</button>
+                  <button v-if="row.status === 'PENDING'" @click="handleCancelOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50"><Icon name="x" size="sm" />{{ t('payment.orders.cancel') }}</button>
+                  <button v-if="row.status === 'FAILED'" @click="handleRetryOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"><Icon name="refresh" size="sm" />{{ t('payment.admin.retry') }}</button>
+                  <button v-else-if="row.status === 'COMPLETED' || row.status === 'PARTIALLY_REFUNDED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"><Icon name="dollar" size="sm" />{{ t('payment.admin.refund') }}</button>
+                </div>
+              </template>
+            </OrderTable>
+          </div>
+          <Pagination v-if="orderPagination.total > 0" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
         </div>
       </div>
 
-      <!-- Table -->
-      <OrderTable :orders="orders" :loading="ordersLoading" show-user>
-        <template #actions="{ row }">
-          <div class="flex items-center gap-1">
-            <button @click="showOrderDetail(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-dark-600">
-              <Icon name="eye" size="sm" />
-              {{ t('common.view') }}
-            </button>
-            <button v-if="row.status === 'PENDING'" @click="handleCancelOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
-              <Icon name="x" size="sm" />
-              {{ t('payment.orders.cancel') }}
-            </button>
-            <button v-if="row.status === 'FAILED'" @click="handleRetryOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20">
-              <Icon name="refresh" size="sm" />
-              {{ t('payment.admin.retry') }}
-            </button>
-            <template v-if="row.status === 'REFUND_REQUESTED'">
-              <span v-if="row.refund_amount" class="rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{{ creditedAmountSymbol }}{{ row.refund_amount.toFixed(2) }}</span>
-              <button @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
-                <Icon name="check" size="sm" />
-                {{ t('payment.admin.approveRefund') }}
-              </button>
-            </template>
-            <button v-else-if="row.status === 'REFUND_FAILED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
-              <Icon name="refresh" size="sm" />
-              {{ t('payment.admin.retryRefund') }}
-            </button>
-            <button v-else-if="row.status === 'REFUND_PENDING'" :disabled="refundQueryingIds.has(row.id)" @click="handleQueryRefund(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-600 hover:bg-orange-50 disabled:opacity-60 dark:text-orange-400 dark:hover:bg-orange-900/20">
-              <Icon name="refresh" size="sm" :class="refundQueryingIds.has(row.id) ? 'animate-spin' : ''" />
-              {{ t('payment.admin.queryRefundStatus') }}
-            </button>
-            <button v-else-if="row.status === 'COMPLETED' || row.status === 'PARTIALLY_REFUNDED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20">
-              <Icon name="dollar" size="sm" />
-              {{ t('payment.admin.refund') }}
-            </button>
+      <template v-else>
+        <!-- 3C (03): Enterprise § 01 Order Accounting Strip -->
+        <div v-if="vcSkinId === '03'" class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm">
+          <div class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">§ 01 交易订单结算与核销总览</div>
+          <div class="grid grid-cols-2 divide-x divide-[#d5e0f2] text-xs lg:grid-cols-4">
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">订单总数</p><p class="mt-1 font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ orderPagination.total }} 笔</p></div>
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">当前页流水总额</p><p class="mt-1 font-mono text-xl font-bold text-[#1d4ed8] tabular-nums">${{ pageOrderVolume.toFixed(2) }}</p></div>
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">待支付挂账单</p><p class="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums">{{ pagePendingCount }} 笔</p></div>
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">已完成核销</p><p class="mt-1 font-mono text-xl font-bold text-emerald-700 tabular-nums">{{ pageCompletedCount }} 笔</p></div>
           </div>
-        </template>
-      </OrderTable>
-      <Pagination v-if="orderPagination.total > 0" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+        </div>
+
+        <!-- 1C (04): Pastel Floating Pill Summary Bar -->
+        <div v-if="vcSkinId === '04'" class="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-[#e6defc] bg-gradient-to-r from-[#f6f1ff] via-white to-[#fff5f0] px-5 py-3.5 shadow-[0_8px_22px_rgba(91,61,245,0.05)]">
+          <div class="flex flex-wrap items-center gap-5 text-xs">
+            <span class="rounded-full bg-[#efeafe] px-3 py-1 font-semibold text-[#5b3df5]">全部订单 {{ orderPagination.total }}</span>
+            <span class="font-semibold text-[#2b1f57] tabular-nums">本页金额 ${{ pageOrderVolume.toFixed(2) }}</span>
+            <span class="text-emerald-600 font-medium">已核销 {{ pageCompletedCount }}</span>
+            <span class="text-amber-600 font-medium">待处理 {{ pagePendingCount }}</span>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div :class="vcSkinId === '03' ? 'rounded-[6px] border border-[#b9cbe8] border-l-4 border-l-[#1d4ed8] bg-white p-3.5' : vcSkinId === '04' ? 'rounded-[20px] border border-[#e6defc] bg-[#faf8ff] p-3.5' : 'card p-4'">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex-1 sm:max-w-64">
+              <input v-model="orderSearch" type="text" :placeholder="t('payment.admin.searchOrders')" class="input" @input="debounceLoadOrders" />
+            </div>
+            <Select v-model="orderFilters.status" :options="statusFilterOptions" class="w-36" @change="loadOrders" />
+            <Select v-model="orderFilters.payment_type" :options="paymentTypeFilterOptions" class="w-40" @change="loadOrders" />
+            <Select v-model="orderFilters.order_type" :options="orderTypeFilterOptions" class="w-36" @change="loadOrders" />
+            <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+              <button @click="loadOrders" :disabled="ordersLoading" class="btn btn-secondary" :title="t('common.refresh')">
+                <Icon name="refresh" size="md" :class="ordersLoading ? 'animate-spin' : ''" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div :class="vcSkinId === '04' ? 'tk-vc-order-table tk-vc4-float-table' : vcSkinId === '03' ? 'tk-vc-order-table tk-vc3-ledger-table overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white' : ''">
+          <OrderTable :orders="orders" :loading="ordersLoading" show-user>
+            <template #actions="{ row }">
+              <div class="flex items-center gap-1">
+                <button @click="showOrderDetail(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-dark-600">
+                  <Icon name="eye" size="sm" />
+                  {{ t('common.view') }}
+                </button>
+                <button v-if="row.status === 'PENDING'" @click="handleCancelOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
+                  <Icon name="x" size="sm" />
+                  {{ t('payment.orders.cancel') }}
+                </button>
+                <button v-if="row.status === 'FAILED'" @click="handleRetryOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20">
+                  <Icon name="refresh" size="sm" />
+                  {{ t('payment.admin.retry') }}
+                </button>
+                <template v-if="row.status === 'REFUND_REQUESTED'">
+                  <span v-if="row.refund_amount" class="rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{{ creditedAmountSymbol }}{{ row.refund_amount.toFixed(2) }}</span>
+                  <button @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
+                    <Icon name="check" size="sm" />
+                    {{ t('payment.admin.approveRefund') }}
+                  </button>
+                </template>
+                <button v-else-if="row.status === 'REFUND_FAILED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
+                  <Icon name="refresh" size="sm" />
+                  {{ t('payment.admin.retryRefund') }}
+                </button>
+                <button v-else-if="row.status === 'REFUND_PENDING'" :disabled="refundQueryingIds.has(row.id)" @click="handleQueryRefund(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-600 hover:bg-orange-50 disabled:opacity-60 dark:text-orange-400 dark:hover:bg-orange-900/20">
+                  <Icon name="refresh" size="sm" :class="refundQueryingIds.has(row.id) ? 'animate-spin' : ''" />
+                  {{ t('payment.admin.queryRefundStatus') }}
+                </button>
+                <button v-else-if="row.status === 'COMPLETED' || row.status === 'PARTIALLY_REFUNDED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20">
+                  <Icon name="dollar" size="sm" />
+                  {{ t('payment.admin.refund') }}
+                </button>
+              </div>
+            </template>
+          </OrderTable>
+        </div>
+        <Pagination v-if="orderPagination.total > 0" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+      </template>
     </div>
 
     <!-- Order Detail Dialog -->
@@ -138,6 +207,9 @@ interface AuditLog {
   created_at: string
 }
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const appStore = useAppStore()
 
@@ -146,6 +218,9 @@ const orders = ref<PaymentOrder[]>([])
 const orderSearch = ref('')
 const orderFilters = reactive({ status: '', payment_type: '', order_type: '' })
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
+const pageOrderVolume = computed(() => orders.value.reduce((s, o) => s + (o.pay_amount || 0), 0))
+const pagePendingCount = computed(() => orders.value.filter((o) => o.status === 'PENDING').length)
+const pageCompletedCount = computed(() => orders.value.filter((o) => o.status === 'COMPLETED' || o.status === 'PAID').length)
 const selectedOrder = ref<PaymentOrder | null>(null)
 const showDetailDialog = ref(false)
 const showRefundDialog = ref(false)

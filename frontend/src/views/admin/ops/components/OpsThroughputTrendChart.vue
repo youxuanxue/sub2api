@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPlatformLabel } from '@/composables/usePlatformOptions'
+import { useVcSkinId } from '@/utils/vcSkin.tk'
 import { Chart as ChartJS, CategoryScale, Filler, Legend, LineElement, LinearScale, PointElement, Title, Tooltip } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import type { ChartComponentRef } from 'vue-chartjs'
@@ -25,6 +26,12 @@ interface Props {
 
 const props = defineProps<Props>()
 const { t } = useI18n()
+const vcSkinId = useVcSkinId()
+
+function displayPlatformLabel(platform: string): string {
+  if (vcSkinId.value === '03' && platform === 'newapi') return '国产扩展引擎'
+  return getPlatformLabel(platform)
+}
 const emit = defineEmits<{
   (e: 'selectPlatform', platform: string): void
   (e: 'selectGroup', groupId: number): void
@@ -67,7 +74,8 @@ const chartData = computed(() => {
         borderColor: colors.value.blue,
         backgroundColor: colors.value.blueAlpha,
         fill: true,
-        tension: 0.4,
+        tension: vcSkinId.value === '03' ? 0 : 0.4,
+        ...(vcSkinId.value === '03' ? { stepped: 'middle' as const } : {}),
         pointRadius: 0,
         pointHitRadius: 10
       },
@@ -77,7 +85,8 @@ const chartData = computed(() => {
         borderColor: colors.value.green,
         backgroundColor: colors.value.greenAlpha,
         fill: true,
-        tension: 0.4,
+        tension: vcSkinId.value === '03' ? 0 : 0.4,
+        ...(vcSkinId.value === '03' ? { stepped: 'middle' as const } : {}),
         pointRadius: 0,
         pointHitRadius: 10,
         yAxisID: 'y1'
@@ -246,7 +255,7 @@ function downloadChart() {
         class="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 dark:border-dark-700 dark:bg-dark-900 dark:text-gray-200 dark:hover:bg-dark-800"
         @click="emit('selectPlatform', p.platform)"
       >
-        <span>{{ getPlatformLabel(p.platform) }}</span>
+        <span>{{ displayPlatformLabel(p.platform) }}</span>
         <span class="text-gray-400 dark:text-gray-500">{{ formatNumber(p.request_count) }}</span>
       </button>
     </div>

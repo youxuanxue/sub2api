@@ -3189,7 +3189,9 @@
         "export function shouldUseDarkTheme(",
         "export function applyStoredTheme(",
         "export function applyFacadeSkin(",
-        "resolveFacadeSkinId"
+        "resolveFacadeSkinId",
+        "resolveFacadeVariant",
+        "applyFacadeVariant"
       ],
       "must_not_contain": [
         "prefers-color-scheme"
@@ -3230,6 +3232,40 @@
         "prefers-color-scheme"
       ],
       "rationale": "Hide internal VersionBadge (and upstream release links) from non-admin customer chrome, and keep sidebar theme hydration converged on default-light applyStoredTheme()."
+    },
+    {
+      "path": "frontend/src/components/layout/AppVariantCShell.tk.vue",
+      "must_contain": [
+        "useConsoleNavigation",
+        "data-tour=\"sidebar-my-keys\"",
+        "sanitizeSvg"
+      ],
+      "rationale": "Variant C multi-brand console shell must consume shared navigation SSOT, keep tour anchors mounted, and sanitize custom SVG icons."
+    },
+    {
+      "path": "frontend/src/composables/useConsoleNavigation.tk.ts",
+      "must_contain": [
+        "discoverUnmappedShellRoutes",
+        "KNOWN_MANAGED_USER_PATHS",
+        "KNOWN_MANAGED_ADMIN_PATHS"
+      ],
+      "rationale": "Shared console navigation SSOT must auto-discover future upstream routes so upstream merges never hide new features."
+    },
+    {
+      "path": "frontend/src/utils/vcSkin.tk.ts",
+      "must_contain": [
+        "export function useVcSkinId("
+      ],
+      "rationale": "Shared reactive skin resolver for Variant C polymorphic components."
+    },
+    {
+      "path": "frontend/src/utils/trustReportPolymorph.tk.ts",
+      "must_contain": [
+        "export function parseObservatoryRows(",
+        "export function buildCallModelRadarHtml(",
+        "export function buildCnComplianceBulletinHtml("
+      ],
+      "rationale": "Polymorphic trust-report HTML builders ensuring distinct visual identities across the three brand consoles."
     }
   ]
 }

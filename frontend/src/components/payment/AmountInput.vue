@@ -2,10 +2,146 @@
   <div class="space-y-4">
     <!-- Quick Amount Buttons -->
     <div>
-      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {{ t('payment.quickAmounts') }}
+      <label
+        class="mb-2 block text-sm font-medium"
+        :class="
+          vcSkinId === '02'
+            ? 'font-mono text-xs uppercase tracking-[0.12em] text-[#0b4b52]'
+            : vcSkinId === '03'
+              ? 'text-xs font-semibold tracking-wide text-[#0b2254]'
+              : vcSkinId === '04'
+                ? 'text-sm font-semibold text-[#31255a]'
+                : 'text-gray-700 dark:text-gray-300'
+        "
+      >
+        {{ vcSkinId === '02' ? '01 // SELECT CREDIT PACK' : vcSkinId === '03' ? '§ 核定预付算力额度档位' : t('payment.quickAmounts') }}
       </label>
-      <div class="grid grid-cols-3 gap-x-4 gap-y-4 pt-2">
+
+      <!-- 1C (04): Airy rounded-2xl lavender floating pills, NO rotated red tag -->
+      <div v-if="vcSkinId === '04'" class="grid grid-cols-3 gap-3.5 pt-1">
+        <button
+          v-for="amt in filteredAmounts"
+          :key="amt"
+          type="button"
+          :class="[
+            'relative flex flex-col items-center justify-center rounded-2xl border px-4 py-4 text-center transition-all',
+            modelValue === amt
+              ? 'border-[#5b3df5] bg-gradient-to-br from-[#f3efff] to-white text-[#4326d6] shadow-[0_10px_24px_rgba(91,61,245,0.16)] ring-2 ring-[#5b3df5]/20'
+              : 'border-[#e6defc] bg-white text-[#1e1836] shadow-[0_4px_14px_rgba(91,61,245,0.05)] hover:-translate-y-0.5 hover:border-[#b9a6f8]',
+          ]"
+          :data-testid="`quick-amount-${amt}`"
+          @click="selectAmount(amt)"
+        >
+          <span
+            v-if="quoteFor(amt).percent > 0"
+            class="mb-1.5 inline-flex items-center rounded-full bg-gradient-to-r from-[#6d4aff] to-[#ec4899] px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white shadow-sm"
+            data-testid="quick-amount-bonus-badge"
+          >
+            {{ badgeText(amt) }}
+          </span>
+          <span class="text-xl font-bold tracking-tight">${{ amt }}</span>
+          <span
+            v-if="showSecondLine"
+            :class="[
+              'mt-1 block text-[11px] font-medium leading-tight',
+              quoteFor(amt).percent > 0 ? 'text-[#5b3df5]' : 'text-[#7b7399]',
+            ]"
+            data-testid="quick-amount-credited"
+          >{{ secondLine(amt) }}</span>
+        </button>
+      </div>
+
+      <!-- 2C (02): 4-col compact monospace developer credit pack tiles, NO rotated red tag -->
+      <div v-else-if="vcSkinId === '02'" class="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
+        <button
+          v-for="(amt, idx) in filteredAmounts"
+          :key="amt"
+          type="button"
+          :class="[
+            'group relative flex flex-col justify-between rounded-lg border p-3 text-left transition-all',
+            modelValue === amt
+              ? 'border-[#00b4be] bg-[#06161d] text-white shadow-[0_6px_18px_rgba(6,22,29,0.22)]'
+              : 'border-[#c5dce2] bg-white text-[#0c242c] hover:border-[#00848b] hover:bg-[#f1f9fa]',
+          ]"
+          :data-testid="`quick-amount-${amt}`"
+          @click="selectAmount(amt)"
+        >
+          <div class="flex w-full items-center justify-between gap-1">
+            <span
+              class="font-mono text-[9px] font-semibold uppercase tracking-wider"
+              :class="modelValue === amt ? 'text-cyan-300/80' : 'text-[#587982]'"
+            >
+              PK-{{ String(idx + 1).padStart(2, '0') }}
+            </span>
+            <span
+              v-if="quoteFor(amt).percent > 0"
+              class="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-tight"
+              :class="modelValue === amt ? 'bg-[#d94e14] text-white' : 'bg-[#00848b]/15 text-[#00666c]'"
+              data-testid="quick-amount-bonus-badge"
+            >
+              {{ badgeText(amt) }}
+            </span>
+          </div>
+          <span class="mt-2 block font-mono text-xl font-bold tabular-nums tracking-tight">${{ amt }}</span>
+          <span
+            v-if="showSecondLine"
+            :class="[
+              'mt-1 block font-mono text-[10px] leading-tight tabular-nums',
+              modelValue === amt
+                ? 'text-cyan-200'
+                : quoteFor(amt).percent > 0
+                  ? 'text-[#00747a]'
+                  : 'text-[#6c858c]',
+            ]"
+            data-testid="quick-amount-credited"
+          >{{ secondLine(amt) }}</span>
+        </button>
+      </div>
+
+      <!-- 3C (03): Seamless full-grid bordered enterprise denomination matrix, gold corner seal -->
+      <div v-else-if="vcSkinId === '03'" class="grid grid-cols-2 border-l border-t border-[#b9cbe8] sm:grid-cols-3 lg:grid-cols-4">
+        <button
+          v-for="amt in filteredAmounts"
+          :key="amt"
+          type="button"
+          :class="[
+            'relative flex flex-col items-start border-b border-r border-[#b9cbe8] px-3.5 py-3.5 text-left transition-colors',
+            modelValue === amt
+              ? 'bg-[#edf4ff] shadow-[inset_0_3px_0_#1d4ed8]'
+              : 'bg-white hover:bg-[#f7faff]',
+          ]"
+          :data-testid="`quick-amount-${amt}`"
+          @click="selectAmount(amt)"
+        >
+          <div class="flex w-full items-center justify-between gap-2">
+            <span class="text-[10px] font-semibold tracking-wider text-[#5b6f94]">预付档位</span>
+            <span
+              v-if="quoteFor(amt).percent > 0"
+              class="rounded-[3px] border border-[#f59e0b]/60 bg-[#fef3c7] px-1.5 py-0.5 text-[9px] font-bold text-[#92400e]"
+              data-testid="quick-amount-bonus-badge"
+            >
+              {{ bonusMode === 'discount' ? `折扣 ${formatRechargeBonusNumber(quoteFor(amt).percent)}%` : `授信 +${formatRechargeBonusNumber(quoteFor(amt).percent)}%` }}
+            </span>
+          </div>
+          <span
+            class="mt-2 font-mono text-lg font-bold tabular-nums"
+            :class="modelValue === amt ? 'text-[#0b2254]' : 'text-[#15294e]'"
+          >
+            {{ currency === 'CNY' ? '¥' : '$' }}{{ amt.toLocaleString() }}
+          </span>
+          <span
+            v-if="showSecondLine"
+            :class="[
+              'mt-1 block text-[11px] leading-tight tabular-nums',
+              quoteFor(amt).percent > 0 ? 'font-medium text-[#1d4ed8]' : 'text-[#64748b]',
+            ]"
+            data-testid="quick-amount-credited"
+          >{{ secondLine(amt) }}</span>
+        </button>
+      </div>
+
+      <!-- Default upstream / non-Variant-C -->
+      <div v-else class="grid grid-cols-3 gap-x-4 gap-y-4 pt-2">
         <button
           v-for="amt in filteredAmounts"
           :key="amt"
@@ -21,7 +157,6 @@
           :data-testid="`quick-amount-${amt}`"
           @click="selectAmount(amt)"
         >
-          <!-- 促销价签（单行）：仅命中档位的金额显示；红底白字、内圈点线、右侧圆孔、整体旋转 -->
           <span
             v-if="quoteFor(amt).percent > 0"
             class="pointer-events-none absolute -right-2 -top-3 z-10 rotate-12"
@@ -35,7 +170,6 @@
             </span>
           </span>
           <span class="block">{{ amt }}</span>
-          <!-- 配置了优惠阶梯时，所有按钮都显示第二行，保持高度一致：赠金显示到账 USD，折扣显示折后实付 -->
           <span
             v-if="showSecondLine"
             :class="[
@@ -50,19 +184,36 @@
 
     <!-- Custom Amount Input -->
     <div>
-      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {{ t('payment.customAmount') }}
+      <label
+        class="mb-2 block text-sm font-medium"
+        :class="
+          vcSkinId === '02'
+            ? 'font-mono text-xs uppercase tracking-[0.12em] text-[#0b4b52]'
+            : vcSkinId === '03'
+              ? 'text-xs font-semibold text-[#0b2254]'
+              : 'text-gray-700 dark:text-gray-300'
+        "
+      >
+        {{ vcSkinId === '02' ? 'CUSTOM AMOUNT (USD)' : vcSkinId === '03' ? '自定义申购金额' : t('payment.customAmount') }}
       </label>
       <div class="relative">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-dark-500">
-          $
+        <span
+          class="absolute left-3 top-1/2 -translate-y-1/2"
+          :class="vcSkinId === '02' ? 'font-mono text-sm font-bold text-[#00848b]' : vcSkinId === '03' ? 'font-mono text-sm font-bold text-[#1d4ed8]' : 'text-gray-400 dark:text-dark-500'"
+        >
+          {{ vcSkinId === '03' && currency === 'CNY' ? '¥' : '$' }}
         </span>
         <input
           type="text"
           inputmode="decimal"
           :value="customText"
           :placeholder="placeholderText"
-          class="input w-full py-3 pl-8 pr-4"
+          :class="[
+            'input w-full py-3 pl-8 pr-4',
+            vcSkinId === '04' ? 'rounded-2xl border-[#dfd6fa] bg-[#faf8ff] focus:border-[#5b3df5]' : '',
+            vcSkinId === '02' ? 'rounded-lg border-[#0b3946] bg-[#06161d] font-mono text-base font-bold text-cyan-50 placeholder:text-cyan-300/40 focus:border-[#00b4be]' : '',
+            vcSkinId === '03' ? 'rounded-[4px] border-[#b9cbe8] bg-[#f8fbff] font-mono font-semibold text-[#0b2254] focus:border-[#1d4ed8]' : '',
+          ]"
           @input="handleInput"
         />
       </div>
@@ -75,20 +226,19 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RechargeBonusTier } from '@/types/payment'
 import { formatRechargeBonusNumber, quoteRechargeBonus, type RechargeBonusMode } from '@/utils/rechargeBonus'
+import { useVcSkinId } from '@/utils/vcSkin.tk'
 import { formatPaymentAmount } from './currency'
+
+const vcSkinId = useVcSkinId()
 
 const props = withDefaults(defineProps<{
   amounts?: number[]
   modelValue: number | null
   min?: number
   max?: number
-  /** 充值优惠阶梯（按 min_amount 升序）；为空时不显示价签与第二行 */
   bonusTiers?: RechargeBonusTier[]
-  /** 阶梯模式：bonus 赠金 / discount 折扣 */
   bonusMode?: RechargeBonusMode
-  /** 充值倍率（1 支付币种 = multiplier USD），用于计算到账金额 */
   multiplier?: number
-  /** 支付币种（折扣模式第二行实付金额的币种与精度） */
   currency?: string
 }>(), {
   amounts: () => [10, 20, 50, 100, 200, 500, 1000, 2000, 5000],
@@ -108,7 +258,6 @@ const { t } = useI18n()
 
 const customText = ref('')
 
-// 0 = no limit
 const filteredAmounts = computed(() =>
   props.amounts.filter((a) => (props.min <= 0 || a >= props.min) && (props.max <= 0 || a <= props.max))
 )
@@ -132,7 +281,6 @@ function quoteFor(amt: number) {
   })
 }
 
-// 价签文案：赠金「+20%」，折扣「20% OFF」
 function badgeText(amt: number): string {
   const percent = formatRechargeBonusNumber(quoteFor(amt).percent)
   return props.bonusMode === 'discount' ? `${percent}% OFF` : `+${percent}%`

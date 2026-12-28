@@ -226,7 +226,7 @@ export default {
         geminiNote: 'Save both .env and settings.json (do not overwrite unrelated fields). Setting security.auth.selectedType to "gemini-api-key" prevents OAuth override, and dynamicModelConfiguration exposes TokenKey models under /model → Manual.',
       },
       gemini: {
-        description: 'Save .env and settings.json under ~/.gemini (or %USERPROFILE%\\.gemini on Windows) to route Gemini CLI through TokenKey and expose TokenKey models in /model.',
+        description: 'Save .env and settings.json under ~/.gemini (or %USERPROFILE%\\.gemini on Windows) to route Gemini CLI through the gateway and expose TokenKey models in /model.',
         modelComment: 'If you have Gemini 3 access, you can use: gemini-3-pro-preview',
         note: 'Gemini CLI reads ~/.gemini/.env automatically. Merge settings.json so security.auth.selectedType is "gemini-api-key" (otherwise prior Google OAuth login or env-only gateway auth fails), then pick any TokenKey model under /model → Manual or via gemini -m <model>. Unset GOOGLE_API_KEY and GOOGLE_GENAI_USE_GCA if previously set.',
       },
@@ -570,7 +570,7 @@ export default {
     },
     tabs: { usage: 'Usage', errors: 'Error Requests', ranking: 'User Ranking' },
     autopilot: {
-      title: 'TokenKey Autopilot Savings & Reliability Receipt',
+      title: 'Autopilot Savings & Reliability Receipt',
       subtitle: 'Exact per-request counterfactual audit vs frontier baseline (claude-opus-5-5) across input/output/cache tokens · 0% routing markup',
       zeroMarkupBadge: '0% Markup',
       totalSaved: 'Total Verified Savings',
@@ -587,7 +587,7 @@ export default {
       autoRescueBadge: 'Auto-Rescued {count} loop(s) · Est. stop-loss ${amount}',
       autoRescueHint: 'Triggered single-turn frontier rescue upon repeated tool_result errors',
       emptyTitle: 'Enable Autopilot Smart Routing to Save 45%–80% Without Losing Frontier Quality',
-      emptyDesc: 'Bind auto-code (recommended for Codeg / Claude Code / Codex) on any API key or pass tokenkey/auto-code directly—no client code changes required, with prompt-cache sticky locking and automatic error escalation built in.',
+      emptyDesc: 'Bind auto-code (recommended for Codeg / Claude Code / Codex) on any API key or pass the auto-code routing alias directly—no client code changes required, with prompt-cache sticky locking and automatic error escalation built in.',
       configureKeyCta: 'Enable Autopilot on an API Key',
       savedBadge: 'Saved ${amount}',
       escalatedBadge: 'Auto-Escalated',

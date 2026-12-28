@@ -6,8 +6,10 @@
     strings live in i18n/tk/home.tk.ts and are merged over the upstream locale.
   -->
   <div
-    class="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
+    class="tk-home-shell relative flex min-h-screen flex-col overflow-x-clip bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
+    :class="isVariantB ? 'tk-home-variant-b' : 'tk-home-variant-a'"
     :data-home-profile="profile"
+    :data-tk-variant="uiVariant"
   >
     <!-- Background Decorations -->
     <div v-if="!isChinaExport" class="pointer-events-none absolute inset-0 overflow-hidden">
@@ -187,47 +189,51 @@
             </div>
           </div>
 
-          <!-- Right: Terminal Animation -->
-          <div class="flex flex-1 justify-center lg:justify-end">
-            <div class="terminal-container">
-              <div class="terminal-window">
-                <!-- Window header -->
-                <div class="terminal-header">
-                  <div class="terminal-buttons">
-                    <span class="btn-close"></span>
-                    <span class="btn-minimize"></span>
-                    <span class="btn-maximize"></span>
-                  </div>
-                  <span class="terminal-title">terminal</span>
+          <!-- Right: Live Multi-Model Capability Matrix (NO raw Base URL / NO fake demo key on public home) -->
+          <div class="min-w-0 w-full flex-1 lg:max-w-[540px]" data-testid="home-capability-showcase">
+            <div class="tk-home-showcase-card w-full overflow-hidden rounded-2xl border bg-white p-5 sm:p-6 dark:border-dark-700 dark:bg-dark-900">
+              <div class="flex items-center justify-between gap-3 border-b border-gray-100 pb-4 dark:border-dark-800">
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--tk-primary-ink);">
+                    {{ locale === 'zh' ? '统一模型路由目录' : 'Unified Model Catalog' }}
+                  </p>
+                  <p class="mt-0.5 text-base font-semibold text-gray-900 dark:text-white">
+                    {{ locale === 'zh' ? '主流研发厂商 · 一站式调度' : 'Leading AI labs · Single account' }}
+                  </p>
                 </div>
-                <!-- Terminal content: Claude Code CLI against TokenKey -->
-                <div class="terminal-body">
-                  <div class="code-line line-1">
-                    <span class="code-prompt">$</span>
-                    <span class="code-cmd">export</span>
-                    <span class="code-flag">ANTHROPIC_BASE_URL=</span>
-                    <span class="code-url">https://api.tokenkey.dev</span>
+                <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium" style="background-color: var(--tk-primary-soft); color: var(--tk-primary-ink);">
+                  {{ locale === 'zh' ? '6 大模态' : '6 Modalities' }}
+                </span>
+              </div>
+
+              <div class="mt-4 divide-y divide-gray-100 dark:divide-dark-800">
+                <div
+                  v-for="row in showcaseModels"
+                  :key="row.vendor"
+                  class="flex items-center justify-between gap-3 py-3"
+                >
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ row.vendor }}</span>
+                      <span class="rounded border border-gray-200 px-1.5 py-0.5 text-xs text-gray-600 dark:border-dark-700 dark:text-dark-300">
+                        {{ row.mode }}
+                      </span>
+                    </div>
+                    <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-dark-400">
+                      {{ row.desc }}
+                    </p>
                   </div>
-                  <div class="code-line line-2">
-                    <span class="code-prompt">$</span>
-                    <span class="code-cmd">export</span>
-                    <span class="code-flag">ANTHROPIC_AUTH_TOKEN=</span>
-                    <span class="code-response">sk-tk-••••••••</span>
-                  </div>
-                  <div class="code-line line-3">
-                    <span class="code-prompt">$</span>
-                    <span class="code-cmd">claude</span>
-                    <span class="code-response">"fix the flaky test"</span>
-                  </div>
-                  <div class="code-line line-4">
-                    <span class="code-success">✓ Done</span>
-                    <span class="code-comment">all tests passing</span>
-                  </div>
-                  <div class="code-line line-5">
-                    <span class="code-prompt">$</span>
-                    <span class="cursor"></span>
-                  </div>
+                  <span class="shrink-0 rounded-md px-2 py-1 text-xs font-medium" style="background-color: var(--tk-surface-soft); color: var(--tk-ink);">
+                    {{ row.capability }}
+                  </span>
                 </div>
+              </div>
+
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 text-xs text-gray-500 dark:border-dark-800 dark:text-dark-400">
+                <span>{{ locale === 'zh' ? '登录后在控制台获取专属接入密钥' : 'Issue keys securely after sign in' }}</span>
+                <router-link to="/models" class="font-semibold hover:underline" style="color: var(--tk-primary-ink);">
+                  {{ locale === 'zh' ? '查看公开价格表 →' : 'View pricing →' }}
+                </router-link>
               </div>
             </div>
           </div>
@@ -630,25 +636,31 @@
             </a>
           </div>
 
-          <div class="terminal-container min-w-0 w-full max-w-[540px] lg:justify-self-end" data-testid="china-export-terminal">
-            <div class="terminal-window">
-              <div class="terminal-header">
-                <div class="terminal-buttons">
-                  <span class="btn-close"></span>
-                  <span class="btn-minimize"></span>
-                  <span class="btn-maximize"></span>
-                </div>
-                <span class="terminal-title">terminal</span>
-                <button
-                  type="button"
-                  class="terminal-copy-button"
-                  :title="codeCopied ? t('home.chinaExport.copied') : t('home.chinaExport.copyCode')"
-                  @click="copyQuickstart"
-                >
-                  <Icon :name="codeCopied ? 'check' : 'copy'" size="sm" />
-                </button>
+          <div class="tk-cm-compat-panel min-w-0 w-full max-w-[540px] rounded-xl border bg-white p-6 lg:justify-self-end dark:border-dark-700 dark:bg-dark-900" data-testid="china-export-sdk-matrix">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4 dark:border-dark-800">
+              <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                {{ locale === 'zh' ? '原生 SDK 与主流支付方式' : 'Native SDKs & Real Payment Rails' }}
+              </p>
+              <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" style="background-color: #fff1eb; color: #c2410c;">
+                {{ locale === 'zh' ? '0% 充值手续费' : '0% Top-Up Fee' }}
+              </span>
+            </div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-lg border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-800/60">
+                <p class="text-xs font-semibold text-gray-900 dark:text-white">OpenAI &amp; Anthropic SDK</p>
+                <p class="mt-1 text-xs leading-5 text-gray-600 dark:text-dark-400">
+                  {{ locale === 'zh' ? '标准接口语义，适配主流 CLI 与 IDE 编程助手' : 'Drop-in compatibility for Python, Node.js, Cursor & Claude Code' }}
+                </p>
               </div>
-              <pre class="terminal-body terminal-command-body overflow-x-auto"><code>{{ deepseekCurl }}</code></pre>
+              <div class="rounded-lg border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-800/60">
+                <p class="text-xs font-semibold text-gray-900 dark:text-white">Stripe · Airwallex</p>
+                <p class="mt-1 text-xs leading-5 text-gray-600 dark:text-dark-400">
+                  {{ locale === 'zh' ? '支持国际信用卡与主流电子钱包安全结算' : 'Cards & supported local rails — credits never expire' }}
+                </p>
+              </div>
+            </div>
+            <div class="mt-4 rounded-lg border border-dashed border-gray-200 px-4 py-3 text-xs text-gray-600 dark:border-dark-700 dark:text-dark-300">
+              {{ locale === 'zh' ? '专属接入地址与 API 密钥仅在登录后于控制台签发与复制。' : 'Your private endpoint URL and API keys are issued inside the console after sign in.' }}
             </div>
           </div>
         </div>
@@ -721,7 +733,7 @@
 
 <script setup lang="ts">
 import RegistrationActionTk from '@/components/auth/RegistrationActionTk.vue'
-import { ref, reactive, computed } from 'vue'
+import { reactive, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -734,11 +746,14 @@ import {
   homeProviderModalityClass,
 } from '@/constants/homeProviders.tk'
 import {
-  CHINA_EXPORT_API_ORIGIN,
   CHINA_EXPORT_BRAND,
   type HomepageProfile,
 } from '@/features/home/marketProfile.tk'
 import { useHomeShell } from '@/features/home/useHomeShell.tk'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+
+const uiVariant = computed(() => getActiveFacadeVariant())
+const isVariantB = computed(() => uiVariant.value === 'b')
 
 const props = withDefaults(defineProps<{
   profile?: HomepageProfile
@@ -747,6 +762,22 @@ const props = withDefaults(defineProps<{
 })
 
 const { t, locale } = useI18n()
+
+const showcaseModels = computed(() =>
+  locale?.value === 'zh'
+    ? [
+        { vendor: 'Anthropic', mode: '对话 / 推理', capability: 'Prompt Cache', desc: '长程代码工程与深度分析主力家族' },
+        { vendor: 'OpenAI', mode: '文本 / 图像', capability: 'Tools / Vision', desc: '高并发智能体编排与结构化输出' },
+        { vendor: 'Google', mode: '多模态长文', capability: '1M+ Context', desc: '文档、音视频理解与高速推理' },
+        { vendor: 'Qwen · DeepSeek', mode: '文本 / 向量', capability: '高性价比', desc: '中文工程与批量工作流主力模型' },
+      ]
+    : [
+        { vendor: 'Anthropic', mode: 'Chat / Thinking', capability: 'Prompt Cache', desc: 'Long-horizon coding & architectural reasoning' },
+        { vendor: 'OpenAI', mode: 'Text / Image', capability: 'Tools / Vision', desc: 'High-concurrency agent workflows & JSON output' },
+        { vendor: 'Google', mode: 'Multimodal', capability: '1M+ Context', desc: 'Large docs, audio/video analysis & fast turns' },
+        { vendor: 'Qwen · DeepSeek', mode: 'Text / Embed', capability: 'Cost-Efficient', desc: 'High-throughput engineering & batch workloads' },
+      ],
+)
 const isChinaExport = computed(() => props.profile === 'china-export')
 const brandName = computed(() =>
   isChinaExport.value && siteName.value === 'TokenKey' ? CHINA_EXPORT_BRAND : siteName.value,
@@ -776,28 +807,6 @@ const chinaModelCards = [
   { name: 'Seedream', glyph: 'SR', color: 'bg-blue-600', descriptionKey: 'home.chinaExport.models.seedream' },
   { name: 'Seedance', glyph: 'SD', color: 'bg-teal-700', descriptionKey: 'home.chinaExport.models.seedance' },
 ] as const
-
-const deepseekCurl = `curl ${CHINA_EXPORT_API_ORIGIN}/v1/chat/completions \\
-  -H "Authorization: Bearer $CALLMODEL_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "deepseek-flash",
-    "messages": [
-      {
-        "role": "user",
-        "content": "Say hello in one sentence."
-      }
-    ]
-  }'`
-
-const codeCopied = ref(false)
-async function copyQuickstart() {
-  await navigator.clipboard.writeText(deepseekCurl)
-  codeCopied.value = true
-  window.setTimeout(() => {
-    codeCopied.value = false
-  }, 1600)
-}
 
 const chinaFaqKeys = ['models', 'credit', 'data', 'payments'] as const
 const openChinaFaqItems = reactive<Record<string, boolean>>({})

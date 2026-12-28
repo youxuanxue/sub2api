@@ -80,6 +80,10 @@ describe('DashboardView (/dashboard)', () => {
       global: {
         stubs: {
           LoadingSpinner: { template: '<div data-testid="loading-spinner" />' },
+          EmailVerificationGateBanner: true,
+          UserQuickConnectCard: true,
+          VariantCDashboardSpotlight: true,
+          VariantCDashboardPolymorph: true,
           UserDashboardStats: { template: '<div data-testid="user-dashboard-stats" />' },
           UserDashboardCharts: { template: '<div data-testid="user-dashboard-charts" />' },
           UserDashboardRecentUsage: { template: '<div data-testid="user-dashboard-recent" />' },

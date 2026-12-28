@@ -53,72 +53,195 @@
         @reset-filters="resetFilters"
       />
 
-      <!-- Layer 2: Pool Watermark & Cost Funnel (Left 5) + Unified Multi-View Trend (Right 7) -->
-      <div
-        v-if="opsEnabled && !(loading && !hasLoadedOnce)"
-        ref="poolSectionRef"
-        class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
-      >
-        <div class="lg:col-span-5">
-          <OpsPoolWatermarkFunnelCard
-            :pool-watermarks="cockpitInsights?.pool_watermarks ?? []"
-            :fallback-funnel="cockpitInsights?.fallback_funnel ?? null"
-            :loading="loadingCockpitInsights"
-            :platform-filter="platform"
-            :group-id-filter="groupId"
-            :refresh-token="dashboardRefreshToken"
-            @select-platform="handleThroughputSelectPlatform"
-            @select-group="handleThroughputSelectGroup"
-          />
+      <!-- Layer 2 + 3: Polymorphic Macro Composition per Variant C Brand -->
+      <template v-if="opsEnabled && !(loading && !hasLoadedOnce)">
+        <!-- 2C — CALLMODEL NOC ASYMMETRIC 8:4 COMMAND DECK (Trends + Diagnostics Left | Pools + Radar Rail Right) -->
+        <div v-if="vcSkinId === '02'" ref="poolSectionRef" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          <div class="space-y-5 lg:col-span-8">
+            <OpsUnifiedTrendCard
+              :throughput-points="throughputTrend?.points ?? []"
+              :by-platform="throughputTrend?.by_platform ?? []"
+              :top-groups="throughputTrend?.top_groups ?? []"
+              :loading-trend="loadingTrend"
+              :switch-points="switchTrend?.points ?? []"
+              :loading-switch-trend="loadingSwitchTrend"
+              :switch-time-range="switchTrendTimeRange"
+              :error-points="errorTrend?.points ?? []"
+              :loading-error-trend="loadingErrorTrend"
+              :time-range="timeRange"
+              :fullscreen="isFullscreen"
+              @select-platform="handleThroughputSelectPlatform"
+              @select-group="handleThroughputSelectGroup"
+              @open-details="handleOpenRequestDetails"
+              @open-request-errors="openErrorDetails('request')"
+              @open-upstream-errors="openErrorDetails('upstream')"
+            />
+            <div v-if="!isFullscreen" class="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <OpsLatencyChart :latency-data="latencyHistogram" :loading="loadingLatency" />
+              <OpsErrorDistributionChart
+                :data="errorDistribution"
+                :loading="loadingErrorDistribution"
+                @open-details="openErrorDetails('request')"
+              />
+              <OpsErrorTrendChart
+                :points="errorTrend?.points ?? []"
+                :loading="loadingErrorTrend"
+                :time-range="timeRange"
+                @open-request-errors="openErrorDetails('request')"
+                @open-upstream-errors="openErrorDetails('upstream')"
+              />
+            </div>
+            <OpsModelHealthCard
+              :items="cockpitInsights?.model_health ?? []"
+              :loading="loadingCockpitInsights"
+              @select-platform="handleThroughputSelectPlatform"
+              @open-error-details="openErrorDetails"
+            />
+          </div>
+          <div class="space-y-5 lg:col-span-4">
+            <OpsPoolWatermarkFunnelCard
+              :pool-watermarks="cockpitInsights?.pool_watermarks ?? []"
+              :fallback-funnel="cockpitInsights?.fallback_funnel ?? null"
+              :loading="loadingCockpitInsights"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+              @select-platform="handleThroughputSelectPlatform"
+              @select-group="handleThroughputSelectGroup"
+            />
+            <OpsCustomerRadarCard
+              :error-users="cockpitInsights?.top_error_users ?? []"
+              :loading="loadingCockpitInsights"
+              :refresh-token="dashboardRefreshToken"
+              @open-error-details="openErrorDetails"
+            />
+          </div>
         </div>
-        <div class="lg:col-span-7">
-          <OpsUnifiedTrendCard
-            :throughput-points="throughputTrend?.points ?? []"
-            :by-platform="throughputTrend?.by_platform ?? []"
-            :top-groups="throughputTrend?.top_groups ?? []"
-            :loading-trend="loadingTrend"
-            :switch-points="switchTrend?.points ?? []"
-            :loading-switch-trend="loadingSwitchTrend"
-            :switch-time-range="switchTrendTimeRange"
-            :error-points="errorTrend?.points ?? []"
-            :loading-error-trend="loadingErrorTrend"
-            :time-range="timeRange"
-            :fullscreen="isFullscreen"
-            @select-platform="handleThroughputSelectPlatform"
-            @select-group="handleThroughputSelectGroup"
-            @open-details="handleOpenRequestDetails"
-            @open-request-errors="openErrorDetails('request')"
-            @open-upstream-errors="openErrorDetails('upstream')"
-          />
-        </div>
-      </div>
 
-      <!-- Layer 3: Actionable Operational Matrix (Model Health 7 + ToB Customer Radar 5) -->
-      <div
-        v-if="opsEnabled && !(loading && !hasLoadedOnce)"
-        class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
-      >
-        <div class="lg:col-span-7">
-          <OpsModelHealthCard
-            :items="cockpitInsights?.model_health ?? []"
-            :loading="loadingCockpitInsights"
-            @select-platform="handleThroughputSelectPlatform"
-            @open-error-details="openErrorDetails"
-          />
+        <!-- 3C — GALAXYWAVE § 02 / § 03 SYMMETRICAL EXECUTIVE LEDGER PLATES -->
+        <div v-else-if="vcSkinId === '03'" ref="poolSectionRef" class="space-y-4">
+          <div class="flex items-center gap-2 border-l-4 border-[#1d4ed8] bg-[#edf3ff] px-3.5 py-2 text-xs font-bold text-[#0c1b3a]">
+            <span class="font-mono text-[#b45309]">§ 02</span>
+            <span>算力池水位与全局吞吐趋势核算</span>
+          </div>
+          <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+            <OpsPoolWatermarkFunnelCard
+              :pool-watermarks="cockpitInsights?.pool_watermarks ?? []"
+              :fallback-funnel="cockpitInsights?.fallback_funnel ?? null"
+              :loading="loadingCockpitInsights"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+              @select-platform="handleThroughputSelectPlatform"
+              @select-group="handleThroughputSelectGroup"
+            />
+            <OpsUnifiedTrendCard
+              :throughput-points="throughputTrend?.points ?? []"
+              :by-platform="throughputTrend?.by_platform ?? []"
+              :top-groups="throughputTrend?.top_groups ?? []"
+              :loading-trend="loadingTrend"
+              :switch-points="switchTrend?.points ?? []"
+              :loading-switch-trend="loadingSwitchTrend"
+              :switch-time-range="switchTrendTimeRange"
+              :error-points="errorTrend?.points ?? []"
+              :loading-error-trend="loadingErrorTrend"
+              :time-range="timeRange"
+              :fullscreen="isFullscreen"
+              @select-platform="handleThroughputSelectPlatform"
+              @select-group="handleThroughputSelectGroup"
+              @open-details="handleOpenRequestDetails"
+              @open-request-errors="openErrorDetails('request')"
+              @open-upstream-errors="openErrorDetails('upstream')"
+            />
+          </div>
+          <div class="flex items-center gap-2 border-l-4 border-[#f59e0b] bg-[#edf3ff] px-3.5 py-2 text-xs font-bold text-[#0c1b3a]">
+            <span class="font-mono text-[#1d4ed8]">§ 03</span>
+            <span>准入模型服务质量与重点租户巡检</span>
+          </div>
+          <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+            <div class="lg:col-span-8">
+              <OpsModelHealthCard
+                :items="cockpitInsights?.model_health ?? []"
+                :loading="loadingCockpitInsights"
+                @select-platform="handleThroughputSelectPlatform"
+                @open-error-details="openErrorDetails"
+              />
+            </div>
+            <div class="lg:col-span-4">
+              <OpsCustomerRadarCard
+                :error-users="cockpitInsights?.top_error_users ?? []"
+                :loading="loadingCockpitInsights"
+                :refresh-token="dashboardRefreshToken"
+                @open-error-details="openErrorDetails"
+              />
+            </div>
+          </div>
         </div>
-        <div class="lg:col-span-5">
-          <OpsCustomerRadarCard
-            :error-users="cockpitInsights?.top_error_users ?? []"
-            :loading="loadingCockpitInsights"
-            :refresh-token="dashboardRefreshToken"
-            @open-error-details="openErrorDetails"
-          />
-        </div>
-      </div>
 
-      <!-- Collapsible Diagnostics Strip (Latency Histogram + Error Distribution + Error Trend) -->
+        <!-- DEFAULT / 1C — ATELIER PULSE 5:7 + 7:5 FLOATING ISLANDS -->
+        <template v-else>
+          <div
+            ref="poolSectionRef"
+            class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
+          >
+            <div class="lg:col-span-5">
+              <OpsPoolWatermarkFunnelCard
+                :pool-watermarks="cockpitInsights?.pool_watermarks ?? []"
+                :fallback-funnel="cockpitInsights?.fallback_funnel ?? null"
+                :loading="loadingCockpitInsights"
+                :platform-filter="platform"
+                :group-id-filter="groupId"
+                :refresh-token="dashboardRefreshToken"
+                @select-platform="handleThroughputSelectPlatform"
+                @select-group="handleThroughputSelectGroup"
+              />
+            </div>
+            <div class="lg:col-span-7">
+              <OpsUnifiedTrendCard
+                :throughput-points="throughputTrend?.points ?? []"
+                :by-platform="throughputTrend?.by_platform ?? []"
+                :top-groups="throughputTrend?.top_groups ?? []"
+                :loading-trend="loadingTrend"
+                :switch-points="switchTrend?.points ?? []"
+                :loading-switch-trend="loadingSwitchTrend"
+                :switch-time-range="switchTrendTimeRange"
+                :error-points="errorTrend?.points ?? []"
+                :loading-error-trend="loadingErrorTrend"
+                :time-range="timeRange"
+                :fullscreen="isFullscreen"
+                @select-platform="handleThroughputSelectPlatform"
+                @select-group="handleThroughputSelectGroup"
+                @open-details="handleOpenRequestDetails"
+                @open-request-errors="openErrorDetails('request')"
+                @open-upstream-errors="openErrorDetails('upstream')"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+            <div class="lg:col-span-7">
+              <OpsModelHealthCard
+                :items="cockpitInsights?.model_health ?? []"
+                :loading="loadingCockpitInsights"
+                @select-platform="handleThroughputSelectPlatform"
+                @open-error-details="openErrorDetails"
+              />
+            </div>
+            <div class="lg:col-span-5">
+              <OpsCustomerRadarCard
+                :error-users="cockpitInsights?.top_error_users ?? []"
+                :loading="loadingCockpitInsights"
+                :refresh-token="dashboardRefreshToken"
+                @open-error-details="openErrorDetails"
+              />
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <!-- Collapsible Diagnostics Strip (hidden on 2C where it is expanded inline in the left NOC column) -->
       <div
-        v-if="opsEnabled && !(loading && !hasLoadedOnce) && !isFullscreen"
+        v-if="opsEnabled && !(loading && !hasLoadedOnce) && !isFullscreen && vcSkinId !== '02'"
         class="rounded-3xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700"
       >
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
@@ -313,6 +436,8 @@ import {
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { resolveOpsCustomTimeRange } from './utils/opsTimeRange'
 import { shouldFillHeaderOverview } from './utils/opsSla'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 import OpsDashboardHeader from './components/OpsDashboardHeader.vue'
 import OpsDashboardSkeleton from './components/OpsDashboardSkeleton.vue'
 import OpsPoolWatermarkFunnelCard from './components/OpsPoolWatermarkFunnelCard.vue'
@@ -339,6 +464,7 @@ const adminSettingsStore = useAdminSettingsStore()
 const { t } = useI18n()
 
 const opsEnabled = computed(() => adminSettingsStore.opsMonitoringEnabled)
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 
 type TimeRange = '5m' | '30m' | '1h' | '6h' | '24h' | '7d' | '14d' | '30d' | 'this_month' | 'custom'
 const allowedTimeRanges = new Set<TimeRange>(['5m', '30m', '1h', '6h', '24h', '7d', '14d', '30d', 'this_month', 'custom'])

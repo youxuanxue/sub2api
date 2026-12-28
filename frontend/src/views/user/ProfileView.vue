@@ -1,7 +1,8 @@
 <template>
     <div
       data-testid="profile-shell"
-      class="mx-auto max-w-[950px] space-y-6"
+      class="mx-auto space-y-6"
+      :class="vcSkinId === '02' ? 'tk-vc2-dual-grid max-w-[1320px]' : vcSkinId === '03' ? 'grid max-w-[1320px] grid-cols-1 gap-5 space-y-0 lg:grid-cols-2' : 'max-w-[950px]'"
     >
       <ProfileInfoCard
         :user="user"
@@ -61,10 +62,13 @@ import ProfilePasskeyCard from '@/components/user/profile/ProfilePasskeyCard.vue
 import { isWeChatWebOAuthEnabled } from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 const user = computed(() => authStore.user)
 
 const contactInfo = ref('')

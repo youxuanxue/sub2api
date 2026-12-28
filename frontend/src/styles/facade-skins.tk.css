@@ -1,20 +1,24 @@
 /*
- * Multi-brand light skin token engine (`data-tk-skin`).
+ * Multi-brand light skin token engine (`data-tk-skin` × `data-tk-variant`).
  *
- * Mounted on `document.documentElement` by `applyFacadeSkin()` in `main.ts`
- * before app mount so every route (landing, auth, console, pricing, key-usage)
+ * Mounted on `document.documentElement` by `applyFacadeSkin()` + `applyFacadeVariant()`
+ * in `main.ts` before app mount so every route (landing, auth, console, pricing, ops)
  * renders with zero first-frame flash.
  *
  * Scoped strictly to `html[data-tk-skin="..."]` and `html:not(.dark)[data-tk-skin]`
  * so `:root` stays clean and manual `.dark` theme toggling keeps working.
+ *
+ * Also enforces responsive safety (`min-w-0` on main flex children, safe overflow
+ * on code blocks/tables, desktop-only chrome geometry changes so < 1024px drawer
+ * stays untouched).
  */
 
 /* 04 — Daylight Bento (tokenkey.dev default) */
 html[data-tk-skin="04"] {
   --tk-canvas: #fdfbf7;
   --tk-surface: #ffffff;
-  --tk-surface-soft: #f7f5fc;
-  --tk-border: #e5e0f5;
+  --tk-surface-soft: #f5f2fc;
+  --tk-border: #e5e0f2;
   --tk-ink: #18152e;
   --tk-sub-ink: #524d70;
   --tk-primary: #5b3df5;
@@ -33,37 +37,37 @@ html[data-tk-skin="02"] {
   --tk-canvas: #f6fafb;
   --tk-surface: #ffffff;
   --tk-surface-soft: #edf5f7;
-  --tk-border: #dce7ea;
+  --tk-border: #d9e6ea;
   --tk-ink: #0f1f26;
   --tk-sub-ink: #4b637a;
-  --tk-primary: #00969e;
-  --tk-primary-hover: #007f86;
+  --tk-primary: #00848b;
+  --tk-primary-hover: #006f75;
   --tk-primary-soft: #e6f6f7;
-  --tk-primary-ink: #00767d;
-  --tk-accent: #f96322;
+  --tk-primary-ink: #007076;
+  --tk-accent: #d94e14;
   --tk-code-bg: #eff6f8;
   --tk-code-ink: #18303b;
   --tk-sidebar-bg: #ffffff;
-  --tk-primary-rgb: 0 150 158;
+  --tk-primary-rgb: 0 132 139;
 }
 
-/* 03 — Washi Klein Blue (api.galaxywaveai.com) */
+/* 03 — Riviera Sapphire & Pure Porcelain White (api.galaxywaveai.com · 蔚蓝礼宾台 × 云智蔚蓝) */
 html[data-tk-skin="03"] {
-  --tk-canvas: #fbf9f4;
+  --tk-canvas: #f4f7fd;
   --tk-surface: #ffffff;
-  --tk-surface-soft: #f4f1ea;
-  --tk-border: #e2ded4;
-  --tk-ink: #141926;
-  --tk-sub-ink: #4a5266;
-  --tk-primary: #1e40ff;
-  --tk-primary-hover: #1733cc;
-  --tk-primary-soft: #e8eeff;
-  --tk-primary-ink: #1733cc;
-  --tk-accent: #1e40ff;
-  --tk-code-bg: #f3f1ec;
-  --tk-code-ink: #141926;
+  --tk-surface-soft: #edf3ff;
+  --tk-border: #d7e3f6;
+  --tk-ink: #0c1b3a;
+  --tk-sub-ink: #475b7c;
+  --tk-primary: #1d4ed8;
+  --tk-primary-hover: #1e40af;
+  --tk-primary-soft: #e8f0fe;
+  --tk-primary-ink: #1e3a8a;
+  --tk-accent: #f59e0b;
+  --tk-code-bg: #f0f5ff;
+  --tk-code-ink: #0c1b3a;
   --tk-sidebar-bg: #ffffff;
-  --tk-primary-rgb: 30 64 255;
+  --tk-primary-rgb: 29 78 216;
 }
 
 /* 06 — Terracotta Pioneer (extensible overseas ad-matrix slot) */
@@ -74,18 +78,18 @@ html[data-tk-skin="06"] {
   --tk-border: #e4ddd0;
   --tk-ink: #1c1917;
   --tk-sub-ink: #57534e;
-  --tk-primary: #e0482d;
-  --tk-primary-hover: #c63b22;
+  --tk-primary: #d23e24;
+  --tk-primary-hover: #b8331c;
   --tk-primary-soft: #fdece8;
   --tk-primary-ink: #b9351e;
   --tk-accent: #d97706;
   --tk-code-bg: #f6f2e8;
   --tk-code-ink: #1c1917;
   --tk-sidebar-bg: #ffffff;
-  --tk-primary-rgb: 224 72 45;
+  --tk-primary-rgb: 210 62 36;
 }
 
-/* ============ Light-mode full-console skin painting ============ */
+/* ============ Shared Light-Mode Skin Painting ============ */
 
 html:not(.dark)[data-tk-skin] body,
 html:not(.dark)[data-tk-skin] .tk-app-canvas {
@@ -93,21 +97,27 @@ html:not(.dark)[data-tk-skin] .tk-app-canvas {
   color: var(--tk-ink);
 }
 
+/* Responsive safety: prevent wide grids/code from pushing flex main beyond viewport */
+html[data-tk-skin] .tk-app-canvas > .relative.min-h-screen,
+html[data-tk-skin] .tk-app-canvas main,
+html[data-tk-skin] .tk-app-canvas main > * {
+  min-width: 0;
+}
+
 html:not(.dark)[data-tk-skin] ::selection {
   background-color: rgb(var(--tk-primary-rgb) / 0.16);
   color: var(--tk-ink);
 }
 
-/* Replace upstream teal mesh glow with a subtle skin-tinted daylight halo */
 html:not(.dark)[data-tk-skin] .tk-ambient-glow {
   background-image:
-    radial-gradient(at 32% 12%, rgb(var(--tk-primary-rgb) / 0.055) 0px, transparent 52%),
+    radial-gradient(at 30% 10%, rgb(var(--tk-primary-rgb) / 0.055) 0px, transparent 52%),
     radial-gradient(at 88% 4%, rgb(var(--tk-primary-rgb) / 0.035) 0px, transparent 48%);
 }
 
 /* Header & topbar chrome */
 html:not(.dark)[data-tk-skin] header.glass {
-  background-color: rgb(255 255 255 / 0.9);
+  background-color: rgb(255 255 255 / 0.92);
   border-bottom-color: var(--tk-border);
 }
 
@@ -126,7 +136,7 @@ html:not(.dark)[data-tk-skin] .tk-avatar-badge {
   background-color: var(--tk-primary);
 }
 
-/* Sidebar */
+/* Sidebar base */
 html:not(.dark)[data-tk-skin] .sidebar {
   background-color: var(--tk-sidebar-bg);
   border-right-color: var(--tk-border);
@@ -136,12 +146,26 @@ html:not(.dark)[data-tk-skin] .sidebar-header {
   border-bottom-color: var(--tk-border);
 }
 
+html:not(.dark)[data-tk-skin] .sidebar-brand-title {
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+html:not(.dark)[data-tk-skin="03"] .sidebar-brand-title {
+  font-size: 0.78rem;
+  line-height: 1.15;
+  white-space: normal;
+}
+
 html:not(.dark)[data-tk-skin] .sidebar-brand-title:hover {
   color: var(--tk-primary-ink);
 }
 
 html:not(.dark)[data-tk-skin] .sidebar-link {
   color: var(--tk-sub-ink);
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  font-size: 0.84rem;
 }
 
 html:not(.dark)[data-tk-skin] .sidebar-link:hover {
@@ -166,16 +190,13 @@ html:not(.dark)[data-tk-skin] .btn-primary {
   background-color: var(--tk-primary);
   color: #ffffff;
   box-shadow:
-    0 1px 2px rgb(var(--tk-primary-rgb) / 0.24),
-    0 4px 12px rgb(var(--tk-primary-rgb) / 0.16);
+    0 1px 2px rgb(var(--tk-primary-rgb) / 0.22),
+    0 4px 12px rgb(var(--tk-primary-rgb) / 0.14);
 }
 
 html:not(.dark)[data-tk-skin] .btn-primary:hover {
   background-image: none;
   background-color: var(--tk-primary-hover);
-  box-shadow:
-    0 2px 6px rgb(var(--tk-primary-rgb) / 0.28),
-    0 6px 16px rgb(var(--tk-primary-rgb) / 0.18);
 }
 
 html:not(.dark)[data-tk-skin] .btn:focus-visible {
@@ -197,7 +218,48 @@ html:not(.dark)[data-tk-skin] .toast-info {
   border-left-color: var(--tk-primary);
 }
 
-/* Cards & Bento surfaces */
+/* Harmonize upstream Tailwind primary-* utilities so zero teal (#14b8a6) leaks */
+html:not(.dark)[data-tk-skin] .bg-primary-50,
+html:not(.dark)[data-tk-skin] .bg-primary-100,
+html:not(.dark)[data-tk-skin] .hover\:bg-primary-50:hover {
+  background-color: var(--tk-primary-soft);
+}
+
+html:not(.dark)[data-tk-skin] .bg-primary-500,
+html:not(.dark)[data-tk-skin] .bg-primary-600 {
+  background-color: var(--tk-primary);
+}
+
+html:not(.dark)[data-tk-skin] .hover\:bg-primary-600:hover,
+html:not(.dark)[data-tk-skin] .hover\:bg-primary-700:hover {
+  background-color: var(--tk-primary-hover);
+}
+
+html:not(.dark)[data-tk-skin] .text-primary-500,
+html:not(.dark)[data-tk-skin] .text-primary-600,
+html:not(.dark)[data-tk-skin] .text-primary-700,
+html:not(.dark)[data-tk-skin] .hover\:text-primary-500:hover,
+html:not(.dark)[data-tk-skin] .hover\:text-primary-600:hover,
+html:not(.dark)[data-tk-skin] .hover\:text-primary-700:hover {
+  color: var(--tk-primary-ink);
+}
+
+html:not(.dark)[data-tk-skin] .border-primary-200,
+html:not(.dark)[data-tk-skin] .border-primary-300 {
+  border-color: rgb(var(--tk-primary-rgb) / 0.28);
+}
+
+html:not(.dark)[data-tk-skin] .border-primary-500,
+html:not(.dark)[data-tk-skin] .border-primary-600,
+html:not(.dark)[data-tk-skin] .focus\:border-primary-500:focus {
+  border-color: var(--tk-primary);
+}
+
+html:not(.dark)[data-tk-skin] .focus\:ring-primary-500:focus {
+  --tw-ring-color: rgb(var(--tk-primary-rgb) / 0.35);
+}
+
+/* Cards & surfaces */
 html:not(.dark)[data-tk-skin] .card {
   background-color: var(--tk-surface);
   border: 1px solid var(--tk-border);
@@ -221,7 +283,7 @@ html:not(.dark)[data-tk-skin] .card-footer {
   border-color: var(--tk-border);
 }
 
-/* Light-tinted code blocks (no pure black code blocks in light mode) */
+/* Light-tinted code blocks */
 html:not(.dark)[data-tk-skin] .code {
   background-color: var(--tk-code-bg);
   color: var(--tk-primary-ink);
@@ -246,6 +308,21 @@ html:not(.dark)[data-tk-skin] .input:focus {
   box-shadow: 0 0 0 3px rgb(var(--tk-primary-rgb) / 0.16);
 }
 
+/* Admin KPI de-rainbow treatment (converges all 8 rainbow squares to clean skin palette) */
+html:not(.dark)[data-tk-skin] .tk-admin-kpi-card .tk-admin-kpi-icon {
+  background-color: var(--tk-surface-soft);
+  border: 1px solid var(--tk-border);
+}
+
+html:not(.dark)[data-tk-skin] .tk-admin-kpi-card .tk-admin-kpi-icon svg {
+  color: var(--tk-primary-ink);
+}
+
+html:not(.dark)[data-tk-skin] .tk-admin-kpi-card:first-child .tk-admin-kpi-icon {
+  background-color: var(--tk-primary-soft);
+  border-color: rgb(var(--tk-primary-rgb) / 0.25);
+}
+
 /* Auth & Landing surfaces */
 html:not(.dark)[data-tk-skin] .tk-auth-bg,
 html:not(.dark)[data-tk-skin] [data-home-profile] {
@@ -258,7 +335,7 @@ html:not(.dark)[data-tk-skin] [data-home-profile] {
 }
 
 html:not(.dark)[data-tk-skin] .tk-auth-orb {
-  background-color: rgb(var(--tk-primary-rgb) / 0.12);
+  background-color: rgb(var(--tk-primary-rgb) / 0.11);
 }
 
 html:not(.dark)[data-tk-skin] .tk-auth-grid {
@@ -325,4 +402,1179 @@ html:not(.dark)[data-tk-skin] .tk-quick-action-item:hover .tk-quick-action-icon 
 
 html:not(.dark)[data-tk-skin] .tk-quick-action-item:hover .tk-quick-action-chevron {
   color: var(--tk-primary-ink);
+}
+
+/* =====================================================================
+ * 6 DISTINCT PRODUCTION SCHEMES (3 Brand Skins × 2 Structural Variants)
+ * Applied non-destructively over the real Vue app shell & all 25+ views.
+ * ===================================================================== */
+
+/* ---- 1A: TokenKey Daylight Bento (Floating Sidebar Island & Soft Cards) ---- */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] .card {
+  border-radius: 1.25rem;
+  box-shadow: 0 2px 10px rgba(91, 61, 245, 0.045), 0 1px 2px rgba(24, 21, 46, 0.03);
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] .sidebar-link-active {
+  background-color: var(--tk-primary);
+  color: #ffffff;
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 12px rgb(var(--tk-primary-rgb) / 0.28);
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] .sidebar-link-active svg {
+  color: #ffffff;
+}
+
+@media (min-width: 1024px) {
+  html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] .sidebar {
+    top: 10px;
+    bottom: 10px;
+    left: 10px;
+    height: auto;
+    border: 1px solid var(--tk-border);
+    border-radius: 1.25rem;
+    box-shadow: 0 10px 30px rgba(91, 61, 245, 0.07);
+  }
+
+  html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] header.glass {
+    margin: 10px 16px 0 12px;
+    top: 10px;
+    border: 1px solid var(--tk-border);
+    border-radius: 1rem;
+    box-shadow: 0 4px 16px rgba(24, 21, 46, 0.04);
+  }
+
+  html:not(.dark)[data-tk-skin="04"][data-tk-variant="a"] .tk-app-canvas main {
+    padding-left: 1.5rem;
+  }
+}
+
+/* ---- 1B: TokenKey Swiss Editorial (Warm Stone Rail, Hairline Zero-Shadow, Serif + Ink CTA) ---- */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] {
+  --tk-canvas: #ffffff;
+  --tk-surface: #ffffff;
+  --tk-surface-soft: #f4f0e8;
+  --tk-border: #dfd9cc;
+  --tk-sidebar-bg: #f4f0e8;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .card,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .card-glass,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .glass-card {
+  border-radius: 0.375rem;
+  border: 1px solid var(--tk-border);
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] header.glass h1,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .tk-home-variant-b h1 {
+  font-family: Georgia, 'Songti SC', 'Noto Serif SC', serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .btn-primary {
+  background-color: #16132b;
+  border-radius: 0.375rem;
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .btn-primary:hover {
+  background-color: #2b264e;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .bg-primary-500,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .bg-primary-600 {
+  background-color: #16132b;
+  border-radius: 0.375rem;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .hover\:bg-primary-600:hover,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .hover\:bg-primary-700:hover {
+  background-color: #2b264e;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .sidebar-link {
+  border-radius: 0;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .sidebar-link-active {
+  background-color: #ffffff;
+  color: #16132b;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #5b3df5;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .tk-admin-kpi-card {
+  border-top: 2px solid #16132b;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] .tk-home-showcase-card {
+  border-radius: 0.375rem;
+  border-color: #d6d0c2;
+  box-shadow: none;
+}
+
+/* ---- 2A: CallModel Sky Cockpit (Crisp Daylight Teal Rounded Cards) ---- */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="a"] .card {
+  border-radius: 1.125rem;
+  box-shadow: 0 2px 12px rgba(0, 132, 139, 0.05);
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="a"] .sidebar-link-active {
+  background-color: #e3f5f6;
+  color: #006f75;
+  border-radius: 0.75rem;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+/* ---- 2B: CallModel High-Velocity Command Deck (Dark Deep-Teal Rail + Coral CTA) ---- */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] {
+  --tk-canvas: #eef4f6;
+  --tk-border: #cddce1;
+  --tk-sidebar-bg: #0b2229;
+  --tk-accent: #d94e14;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar {
+  background-color: #0b2229;
+  border-right-color: #163741;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-header {
+  border-bottom-color: #1a3f4a;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-brand-title,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-section-title {
+  color: #f1f9fa;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-link {
+  color: #9dc0c8;
+  border-radius: 0.375rem;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-link:hover {
+  background-color: #143640;
+  color: #ffffff;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .sidebar-link-active {
+  background-color: #133c46;
+  color: #5ef0f6;
+  box-shadow: inset 3px 0 0 #26d4dc;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .card,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .card-glass,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .glass-card {
+  border-radius: 0.625rem;
+  border: 1px solid #cddce1;
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .btn-primary {
+  background-color: #d94e14;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px rgba(217, 78, 20, 0.24);
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .btn-primary:hover {
+  background-color: #c2410c;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .tk-admin-kpi-card {
+  border-left: 3px solid #00848b;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .tk-admin-kpi-card:nth-child(2) {
+  border-left-color: #d94e14;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] .tk-cm-compat-panel {
+  border-radius: 0.625rem;
+  border-color: #cddce1;
+  border-top: 3px solid #d94e14;
+}
+
+/* ---- 3A: Enterprise Gateway Washi Console (Blue Crown Line + Structured Enterprise Tree) ---- */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="a"] header.glass {
+  border-top: 3px solid #1e40ff;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="a"] .sidebar-link-active {
+  background-color: #1e40ff;
+  color: #ffffff;
+  border-radius: 0.5rem;
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="a"] .sidebar-link-active svg {
+  color: #ffffff;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="a"] .card {
+  border-radius: 0.5rem;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="a"] .tk-admin-kpi-card {
+  border-top: 2px solid #1e40ff;
+}
+
+/* ---- 3B: Enterprise Gateway Klein Architectural Gallery (Sharp 2px Corners + Ink Grid Rules) ---- */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] {
+  --tk-canvas: #fbf9f4;
+  --tk-surface-soft: #f2efe7;
+  --tk-ink: #141926;
+  --tk-sub-ink: #4a5266;
+  --tk-primary: #1e40ff;
+  --tk-primary-soft: #e8eeff;
+  --tk-primary-ink: #1733cc;
+  --tk-sidebar-bg: #fbf9f4;
+  --tk-border: #1e2433;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .sidebar {
+  background-color: #fbf9f4;
+  border-right: 1.5px solid #1a2030;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .sidebar-header,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] header.glass {
+  border-bottom: 1.5px solid #1a2030;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .sidebar-link {
+  border-radius: 0;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .sidebar-link-active {
+  background-color: #e8eeff;
+  color: #1e40ff;
+  font-weight: 700;
+  box-shadow: inset 4px 0 0 #1e40ff;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .card,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .card-glass,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .glass-card {
+  border-radius: 2px;
+  border: 1px solid #c9c3b4;
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .btn-primary,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .btn-secondary,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .input {
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] .tk-admin-kpi-card {
+  border-color: #1a2030;
+  border-top: 3px solid #1e40ff;
+}
+
+/* Note: ensure home landing backgrounds respect sharp/soft variant aesthetics */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="b"] [data-home-profile="current"],
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="b"] [data-home-profile="cn-enterprise"] {
+  background-image: none;
+  background-color: var(--tk-canvas);
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="b"] [data-home-profile="china-export"] {
+  background-image: none;
+  background-color: #eef4f6;
+}
+
+/* =====================================================================
+ * VARIANT C — 3 COMPLETELY DISTINCT DESIGNER ARCHITECTURES
+ * 1C: Daylight Bento (floating rounded pill nav + 24px airy islands)
+ * 2C: Sky Robin (68px icon dock + coral/teal discovery cards)
+ * 3C: Washi Gallery (magazine masthead + 1px hairline ledger strips)
+ * ===================================================================== */
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .card {
+  border-radius: 1.5rem;
+  border-color: #ece6f7;
+  box-shadow: 0 12px 32px rgba(91, 61, 245, 0.05);
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .btn-primary {
+  border-radius: 9999px;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .card {
+  border-radius: 1rem;
+  border-color: #d6eaee;
+  box-shadow: 0 8px 24px rgba(0, 132, 139, 0.05);
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .btn-primary {
+  background-color: #d94e14;
+  border-radius: 0.75rem;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .btn-primary:hover {
+  background-color: #c2410c;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] {
+  --tk-canvas: #f4f7fd;
+  --tk-border: #d7e3f6;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .card {
+  border-radius: 0.5rem;
+  border: 1px solid #d7e3f6;
+  box-shadow: 0 8px 24px rgba(13, 38, 92, 0.05);
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-admin-kpi-card {
+  border-radius: 0.5rem;
+  border: 1px solid #d7e3f6;
+  border-top: 3px solid #1d4ed8;
+  background-color: #ffffff;
+  box-shadow: 0 6px 18px rgba(13, 38, 92, 0.04);
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-admin-kpi-card:nth-child(2n) {
+  border-top-color: #f59e0b;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .btn-primary,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .btn-secondary,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .input {
+  border-radius: 0.375rem;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-admin-kpi-card p.text-xl,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-admin-kpi-card p.text-base {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #0c1b3a;
+}
+
+/* Compact dashboard vertical rhythm across all Variant C shells */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.75rem;
+}
+
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card.p-4 {
+  padding: 0.7rem 0.9rem;
+}
+
+/* =====================================================================
+ * DEEP FULL-PAGE SURFACE FUSION (fixes stark "大白" inner Ops/Table wells)
+ * ===================================================================== */
+
+/* 3C — Riviera Sapphire (蔚蓝礼宾台 × 云智蔚蓝): crisp pure #ffffff plates on ice-pearl #f4f7fd */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .rounded-3xl.bg-white,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .rounded-2xl.bg-white,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .card {
+  background-color: #ffffff !important;
+  border-radius: 0.5rem !important;
+  border: 1px solid #d7e3f6 !important;
+  border-top: 2.5px solid #1d4ed8 !important;
+  box-shadow: 0 8px 24px rgba(13, 38, 92, 0.05) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main > div > .rounded-3xl.bg-white:first-of-type {
+  border-top: 3px solid #f59e0b !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .bg-gray-50,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .bg-slate-50,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .rounded-2xl.bg-gray-50 {
+  background-color: #f2f6ff !important;
+  border-radius: 0.375rem !important;
+  border: 1px solid #dce7f9;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .bg-gray-100 {
+  background-color: #e8f0fe !important;
+  border-radius: 0.375rem !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .rounded-lg.border {
+  border-radius: 0.375rem !important;
+  border-color: #d7e3f6 !important;
+  background-color: #f8faff;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main h1:not(.text-white),
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main h2:not(.text-white) {
+  font-weight: 700;
+  color: #0c1b3a;
+}
+
+/* 1C — Daylight Bento: warm cream-lilac outer plates & soft lavender telemetry wells */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .rounded-3xl.bg-white,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .rounded-2xl.bg-white {
+  background-color: #fcfbf9;
+  border: 1px solid #e6e0f3;
+  box-shadow: 0 10px 28px rgba(91, 61, 245, 0.045);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .rounded-2xl.bg-gray-50 {
+  background-color: #f6f3fc;
+  border: 1px solid #e9e3f6;
+}
+
+/* 2C — Sky Robin: crisp cyan-bordered plates & sky-mist inner wells */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .rounded-3xl.bg-white,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .rounded-2xl.bg-white {
+  border: 1px solid #c7e3e8;
+  box-shadow: 0 8px 22px rgba(0, 132, 139, 0.05);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .rounded-2xl.bg-gray-50 {
+  background-color: #eef8fa;
+  border: 1px solid #d4eaee;
+}
+
+/* Seamless Trust & Observatory report iframe chrome across Variant C */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .trust-report-page {
+  gap: 0.5rem;
+}
+
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .trust-report-page > .card:first-child {
+  padding: 0.5rem 0.9rem;
+}
+
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .trust-report-iframe {
+  background-color: transparent !important;
+  border-radius: inherit;
+}
+
+/* =====================================================================
+ * VARIANT C PRICING TABLE DE-CORRELATION (UX-T15)
+ * 2C: Dark deep-teal dev-docs table header + teal accent filter rail
+ * 3C: Full grid-bordered enterprise tariff ledger
+ * ===================================================================== */
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] thead tr,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] thead th {
+  background-color: #0b2229 !important;
+  color: #e6f7f8 !important;
+  border-bottom-color: #163d48 !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] tbody tr:nth-child(even) {
+  background-color: #f3f9fa;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] .rounded-xl.border {
+  border-left: 3px solid #00848b !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] table {
+  border-collapse: collapse !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] th,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] td {
+  border: 1px solid #d7e3f6 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk="pricing-panel"] thead tr,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk="pricing-panel"] thead th,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] thead tr,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] thead th {
+  background-color: #0b2254 !important;
+  color: #ffffff !important;
+  border-color: #1c3d82 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] thead tr {
+  border-top: 3px solid #f59e0b !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] tbody tr:nth-child(even) {
+  background-color: #f6f9ff;
+}
+
+/* =====================================================================
+ * UX-T19 (V8): ALL-MODULE POLYMORPHIC TABLES, OPS, KPI & BESPOKE VIEWS
+ * ===================================================================== */
+
+/* 1. Avoid duplicate inner H1 headings when VariantCModuleBanner is mounted */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > header > div > h1:first-child,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > div > div > h1.text-2xl:first-child,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > div:first-child > h1.text-2xl:first-child,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > section > header.page-header > div > h1.page-title {
+  display: none !important;
+}
+
+/* 2. Universal Data Table De-Correlation across ALL 46 modules */
+/* 1C — TokenKey: Soft lavender pill-card tables */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main table thead th {
+  background-color: #f4effe !important;
+  color: #463a74 !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid #e2daf5 !important;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main table tbody tr:hover td {
+  background-color: #faf7ff !important;
+}
+
+/* 2C — CallModel: Dark Obsidian-Teal monospace-ready table headers + zebra rows */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main table thead tr,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main table thead th {
+  background-color: #0b2229 !important;
+  color: #e6f7f8 !important;
+  border-bottom: 1.5px solid #00848b !important;
+  font-size: 11px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main table tbody tr:nth-child(even) td {
+  background-color: #f3f9fa;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main table tbody tr:hover td {
+  background-color: #e6f6f7 !important;
+}
+
+/* 3C — GalaxyWave: Full hairline-grid Riviera Sapphire & Gold executive ledgers */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table {
+  border-collapse: collapse !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table th,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table td {
+  border: 1px solid #d7e3f6 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table thead tr,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table thead th {
+  background-color: #0b2254 !important;
+  color: #ffffff !important;
+  border-color: #1c3d82 !important;
+  font-weight: 700 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table thead tr {
+  border-top: 2.5px solid #f59e0b !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main table tbody tr:nth-child(even) td {
+  background-color: #f6f9ff;
+}
+
+/* 3. 2C Dark Obsidian Admin Dashboard KPI Strip */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card {
+  background-color: #092028 !important;
+  border: 1px solid #16424f !important;
+  border-left: 3px solid #26d4dc !important;
+  border-radius: 0.75rem !important;
+  color: #e6f7f8 !important;
+  box-shadow: none !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card:nth-child(2n) {
+  border-left-color: #fb923c !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card p:first-of-type {
+  color: #9dc8cf !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card p.text-base,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card p.text-xl {
+  color: #ffffff !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card .tk-admin-kpi-icon {
+  background-color: rgba(38, 212, 220, 0.14) !important;
+  border-color: rgba(38, 212, 220, 0.3) !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card .tk-admin-kpi-icon svg {
+  color: #5ef0f6 !important;
+}
+
+/* 4. 2C Ops NOC Child Cards (crisp dark top-bar telemetry feel) */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .rounded-3xl.bg-white,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .rounded-2xl.bg-white {
+  border-radius: 0.875rem !important;
+  border: 1px solid #bcdde3 !important;
+  border-top: 3px solid #00848b !important;
+  box-shadow: 0 6px 18px rgba(7, 25, 33, 0.05) !important;
+}
+
+/* 5. 2C Left Vertical Developer Rail for SettingsView */
+@media (min-width: 1024px) {
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 {
+    display: grid !important;
+    grid-template-columns: 230px minmax(0, 1fr);
+    column-gap: 1.25rem;
+    row-gap: 1rem;
+    align-items: start;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 .settings-tabs-shell {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    position: sticky;
+    top: 4.5rem;
+    border-radius: 0.875rem;
+    border: 1px solid #16424f;
+    background: linear-gradient(160deg, #06161d 0%, #0c2c37 100%);
+    padding: 0.75rem;
+    box-shadow: 0 10px 24px rgba(7, 25, 33, 0.14);
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 .settings-tabs {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.25rem !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 .settings-tab {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    color: #9dc8cf !important;
+    border: 0 !important;
+    outline: none !important;
+    border-radius: 0.5rem !important;
+    padding: 0.6rem 0.75rem !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 .settings-tab-active {
+    background-color: rgba(94, 240, 246, 0.16) !important;
+    color: #5ef0f6 !important;
+    box-shadow: inset 3px 0 0 #d94e14 !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 .settings-tabs-shell::before {
+    content: 'CONFIG DOMAINS';
+    display: block;
+    padding: 0.25rem 0.65rem 0.55rem;
+    margin-bottom: 0.35rem;
+    border-bottom: 1px solid rgba(94, 240, 246, 0.14);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #5ef0f6;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-settings-vc-02 > div {
+    grid-column: 2;
+    min-width: 0;
+  }
+}
+
+/* 6. Bespoke 2C & 3C KPI Cards (Affiliate / SubAccounts / RiskControl / OrdersDashboard) */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .grid.sm\:grid-cols-2 > .card,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .grid.xl\:grid-cols-4 > .rounded-lg.border {
+  border-left: 3.5px solid #00848b !important;
+  border-radius: 0.75rem !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .grid.sm\:grid-cols-2 > .card:nth-child(2n),
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .grid.xl\:grid-cols-4 > .rounded-lg.border:nth-child(2n) {
+  border-left-color: #d94e14 !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .grid.sm\:grid-cols-2 > .card,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .grid.xl\:grid-cols-4 > .rounded-lg.border {
+  border-top: 3px solid #1d4ed8 !important;
+  border-radius: 0.375rem !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .grid.sm\:grid-cols-2 > .card:nth-child(2n),
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .grid.xl\:grid-cols-4 > .rounded-lg.border:nth-child(2n) {
+  border-top-color: #f59e0b !important;
+}
+
+/* 7. 3C Sapphire Tabs across Settings, PromptAudit, Payment, Studio */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .settings-tab-active,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tab-active {
+  background-color: #0b2254 !important;
+  color: #ffffff !important;
+  border-bottom: 2.5px solid #f59e0b !important;
+  border-radius: 0.25rem !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tab-active {
+  background-color: #0b2229 !important;
+  color: #5ef0f6 !important;
+  border-radius: 0.5rem !important;
+}
+
+/* 8. Bespoke 2C Wide Split Layout Helpers for Redeem / Profile / Feedback / MCP */
+@media (min-width: 1024px) {
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-redeem-split {
+    display: grid !important;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+    max-width: 72rem !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-redeem-split > div:first-child {
+    margin-top: 0 !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-redeem-split > div:not(:first-child) {
+    grid-column: 2;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-dual-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+    max-width: 82rem !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-dual-grid > * {
+    margin-top: 0 !important;
+  }
+}
+
+/* 9. 2C Dark Obsidian Mode Switcher & Code Panels (Studio / Quickstart / MCP / Monitor) */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-testid="studio-mode-chat"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-testid="studio-mode-image"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-testid="studio-mode-video"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-testid="studio-mode-bakeoff"][aria-selected="true"] {
+  background-color: #d94e14 !important;
+  color: #ffffff !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-vc2-dark-text-fix h2,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section[aria-labelledby="mcp-connection-title"] h2,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section[aria-labelledby="mcp-connection-title"] p,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section[aria-labelledby="mcp-connection-title"] li,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section[aria-labelledby="mcp-connection-title"] label {
+  color: #e6f7f8 !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section[aria-labelledby="mcp-connection-title"] input {
+  background-color: #051218 !important;
+  border-color: #1c5363 !important;
+  color: #5ef0f6 !important;
+}
+
+/* 10. 3C Riviera Sapphire Mode Switcher & Enterprise Code Wells */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-testid="studio-mode-chat"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-testid="studio-mode-image"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-testid="studio-mode-video"][aria-selected="true"],
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-testid="studio-mode-bakeoff"][aria-selected="true"] {
+  background-color: #0b2254 !important;
+  color: #ffffff !important;
+  border-bottom: 2px solid #f59e0b;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main pre {
+  background-color: #091c42 !important;
+  color: #e0edff !important;
+  border: 1px solid #1c3d82 !important;
+  border-left: 3px solid #f59e0b !important;
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main pre {
+  background-color: #071921 !important;
+  color: #aef4f7 !important;
+  border: 1px solid #16424f !important;
+  border-left: 3px solid #26d4dc !important;
+}
+
+/* 11. Step 6C: Extra de-duplication & asymmetric splits (PromptAudit, Plugins, Quickstart, Suppliers) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > header.mb-6 > div:first-child > h1,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > header.mb-6 > div:first-child > p:first-child,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-vc-module-banner ~ div > section.border-b > div:first-child > h2:first-child {
+  display: none !important;
+}
+
+@media (min-width: 1280px) {
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section > .space-y-6:has([data-tk="quickstart-config-workspace"]) {
+    display: grid !important;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section > .space-y-6:has([data-tk="quickstart-config-workspace"]) > [data-tk="quickstart-config-workspace"] {
+    margin-top: 0 !important;
+    border-top: 0 !important;
+    padding: 1.25rem !important;
+    border-radius: 0.875rem !important;
+    border: 1px solid #bcdde3 !important;
+    border-top: 3px solid #00848b !important;
+    background: #ffffff !important;
+  }
+}
+
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-test="supplier-list-pane"],
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main section.lg\:col-span-4 {
+  border-top: 3px solid #00848b !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main section.lg\:col-span-4 {
+  border-top: 3px solid #f59e0b !important;
+}
+
+/* 12. V9 Polymorphic Order/Plan/Ledger Table Skins (1C floating rows, 2C obsidian thead, 3C sapphire full-grid) */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .tk-vc-order-table thead {
+  background-color: #0b2229 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .tk-vc-order-table thead th {
+  color: #d6f7f9 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 2px solid #00a8b0 !important;
+  background-color: #0b2229 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .tk-vc-order-table tbody tr:nth-child(even) td {
+  background-color: #f3f9fa !important;
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-ledger-table thead {
+  background-color: #0b2254 !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-ledger-table thead th {
+  color: #ffffff !important;
+  background-color: #0b2254 !important;
+  border-right: 1px solid #1f3b7d !important;
+  border-bottom: 2px solid #f59e0b !important;
+  font-size: 0.74rem !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-ledger-table tbody td {
+  border-right: 1px solid #d5e0f2 !important;
+  border-bottom: 1px solid #d5e0f2 !important;
+}
+
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table {
+  border-radius: 1.5rem;
+  border: 1px solid #ece6fb;
+  background: #f9f7ff;
+  padding: 6px 12px 10px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table .card,
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table > div {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table table {
+  border-collapse: separate !important;
+  border-spacing: 0 8px !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table thead {
+  background: transparent !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table thead th {
+  border: none !important;
+  color: #6b5ca5 !important;
+  font-size: 0.72rem !important;
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.35rem !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table tbody tr {
+  box-shadow: 0 4px 14px rgba(91, 61, 245, 0.055);
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table tbody td {
+  background: #ffffff !important;
+  border-top: 1px solid #ece6fb;
+  border-bottom: 1px solid #ece6fb !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table tbody td:first-child {
+  border-left: 1px solid #ece6fb;
+  border-radius: 14px 0 0 14px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] .tk-vc4-float-table tbody td:last-child {
+  border-right: 1px solid #ece6fb;
+  border-radius: 0 14px 14px 0;
+}
+
+/* 13. V9 Extra Bespoke Anti-Correlation Rules (SupplierSources, RiskControl, PromptAudit, Pricing, Settings, Quickstart, Usage) */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] input[type="search"] {
+  background-color: #0b2229 !important;
+  border-color: #1b505f !important;
+  color: #e6f7f8 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] button[data-test^="source-select-"] {
+  background-color: #0b2229 !important;
+  border-color: #194754 !important;
+  color: #d6f7f9 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] button[data-test^="source-select-"] .text-gray-500 {
+  color: #7cc9d1 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] h2,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] span[data-test="source-list-count"] {
+  color: #e6f7f8 !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-list"] button[data-test="new-source"] {
+  color: #5ef0f6 !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main [data-test="source-list"] h2,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main [data-test="source-list"] span[data-test="source-list-count"] {
+  color: #ffffff !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main [data-test="source-list"] button[data-test="new-source"] {
+  color: #f59e0b !important;
+  font-weight: 700;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main [data-test="source-editor"] {
+  border-radius: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="source-editor"] {
+  border-top: 3px solid #00a8b0 !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] main [data-test="source-editor"] {
+  border-radius: 24px !important;
+  border-color: #e6defc !important;
+  box-shadow: 0 12px 28px rgba(91, 61, 245, 0.06) !important;
+}
+
+/* RiskControl & PromptAudit tables: 2C obsidian thead / 3C sapphire full-grid / 1C lavender */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="tab-panel-events"] thead th,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main [data-test="risk-audit-table"] thead th,
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] main .plaza-pricing-table thead th {
+  background-color: #0b2229 !important;
+  color: #d6f7f9 !important;
+  border-bottom: 2px solid #00a8b0 !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main [data-test="tab-panel-events"] thead th,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main .plaza-pricing-table thead th {
+  background-color: #0b2254 !important;
+  color: #ffffff !important;
+  border-bottom: 2px solid #f59e0b !important;
+  border-right: 1px solid #1f3b7d !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] main .plaza-pricing-table tbody td {
+  border-right: 1px solid #d5e0f2 !important;
+  border-bottom: 1px solid #d5e0f2 !important;
+}
+
+/* V10 Welded Ledger Sheets, Non-Mirrored Quickstart & Settings Matrix */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-usage-sheet .tk-vc3-chart-cell,
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-usage-sheet .card {
+  border: 0 !important;
+  border-top: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: #ffffff !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] .tk-vc3-usage-sheet .tk-vc3-chart-cell {
+  padding: 1rem !important;
+}
+
+/* 1C Quickstart: Airy Bento App-Store Pill Gallery */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main [data-tk="quickstart-client-picker"] {
+  border-radius: 1.5rem;
+  border: 1px solid #e6defc;
+  background: linear-gradient(145deg, #fbf9ff 0%, #ffffff 72%);
+  padding: 1.25rem;
+  box-shadow: 0 10px 26px rgba(91, 61, 245, 0.055);
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main [data-tk^="quickstart-client-"] button {
+  border-radius: 0.875rem !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main [data-tk="quickstart-config-workspace"] {
+  border-top: 0 !important;
+  border-radius: 1.625rem;
+  border: 1px solid #e6defc;
+  background: #ffffff;
+  padding: 1.5rem !important;
+  box-shadow: 0 12px 30px rgba(91, 61, 245, 0.055);
+}
+
+/* 3C Quickstart: Horizontal Enterprise Client Tray (ZERO left 320px rail mirror!) */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk="quickstart-client-picker"] {
+  border: 1px solid #9fb6dc;
+  border-top: 3px solid #0b2254;
+  border-radius: 4px;
+  background: #f4f7fd;
+  padding: 0.9rem 1rem;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk="quickstart-config-workspace"] {
+  margin-top: 0 !important;
+  border: 1px solid #9fb6dc !important;
+  border-top: 3px solid #f59e0b !important;
+  border-radius: 4px !important;
+  padding: 1.25rem !important;
+  background: #ffffff !important;
+}
+
+/* 3C Settings: Full-Width Numbered Segmented Matrix Bar (ZERO right rail mirror!) */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tabs-shell {
+  border: 1px solid #9fb6dc;
+  border-bottom: 2px solid #0b2254;
+  border-radius: 4px 4px 0 0;
+  background: #eef3fc;
+  padding: 0;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 !important;
+}
+@media (min-width: 1280px) {
+  html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tabs {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tab {
+  justify-content: center !important;
+  gap: 0.4rem !important;
+  border-radius: 0 !important;
+  border-right: 1px solid #c9d9f3 !important;
+  border-bottom: 1px solid #c9d9f3 !important;
+  padding: 0.65rem 0.5rem !important;
+  font-size: 12px !important;
+  color: #0b2254 !important;
+  background: transparent !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tab-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  flex-shrink: 0 !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tab-active {
+  background: #0b2254 !important;
+  color: #ffffff !important;
+  border-bottom: 2.5px solid #f59e0b !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .tk-settings-vc-03 .settings-tab-active .settings-tab-icon svg {
+  color: #f59e0b !important;
+}
+
+@media (min-width: 1280px) {
+  html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk="quickstart-client-group-agents"] > div.grid,
+  html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-tk^="quickstart-client-group-"] > div.grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+  html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-test="tab-panel-events"] {
+    border-top: 3px solid #1d4ed8;
+    padding-top: 0.5rem;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-test="tab-panel-events"] {
+    border-top: 3px solid #00a8b0;
+    padding-top: 0.5rem;
+  }
+
+  /* 2C PricingView left facet sidebar (zero touch to PricingView sentinels) */
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 {
+    display: grid !important;
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 {
+    margin-top: 0 !important;
+    grid-column: 1;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div {
+    border-color: #c5dce2 !important;
+    border-top: 3px solid #00848b !important;
+    border-radius: 0.75rem !important;
+    background: #f4fafb !important;
+    padding: 0.9rem !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div > .grid {
+    grid-template-columns: 1fr !important;
+    gap: 0.75rem !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > :not(.mb-2.mt-2) {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  /* 2C PromptAudit EventWorkspace left vertical filter rail */
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] {
+    display: grid !important;
+    grid-template-columns: 256px minmax(0, 1fr);
+    column-gap: 1.25rem;
+    row-gap: 0.75rem;
+    align-items: start;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] > div:first-child {
+    grid-column: 1 / -1;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] > form {
+    grid-column: 1;
+    grid-template-columns: 1fr !important;
+    margin-top: 0 !important;
+    padding: 0.9rem;
+    border-radius: 0.75rem;
+    border: 1px solid #c5dce2;
+    border-top: 3px solid #00848b;
+    background: #f4fafb;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] > form > div {
+    grid-column: 1 / -1 !important;
+  }
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] > .overflow-x-auto,
+  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-test="tab-panel-events"] section[aria-labelledby="prompt-events-title"] > [role="alert"] {
+    grid-column: 2;
+    margin-top: 0 !important;
+    min-width: 0;
+  }
+}
+
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div {
+  border-radius: 4px !important;
+  border: 1px solid #b9cbe8 !important;
+  border-left: 4px solid #1d4ed8 !important;
+  background: #ffffff !important;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div {
+  border-radius: 22px !important;
+  border-color: #e6defc !important;
+  background: linear-gradient(120deg, #faf8ff, #ffffff) !important;
+  box-shadow: 0 8px 22px rgba(91, 61, 245, 0.05) !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-test="tab-panel-events"] table tbody td {
+  border-right: 1px solid #d5e0f2 !important;
+  border-bottom: 1px solid #d5e0f2 !important;
+}
+
+/* Fix 2C TablePageLayout vertical offset: ensure table cell sits flush at top next to FACET FILTERS */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .table-page-layout--vc2-split .layout-section-actions:empty {
+  display: none !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .table-page-layout--vc2-split .table-scroll-container {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+/* Global animated light-beam streak utility for Variant C headers, banners & Auth */
+@keyframes tkHeaderBeam {
+  0% { stroke-dashoffset: 560; }
+  100% { stroke-dashoffset: 0; }
+}
+.tk-beam-glide {
+  stroke-dasharray: 84 476;
+  animation: tkHeaderBeam 5.4s linear infinite;
+}
+.tk-beam-glide-slow {
+  stroke-dasharray: 110 450;
+  animation: tkHeaderBeam 7.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-beam-glide,
+  .tk-beam-glide-slow {
+    animation: none;
+    stroke-dashoffset: 210;
+  }
 }

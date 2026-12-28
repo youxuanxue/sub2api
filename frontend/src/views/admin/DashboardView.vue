@@ -6,212 +6,203 @@
       </div>
 
       <template v-else-if="stats">
-        <!-- Row 1: Core Stats -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <!-- 3C Executive Section Header -->
+        <div v-if="vcSkinId === '03'" class="flex items-center gap-2 border-l-4 border-[#f59e0b] bg-[#edf3ff] px-3.5 py-2 text-xs font-bold text-[#0c1b3a]">
+          <span class="font-mono text-[#1d4ed8]">§ 01</span>
+          <span>核心运营指标总览</span>
+        </div>
+
+        <!-- Row 1: Single-Row 8 Compact Core & Token KPIs -->
+        <div
+          class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"
+          :class="vcSkinId === '02' ? 'rounded-2xl border border-[#16424f] p-2.5 shadow-lg' : ''"
+          :style="vcSkinId === '02' ? 'background: linear-gradient(122deg, #06161d 0%, #0b2630 60%, #103945 100%);' : ''"
+        >
           <!-- Total API Keys -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30">
-                <Icon name="key" size="md" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.apiKeys') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ stats.total_api_keys }}
-                </p>
-                <p class="text-xs text-green-600 dark:text-green-400">
-                  {{ stats.active_api_keys }} {{ t('common.active') }}
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.apiKeys') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
+                <Icon name="key" size="xs" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ stats.total_api_keys }}
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-green-600 dark:text-green-400">
+              {{ stats.active_api_keys }} {{ t('common.active') }}
+            </p>
           </div>
 
           <!-- Service Accounts -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30">
-                <Icon name="server" size="md" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.accounts') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ stats.total_accounts }}
-                </p>
-                <p class="text-xs">
-                  <span class="text-green-600 dark:text-green-400"
-                    >{{ stats.normal_accounts }} {{ t('common.active') }}</span
-                  >
-                  <span v-if="stats.error_accounts > 0" class="ml-1 text-red-500"
-                    >{{ stats.error_accounts }} {{ t('common.error') }}</span
-                  >
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.accounts') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/30">
+                <Icon name="server" size="xs" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ stats.total_accounts }}
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] tabular-nums">
+              <span class="text-green-600 dark:text-green-400"
+                >{{ stats.normal_accounts }} {{ t('common.active') }}</span
+              >
+              <span v-if="stats.error_accounts > 0" class="ml-1 text-red-500"
+                >{{ stats.error_accounts }} {{ t('common.error') }}</span
+              >
+            </p>
           </div>
 
           <!-- Today Requests -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-green-100 p-2 dark:bg-green-900/30">
-                <Icon name="chart" size="md" class="text-green-600 dark:text-green-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.todayRequests') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ stats.today_requests }}
-                </p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('common.total') }}: {{ formatNumber(stats.total_requests) }}
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.todayRequests') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30">
+                <Icon name="chart" size="xs" class="text-green-600 dark:text-green-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ stats.today_requests }}
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+              {{ t('common.total') }}: {{ formatNumber(stats.total_requests) }}
+            </p>
           </div>
 
           <!-- New Users Today -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
-                <Icon name="userPlus" size="md" class="text-emerald-600 dark:text-emerald-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.users') }}
-                </p>
-                <p class="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-                  +{{ stats.today_new_users }}
-                </p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('common.total') }}: {{ formatNumber(stats.total_users) }}
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.users') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 dark:bg-emerald-900/30">
+                <Icon name="userPlus" size="xs" class="text-emerald-600 dark:text-emerald-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400 xl:text-lg">
+              +{{ stats.today_new_users }}
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+              {{ t('common.total') }}: {{ formatNumber(stats.total_users) }}
+            </p>
           </div>
-        </div>
 
-        <!-- Row 2: Token Stats -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <!-- Today Tokens -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-amber-100 p-2 dark:bg-amber-900/30">
-                <Icon name="cube" size="md" class="text-amber-600 dark:text-amber-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.todayTokens') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ formatTokens(stats.today_tokens) }}
-                </p>
-                <p class="text-xs">
-                  <span
-                    class="text-green-600 dark:text-green-400"
-                    :title="t('admin.dashboard.actual')"
-                    >${{ formatCost(stats.today_actual_cost) }}</span
-                  >
-                  <span class="text-gray-400 dark:text-gray-500"> / </span>
-                  <span
-                    class="text-orange-500 dark:text-orange-400"
-                    :title="t('admin.dashboard.accountCost')"
-                    >${{ formatCost(stats.today_account_cost) }}</span
-                  >
-                  <span class="text-gray-400 dark:text-gray-500"> / </span>
-                  <span
-                    class="text-gray-400 dark:text-gray-500"
-                    :title="t('admin.dashboard.standard')"
-                    >${{ formatCost(stats.today_cost) }}</span
-                  >
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.todayTokens') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-amber-100 dark:bg-amber-900/30">
+                <Icon name="cube" size="xs" class="text-amber-600 dark:text-amber-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ formatTokens(stats.today_tokens) }}
+            </p>
+            <p
+              class="mt-0.5 truncate text-[10.5px] tabular-nums"
+              :title="`$${formatCost(stats.today_actual_cost)} / $${formatCost(stats.today_account_cost)} / $${formatCost(stats.today_cost)}`"
+            >
+              <span
+                class="text-green-600 dark:text-green-400"
+                :title="t('admin.dashboard.actual')"
+                >${{ formatCost(stats.today_actual_cost) }}</span
+              >
+              <span class="text-gray-400 dark:text-gray-500">/</span>
+              <span
+                class="text-orange-500 dark:text-orange-400"
+                :title="t('admin.dashboard.accountCost')"
+                >${{ formatCost(stats.today_account_cost) }}</span
+              >
+              <span class="text-gray-400 dark:text-gray-500">/</span>
+              <span
+                class="text-gray-400 dark:text-gray-500"
+                :title="t('admin.dashboard.standard')"
+                >${{ formatCost(stats.today_cost) }}</span
+              >
+            </p>
           </div>
 
           <!-- Total Tokens -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-indigo-100 p-2 dark:bg-indigo-900/30">
-                <Icon name="database" size="md" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.totalTokens') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ formatTokens(stats.total_tokens) }}
-                </p>
-                <p class="text-xs">
-                  <span
-                    class="text-green-600 dark:text-green-400"
-                    :title="t('admin.dashboard.actual')"
-                    >${{ formatCost(stats.total_actual_cost) }}</span
-                  >
-                  <span class="text-gray-400 dark:text-gray-500"> / </span>
-                  <span
-                    class="text-orange-500 dark:text-orange-400"
-                    :title="t('admin.dashboard.accountCost')"
-                    >${{ formatCost(stats.total_account_cost) }}</span
-                  >
-                  <span class="text-gray-400 dark:text-gray-500"> / </span>
-                  <span
-                    class="text-gray-400 dark:text-gray-500"
-                    :title="t('admin.dashboard.standard')"
-                    >${{ formatCost(stats.total_cost) }}</span
-                  >
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.totalTokens') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 dark:bg-indigo-900/30">
+                <Icon name="database" size="xs" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ formatTokens(stats.total_tokens) }}
+            </p>
+            <p
+              class="mt-0.5 truncate text-[10.5px] tabular-nums"
+              :title="`$${formatCost(stats.total_actual_cost)} / $${formatCost(stats.total_account_cost)} / $${formatCost(stats.total_cost)}`"
+            >
+              <span
+                class="text-green-600 dark:text-green-400"
+                :title="t('admin.dashboard.actual')"
+                >${{ formatCost(stats.total_actual_cost) }}</span
+              >
+              <span class="text-gray-400 dark:text-gray-500">/</span>
+              <span
+                class="text-orange-500 dark:text-orange-400"
+                :title="t('admin.dashboard.accountCost')"
+                >${{ formatCost(stats.total_account_cost) }}</span
+              >
+              <span class="text-gray-400 dark:text-gray-500">/</span>
+              <span
+                class="text-gray-400 dark:text-gray-500"
+                :title="t('admin.dashboard.standard')"
+                >${{ formatCost(stats.total_cost) }}</span
+              >
+            </p>
           </div>
 
           <!-- Performance (RPM/TPM) -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-violet-100 p-2 dark:bg-violet-900/30">
-                <Icon name="bolt" size="md" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
-              </div>
-              <div class="flex-1">
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.performance') }}
-                </p>
-                <div class="flex items-baseline gap-2">
-                  <p class="text-xl font-bold text-gray-900 dark:text-white">
-                    {{ formatTokens(stats.rpm) }}
-                  </p>
-                  <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
-                </div>
-                <div class="flex items-baseline gap-2">
-                  <p class="text-sm font-semibold text-violet-600 dark:text-violet-400">
-                    {{ formatTokens(stats.tpm) }}
-                  </p>
-                  <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
-                </div>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.performance') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-violet-100 dark:bg-violet-900/30">
+                <Icon name="bolt" size="xs" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ formatTokens(stats.rpm) }} <span class="text-[10px] font-normal text-gray-500 dark:text-gray-400">RPM</span>
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] font-semibold tabular-nums text-violet-600 dark:text-violet-400">
+              {{ formatTokens(stats.tpm) }} <span class="font-normal text-gray-500 dark:text-gray-400">TPM</span>
+            </p>
           </div>
 
           <!-- Gateway Latency -->
-          <div class="card p-4">
-            <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-rose-100 p-2 dark:bg-rose-900/30">
-                <Icon name="clock" size="md" class="text-rose-600 dark:text-rose-400" :stroke-width="2" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.avgGatewayLatency') }}
-                </p>
-                <p class="text-xl font-bold text-gray-900 dark:text-white">
-                  {{ formatDuration(stats.average_gateway_latency_ms) }}
-                </p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}
-                </p>
+          <div class="card tk-admin-kpi-card flex min-w-0 flex-col justify-between p-2.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="truncate text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.avgGatewayLatency') }}
+              </p>
+              <div class="tk-admin-kpi-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-rose-100 dark:bg-rose-900/30">
+                <Icon name="clock" size="xs" class="text-rose-600 dark:text-rose-400" :stroke-width="2" />
               </div>
             </div>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+              {{ formatDuration(stats.average_gateway_latency_ms) }}
+            </p>
+            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+              {{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}
+            </p>
           </div>
         </div>
 
@@ -397,23 +388,61 @@
             </div>
           </div>
 
-          <!-- Charts Grid -->
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <ModelDistributionChart
-              :model-stats="modelStats"
-              :enable-ranking-view="true"
-              :ranking-items="rankingItems"
-              :ranking-total-actual-cost="rankingTotalActualCost"
-              :ranking-total-requests="rankingTotalRequests"
-              :ranking-total-tokens="rankingTotalTokens"
-              :loading="modelStatsLoading"
-              :ranking-loading="rankingLoading"
-              :ranking-error="rankingError"
-              :start-date="startDate"
-              :end-date="endDate"
-              @ranking-click="goToUserUsage"
-            />
-            <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
+          <!-- Charts Grid: 1C (4:8 上圈下字+Wave) / 2C (7:5 Histogram+SemiGauge) / 3C (Welded § 03 SolidPie+Stepped) -->
+          <div v-if="vcSkinId === '03'" class="tk-vc3-usage-sheet overflow-hidden rounded-[4px] border border-[#9fb6dc] border-t-[3px] border-t-[#0b2254] bg-white">
+            <div class="flex items-center gap-2 border-b border-[#c9d9f3] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+              <span class="font-mono text-[#f59e0b]">§ 03</span>
+              <span>模型消耗结构与吞吐趋势核算</span>
+            </div>
+            <div class="grid grid-cols-1 divide-y divide-[#c9d9f3] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div class="lg:col-span-6">
+                <ModelDistributionChart
+                  :model-stats="modelStats"
+                  :enable-ranking-view="true"
+                  :ranking-items="rankingItems"
+                  :ranking-total-actual-cost="rankingTotalActualCost"
+                  :ranking-total-requests="rankingTotalRequests"
+                  :ranking-total-tokens="rankingTotalTokens"
+                  :loading="modelStatsLoading"
+                  :ranking-loading="rankingLoading"
+                  :ranking-error="rankingError"
+                  :start-date="startDate"
+                  :end-date="endDate"
+                  @ranking-click="goToUserUsage"
+                />
+              </div>
+              <div class="lg:col-span-6">
+                <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
+              </div>
+            </div>
+          </div>
+          <div
+            v-else
+            :class="
+              vcSkinId === '04' || vcSkinId === '02'
+                ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-12'
+                : 'grid grid-cols-1 gap-6 lg:grid-cols-2'
+            "
+          >
+            <div :class="vcSkinId === '04' ? 'lg:col-span-4' : vcSkinId === '02' ? 'lg:order-2 lg:col-span-5' : ''">
+              <ModelDistributionChart
+                :model-stats="modelStats"
+                :enable-ranking-view="true"
+                :ranking-items="rankingItems"
+                :ranking-total-actual-cost="rankingTotalActualCost"
+                :ranking-total-requests="rankingTotalRequests"
+                :ranking-total-tokens="rankingTotalTokens"
+                :loading="modelStatsLoading"
+                :ranking-loading="rankingLoading"
+                :ranking-error="rankingError"
+                :start-date="startDate"
+                :end-date="endDate"
+                @ranking-click="goToUserUsage"
+              />
+            </div>
+            <div :class="vcSkinId === '04' ? 'lg:col-span-8' : vcSkinId === '02' ? 'lg:order-1 lg:col-span-7' : ''">
+              <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
+            </div>
           </div>
 
           <!-- User Usage Trend (Full Width) -->
@@ -511,6 +540,8 @@ import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import PlatformUsageCards from '@/components/user/PlatformUsageCards.vue'
 import { dashboardWindowParams, rollingWindowTs } from '@/utils/dashboardWindow.tk'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 
 import {
   Chart as ChartJS,
@@ -537,6 +568,7 @@ ChartJS.register(
 
 const appStore = useAppStore()
 const router = useRouter()
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const stats = ref<DashboardStats | null>(null)
 const loading = ref(false)

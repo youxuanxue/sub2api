@@ -4,7 +4,10 @@
     data-testid="trust-center-page"
     class="trust-report-page flex flex-1 flex-col gap-3"
   >
-    <div class="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div
+      v-if="!(isVariantC && (skinId === '02' || skinId === '03'))"
+      class="card flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+    >
       <div class="min-w-0">
         <h1 class="text-base font-semibold text-gray-900 dark:text-white">
           {{ reportTitle || t('trustReport.title') }}
@@ -75,6 +78,8 @@ import {
 import { useAppStore, useAuthStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
 
 interface UserTrustReportPayload {
   configured: boolean
@@ -96,6 +101,9 @@ const publicEnabled = ref(false)
 const reportTitle = ref('')
 const reportHtml = ref('')
 const iframeSrcdoc = computed(() => prepareTrustReportSrcdoc(reportHtml.value))
+const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+const skinId = computed(() => resolveFacadeSkinId(hostname))
+const isVariantC = computed(() => getActiveFacadeVariant() === 'c')
 
 const {
   iframeRef,

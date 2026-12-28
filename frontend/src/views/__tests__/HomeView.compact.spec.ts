@@ -89,6 +89,8 @@ describe('HomeView compact mode', () => {
     appStore.fetchPublicSettings.mockClear()
     profileState.value = 'current'
     localStorage.clear()
+    sessionStorage.clear()
+    document.documentElement.dataset.tkVariant = 'a'
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
   })
 
@@ -125,7 +127,8 @@ describe('HomeView compact mode', () => {
     const wrapper = mountHome(settings)
 
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
-    expect(wrapper.find('.terminal-container').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="home-capability-showcase"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('https://api.tokenkey.dev')
   })
 
   it('links unauthenticated visitors to login', () => {
@@ -262,16 +265,28 @@ describe('HomeView compact mode', () => {
     expect(wrapper.get('[data-testid="china-export-primary-cta"]').classes()).toContain('btn-primary')
   })
 
-  it('uses the shared terminal window structure for the China export request', () => {
+  it('shows the China export SDK matrix without leaking raw API endpoint or fake key on public home', () => {
     profileState.value = 'china-export'
 
-    const terminal = mountHome().get('[data-testid="china-export-terminal"]')
+    const matrix = mountHome().get('[data-testid="china-export-sdk-matrix"]')
 
-    expect(terminal.get('.terminal-window').exists()).toBe(true)
-    expect(terminal.get('.terminal-header').exists()).toBe(true)
-    expect(terminal.get('.terminal-body').text()).toContain('deepseek-flash')
-    expect(terminal.get('.terminal-body').text()).toContain('https://api.callmodel.io')
-    expect(terminal.findAll('.terminal-buttons span')).toHaveLength(3)
+    expect(matrix.text()).toContain('OpenAI & Anthropic SDK')
+    expect(matrix.text()).toContain('Stripe · Airwallex')
+    expect(matrix.text()).not.toContain('https://api.callmodel.io')
+  })
+
+  it('renders HomeAtelierVariantC by default when tkVariant is unset or c, while preserving custom home overrides', () => {
+    delete document.documentElement.dataset.tkVariant
+    const defaultWrapper = mountHome()
+    expect(defaultWrapper.find('[data-tk-home-variant="c"]').exists()).toBe(true)
+
+    const customWrapper = mountHome({ home_content: '<section id="custom-home-c">Custom</section>' })
+    expect(customWrapper.get('#custom-home-c').text()).toBe('Custom')
+    expect(customWrapper.find('[data-tk-home-variant="c"]').exists()).toBe(false)
+
+    const compactWrapper = mountHome({ compact_home_enabled: true })
+    expect(compactWrapper.get('[data-testid="compact-home"]').exists()).toBe(true)
+    expect(compactWrapper.find('[data-tk-home-variant="c"]').exists()).toBe(false)
   })
 
   it('sends anonymous primary CTA through same-host register into DeepSeek quickstart', () => {

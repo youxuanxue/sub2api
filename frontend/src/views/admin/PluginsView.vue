@@ -57,7 +57,27 @@
       </p>
 
       <div
-        class="border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
+        v-if="vcSkinId === '02'"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#144350] bg-[#06161d] px-5 py-3.5 text-cyan-50 shadow-[0_10px_24px_rgba(6,22,29,0.18)]"
+      >
+        <div>
+          <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-300/75">PLUGIN RUNTIME // GO & WASM EXTENSIONS</p>
+          <p class="mt-0.5 text-xs text-cyan-100/80">{{ t("admin.plugins.runtimeNotice") }}</p>
+        </div>
+        <span class="rounded bg-[#00848b]/30 px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-200">{{ plugins.length }} INSTALLED</span>
+      </div>
+
+      <div
+        v-else-if="vcSkinId === '03'"
+        class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm"
+      >
+        <div class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">§ 01 平台扩展组件准入说明</div>
+        <div class="px-4 py-2.5 text-xs text-[#334155]">{{ t("admin.plugins.runtimeNotice") }} · {{ t("admin.plugins.menuNotice") }}</div>
+      </div>
+
+      <div
+        v-else
+        :class="vcSkinId === '04' ? 'rounded-[20px] border border-[#e6defc] bg-[#f7f3ff] px-5 py-3.5 text-sm text-[#433080]' : 'border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200'"
       >
         <p>{{ t("admin.plugins.runtimeNotice") }}</p>
         <p class="mt-1">{{ t("admin.plugins.menuNotice") }}</p>
@@ -83,23 +103,64 @@
         </p>
       </div>
 
-      <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <!-- 3C (03): Enterprise Full-Grid Sapphire Plugin Registry Table -->
+      <div v-else-if="vcSkinId === '03'" class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm">
+        <div class="border-b border-[#d5e0f2] bg-[#f4f7fd] px-4 py-2 text-xs font-semibold text-[#0b2254]">§ 02 扩展组件注册与健康状态台账</div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[820px] border-collapse text-left text-xs">
+            <thead>
+              <tr class="bg-[#0b2254] text-white">
+                <th class="border-b-2 border-r border-[#1f3b7d] border-b-[#f59e0b] px-3.5 py-2.5">组件名称 / 版本</th>
+                <th class="border-b-2 border-r border-[#1f3b7d] border-b-[#f59e0b] px-3 py-2.5">插件标识与作者</th>
+                <th class="border-b-2 border-r border-[#1f3b7d] border-b-[#f59e0b] px-3.5 py-2.5">功能职责说明</th>
+                <th class="border-b-2 border-r border-[#1f3b7d] border-b-[#f59e0b] px-3 py-2.5 text-center">状态</th>
+                <th class="border-b-2 border-b-[#f59e0b] px-3 py-2.5 text-center">配置操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="plugin in plugins" :key="plugin.id" class="hover:bg-[#f4f8ff]">
+                <td class="border-b border-r border-[#d5e0f2] px-3.5 py-3">
+                  <div class="font-semibold text-[#0b2254]">{{ plugin.name }}</div>
+                  <div class="mt-0.5 font-mono text-[10px] text-[#5b6f94]">v{{ plugin.version }}</div>
+                </td>
+                <td class="border-b border-r border-[#d5e0f2] px-3 py-3 font-mono text-[11px] text-[#1d4ed8]">
+                  {{ plugin.plugin_key }}<span v-if="plugin.author" class="block text-[#64748b]">{{ plugin.author }}</span>
+                </td>
+                <td class="border-b border-r border-[#d5e0f2] px-3.5 py-3 text-[#334155]">{{ plugin.description || '-' }}</td>
+                <td class="border-b border-r border-[#d5e0f2] px-3 py-3 text-center">
+                  <span class="rounded-[3px] border px-2 py-0.5 text-[10px] font-semibold" :class="stateClass(plugin.state)">{{ t(`admin.plugins.${plugin.state}`) }}</span>
+                </td>
+                <td class="border-b border-[#d5e0f2] px-3 py-3 text-center">
+                  <button type="button" class="rounded-[3px] border border-[#1d4ed8] px-2.5 py-1 text-[11px] font-semibold text-[#1d4ed8] hover:bg-[#edf3ff]" @click="openConfiguration(plugin)">
+                    {{ t("admin.plugins.configure") }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2C (02): 3-Col Dark-Header Compact Extension Tiles | 1C (04): 2-Col Floating Lavender Islands -->
+      <div v-else :class="vcSkinId === '02' ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'">
         <article
           v-for="plugin in plugins"
           :key="plugin.id"
-          class="card overflow-hidden border border-gray-200 dark:border-dark-700"
+          :class="vcSkinId === '02' ? 'overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm' : vcSkinId === '04' ? 'overflow-hidden rounded-[24px] border border-[#e6defc] bg-white shadow-[0_10px_26px_rgba(91,61,245,0.06)]' : 'card overflow-hidden border border-gray-200 dark:border-dark-700'"
         >
           <div
-            class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 p-5 dark:border-dark-700"
+            class="flex flex-wrap items-start justify-between gap-3 border-b p-5"
+            :class="vcSkinId === '02' ? 'border-cyan-500/20 bg-[#0b2229] text-cyan-50 p-4' : 'border-gray-100 dark:border-dark-700'"
           >
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h3
-                  class="truncate text-base font-semibold text-gray-900 dark:text-white"
+                  class="truncate text-base font-semibold"
+                  :class="vcSkinId === '02' ? 'font-mono text-sm text-white' : 'text-gray-900 dark:text-white'"
                 >
                   {{ plugin.name }}
                 </h3>
-                <span class="font-mono text-xs text-gray-500"
+                <span class="font-mono text-xs" :class="vcSkinId === '02' ? 'text-cyan-300' : 'text-gray-500'"
                   >v{{ plugin.version }}</span
                 >
                 <span
@@ -109,23 +170,24 @@
                   {{ t(`admin.plugins.${plugin.state}`) }}
                 </span>
               </div>
-              <p class="mt-1 text-xs text-gray-500">
+              <p class="mt-1 text-xs" :class="vcSkinId === '02' ? 'font-mono text-cyan-200/70' : 'text-gray-500'">
                 {{ plugin.plugin_key
                 }}<span v-if="plugin.author"> · {{ plugin.author }}</span>
               </p>
               <p
                 v-if="plugin.description"
-                class="mt-2 text-sm text-gray-600 dark:text-gray-300"
+                class="mt-2 text-sm"
+                :class="vcSkinId === '02' ? 'text-xs text-cyan-100/80' : 'text-gray-600 dark:text-gray-300'"
               >
                 {{ plugin.description }}
               </p>
             </div>
             <button
               type="button"
-              class="btn btn-secondary btn-sm"
+              :class="vcSkinId === '02' ? 'rounded bg-[#00848b] px-2.5 py-1 font-mono text-[11px] font-semibold text-white hover:bg-[#006e73]' : 'btn btn-secondary btn-sm'"
               @click="openConfiguration(plugin)"
             >
-              <Icon name="cog" size="sm" />
+              <Icon v-if="vcSkinId !== '02'" name="cog" size="sm" />
               {{ t("admin.plugins.configure") }}
             </button>
           </div>
@@ -360,6 +422,9 @@ interface PluginBridgeMessage {
   message?: unknown;
 }
 
+import { useVcSkinId } from '@/utils/vcSkin.tk';
+
+const vcSkinId = useVcSkinId();
 const { t } = useI18n();
 const appStore = useAppStore();
 const pluginStepUp = useStepUp();

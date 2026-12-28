@@ -1,4 +1,4 @@
-export type HomepageProfile = 'current' | 'china-export'
+export type HomepageProfile = 'current' | 'china-export' | 'cn-enterprise'
 export type FacadeId = 'tokenkey' | 'callmodel' | 'cn-gateway' | (string & {})
 export type FacadeSkinId = '02' | '03' | '04' | '06'
 
@@ -88,7 +88,7 @@ const CN_GATEWAY_FACADE: SiteFacade = {
   brand: CN_GATEWAY_BRAND,
   apiOrigin: CN_GATEWAY_API_ORIGIN,
   humanOrigin: `https://${CN_GATEWAY_HOSTNAME}`,
-  homeProfile: 'current',
+  homeProfile: 'cn-enterprise',
 }
 
 const TOKENKEY_FACADE: SiteFacade = {
@@ -105,8 +105,8 @@ function getExtraBrandFacade(host: string): ExtraBrandFacadeEntry | undefined {
     : undefined
 }
 
-export function normalizeHostname(hostname: string): string {
-  return hostname.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '')
+export function normalizeHostname(hostname: string | undefined | null): string {
+  return (hostname ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '')
 }
 
 /** Single owner for multi-brand facade chrome + homepage narrative. */

@@ -1,69 +1,118 @@
 <template>
-    <div class="space-y-4">
-      <!-- Actions -->
-      <div class="flex items-center justify-end gap-2">
-        <button @click="loadPlans" :disabled="plansLoading" class="btn btn-secondary" :title="t('common.refresh')">
-          <Icon name="refresh" size="md" :class="plansLoading ? 'animate-spin' : ''" />
-        </button>
-        <button @click="openPlanEdit(null)" class="btn btn-primary">{{ t('payment.admin.createPlan') }}</button>
+    <div :class="vcSkinId === '02' || vcSkinId === '03' ? 'mx-auto max-w-[1380px] space-y-5' : 'space-y-4'">
+      <!-- 2C (02): Left Vertical Plan Catalog Rail + Right Dark-Thead Grid -->
+      <div v-if="vcSkinId === '02'" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+        <aside class="overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm">
+          <div class="border-b border-cyan-500/20 bg-[#06161d] p-4 text-cyan-50">
+            <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/75">PLAN CATALOG</p>
+            <p class="mt-1 font-mono text-2xl font-bold text-white tabular-nums">{{ plans.length }}</p>
+            <p class="mt-0.5 font-mono text-[11px] text-emerald-300">{{ plans.filter(p => p.for_sale).length }} active SKUs</p>
+          </div>
+          <div class="space-y-2.5 p-3.5">
+            <button @click="openPlanEdit(null)" class="w-full rounded-lg bg-[#d94e14] py-2 font-mono text-xs font-bold uppercase tracking-wider text-white hover:bg-[#c0420e]">+ {{ t('payment.admin.createPlan') }}</button>
+            <button @click="loadPlans" :disabled="plansLoading" class="w-full rounded-lg border border-[#c5dce2] py-1.5 font-mono text-xs text-[#0b4b52] hover:bg-[#f0f8f9]">{{ t('common.refresh') }}</button>
+          </div>
+        </aside>
+        <div class="min-w-0 overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm tk-vc-order-table">
+          <DataTable :columns="planColumns" :data="plans" :loading="plansLoading">
+            <template #cell-name="{ value, row }"><span class="text-sm font-semibold" :class="getPlanNameClass(row.group_id)">{{ value }}</span></template>
+            <template #cell-group_id="{ value }"><GroupBadge v-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :rate-multiplier="getGroup(value)!.rate_multiplier" /><span v-else class="text-xs text-gray-400">#{{ value }}</span></template>
+            <template #cell-price="{ value, row }"><span class="font-mono text-sm font-bold text-[#0b2229]">{{ planCurrencySymbol(row.currency) }}{{ (value ?? 0).toFixed(2) }}</span></template>
+            <template #cell-validity_days="{ value, row }"><span class="font-mono text-xs">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span></template>
+            <template #cell-for_sale="{ value, row }"><button type="button" :class="['relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors', value ? 'bg-[#00848b]' : 'bg-gray-300']" @click="toggleForSale(row)"><span :class="['inline-block h-4 w-4 transform rounded-full bg-white shadow transition', value ? 'translate-x-4' : 'translate-x-0']" /></button></template>
+            <template #cell-actions="{ row }"><div class="flex items-center gap-2"><button @click="openPlanEdit(row)" class="rounded px-2 py-1 text-xs text-[#00747a] hover:bg-[#e6f6f7]">{{ t('common.edit') }}</button><button @click="confirmDeletePlan(row)" class="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50">{{ t('common.delete') }}</button></div></template>
+          </DataTable>
+        </div>
       </div>
 
-      <!-- Plans Table -->
-      <DataTable :columns="planColumns" :data="plans" :loading="plansLoading">
-        <template #cell-name="{ value, row }">
-          <span class="text-sm font-medium" :class="getPlanNameClass(row.group_id)">{{ value }}</span>
-        </template>
-        <template #cell-group_id="{ value }">
-          <span v-if="isGroupMissing(value)" class="text-sm">
-            <span class="text-gray-400">#{{ value }}</span>
-            <span class="ml-1 badge badge-danger">{{ t('payment.admin.groupMissing') }}</span>
-          </span>
-          <GroupBadge
-            v-else-if="getGroup(value)"
-            :name="getGroup(value)!.name"
-            :platform="getGroup(value)!.platform"
-            :rate-multiplier="getGroup(value)!.rate_multiplier"
-          />
-          <span v-else class="text-sm text-gray-400">-</span>
-        </template>
-        <template #cell-price="{ value, row }">
-          <div class="text-sm">
-            <span class="font-medium text-gray-900 dark:text-white">{{ planCurrencySymbol(row.currency) }}{{ (value ?? 0).toFixed(2) }}</span>
-            <span v-if="row.currency" class="ml-1 text-xs text-gray-400">{{ row.currency }}</span>
-            <span v-if="row.original_price" class="ml-1 text-xs text-gray-400 line-through">{{ planCurrencySymbol(row.currency) }}{{ row.original_price.toFixed(2) }}</span>
+      <template v-else>
+        <!-- 3C (03): Enterprise § 01 Plan Catalog Summary Strip -->
+        <div v-if="vcSkinId === '03'" class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm">
+          <div class="flex items-center justify-between border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+            <span>§ 01 政企资源包定价目录摘要</span>
+            <button @click="openPlanEdit(null)" class="rounded-[3px] bg-[#f59e0b] px-3 py-1 text-xs font-bold text-[#07193f] hover:bg-amber-400">{{ t('payment.admin.createPlan') }}</button>
           </div>
-        </template>
-        <template #cell-validity_days="{ value, row }">
-          <span class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
-        </template>
-        <template #cell-for_sale="{ value, row }">
-          <button
-            type="button"
-            :class="[
-              'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              value ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'
-            ]"
-            @click="toggleForSale(row)"
-          >
-            <span :class="[
-              'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-              value ? 'translate-x-4' : 'translate-x-0'
-            ]" />
-          </button>
-        </template>
-        <template #cell-actions="{ row }">
+          <div class="grid grid-cols-3 divide-x divide-[#d5e0f2] text-xs">
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">目录套餐总数</p><p class="mt-1 font-mono text-xl font-bold text-[#0b2254]">{{ plans.length }} 套</p></div>
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">在售资源包</p><p class="mt-1 font-mono text-xl font-bold text-emerald-700">{{ plans.filter(p => p.for_sale).length }} 套</p></div>
+            <div class="px-4 py-3"><p class="text-[11px] text-[#5b6f94]">关联算力分组</p><p class="mt-1 font-mono text-xl font-bold text-[#1d4ed8]">{{ groups.length }} 个</p></div>
+          </div>
+        </div>
+
+        <!-- Actions (1C & Default) -->
+        <div v-else class="flex items-center justify-between gap-2">
+          <div v-if="vcSkinId === '04'" class="flex items-center gap-3 text-xs">
+            <span class="rounded-full bg-[#efeafe] px-3.5 py-1.5 font-semibold text-[#5b3df5]">全部套餐 {{ plans.length }}</span>
+            <span class="rounded-full bg-emerald-50 px-3.5 py-1.5 font-semibold text-emerald-700">在售中 {{ plans.filter(p => p.for_sale).length }}</span>
+          </div>
+          <div v-else />
           <div class="flex items-center gap-2">
-            <button @click="openPlanEdit(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400">
-              <Icon name="edit" size="sm" />
-              <span class="text-xs">{{ t('common.edit') }}</span>
+            <button @click="loadPlans" :disabled="plansLoading" class="btn btn-secondary" :title="t('common.refresh')">
+              <Icon name="refresh" size="md" :class="plansLoading ? 'animate-spin' : ''" />
             </button>
-            <button @click="confirmDeletePlan(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400">
-              <Icon name="trash" size="sm" />
-              <span class="text-xs">{{ t('common.delete') }}</span>
-            </button>
+            <button @click="openPlanEdit(null)" :class="vcSkinId === '04' ? 'rounded-full bg-gradient-to-r from-[#5b3df5] to-[#7c5cfc] px-5 py-2 text-xs font-semibold text-white shadow-sm' : 'btn btn-primary'">{{ t('payment.admin.createPlan') }}</button>
           </div>
-        </template>
-      </DataTable>
+        </div>
+
+        <!-- Plans Table -->
+        <div :class="vcSkinId === '04' ? 'tk-vc-order-table tk-vc4-float-table' : vcSkinId === '03' ? 'tk-vc-order-table tk-vc3-ledger-table overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white' : ''">
+          <DataTable :columns="planColumns" :data="plans" :loading="plansLoading">
+            <template #cell-name="{ value, row }">
+              <span class="text-sm font-medium" :class="getPlanNameClass(row.group_id)">{{ value }}</span>
+            </template>
+            <template #cell-group_id="{ value }">
+              <span v-if="isGroupMissing(value)" class="text-sm">
+                <span class="text-gray-400">#{{ value }}</span>
+                <span class="ml-1 badge badge-danger">{{ t('payment.admin.groupMissing') }}</span>
+              </span>
+              <GroupBadge
+                v-else-if="getGroup(value)"
+                :name="getGroup(value)!.name"
+                :platform="getGroup(value)!.platform"
+                :rate-multiplier="getGroup(value)!.rate_multiplier"
+              />
+              <span v-else class="text-sm text-gray-400">-</span>
+            </template>
+            <template #cell-price="{ value, row }">
+              <div class="text-sm">
+                <span class="font-medium text-gray-900 dark:text-white">{{ planCurrencySymbol(row.currency) }}{{ (value ?? 0).toFixed(2) }}</span>
+                <span v-if="row.currency" class="ml-1 text-xs text-gray-400">{{ row.currency }}</span>
+                <span v-if="row.original_price" class="ml-1 text-xs text-gray-400 line-through">{{ planCurrencySymbol(row.currency) }}{{ row.original_price.toFixed(2) }}</span>
+              </div>
+            </template>
+            <template #cell-validity_days="{ value, row }">
+              <span class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
+            </template>
+            <template #cell-for_sale="{ value, row }">
+              <button
+                type="button"
+                :class="[
+                  'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+                  value ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'
+                ]"
+                @click="toggleForSale(row)"
+              >
+                <span :class="[
+                  'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                  value ? 'translate-x-4' : 'translate-x-0'
+                ]" />
+              </button>
+            </template>
+            <template #cell-actions="{ row }">
+              <div class="flex items-center gap-2">
+                <button @click="openPlanEdit(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400">
+                  <Icon name="edit" size="sm" />
+                  <span class="text-xs">{{ t('common.edit') }}</span>
+                </button>
+                <button @click="confirmDeletePlan(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400">
+                  <Icon name="trash" size="sm" />
+                  <span class="text-xs">{{ t('common.delete') }}</span>
+                </button>
+              </div>
+            </template>
+          </DataTable>
+        </div>
+      </template>
     </div>
 
     <!-- Plan Edit Dialog -->
@@ -91,6 +140,9 @@ import PlanEditDialog from './PlanEditDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { platformTextClass } from '@/utils/platformColors'
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const appStore = useAppStore()
 

@@ -1297,15 +1297,15 @@ function generateAnthropicFiles(
 export ANTHROPIC_AUTH_TOKEN="${apiKey}"
 export ANTHROPIC_MODEL="${envModel}"
 
-# 防降智 + 控成本（详见 hint）
+# Avoid silent downgrade + cap cost (see hint)
 export CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1
 export MAX_THINKING_TOKENS=31999
 export CLAUDE_CODE_AUTOCOMPACT_PCT_OVERRIDE=60
 export CLAUDE_CODE_ATTRIBUTION_HEADER=0
 
-# 仅当上游为 Anthropic OAuth 且确实不想上传 telemetry 时再开（会损害 cache TTL）：
+# Enable only for Anthropic OAuth if telemetry must be disabled (reduces cache TTL):
 # export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-# 谨慎模式（部分场景慢 30%）：
+# Conservative mode (~30% slower in some scenarios):
 # export CLAUDE_CODE_MAKE_NO_MISTAKES=1`
       break
     case 'cmd':
@@ -1319,7 +1319,7 @@ set MAX_THINKING_TOKENS=31999
 set CLAUDE_CODE_AUTOCOMPACT_PCT_OVERRIDE=60
 set CLAUDE_CODE_ATTRIBUTION_HEADER=0
 
-REM 仅当上游为 Anthropic OAuth 时再开（会损害 cache TTL）：
+REM Enable only for Anthropic OAuth (reduces cache TTL):
 REM set CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 REM 谨慎模式：
 REM set CLAUDE_CODE_MAKE_NO_MISTAKES=1`
@@ -1335,7 +1335,7 @@ $env:MAX_THINKING_TOKENS="31999"
 $env:CLAUDE_CODE_AUTOCOMPACT_PCT_OVERRIDE="60"
 $env:CLAUDE_CODE_ATTRIBUTION_HEADER="0"
 
-# 仅当上游为 Anthropic OAuth 时再开（会损害 cache TTL）：
+# Enable only for Anthropic OAuth (reduces cache TTL):
 # $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
 # 谨慎模式：
 # $env:CLAUDE_CODE_MAKE_NO_MISTAKES="1"`

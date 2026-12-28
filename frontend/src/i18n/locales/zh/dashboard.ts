@@ -230,7 +230,7 @@ export default {
       },
       gemini: {
         description:
-          '将 .env 与 settings.json 保存到 ~/.gemini（Windows 为 %USERPROFILE%\\.gemini），即可通过 TokenKey 调用并在 /model 中选择全部支持的 gemini* 模型。',
+          '将 .env 与 settings.json 保存到 ~/.gemini（Windows 为 %USERPROFILE%\\.gemini），即可通过网关调用并在 /model 中选择全部支持的 gemini* 模型。',
         modelComment: '如果你有 Gemini 3 权限可以填：gemini-3-pro-preview',
         note: 'Gemini CLI 会自动读取 ~/.gemini/.env。合并 settings.json 时务必将 security.auth.selectedType 设为 "gemini-api-key"（否则仅设环境变量会触发 gateway 鉴权报错，或被旧的 Google OAuth 登录覆盖）；之后可在 /model → Manual 或 gemini -m <模型> 中选用 TokenKey 模型。若曾设置 GOOGLE_API_KEY 或 GOOGLE_GENAI_USE_GCA 请先取消。'
       },
@@ -575,7 +575,7 @@ export default {
     },
     tabs: { usage: '用量明细', errors: '错误请求', ranking: '用户排行' },
     autopilot: {
-      title: 'TokenKey Autopilot 省钱与稳定性账单',
+      title: 'Autopilot 省钱与稳定性账单',
       subtitle: '基于真实输入/输出/缓存命中 Token 与旗舰基准（claude-opus-5-5）逐笔核算 · 0% 路由加价',
       zeroMarkupBadge: '0% 路由加价',
       totalSaved: '累计已为您节省',
@@ -592,7 +592,7 @@ export default {
       autoRescueBadge: '死循环救场 {count} 次 · 预估止损 ${amount}',
       autoRescueHint: '连续 tool_result 报错自动触发总监模型单轮破局后回落',
       emptyTitle: '开启 Autopilot 智能选模型，无感省下 45%–80% 算力成本',
-      emptyDesc: '在「API 密钥」中为任意全能 Key 绑定 auto-code（编程推荐）或直接请求 tokenkey/auto-code，Codeg / Claude Code / Codex 无需改任何业务代码即可自动按难度分流并享受会话缓存锁定与报错直升旗舰兜底。',
+      emptyDesc: '在「API 密钥」中为任意全能 Key 绑定 auto-code（编程推荐）或直接请求模型别名 auto-code，Codeg / Claude Code / Codex 无需改任何业务代码即可自动按难度分流并享受会话缓存锁定与报错直升旗舰兜底。',
       configureKeyCta: '去为 API Key 开启 Autopilot',
       savedBadge: '省 ${amount}',
       escalatedBadge: '旗舰升档兜底',

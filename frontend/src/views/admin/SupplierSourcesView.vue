@@ -67,13 +67,39 @@
 
     <div
       data-test="supplier-sources-workspace"
-      class="grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]"
+      :class="
+        vcSkinId === '02'
+          ? 'flex min-h-0 flex-1 flex-col gap-4'
+          : vcSkinId === '03'
+            ? 'flex min-h-0 flex-1 flex-col gap-0 overflow-hidden rounded-[4px] border border-[#9fb6dc] border-t-[3px] border-t-[#0b2254] bg-white'
+            : vcSkinId === '04'
+              ? 'grid min-h-0 flex-1 items-stretch gap-5 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]'
+              : 'grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]'
+      "
     >
       <section
         data-test="source-list"
-        class="flex max-h-[min(22rem,50vh)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800 lg:max-h-none lg:h-full"
+        class="flex min-h-0 flex-col overflow-hidden"
+        :class="
+          vcSkinId === '02'
+            ? 'h-auto max-h-none shrink-0 rounded-xl border border-[#144350] bg-[#06161d] text-cyan-50 shadow-sm'
+            : vcSkinId === '03'
+              ? 'h-auto max-h-none shrink-0 border-b-2 border-[#0b2254] bg-[#f4f7fd]'
+              : vcSkinId === '04'
+                ? 'max-h-[min(22rem,50vh)] rounded-[24px] border border-[#e6defc] bg-gradient-to-b from-[#f8f5ff] to-white shadow-[0_10px_26px_rgba(91,61,245,0.05)] lg:h-full lg:max-h-none'
+                : 'max-h-[min(22rem,50vh)] rounded-xl border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800 lg:h-full lg:max-h-none'
+        "
       >
-        <div class="shrink-0 space-y-2 border-b border-gray-200 p-3 dark:border-dark-700">
+        <div
+          class="shrink-0 border-b p-3"
+          :class="
+            vcSkinId === '02'
+              ? 'flex flex-wrap items-center justify-between gap-3 border-cyan-500/20 bg-[#0b2229]'
+              : vcSkinId === '03'
+                ? 'flex flex-wrap items-center justify-between gap-3 border-b-2 border-b-[#f59e0b] bg-[#0b2254] text-white'
+                : 'space-y-2 border-gray-200 dark:border-dark-700'
+          "
+        >
           <div class="flex items-center justify-between gap-2">
             <h2 class="min-w-0 truncate font-medium">
               {{ t('admin.supplierSources.sources') }}
@@ -87,7 +113,7 @@
             </h2>
             <button
               data-test="new-source"
-              class="shrink-0 text-sm text-primary-600"
+              :class="vcSkinId === '02' ? 'shrink-0 rounded-md bg-[#d94e14] px-3 py-1 font-mono text-xs font-bold uppercase text-white' : 'shrink-0 text-sm text-primary-600'"
               type="button"
               @click="resetForm"
             >
@@ -100,10 +126,10 @@
             data-test="source-search"
             type="search"
             :placeholder="t('admin.supplierSources.searchPlaceholder')"
-            class="w-full rounded-lg border px-2.5 py-1.5 text-sm"
+            :class="vcSkinId === '02' || vcSkinId === '03' ? 'w-full rounded-lg border px-2.5 py-1.5 text-sm text-gray-900 sm:w-64' : 'w-full rounded-lg border px-2.5 py-1.5 text-sm'"
           />
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto p-2">
+        <div :class="vcSkinId === '02' || vcSkinId === '03' ? 'p-3' : 'min-h-0 flex-1 overflow-y-auto p-2'">
           <div v-if="loading" class="px-1 py-2 text-sm text-gray-500">{{ t('common.loading') }}</div>
           <div v-else-if="sources.length === 0" class="px-1 py-2 text-sm text-gray-500">
             {{ t('admin.supplierSources.empty') }}
@@ -111,25 +137,31 @@
           <div v-else-if="filteredSources.length === 0" data-test="source-search-empty" class="px-1 py-2 text-sm text-gray-500">
             {{ t('admin.supplierSources.noSearchResults') }}
           </div>
-          <div v-else class="space-y-3">
-            <div v-for="group in groupedSources" :key="group.supplier">
+          <div v-else :class="vcSkinId === '02' ? 'flex flex-wrap items-center gap-2' : vcSkinId === '03' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-3'">
+            <div
+              v-for="group in groupedSources"
+              :key="group.supplier"
+              :class="vcSkinId === '02' ? 'flex flex-wrap items-center gap-2' : vcSkinId === '03' ? 'space-y-1.5' : ''"
+            >
               <div
                 v-if="groupedSources.length > 1"
-                class="px-1 pb-1 text-[11px] font-medium text-gray-400"
+                :class="vcSkinId === '02' ? 'font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300/80' : vcSkinId === '03' ? 'border-b border-[#c9d9f3] pb-1 text-[11px] font-semibold text-[#0b2254]' : 'px-1 pb-1 text-[11px] font-medium text-gray-400'"
               >
                 {{ group.supplier }}
                 <span class="font-normal normal-case tracking-normal">{{ group.sources.length }}</span>
               </div>
-              <div class="space-y-1">
+              <div :class="vcSkinId === '02' ? 'flex flex-wrap items-center gap-2' : vcSkinId === '03' ? 'grid grid-cols-1 gap-2' : 'space-y-1'">
                 <button
                   v-for="source in group.sources"
                   :key="source.id"
                   :data-test="`source-select-${source.id}`"
                   type="button"
-                  class="w-full rounded-md border px-2.5 py-1.5 text-left"
-                  :class="selected?.id === source.id
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/20'
-                    : 'border-gray-200 dark:border-dark-600'"
+                  :class="[
+                    vcSkinId === '02' ? 'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-left' : vcSkinId === '03' ? 'w-full rounded-[4px] border bg-white px-3 py-2 text-left' : 'w-full rounded-md border px-2.5 py-1.5 text-left',
+                    selected?.id === source.id
+                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/20'
+                      : 'border-gray-200 dark:border-dark-600',
+                  ]"
                   @click="selectSource(source)"
                 >
                   <div class="truncate text-sm font-medium">
@@ -583,6 +615,9 @@ import {
 import { useNewApiChannelTypes } from '@/composables/useNewApiChannelTypes'
 import { isNewApiUpstreamFetchableChannelType } from '@/constants/newApiUpstreamFetchableChannelTypes'
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const route = useRoute()
 const { types: channelTypes, loading: channelTypesLoading, error: channelTypesError, load: loadChannelTypes } = useNewApiChannelTypes()

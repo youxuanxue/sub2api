@@ -2,54 +2,68 @@
   <div class="space-y-6">
     <EmailVerificationGateBanner />
     <div v-if="loading && !stats" class="flex items-center justify-center py-12"><LoadingSpinner /></div>
-    <UserDashboardStats
-      v-else-if="stats"
+    <VariantCDashboardPolymorph
+      v-else-if="stats && isVariantC && skinId !== '04'"
       :stats="stats"
       :balance="user?.balance || 0"
-      :is-simple="authStore.isSimpleMode"
-      :platform-quotas="platformQuotas"
-    />
-    <div
-      v-else-if="statsError"
-      data-testid="dashboard-stats-error"
-      role="alert"
-      class="card border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
-    >
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="text-sm text-amber-800 dark:text-amber-200">
-          <p class="font-medium">{{ t('dashboard.statsLoadFailed') }}</p>
-          <p v-if="statsError !== t('dashboard.statsLoadFailed')" class="mt-0.5 text-xs text-amber-700/90 dark:text-amber-300/80">
-            {{ statsError }}
-          </p>
-        </div>
-        <button
-          type="button"
-          data-testid="dashboard-stats-retry"
-          class="btn btn-secondary btn-sm self-start sm:self-auto"
-          :disabled="loading"
-          @click="loadStats"
-        >
-          {{ t('common.retry') }}
-        </button>
-      </div>
-    </div>
-
-    <UserDashboardCharts
-      v-model:startDate="startDate"
-      v-model:endDate="endDate"
-      v-model:granularity="granularity"
-      :loading="loadingCharts"
       :trend="trendData"
       :models="modelStats"
-      @dateRangeChange="onDashboardDateRangeChange"
-      @granularityChange="loadCharts"
+      :recent-usage="recentUsage"
+      :loading-charts="loadingCharts"
+      :loading-usage="loadingUsage"
       @refresh="refreshAll"
     />
-    <AutopilotSavingsCard :summary="autopilotSavings" :loading="loadingAutopilot" />
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <div class="lg:col-span-2"><UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" /></div>
-      <div class="lg:col-span-1"><UserDashboardQuickActions /></div>
-    </div>
+    <template v-else>
+      <UserDashboardStats
+        v-if="stats"
+        :stats="stats"
+        :balance="user?.balance || 0"
+        :is-simple="authStore.isSimpleMode"
+        :platform-quotas="platformQuotas"
+      />
+      <div
+        v-else-if="statsError"
+        data-testid="dashboard-stats-error"
+        role="alert"
+        class="card border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
+      >
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="text-sm text-amber-800 dark:text-amber-200">
+            <p class="font-medium">{{ t('dashboard.statsLoadFailed') }}</p>
+            <p v-if="statsError !== t('dashboard.statsLoadFailed')" class="mt-0.5 text-xs text-amber-700/90 dark:text-amber-300/80">
+              {{ statsError }}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="dashboard-stats-retry"
+            class="btn btn-secondary btn-sm self-start sm:self-auto"
+            :disabled="loading"
+            @click="loadStats"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </div>
+      </div>
+      <VariantCDashboardSpotlight v-if="isVariantC" :stats="stats" :balance="user?.balance || 0" />
+      <UserQuickConnectCard v-else />
+      <UserDashboardCharts
+        v-model:startDate="startDate"
+        v-model:endDate="endDate"
+        v-model:granularity="granularity"
+        :loading="loadingCharts"
+        :trend="trendData"
+        :models="modelStats"
+        @dateRangeChange="onDashboardDateRangeChange"
+        @granularityChange="loadCharts"
+        @refresh="refreshAll"
+      />
+      <AutopilotSavingsCard :summary="autopilotSavings" :loading="loadingAutopilot" />
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div class="lg:col-span-2"><UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" /></div>
+        <div class="lg:col-span-1"><UserDashboardQuickActions /></div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -66,14 +80,21 @@ import UserDashboardStats from '@/components/user/dashboard/UserDashboardStats.v
 import UserDashboardCharts from '@/components/user/dashboard/UserDashboardCharts.vue'
 import UserDashboardRecentUsage from '@/components/user/dashboard/UserDashboardRecentUsage.vue'
 import UserDashboardQuickActions from '@/components/user/dashboard/UserDashboardQuickActions.vue'
+import UserQuickConnectCard from '@/components/user/dashboard/UserQuickConnectCard.tk.vue'
+import VariantCDashboardSpotlight from '@/components/user/dashboard/VariantCDashboardSpotlight.tk.vue'
+import VariantCDashboardPolymorph from '@/components/user/dashboard/VariantCDashboardPolymorph.tk.vue'
 import AutopilotSavingsCard from '@/components/user/AutopilotSavingsCard.tk.vue'
 import type { UsageLog, TrendDataPoint, ModelStat, PlatformQuotaItem, AutopilotSavingsSummary } from '@/types'
 import { getMyPlatformQuotas } from '@/api/user'
 import { formatDateLocalInput } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
+const isVariantC = computed(() => getActiveFacadeVariant() === 'c')
+const skinId = computed(() => resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : ''))
 const user = computed(() => authStore.user)
 const stats = ref<UserStatsType | null>(null)
 const statsError = ref<string | null>(null)

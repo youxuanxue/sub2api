@@ -1,5 +1,5 @@
 <template>
-    <div class="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 lg:px-6">
+    <div class="mx-auto flex flex-col gap-5 px-4 py-4 lg:px-6" :class="vcSkinId ? 'max-w-[1440px]' : 'max-w-6xl py-6'">
       <!-- No key: gate to /keys (login itself is enforced by the router guard). -->
       <div
         v-if="loadError"
@@ -14,7 +14,13 @@
 
       <div
         v-else
-        class="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-900"
+        class="flex flex-wrap items-center gap-4 rounded-xl border p-4 shadow-sm"
+        :class="vcSkinId === '02'
+          ? 'border-[#16424f] text-white'
+          : vcSkinId === '03'
+            ? 'rounded-lg border-[#c9d9f3] border-t-[3px] border-t-[#f59e0b] bg-white'
+            : 'border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-900'"
+        :style="vcSkinId === '02' ? 'background: linear-gradient(118deg, #06161d 0%, #0d2e3a 100%);' : ''"
       >
         <!-- Modality first: the explicit, user-owned decision (replaces id-prefix guessing). -->
         <div role="tablist" class="flex rounded-xl border border-gray-200 bg-gray-50 p-1 text-sm font-medium dark:border-dark-700 dark:bg-dark-800">
@@ -161,6 +167,10 @@ import {
 } from '@/api/api-key-capabilities'
 import { gatewayListModels, resolveGatewayBaseUrl } from '@/api/playground'
 import { resolveFacadeApiBaseUrl } from '@/features/home/marketProfile.tk'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
+
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 import { getMePricingCatalog } from '@/api/me-pricing'
 import { getPublicPricing, type PublicCatalogModel } from '@/api/pricing'
 import {
