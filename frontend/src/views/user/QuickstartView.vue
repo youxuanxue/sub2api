@@ -1,11 +1,43 @@
 <template>
-    <div class="mx-auto max-w-6xl space-y-6"
-      :class="!authStore.isAuthenticated ? 'min-h-screen px-4 py-8 sm:px-6' : ''">
+    <div
+      class="mx-auto space-y-6"
+      :class="[
+        vcSkinId === '02' || vcSkinId === '03' ? 'max-w-[1380px]' : 'max-w-6xl',
+        !authStore.isAuthenticated ? 'min-h-screen px-4 py-8 sm:px-6' : '',
+      ]"
+    >
       <header v-if="!authStore.isAuthenticated" class="space-y-3">
         <router-link to="/home" class="text-sm text-primary-600">{{ t('pricing.nav.home') }}</router-link>
         <h1 class="text-3xl font-semibold text-gray-900 dark:text-white">{{ t('onboarding.title') }}</h1>
         <p class="text-gray-500 dark:text-gray-400">{{ t('onboarding.subtitle') }}</p>
       </header>
+      <!-- 3C: ApiGo-inspired Horizontal 01 -> 02 -> 03 Enterprise Onboarding Wizard Strip -->
+      <div
+        v-if="vcSkinId === '03'"
+        class="grid grid-cols-1 divide-y divide-[#c9d9f3] overflow-hidden rounded-[4px] border border-[#9fb6dc] border-t-[3px] border-t-[#0b2254] bg-white md:grid-cols-3 md:divide-x md:divide-y-0"
+      >
+        <div class="flex items-center gap-3 bg-[#0b2254] px-4 py-3 text-white">
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] bg-[#f59e0b] font-mono text-xs font-extrabold text-[#07193f]">01</span>
+          <div class="min-w-0">
+            <p class="truncate text-xs font-bold">准入客户端核选</p>
+            <p class="truncate text-[11px] text-blue-200">选择下方已备案的接入终端工具</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 bg-[#f4f7fd] px-4 py-3">
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] border border-[#1d4ed8] bg-white font-mono text-xs font-bold text-[#1d4ed8]">02</span>
+          <div class="min-w-0">
+            <p class="truncate text-xs font-bold text-[#0b2254]">密钥与网关连通性校验</p>
+            <p class="truncate text-[11px] text-[#5b6f94]">核验专属 Endpoint 与签名凭证</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 bg-[#f4f7fd] px-4 py-3">
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] border border-[#9fb6dc] bg-white font-mono text-xs font-bold text-[#475b7c]">03</span>
+          <div class="min-w-0">
+            <p class="truncate text-xs font-bold text-[#0b2254]">标准环境变量与配置下发</p>
+            <p class="truncate text-[11px] text-[#5b6f94]">一键导出并下发至生产工作站</p>
+          </div>
+        </div>
+      </div>
       <section>
         <div class="space-y-6">
           <QuickstartClientPicker
@@ -300,8 +332,10 @@ import { gatewayWarmupConnection } from '@/api/playground'
 import { PLATFORM_OPENAI } from '@/constants/gatewayPlatforms'
 import { useCcSwitchImport } from '@/composables/useCcSwitchImport'
 import { resolveChromeBrand, resolveFacadeApiBaseUrl } from '@/features/home/marketProfile.tk'
+import { useVcSkinId } from '@/utils/vcSkin.tk'
 
 const { t } = useI18n()
+const vcSkinId = useVcSkinId()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()

@@ -14,6 +14,8 @@ import { formatNumber } from '@/utils/format'
 import { formatMemorySizeMB } from '../utils/opsFormatters'
 import { datetimeLocalToISO, resolveOpsCustomTimeRange, toDatetimeLocalValue } from '../utils/opsTimeRange'
 import { resolveOpsSlaPercent } from '../utils/opsSla'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 
 type RealtimeWindow = '1min' | '5min' | '30min' | '1h'
 
@@ -905,6 +907,21 @@ const incidentBannerSeverity = computed<'healthy' | 'warning' | 'critical'>(() =
   return 'healthy'
 })
 
+const isVariantC = computed(() => getActiveFacadeVariant() === 'c')
+const vcSkinId = computed(() => (isVariantC.value ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
+const isVcNoc = computed(() => vcSkinId.value === '02')
+const isVcSapphire = computed(() => vcSkinId.value === '03')
+const isVcAtelier = computed(() => vcSkinId.value === '04')
+const vcNocCells = computed(() => {
+  const score = overview.value?.health_score ?? 98
+  const warnEvery = incidentBannerSeverity.value === 'critical' ? 9 : incidentBannerSeverity.value === 'warning' ? 14 : 99
+  return Array.from({ length: 48 }, (_, i) => {
+    if (i % warnEvery === warnEvery - 1) return '#fb923c'
+    if (score >= 95) return i % 5 === 0 ? '#5ef0f6' : '#10b981'
+    return i % 7 === 0 ? '#f59e0b' : '#2dd4bf'
+  })
+})
+
 function handleToolbarRefresh() {
   loadRealtimeTrafficSummary()
   emit('refresh')
@@ -912,7 +929,389 @@ function handleToolbarRefresh() {
 </script>
 
 <template>
-  <div :class="['flex flex-col gap-4 rounded-3xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700', props.fullscreen ? 'p-8' : 'p-6']">
+  <!-- ========================================================================= -->
+  <!-- 2C — CALLMODEL NOC DARK OBSIDIAN TELEMETRY COMMAND DECK                   -->
+  <!-- ========================================================================= -->
+  <div
+    v-if="isVcNoc"
+    data-testid="ops-header-vc-noc"
+    class="relative overflow-hidden rounded-2xl border border-[#16424f] text-white shadow-xl"
+    style="background: linear-gradient(122deg, #06161d 0%, #0b2630 58%, #103945 100%);"
+  >
+    <svg viewBox="0 0 1200 180" preserveAspectRatio="none" class="pointer-events-none absolute inset-0 h-full w-full opacity-55" aria-hidden="true">
+      <path d="M-20 140 C260 20, 620 175, 1220 35" fill="none" stroke="rgba(94,240,246,0.22)" stroke-width="1.3" />
+      <path d="M-20 140 C260 20, 620 175, 1220 35" fill="none" stroke="#5ef0f6" stroke-width="2.2" stroke-linecap="round" class="tk-beam-glide" />
+      <path d="M-20 45 C320 165, 760 12, 1220 118" fill="none" stroke="#fb923c" stroke-width="1.7" stroke-linecap="round" opacity="0.82" class="tk-beam-glide-slow" />
+    </svg>
+
+    <div class="relative z-10 flex flex-col gap-3.5 p-4 sm:p-5">
+      <!-- Top NOC Command Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#5ef0f6]">
+              NOC // LIVE TELEMETRY
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400" :class="props.loading ? 'animate-pulse bg-amber-400' : ''"></span>
+              {{ props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready') }}
+            </span>
+            <span v-if="!props.fullscreen && props.lastUpdated" class="font-mono text-[10.5px] text-cyan-100/60">
+              SYNC {{ props.lastUpdated.toLocaleTimeString('en-US', { hour12: false }) }}
+            </span>
+          </div>
+          <h1 class="mt-1 text-lg font-bold tracking-tight text-white" style="color: #ffffff;">
+            {{ t('admin.ops.title') }}
+          </h1>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <template v-if="!props.fullscreen">
+            <div class="w-[128px] [&_button]:!border-white/20 [&_button]:!bg-[#081d25] [&_button]:!text-cyan-50">
+              <Select :model-value="platform" :options="platformOptions" @update:model-value="handlePlatformChange" />
+            </div>
+            <div class="w-[144px] [&_button]:!border-white/20 [&_button]:!bg-[#081d25] [&_button]:!text-cyan-50">
+              <Select :model-value="groupId" :options="groupOptions" @update:model-value="handleGroupChange" />
+            </div>
+            <div class="w-[132px] [&_button]:!border-white/20 [&_button]:!bg-[#081d25] [&_button]:!text-cyan-50">
+              <Select :model-value="timeRange" :options="timeRangeOptions" @update:model-value="handleTimeRangeChange" />
+            </div>
+            <button
+              type="button"
+              class="flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-cyan-100 transition hover:bg-white/20"
+              :title="t('common.refresh')"
+              @click="handleToolbarRefresh"
+            >
+              <Icon name="refresh" size="xs" :class="{ 'animate-spin': loading }" />
+            </button>
+            <button
+              type="button"
+              class="flex h-8 items-center gap-1.5 rounded-lg bg-[#d94e14] px-3 text-xs font-bold text-white shadow hover:bg-[#c2410c]"
+              @click="emit('openAlertRules')"
+            >
+              <Icon name="bell" size="xs" />
+              <span class="hidden sm:inline">{{ t('admin.ops.alertRules.manage') }}</span>
+            </button>
+            <button
+              type="button"
+              class="flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20"
+              @click="emit('openSettings')"
+            >
+              <Icon name="cog" size="xs" />
+              <span class="hidden sm:inline">{{ t('common.settings') }}</span>
+            </button>
+            <button
+              type="button"
+              class="flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-cyan-100 hover:bg-white/20"
+              :title="t('admin.ops.fullscreen.enter')"
+              @click="emit('enterFullscreen')"
+            >
+              <Icon name="grid" size="xs" />
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- Incident Telemetry Strip + 48-Cell Live Protocol Barcode -->
+      <div
+        v-if="overview && !props.fullscreen"
+        data-testid="ops-incident-banner"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#051218]/75 px-3.5 py-2 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span
+            class="h-2 w-2 rounded-full"
+            :class="incidentBannerSeverity === 'critical' ? 'animate-pulse bg-rose-400' : incidentBannerSeverity === 'warning' ? 'bg-amber-400' : 'bg-emerald-400'"
+          />
+          <span class="font-mono text-[11px] font-bold uppercase tracking-wider" :class="incidentBannerSeverity === 'critical' ? 'text-rose-300' : incidentBannerSeverity === 'warning' ? 'text-amber-300' : 'text-emerald-300'">
+            {{ incidentBannerSeverity === 'healthy' ? 'ALL REGIONS NOMINAL' : `${activeAlerts} ACTIVE ALERTS` }}
+          </span>
+          <span class="hidden text-cyan-100/70 sm:inline">·</span>
+          <span class="hidden text-cyan-100/75 sm:inline">
+            {{ incidentBannerSeverity === 'healthy' ? t('admin.ops.cockpit.bannerHealthy') : t('admin.ops.cockpit.bannerActiveAlerts', { count: activeAlerts }) }}
+          </span>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="hidden items-center gap-[2px] md:flex" aria-hidden="true">
+            <span v-for="(c, i) in vcNocCells" :key="i" class="h-3.5 w-[3.5px] rounded-[1px]" :style="{ backgroundColor: c, opacity: 0.9 }"></span>
+          </div>
+          <button
+            v-if="incidentBannerSeverity !== 'healthy' && activeAlerts > 0"
+            type="button"
+            class="rounded bg-rose-500/25 px-2 py-0.5 font-mono text-[10.5px] font-bold text-rose-200 ring-1 ring-rose-400/40 hover:bg-rose-500/40"
+            @click="emit('jumpToAlerts')"
+          >
+            {{ t('admin.ops.cockpit.bannerViewAlerts') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- 7-Slot Horizontal Dark HUD Telemetry Array (NO circle gauge!) -->
+      <div v-if="overview" class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
+        <!-- 1. Linear Health Score Bar -->
+        <div class="flex flex-col justify-between rounded-xl border border-cyan-400/25 bg-[#081d25]/90 p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">{{ t('admin.ops.health') }}</span>
+            <span class="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300">OK</span>
+          </div>
+          <div class="mt-1.5 flex items-baseline gap-1 font-mono">
+            <span class="text-2xl font-black text-[#5ef0f6]">{{ isSystemIdle ? 'IDLE' : (overview.health_score ?? '--') }}</span>
+            <span v-if="!isSystemIdle" class="text-[10px] text-cyan-200/50">/100</span>
+          </div>
+          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div class="h-full rounded-full bg-gradient-to-r from-[#00848b] via-[#26d4dc] to-emerald-400" :style="{ width: `${Math.min(100, overview.health_score ?? 96)}%` }"></div>
+          </div>
+        </div>
+
+        <!-- 2. Live QPS / TPS -->
+        <div class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#081d25]/85 p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">LIVE RATE</span>
+            <div class="flex gap-0.5">
+              <button v-for="w in availableRealtimeWindows.slice(0, 2)" :key="w" type="button" class="rounded px-1 py-0.5 font-mono text-[8.5px]" :class="realtimeWindow === w ? 'bg-[#00848b] text-white' : 'bg-white/10 text-cyan-100/60'" @click="realtimeWindow = w">{{ w }}</button>
+            </div>
+          </div>
+          <div class="mt-1.5 flex items-baseline gap-1 font-mono">
+            <span class="text-xl font-black text-white">{{ displayRealTimeQps.toFixed(1) }}</span>
+            <span class="text-[9.5px] text-cyan-200/60">QPS</span>
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/75">
+            {{ displayRealTimeTps.toFixed(0) }} {{ t('admin.ops.tps') }} · {{ totalRequestsLabel }} req
+          </div>
+        </div>
+
+        <!-- 3. Official SLA -->
+        <div data-testid="ops-sla-card" class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#081d25]/85 p-3">
+          <div class="flex items-center justify-between gap-1">
+            <span class="truncate font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">{{ t(overview?.official_sla ? 'admin.ops.officialSla' : 'admin.ops.sla') }}</span>
+            <button v-if="!props.fullscreen" type="button" class="font-mono text-[9.5px] text-[#5ef0f6] hover:underline" @click="openDetails({ title: t('admin.ops.requestDetails.title'), kind: 'error' })">↗</button>
+          </div>
+          <div class="mt-1.5 font-mono text-2xl font-black text-emerald-400">
+            {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/65">
+            {{ t('admin.ops.exceptions') }}: {{ overview.official_sla?.faults ?? overview.error_count_sla ?? 0 }} · {{ activeTimeRangeLabel }}
+          </div>
+        </div>
+
+        <!-- 4. Errors -->
+        <div class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#081d25]/85 p-3">
+          <div class="flex items-center justify-between gap-1">
+            <span class="truncate font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">{{ t('admin.ops.cockpit.errorsSummaryTitle') }}</span>
+            <button v-if="!props.fullscreen" type="button" class="font-mono text-[9.5px] text-[#fb923c] hover:underline" @click="openErrorDetails('upstream')">↗</button>
+          </div>
+          <div class="mt-1.5 flex items-baseline gap-2 font-mono">
+            <span class="text-xl font-black text-[#fb923c]">{{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }}</span>
+            <span class="text-xs font-bold text-amber-200/80">{{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}</span>
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/65">
+            429/529: {{ formatNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }} · SLA: {{ formatNumber(overview.error_count_sla ?? 0) }}
+          </div>
+        </div>
+
+        <!-- 5. Duration P99 -->
+        <div class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#081d25]/85 p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">DURATION</span>
+            <button v-if="!props.fullscreen" type="button" class="font-mono text-[9.5px] text-[#5ef0f6] hover:underline" @click="openDetails({ title: t('admin.ops.latencyDuration'), sort: 'duration_desc' })">↗</button>
+          </div>
+          <div class="mt-1.5 flex items-baseline gap-1 font-mono">
+            <span class="text-xl font-black text-white">{{ durationP99Ms ?? '-' }}</span>
+            <span class="text-[9.5px] text-cyan-200/60">ms P99</span>
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/65">
+            P50 {{ durationP50Ms ?? '-' }} · P95 {{ durationP95Ms ?? '-' }}
+          </div>
+        </div>
+
+        <!-- 6. TTFT P99 -->
+        <div class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#081d25]/85 p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[9.5px] font-bold uppercase tracking-wider text-cyan-200/70">TTFT</span>
+            <button v-if="!props.fullscreen" type="button" class="font-mono text-[9.5px] text-[#5ef0f6] hover:underline" @click="openDetails({ title: t('admin.ops.ttftLabel'), kind: 'success', sort: 'ttft_desc' })">↗</button>
+          </div>
+          <div class="mt-1.5 flex items-baseline gap-1 font-mono">
+            <span class="text-xl font-black text-[#5ef0f6]">{{ ttftP99Ms ?? '-' }}</span>
+            <span class="text-[9.5px] text-cyan-200/60">ms P99</span>
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/65">
+            P50 {{ ttftP50Ms ?? '-' }} · Avg {{ ttftAvgMs ?? '-' }}
+          </div>
+        </div>
+
+        <!-- 7. Output tok/s -->
+        <div data-testid="output-tps-card" class="flex flex-col justify-between rounded-xl border border-[#d94e14]/45 bg-[#12262e]/90 p-3">
+          <span class="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[#fb923c]">{{ t('admin.ops.outputTps') }}</span>
+          <div class="mt-1.5 flex items-baseline gap-1 font-mono">
+            <span class="text-xl font-black text-white" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }}</span>
+            <span class="text-[9.5px] text-cyan-200/60">tok/s</span>
+          </div>
+          <div class="mt-1 font-mono text-[10px] text-cyan-200/65" data-testid="output-tps-samples">
+            Avg <span data-testid="output-tps-avg">{{ overview.output_tps?.avg?.toFixed(1) ?? '—' }}</span> · n={{ formatNumber(overview.output_tps?.sample_count ?? 0) }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Dark Node Resource Chips -->
+      <div v-if="overview" class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+        <span class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80">CPU <strong class="text-[#5ef0f6]">{{ cpuPercentValue == null ? '-' : `${cpuPercentValue.toFixed(1)}%` }}</strong></span>
+        <span class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80">MEM <strong class="text-[#5ef0f6]">{{ memPercentValue == null ? '-' : `${memPercentValue.toFixed(1)}%` }}</strong></span>
+        <span class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80">DB <strong class="text-emerald-300">{{ dbMiddleLabel }}</strong></span>
+        <span class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80">REDIS <strong class="text-emerald-300">{{ redisMiddleLabel }}</strong></span>
+        <span class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80">GO <strong class="text-white">{{ goroutineCountValue ?? '-' }}</strong></span>
+        <button type="button" class="rounded-md border border-white/10 bg-[#051218]/75 px-2.5 py-1 text-cyan-100/80 hover:border-cyan-400/40" @click="openJobsDetails">
+          JOBS <strong class="text-emerald-300">{{ jobHeartbeats.length }} {{ jobsStatusLabel }}</strong>
+        </button>
+        <button
+          v-if="!props.fullscreen"
+          type="button"
+          class="ml-auto rounded-md px-2.5 py-1 font-bold"
+          :class="activeAlerts > 0 ? 'bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/40' : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/35'"
+          @click="emit('jumpToAlerts')"
+        >
+          {{ activeAlerts > 0 ? t('admin.ops.cockpit.alertsFiring', { count: activeAlerts }) : t('admin.ops.cockpit.alertsClear') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 3C — GALAXYWAVE RIVIERA SAPPHIRE § 01 EXECUTIVE SLA LEDGER MATRIX         -->
+  <!-- ========================================================================= -->
+  <div
+    v-else-if="isVcSapphire"
+    data-testid="ops-header-vc-sapphire"
+    class="overflow-hidden rounded-lg border border-[#c9d9f3] bg-white shadow-sm"
+    style="border-top: 3px solid #f59e0b;"
+  >
+    <!-- Sapphire Executive Masthead -->
+    <div
+      class="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden px-5 py-3.5"
+      style="background: linear-gradient(112deg, #07193f 0%, #0e2d6d 58%, #1d4ed8 100%);"
+    >
+      <svg viewBox="0 0 1200 64" preserveAspectRatio="none" class="pointer-events-none absolute inset-0 h-full w-full opacity-45" aria-hidden="true">
+        <path d="M-20 52 C320 -6, 680 68, 1220 14" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" class="tk-beam-glide" />
+        <path d="M-20 18 C360 60, 760 -4, 1220 34" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-linecap="round" class="tk-beam-glide-slow" />
+      </svg>
+      <div class="relative z-10 flex flex-wrap items-center gap-3">
+        <span class="rounded border border-amber-300/60 bg-amber-400/20 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">§ 01</span>
+        <div>
+          <h1 class="text-base font-bold tracking-wide text-white" style="color: #ffffff;">
+            {{ t('admin.ops.title') }} · 企业级网关运行态势与 SLA 核验总表
+          </h1>
+          <p class="mt-0.5 text-[11px] text-blue-100/80">
+            {{ props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready') }}
+            <span v-if="props.lastUpdated"> · 核验时间 {{ props.lastUpdated.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\//g, '-') }}</span>
+          </p>
+        </div>
+        <span class="rounded-full border border-emerald-300/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-200">
+          AAA 级运行保障
+        </span>
+      </div>
+
+      <div v-if="!props.fullscreen" class="relative z-10 flex flex-wrap items-center gap-2">
+        <button type="button" class="rounded border border-white/30 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20" @click="handleToolbarRefresh">
+          {{ t('common.refresh') }}
+        </button>
+        <button type="button" class="rounded border border-amber-300/60 bg-amber-400 px-2.5 py-1 text-xs font-bold text-[#07193f] hover:bg-amber-300" @click="emit('openAlertRules')">
+          {{ t('admin.ops.alertRules.manage') }}
+        </button>
+        <button type="button" class="rounded border border-white/30 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20" @click="emit('openSettings')">
+          {{ t('common.settings') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Bordered Specification Filter Strip -->
+    <div v-if="!props.fullscreen" class="flex flex-wrap items-center justify-between gap-2 border-b border-[#d7e3f6] bg-[#f4f7fd] px-5 py-2.5 text-xs">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span class="font-semibold text-[#1e3a8a]">核验范围：</span>
+        <Select :model-value="platform" :options="platformOptions" class="w-[140px]" @update:model-value="handlePlatformChange" />
+        <Select :model-value="groupId" :options="groupOptions" class="w-[160px]" @update:model-value="handleGroupChange" />
+        <Select :model-value="timeRange" :options="timeRangeOptions" class="w-[150px]" @update:model-value="handleTimeRangeChange" />
+      </div>
+      <div
+        v-if="overview"
+        data-testid="ops-incident-banner"
+        class="flex items-center gap-2 rounded border px-3 py-1 text-[11.5px] font-semibold"
+        :class="incidentBannerSeverity === 'critical'
+          ? 'border-rose-300 bg-rose-50 text-rose-800'
+          : incidentBannerSeverity === 'warning'
+            ? 'border-amber-300 bg-amber-50 text-amber-800'
+            : 'border-emerald-300 bg-emerald-50 text-emerald-800'"
+      >
+        <span class="h-2 w-2 rounded-full" :class="incidentBannerSeverity === 'critical' ? 'bg-rose-500' : incidentBannerSeverity === 'warning' ? 'bg-amber-500' : 'bg-emerald-500'"></span>
+        <span>{{ incidentBannerSeverity === 'healthy' ? t('admin.ops.cockpit.bannerHealthy') : t('admin.ops.cockpit.bannerActiveAlerts', { count: activeAlerts }) }}</span>
+      </div>
+    </div>
+
+    <!-- Full-Grid 8-Column Executive SLA Accounting Table -->
+    <div v-if="overview" class="overflow-x-auto">
+      <table class="w-full border-collapse text-left text-xs">
+        <thead>
+          <tr style="background-color: #0b2254; color: #ffffff;">
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">健康评级</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">实时吞吐 (QPS/TPS)</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">{{ t(overview?.official_sla ? 'admin.ops.officialSla' : 'admin.ops.sla') }}</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">{{ t('admin.ops.cockpit.errorsSummaryTitle') }}</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">请求耗时 (P99/P50)</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">首字延迟 TTFT</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">{{ t('admin.ops.outputTps') }}</th>
+            <th class="border border-[#1c3d82] px-3 py-2 font-semibold">基础设施水位</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="bg-white">
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top">
+              <div class="font-mono text-xl font-bold text-[#1d4ed8]">{{ isSystemIdle ? '—' : (overview.health_score ?? '--') }}<span class="ml-0.5 text-[11px] font-normal text-slate-500">分</span></div>
+              <div class="mt-1 text-[10.5px] font-semibold text-emerald-700">{{ overview.health_score && overview.health_score >= 90 ? '优 · 正常受理' : '关注 · 待巡检' }}</div>
+            </td>
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-lg font-bold text-[#0c1b3a]">{{ displayRealTimeQps.toFixed(1) }} <span class="text-[10px] font-normal text-slate-500">QPS</span></div>
+              <div class="mt-1 text-[10.5px] text-slate-600">{{ displayRealTimeTps.toFixed(0) }} {{ t('admin.ops.tps') }} · 总 {{ totalRequestsLabel }}</div>
+            </td>
+            <td data-testid="ops-sla-card" class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-lg font-bold text-emerald-700">{{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}</div>
+              <div class="mt-1 text-[10.5px] text-slate-600">{{ t('admin.ops.exceptions') }}: {{ overview.official_sla?.faults ?? overview.error_count_sla ?? 0 }}</div>
+            </td>
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-base font-bold text-[#b45309]">{{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }} <span class="text-[10.5px] font-normal text-slate-500">/ 上游 {{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}</span></div>
+              <div class="mt-1 text-[10.5px] text-slate-600">429/529: {{ formatNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }}</div>
+            </td>
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-base font-bold text-[#0c1b3a]">{{ durationP99Ms ?? '-' }} <span class="text-[10px] font-normal text-slate-500">ms</span></div>
+              <div class="mt-1 text-[10.5px] text-slate-600">P50 {{ durationP50Ms ?? '-' }}ms · Avg {{ durationAvgMs ?? '-' }}ms</div>
+            </td>
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-base font-bold text-[#1e3a8a]">{{ ttftP99Ms ?? '-' }} <span class="text-[10px] font-normal text-slate-500">ms</span></div>
+              <div class="mt-1 text-[10.5px] text-slate-600">P50 {{ ttftP50Ms ?? '-' }}ms · Max {{ ttftMaxMs ?? '-' }}ms</div>
+            </td>
+            <td data-testid="output-tps-card" class="border border-[#d7e3f6] px-3 py-3 align-top tabular-nums">
+              <div class="font-mono text-base font-bold text-[#0c1b3a]" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }} <span class="text-[10px] font-normal text-slate-500">tok/s</span></div>
+              <div class="mt-1 text-[10.5px] text-slate-600" data-testid="output-tps-samples">均值 <span data-testid="output-tps-avg">{{ overview.output_tps?.avg?.toFixed(1) ?? '—' }}</span> · 样本 {{ formatNumber(overview.output_tps?.sample_count ?? 0) }}</div>
+            </td>
+            <td class="border border-[#d7e3f6] px-3 py-3 align-top text-[10.5px] tabular-nums text-slate-700">
+              <div>CPU <strong class="text-[#1e3a8a]">{{ cpuPercentValue == null ? '-' : `${cpuPercentValue.toFixed(1)}%` }}</strong> · 内存 <strong class="text-[#1e3a8a]">{{ memPercentValue == null ? '-' : `${memPercentValue.toFixed(1)}%` }}</strong></div>
+              <div class="mt-1">DB <strong>{{ dbMiddleLabel }}</strong> · Redis <strong>{{ redisMiddleLabel }}</strong> · 协程 <strong>{{ goroutineCountValue ?? '-' }}</strong></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- DEFAULT / 1C — ATELIER PULSE FLOATING BENTO ISLANDS                       -->
+  <!-- ========================================================================= -->
+  <div
+    v-else
+    :class="[
+      'flex flex-col gap-4 rounded-3xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700',
+      props.fullscreen ? 'p-8' : 'p-6',
+      isVcAtelier ? '!border !border-[#e6e0f3] !shadow-[0_14px_34px_rgba(91,61,245,0.06)]' : '',
+    ]"
+    :style="isVcAtelier ? 'background: linear-gradient(135deg, #fcfaff 0%, #ffffff 55%, #fff9f2 100%);' : ''"
+  >
     <!-- Top Toolbar -->
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4 dark:border-dark-700">
       <div>
@@ -1688,7 +2087,11 @@ function handleToolbarRefresh() {
       </button>
     </div>
 
-    <BaseDialog :show="showJobsDetails" :title="t('admin.ops.jobs')" width="wide" @close="showJobsDetails = false">
+    <div v-if="false"></div>
+  </div>
+
+  <!-- Shared Dialogs (rendered once outside variant branches) -->
+  <BaseDialog :show="showJobsDetails" :title="t('admin.ops.jobs')" width="wide" @close="showJobsDetails = false">
       <div v-if="!jobHeartbeats.length" class="text-sm text-gray-500 dark:text-gray-400">
         {{ t('admin.ops.noData') }}
       </div>
@@ -1771,5 +2174,4 @@ function handleToolbarRefresh() {
         </div>
       </div>
     </BaseDialog>
-  </div>
 </template>

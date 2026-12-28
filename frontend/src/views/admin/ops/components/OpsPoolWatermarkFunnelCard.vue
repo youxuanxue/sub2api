@@ -7,8 +7,14 @@ import type {
   OpsPoolWatermarkVerdict
 } from '@/api/admin/ops'
 import { getPlatformLabel } from '@/composables/usePlatformOptions'
+import { getActiveVcSkinId } from '@/utils/vcSkin.tk'
 import { formatNumber } from '@/utils/format'
 import OpsConcurrencyCard from './OpsConcurrencyCard.vue'
+
+function displayPlatformLabel(platform: string): string {
+  if (getActiveVcSkinId() === '03' && platform === 'newapi') return '国产扩展引擎'
+  return getPlatformLabel(platform)
+}
 
 interface Props {
   poolWatermarks: OpsCockpitPoolWatermarkItem[]
@@ -231,8 +237,8 @@ function handlePoolClick(item: OpsCockpitPoolWatermarkItem) {
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-1.5">
-                <span class="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-700 dark:bg-dark-700 dark:text-gray-300">
-                  {{ getPlatformLabel(item.platform) }}
+                <span class="shrink-0 whitespace-nowrap rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-700 dark:bg-dark-700 dark:text-gray-300">
+                  {{ displayPlatformLabel(item.platform) }}
                 </span>
                 <span class="truncate text-xs font-bold text-gray-900 dark:text-white">
                   {{ item.group_name }}

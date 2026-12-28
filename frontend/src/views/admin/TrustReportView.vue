@@ -4,12 +4,16 @@
     class="trust-report-page flex flex-1 flex-col gap-4"
   >
     <!-- Top Control Bar -->
-    <div class="card px-5 py-4">
+    <div
+      class="card px-5 py-4"
+      :class="vcSkinId === '02' ? '!border-[#16424f] !text-white' : vcSkinId === '03' ? '!border-t-[3px] !border-t-[#f59e0b]' : ''"
+      :style="vcSkinId === '02' ? 'background: linear-gradient(118deg, #06161d 0%, #0d2e3a 100%) !important;' : vcSkinId === '03' ? 'background: linear-gradient(112deg, #07193f 0%, #163d8f 100%) !important; color: #ffffff;' : ''"
+    >
       <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div class="min-w-0 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ reportTitle || t('trustReport.title') }}
+            <h1 class="text-lg font-semibold" :class="vcSkinId === '02' || vcSkinId === '03' ? '!text-white' : 'text-gray-900 dark:text-white'" :style="vcSkinId === '02' || vcSkinId === '03' ? 'color: #ffffff;' : ''">
+              {{ vcSkinId === '02' ? 'Live Routing & Benchmark Control Console' : vcSkinId === '03' ? '§ 企业级服务质量与安全合规公报签发台' : (reportTitle || t('trustReport.title')) }}
             </h1>
             <span
               v-if="customerEnabled"
@@ -129,7 +133,7 @@
             </button>
 
             <button
-              v-if="configured"
+              v-if="configured && vcSkinId !== '02'"
               type="button"
               data-testid="trust-report-export-long-image"
               class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
@@ -150,7 +154,7 @@
             </button>
 
             <button
-              v-if="configured"
+              v-if="configured && vcSkinId !== '02'"
               type="button"
               data-testid="trust-report-export-table-image"
               class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-sky-200 bg-sky-50/80 text-sky-800 hover:bg-sky-100/80 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
@@ -171,7 +175,7 @@
             </button>
 
             <button
-              v-if="configured"
+              v-if="configured && vcSkinId !== '02' && vcSkinId !== '03'"
               type="button"
               data-testid="trust-report-open-moments"
               class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-indigo-200 bg-indigo-50/80 text-indigo-800 hover:bg-indigo-100/80 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
@@ -377,6 +381,8 @@ import {
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 
 interface TrustReportPromoMeta {
   updated_at: string
@@ -418,6 +424,7 @@ interface TrustReportAdminResponse {
 const { t } = useI18n()
 const appStore = useAppStore()
 const adminSettingsStore = useAdminSettingsStore()
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 
 const loading = ref(false)
 const toggling = ref(false)

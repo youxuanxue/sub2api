@@ -1,6 +1,17 @@
 <template>
-  <div class="card p-4">
-    <div class="mb-4 flex items-center justify-between gap-3">
+  <div
+    class="card p-4"
+    :class="
+      skinId === '02'
+        ? 'border-t-[3px] border-t-[#00848b]'
+        : skinId === '03'
+          ? 'tk-vc3-chart-cell'
+          : skinId === '04'
+            ? 'rounded-[24px] border border-[#e6defc] bg-gradient-to-b from-[#fcfbff] to-white shadow-[0_10px_26px_rgba(91,61,245,0.055)]'
+            : ''
+    "
+  >
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('admin.dashboard.groupDistribution') }}
       </h3>
@@ -33,41 +44,109 @@
     <div v-if="loading" class="flex h-48 items-center justify-center">
       <LoadingSpinner />
     </div>
-    <div v-else-if="displayGroupStats.length > 0 && chartData" class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
-      <div class="h-48 w-48 shrink-0">
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+    <div
+      v-else-if="displayGroupStats.length > 0 && chartData"
+      :class="
+        skinId === '04'
+          ? 'flex flex-col items-center gap-3'
+          : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-5'
+      "
+    >
+      <!-- 3C: Solid Sector Pie -->
+      <div
+        v-if="skinId === '03'"
+        data-testid="chart-solid-pie"
+        class="flex w-full shrink-0 flex-col items-center gap-2 sm:w-40"
+      >
+        <div class="relative h-36 w-36">
+          <Doughnut :data="chartData" :options="doughnutOptions" />
+        </div>
+        <div class="w-full rounded-[4px] border border-[#d5e0f2] bg-[#f4f7fd] px-2 py-1 text-center">
+          <p class="font-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#475b7c]">总负荷 · TOP {{ topSharePct }}%</p>
+          <p class="font-mono text-xs font-bold tabular-nums text-[#0b2254]">{{ formattedTotal }}</p>
+        </div>
       </div>
-      <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
+
+      <!-- 2C: 180° Semi-Circle Launch-Track Gauge -->
+      <div
+        v-else-if="skinId === '02'"
+        data-testid="chart-semi-gauge"
+        class="relative h-28 w-36 shrink-0"
+      >
+        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <div class="pointer-events-none absolute inset-x-0 bottom-1.5 flex flex-col items-center text-center">
+          <span class="font-mono text-[9px] font-bold uppercase tracking-[0.1em] text-[#007076]">
+            TOP #1 · {{ topSharePct }}%
+          </span>
+          <span class="font-mono text-xs font-extrabold tabular-nums text-[#0f1f26]">
+            {{ formattedTotal }}
+          </span>
+        </div>
+      </div>
+
+      <!-- 1C: Thin Jewel Ring / Default -->
+      <div v-else :class="skinId === '04' ? 'relative h-36 w-36 shrink-0' : 'h-48 w-48 shrink-0'">
+        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <div
+          v-if="skinId === '04'"
+          data-testid="chart-jewel-ring-total"
+          class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
+        >
+          <span class="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#6b6588]">TOTAL</span>
+          <span class="font-mono text-sm font-bold tabular-nums text-[#18152e]">{{ formattedTotal }}</span>
+        </div>
+      </div>
+
+      <div :class="skinId === '04' ? 'w-full min-w-0' : 'max-h-48 w-full min-w-0 flex-1 overflow-auto'">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('admin.dashboard.group') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.requests') }}</th>
+              <th v-if="skinId === '04'" class="pb-2 text-right">占比</th>
+              <th v-if="skinId !== '04'" class="pb-2 text-right">{{ t('admin.dashboard.requests') }}</th>
               <th class="pb-2 text-right">{{ t('admin.dashboard.tokens') }}</th>
               <th class="pb-2 text-right">{{ costColumnLabel }}</th>
-              <th v-if="showAccountCost" class="pb-2 text-right">{{ t('admin.dashboard.accountCost') }}</th>
-              <th v-if="showStandardCost" class="pb-2 text-right">{{ t('admin.dashboard.standard') }}</th>
+              <th v-if="showAccountCost && skinId !== '04' && skinId !== '02'" class="pb-2 text-right">{{ t('admin.dashboard.accountCost') }}</th>
+              <th v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="pb-2 text-right">{{ t('admin.dashboard.standard') }}</th>
             </tr>
           </thead>
           <tbody>
-            <template v-for="group in displayGroupStats" :key="group.group_id">
+            <template v-for="(group, idx) in displayGroupStats" :key="group.group_id">
               <tr
                 class="border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown && group.group_id > 0 ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
                 @click="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
               >
                 <td
-                  class="max-w-[100px] truncate py-1.5 font-medium"
-                  :class="enableBreakdown && group.group_id > 0 ? 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300' : 'text-gray-900 dark:text-white'"
+                  :class="[
+                    'truncate py-1.5 font-medium',
+                    skinId === '04' ? 'max-w-[140px]' : 'max-w-[120px]',
+                    enableBreakdown && group.group_id > 0 ? 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300' : 'text-gray-900 dark:text-white',
+                  ]"
                   :title="group.group_name || String(group.group_id)"
                 >
-                  <span class="inline-flex items-center gap-1">
+                  <span class="inline-flex items-center gap-1.5">
+                    <span
+                      v-if="skinId"
+                      class="h-2 w-2 shrink-0"
+                      :class="skinId === '03' ? 'rounded-[2px]' : 'rounded-full'"
+                      :style="`background-color: ${activePalette[idx % activePalette.length]};`"
+                    />
                     <svg v-if="enableBreakdown && group.group_id > 0 && expandedKey === `group-${group.group_id}`" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown && group.group_id > 0" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    {{ group.group_name || t('admin.dashboard.noGroup') }}
+                    <span class="truncate">{{ group.group_name || t('admin.dashboard.noGroup') }}</span>
                   </span>
+                  <div v-if="skinId === '02'" class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#e3f3f5]">
+                    <div
+                      class="h-full rounded-full"
+                      :style="`width: ${Math.max(4, groupSharePct(group))}%; background-color: ${activePalette[idx % activePalette.length]};`"
+                    />
+                  </div>
                 </td>
-                <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">
+                <td v-if="skinId === '04'" class="py-1.5 text-right font-mono text-[11px] tabular-nums">
+                  <span class="rounded-full bg-[#f1ecfe] px-1.5 py-0.5 font-semibold text-[#5b3df5]">{{ groupSharePct(group).toFixed(0) }}%</span>
+                </td>
+                <td v-if="skinId !== '04'" class="py-1.5 text-right text-gray-600 dark:text-gray-400">
                   {{ formatNumber(group.requests) }}
                 </td>
                 <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">
@@ -76,10 +155,10 @@
                 <td class="py-1.5 text-right text-green-600 dark:text-green-400">
                   ${{ formatCost(group.actual_cost) }}
                 </td>
-                <td v-if="showAccountCost" class="py-1.5 text-right text-orange-500 dark:text-orange-400">
+                <td v-if="showAccountCost && skinId !== '04' && skinId !== '02'" class="py-1.5 text-right text-orange-500 dark:text-orange-400">
                   ${{ formatCost(group.account_cost) }}
                 </td>
-                <td v-if="showStandardCost" class="py-1.5 text-right text-gray-400 dark:text-gray-500">
+                <td v-if="showStandardCost && skinId !== '04' && skinId !== '02'" class="py-1.5 text-right text-gray-400 dark:text-gray-500">
                   ${{ formatCost(group.cost) }}
                 </td>
               </tr>
@@ -201,12 +280,44 @@ const chartColors = [
   '#84cc16'
 ]
 
+const skinId = computed(() =>
+  typeof document !== 'undefined' ? (document.documentElement.dataset.tkSkin || '').trim() : ''
+)
+
+const paletteBySkin: Record<string, string[]> = {
+  '04': ['#5b3df5', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#6366f1', '#14b8a6', '#a855f7'],
+  '02': ['#00848b', '#f96322', '#22c1d6', '#0ea5e9', '#14b8a6', '#fb923c', '#38bdf8', '#99f6e4', '#0e7490', '#67e8f9'],
+  '03': ['#0b2254', '#1d4ed8', '#f59e0b', '#0284c7', '#4f46e5', '#0d9488', '#d97706', '#60a5fa', '#1e40af', '#38bdf8'],
+}
+
+const activePalette = computed(() => paletteBySkin[skinId.value] || chartColors)
+
 const displayGroupStats = computed(() => {
   if (!props.groupStats?.length) return []
 
   const metricKey = props.metric === 'actual_cost' ? 'actual_cost' : 'total_tokens'
   return [...props.groupStats].sort((a, b) => toFiniteNumber(b[metricKey]) - toFiniteNumber(a[metricKey]))
 })
+
+const groupMetricValue = (g: GroupStat): number =>
+  toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens)
+
+const totalMetricValue = computed(() =>
+  displayGroupStats.value.reduce((sum, g) => sum + groupMetricValue(g), 0)
+)
+
+const formattedTotal = computed(() =>
+  props.metric === 'actual_cost'
+    ? `$${formatCost(totalMetricValue.value)}`
+    : formatTokens(totalMetricValue.value)
+)
+
+const groupSharePct = (g: GroupStat): number =>
+  totalMetricValue.value > 0 ? (groupMetricValue(g) / totalMetricValue.value) * 100 : 0
+
+const topSharePct = computed(() =>
+  displayGroupStats.value.length ? groupSharePct(displayGroupStats.value[0]).toFixed(1) : '0.0'
+)
 
 const chartData = computed(() => {
   if (!props.groupStats?.length) return null
@@ -215,9 +326,15 @@ const chartData = computed(() => {
     labels: displayGroupStats.value.map((g) => g.group_name || String(g.group_id)),
     datasets: [
       {
-        data: displayGroupStats.value.map((g) => toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens)),
-        backgroundColor: chartColors.slice(0, displayGroupStats.value.length),
-        borderWidth: 0
+        data: displayGroupStats.value.map((g) => groupMetricValue(g)),
+        backgroundColor: activePalette.value.slice(0, displayGroupStats.value.length),
+        ...(skinId.value === '04'
+          ? { borderWidth: 0, borderRadius: 6, spacing: 2, hoverOffset: 6 }
+          : skinId.value === '02'
+            ? { borderWidth: 0, borderRadius: 4, spacing: 2, hoverOffset: 5 }
+            : skinId.value === '03'
+              ? { borderColor: '#ffffff', borderWidth: 2, hoverOffset: 4 }
+              : { borderWidth: 0 }),
       }
     ]
   }
@@ -226,6 +343,13 @@ const chartData = computed(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...(skinId.value === '04'
+    ? { cutout: '72%' }
+    : skinId.value === '02'
+      ? { rotation: -90, circumference: 180, cutout: '68%' }
+      : skinId.value === '03'
+        ? { cutout: '0%' }
+        : {}),
   plugins: {
     legend: {
       display: false
@@ -270,7 +394,11 @@ const formatCost = (value: number | null | undefined): string => {
   const safeValue = toFiniteNumber(value)
   if (safeValue >= 1000) {
     return (safeValue / 1000).toFixed(2) + 'K'
-  } else if (safeValue >= 1) {
+  }
+  if (skinId.value) {
+    return safeValue.toFixed(2)
+  }
+  if (safeValue >= 1) {
     return safeValue.toFixed(2)
   } else if (safeValue >= 0.01) {
     return safeValue.toFixed(3)

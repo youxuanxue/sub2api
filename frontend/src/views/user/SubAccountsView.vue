@@ -1,70 +1,101 @@
 <template>
-  <div v-if="canManageSubAccounts" class="space-y-6">
-    <!-- Summary KPI Cards -->
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="card p-5" data-testid="sub-accounts-kpi-parent-balance">
+  <div v-if="canManageSubAccounts" :class="vcSkinId === '02' || vcSkinId === '03' ? 'mx-auto max-w-[1380px] space-y-5' : 'space-y-6'">
+    <!-- Summary KPI Cards: 2C Dark Obsidian HUD / 3C Sapphire § 01 / 1C Pastel Bento -->
+    <div
+      v-if="vcSkinId === '02'"
+      class="grid grid-cols-2 divide-x divide-cyan-500/20 overflow-hidden rounded-xl border border-[#144350] bg-[#06161d] text-cyan-50 shadow-[0_14px_30px_rgba(6,22,29,0.2)] lg:grid-cols-4"
+    >
+      <div class="px-5 py-4" data-testid="sub-accounts-kpi-parent-balance">
+        <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('subAccounts.stats.parentBalance') }}</p>
+        <p class="mt-1 font-mono text-2xl font-bold text-cyan-300 tabular-nums">{{ formatCurrency(effectiveParentBalance) }}</p>
+      </div>
+      <div class="px-5 py-4" data-testid="sub-accounts-kpi-count">
+        <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('subAccounts.stats.totalSubAccounts') }}</p>
+        <p class="mt-1 font-mono text-2xl font-bold text-white tabular-nums">{{ summaryData.total_count }}</p>
+      </div>
+      <div class="px-5 py-4" data-testid="sub-accounts-kpi-child-balance">
+        <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('subAccounts.stats.allocatedBalance') }}</p>
+        <p class="mt-1 font-mono text-2xl font-bold text-emerald-300 tabular-nums">{{ formatCurrency(summaryData.total_child_balance) }}</p>
+      </div>
+      <div class="px-5 py-4" data-testid="sub-accounts-kpi-spend">
+        <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('subAccounts.stats.periodSpend') }}</p>
+        <p class="mt-1 font-mono text-2xl font-bold text-amber-300 tabular-nums">{{ formatCurrency(summaryData.total_actual_cost) }}</p>
+      </div>
+    </div>
+
+    <div v-else-if="vcSkinId === '03'" class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm">
+      <div class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">§ 01 组织子账号授信与消耗核算总表</div>
+      <div class="grid grid-cols-2 divide-x divide-[#d5e0f2] lg:grid-cols-4">
+        <div class="px-4 py-3.5" data-testid="sub-accounts-kpi-parent-balance"><p class="text-[11px] text-[#5b6f94]">{{ t('subAccounts.stats.parentBalance') }}</p><p class="mt-1 font-mono text-xl font-bold text-[#1d4ed8] tabular-nums">{{ formatCurrency(effectiveParentBalance) }}</p></div>
+        <div class="px-4 py-3.5" data-testid="sub-accounts-kpi-count"><p class="text-[11px] text-[#5b6f94]">{{ t('subAccounts.stats.totalSubAccounts') }}</p><p class="mt-1 font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ summaryData.total_count }} 个</p></div>
+        <div class="px-4 py-3.5" data-testid="sub-accounts-kpi-child-balance"><p class="text-[11px] text-[#5b6f94]">{{ t('subAccounts.stats.allocatedBalance') }}</p><p class="mt-1 font-mono text-xl font-bold text-emerald-700 tabular-nums">{{ formatCurrency(summaryData.total_child_balance) }}</p></div>
+        <div class="px-4 py-3.5" data-testid="sub-accounts-kpi-spend"><p class="text-[11px] text-[#5b6f94]">{{ t('subAccounts.stats.periodSpend') }}</p><p class="mt-1 font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ formatCurrency(summaryData.total_actual_cost) }}</p></div>
+      </div>
+    </div>
+
+    <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div :class="vcSkinId === '04' ? 'rounded-[22px] border border-[#e6defc] bg-gradient-to-br from-[#f5f0ff] to-white p-5 shadow-[0_10px_24px_rgba(91,61,245,0.06)]' : 'card p-5'" data-testid="sub-accounts-kpi-parent-balance">
         <p class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-dark-400">
           <Icon name="dollar" size="sm" class="text-primary-500" />
           {{ t('subAccounts.stats.parentBalance') }}
         </p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums text-primary-600 dark:text-primary-400">
-          {{ formatCurrency(effectiveParentBalance) }}
-        </p>
-        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-          {{ t('subAccounts.stats.parentBalanceHint') }}
-        </p>
+        <p class="mt-2 text-2xl font-semibold tabular-nums text-primary-600 dark:text-primary-400">{{ formatCurrency(effectiveParentBalance) }}</p>
+        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">{{ t('subAccounts.stats.parentBalanceHint') }}</p>
       </div>
-
-      <div class="card p-5" data-testid="sub-accounts-kpi-count">
-        <p class="text-sm text-gray-500 dark:text-dark-400">
-          {{ t('subAccounts.stats.totalSubAccounts') }}
-        </p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
-          {{ summaryData.total_count }}
-        </p>
-        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-          {{
-            t('subAccounts.stats.activeCountLabel', {
-              active: summaryData.active_count,
-              disabled: summaryData.disabled_count,
-            })
-          }}
-        </p>
+      <div :class="vcSkinId === '04' ? 'rounded-[22px] border border-[#e6defc] bg-gradient-to-br from-[#f0f5ff] to-white p-5 shadow-[0_10px_24px_rgba(91,61,245,0.06)]' : 'card p-5'" data-testid="sub-accounts-kpi-count">
+        <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('subAccounts.stats.totalSubAccounts') }}</p>
+        <p class="mt-2 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ summaryData.total_count }}</p>
+        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">{{ t('subAccounts.stats.activeCountLabel', { active: summaryData.active_count, disabled: summaryData.disabled_count }) }}</p>
       </div>
-
-      <div class="card p-5" data-testid="sub-accounts-kpi-child-balance">
-        <p class="text-sm text-gray-500 dark:text-dark-400">
-          {{ t('subAccounts.stats.allocatedBalance') }}
-        </p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-          {{ formatCurrency(summaryData.total_child_balance) }}
-        </p>
-        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-          {{ t('subAccounts.stats.activeKeysHint', { count: summaryData.total_active_api_keys }) }}
-        </p>
+      <div :class="vcSkinId === '04' ? 'rounded-[22px] border border-[#e6defc] bg-gradient-to-br from-[#effdf5] to-white p-5 shadow-[0_10px_24px_rgba(91,61,245,0.06)]' : 'card p-5'" data-testid="sub-accounts-kpi-child-balance">
+        <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('subAccounts.stats.allocatedBalance') }}</p>
+        <p class="mt-2 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{{ formatCurrency(summaryData.total_child_balance) }}</p>
+        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">{{ t('subAccounts.stats.activeKeysHint', { count: summaryData.total_active_api_keys }) }}</p>
       </div>
-
-      <div class="card p-5" data-testid="sub-accounts-kpi-spend">
-        <p class="text-sm text-gray-500 dark:text-dark-400">
-          {{ t('subAccounts.stats.periodSpend') }}
-        </p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
-          {{ formatCurrency(summaryData.total_actual_cost) }}
-        </p>
-        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-          {{
-            t('subAccounts.stats.usageHint', {
-              requests: formatCompact(summaryData.total_requests),
-              tokens: formatCompact(summaryData.total_tokens),
-            })
-          }}
-        </p>
+      <div :class="vcSkinId === '04' ? 'rounded-[22px] border border-[#e6defc] bg-gradient-to-br from-[#fff5ef] to-white p-5 shadow-[0_10px_24px_rgba(91,61,245,0.06)]' : 'card p-5'" data-testid="sub-accounts-kpi-spend">
+        <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('subAccounts.stats.periodSpend') }}</p>
+        <p class="mt-2 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ formatCurrency(summaryData.total_actual_cost) }}</p>
+        <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">{{ t('subAccounts.stats.usageHint', { requests: formatCompact(summaryData.total_requests), tokens: formatCompact(summaryData.total_tokens) }) }}</p>
       </div>
     </div>
 
-    <!-- Main Table Card -->
-    <div class="card p-6">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <!-- Main Table Card: 2C Left Rail Split / 3C Sapphire Full-Grid / 1C Floating Rows -->
+    <div :class="vcSkinId === '02' ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)]' : ''">
+      <!-- 2C Left Filter Rail -->
+      <aside v-if="vcSkinId === '02'" class="overflow-hidden rounded-xl border border-[#c5dce2] bg-white shadow-sm">
+        <div class="border-b border-cyan-500/20 bg-[#0b2229] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-200">TEAM FILTERS</div>
+        <div class="space-y-3 p-3.5">
+          <div>
+            <p class="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#4d6f77]">Usage Window</p>
+            <div class="space-y-1">
+              <button
+                v-for="opt in periodOptions"
+                :key="opt.value"
+                type="button"
+                @click="changePeriod(opt.value)"
+                class="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-left font-mono text-xs transition-colors"
+                :class="period === opt.value ? 'bg-[#0b2229] font-bold text-cyan-50' : 'text-[#28535d] hover:bg-[#eef7f8]'"
+              >
+                <span>{{ opt.label }}</span>
+                <span v-if="period === opt.value" class="h-1.5 w-1.5 rounded-full bg-cyan-300"></span>
+              </button>
+            </div>
+          </div>
+          <div class="relative">
+            <Icon name="search" size="sm" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input v-model="searchQuery" type="text" class="input w-full pl-9 text-xs" :placeholder="t('subAccounts.searchPlaceholder')" data-testid="sub-accounts-search" />
+          </div>
+          <button type="button" class="w-full rounded-lg bg-[#d94e14] py-2 font-mono text-xs font-bold uppercase tracking-wider text-white hover:bg-[#c0420e]" data-testid="create-sub-account-btn" @click="openCreateModal">
+            + {{ t('subAccounts.createButton') }}
+          </button>
+          <button type="button" class="w-full rounded-lg border border-[#c5dce2] py-1.5 font-mono text-xs text-[#0b4b52] hover:bg-[#f0f8f9]" :disabled="loading" @click="loadSubAccounts">
+            {{ t('common.refresh') }}
+          </button>
+        </div>
+      </aside>
+
+      <div :class="vcSkinId === '02' ? 'min-w-0 overflow-hidden rounded-xl border border-[#c5dce2] bg-white p-0 shadow-sm tk-vc-order-table' : vcSkinId === '03' ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white p-4 tk-vc3-ledger-table' : vcSkinId === '04' ? 'tk-vc4-float-table p-4' : 'card p-6'">
+      <div v-if="vcSkinId !== '02'" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <!-- Period tabs + Search -->
         <div class="flex flex-1 flex-wrap items-center gap-3">
           <div
@@ -340,6 +371,7 @@
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
 
@@ -837,6 +869,9 @@ import type { Group } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()

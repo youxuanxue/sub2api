@@ -1,20 +1,33 @@
 <template>
-    <div class="mx-auto max-w-2xl space-y-6">
+    <div class="mx-auto" :class="vcSkinId === '02' ? 'tk-vc2-redeem-split max-w-6xl space-y-6' : vcSkinId === '03' ? 'grid max-w-[1320px] grid-cols-1 items-start gap-5 lg:grid-cols-2' : 'max-w-2xl space-y-6'">
       <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
-        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
-          >
-            <Icon name="creditCard" size="xl" class="text-white" />
-          </div>
-          <p class="text-sm font-medium text-primary-100">{{ t('redeem.currentBalance') }}</p>
-          <p class="mt-2 text-4xl font-bold text-white">
-            ${{ user?.balance?.toFixed(2) || '0.00' }}
-          </p>
-          <p class="mt-2 text-sm text-primary-100">
-            {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
-          </p>
+      <div :class="vcSkinId === '03' ? 'overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm lg:col-span-2' : vcSkinId === '04' ? 'overflow-hidden rounded-[24px] border border-[#e6defc] shadow-[0_14px_32px_rgba(91,61,245,0.12)]' : 'card overflow-hidden'">
+        <div v-if="vcSkinId === '03'" class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+          § 01 算力授信凭证核销账户概览
+        </div>
+        <div
+          :class="vcSkinId === '02' ? 'px-6 py-8 text-center text-white' : vcSkinId === '03' ? 'grid grid-cols-3 divide-x divide-[#d5e0f2] px-0 py-0 text-left' : 'px-6 py-8 text-center'"
+          :style="vcSkinId === '02' ? 'background: linear-gradient(155deg, #06161d 0%, #0d2e3a 100%);' : vcSkinId === '04' ? 'background: linear-gradient(130deg, #5b3df5 0%, #8b5cf6 58%, #f472b6 100%);' : ''"
+        >
+          <template v-if="vcSkinId === '03'">
+            <div class="px-5 py-4"><p class="text-[11px] text-[#5b6f94]">当前账户主体</p><p class="mt-1 text-base font-bold text-[#0b2254]">{{ user?.username || 'demo-builder' }}</p></div>
+            <div class="px-5 py-4"><p class="text-[11px] text-[#5b6f94]">{{ t('redeem.currentBalance') }}</p><p class="mt-1 font-mono text-2xl font-bold text-[#1d4ed8] tabular-nums">${{ user?.balance?.toFixed(2) || '0.00' }}</p></div>
+            <div class="px-5 py-4"><p class="text-[11px] text-[#5b6f94]">{{ t('redeem.concurrency') }}</p><p class="mt-1 font-mono text-2xl font-bold text-[#0b2254] tabular-nums">{{ user?.concurrency || 0 }} {{ t('redeem.requests') }}</p></div>
+          </template>
+          <template v-else>
+            <div
+              class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
+            >
+              <Icon name="creditCard" size="xl" class="text-white" />
+            </div>
+            <p class="text-sm font-medium text-white/80">{{ t('redeem.currentBalance') }}</p>
+            <p class="mt-2 text-4xl font-bold text-white tabular-nums">
+              ${{ user?.balance?.toFixed(2) || '0.00' }}
+            </p>
+            <p class="mt-2 text-sm text-white/80">
+              {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
+            </p>
+          </template>
         </div>
       </div>
 
@@ -368,6 +381,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { resolveFacadeSkinId } from '@/features/home/marketProfile.tk'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
 import Icon from '@/components/icons/Icon.vue'
@@ -377,6 +392,7 @@ import { DEFAULT_TABLE_PAGE_SIZE_OPTIONS } from '@/utils/tablePreferences'
 const { t } = useI18n()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
 const subscriptionStore = useSubscriptionStore()
 
 const user = computed(() => authStore.user)

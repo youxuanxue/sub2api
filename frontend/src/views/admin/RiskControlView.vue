@@ -29,11 +29,40 @@
           {{ t('admin.riskControl.engineUnavailable') }}
         </p>
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div
+          v-if="vcSkinId === '02'"
+          class="grid grid-cols-1 divide-y divide-cyan-500/20 overflow-hidden rounded-xl border border-[#144350] bg-[#06161d] text-cyan-50 shadow-[0_14px_30px_rgba(6,22,29,0.22)] md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-4"
+        >
+          <div v-for="item in overviewItems" :key="item.key" class="px-5 py-4">
+            <div class="flex items-center justify-between gap-2">
+              <p class="truncate font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/75">{{ item.label }}</p>
+              <span v-if="item.badge" class="rounded bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200">{{ item.badge }}</span>
+            </div>
+            <p class="mt-1.5 truncate font-mono text-2xl font-bold text-white tabular-nums">{{ item.value }}</p>
+            <p v-if="item.meta" class="mt-0.5 truncate font-mono text-[11px] text-emerald-300">{{ item.meta }}</p>
+          </div>
+        </div>
+        <div
+          v-else-if="vcSkinId === '03'"
+          class="overflow-hidden rounded-[6px] border border-[#b9cbe8] bg-white shadow-sm"
+        >
+          <div class="border-b-2 border-[#f59e0b] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">§ 01 风控策略与异步队列运行基线</div>
+          <div class="grid grid-cols-1 divide-y divide-[#d5e0f2] md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-4">
+            <div v-for="item in overviewItems" :key="item.key" class="px-4 py-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <p class="truncate text-[11px] text-[#5b6f94]">{{ item.label }}</p>
+                <span v-if="item.badge" class="rounded-[3px] border border-[#c9d9f3] bg-[#edf3ff] px-1.5 py-0.5 text-[10px] font-semibold text-[#0b2254]">{{ item.badge }}</span>
+              </div>
+              <p class="mt-1 truncate font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ item.value }}</p>
+              <p v-if="item.meta" class="mt-0.5 truncate text-[11px] text-[#64748b]">{{ item.meta }}</p>
+            </div>
+          </div>
+        </div>
+        <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           <div
             v-for="item in overviewItems"
             :key="item.key"
-            class="rounded-lg border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-dark-700 dark:bg-dark-800"
+            :class="vcSkinId === '04' ? 'rounded-[22px] border border-[#e6defc] bg-gradient-to-br from-[#f8f5ff] to-white px-4 py-4 shadow-[0_8px_22px_rgba(91,61,245,0.05)]' : 'rounded-lg border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-dark-700 dark:bg-dark-800'"
           >
             <div class="flex min-w-0 items-center gap-3">
               <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" :class="item.iconClass">
@@ -1260,6 +1289,9 @@ const riskThresholdDefaults: Record<string, number> = {
 }
 const riskThresholdCategories = Object.keys(riskThresholdDefaults)
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const appStore = useAppStore()
 const defaultBlockMessage = () => t('admin.riskControl.defaultBlockMessage')

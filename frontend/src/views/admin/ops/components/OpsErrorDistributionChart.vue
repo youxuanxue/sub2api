@@ -7,6 +7,7 @@ import type { OpsErrorDistributionResponse } from '@/api/admin/ops'
 import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { useVcSkinId } from '@/utils/vcSkin.tk'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   (e: 'openDetails'): void
 }>()
 const { t } = useI18n()
+const vcSkinId = useVcSkinId()
 
 const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
@@ -88,11 +90,26 @@ const chartData = computed(() => {
       {
         data: categories.value.map((c) => c.count),
         backgroundColor: categories.value.map((c) => c.color),
-        borderWidth: 0
+        ...(vcSkinId.value === '03'
+          ? { borderColor: '#ffffff', borderWidth: 2 }
+          : vcSkinId.value === '02'
+            ? { borderWidth: 0, borderRadius: 4, spacing: 2 }
+            : { borderWidth: 0 }),
       }
     ]
   }
 })
+
+const doughnutOptions = computed(() => ({
+  ...options.value,
+  ...(vcSkinId.value === '02'
+    ? { rotation: -90, circumference: 180, cutout: '68%' }
+    : vcSkinId.value === '03'
+      ? { cutout: '0%' }
+      : vcSkinId.value === '04'
+        ? { cutout: '72%' }
+        : { cutout: '65%' }),
+}))
 
 const options = computed(() => ({
   responsive: true,
@@ -137,7 +154,7 @@ const options = computed(() => ({
     <div class="relative min-h-0 flex-1">
       <div v-if="state === 'ready' && chartData" class="flex h-full flex-col">
         <div class="flex-1">
-          <Doughnut :data="chartData" :options="{ ...options, cutout: '65%' }" />
+          <Doughnut :data="chartData" :options="doughnutOptions" />
         </div>
         <div class="mt-4 flex flex-col items-center gap-2">
           <div v-if="topReason" class="text-xs font-bold text-gray-900 dark:text-white">

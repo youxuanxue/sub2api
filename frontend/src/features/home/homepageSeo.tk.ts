@@ -11,14 +11,16 @@ function setMeta(selector: MetaSelector, key: string, content: string): void {
 export function applyHomepageSeo(profile: HomepageProfile): void {
   const seo = profile === 'china-export'
     ? STOREFRONT_SEO.chinaExport
-    : {
-        siteTitle: STOREFRONT_SEO.siteTitle,
-        metaDescription: STOREFRONT_SEO.zh.metaDescription,
-        ogDescription: STOREFRONT_SEO.zh.ogDescription,
-        twitterDescription: STOREFRONT_SEO.en.twitterDescription,
-        canonicalUrl: `${STOREFRONT_SEO.canonicalOrigin}/`,
-        ogImageUrl: STOREFRONT_SEO.ogImageUrl,
-      }
+    : profile === 'cn-enterprise'
+      ? STOREFRONT_SEO.cnEnterprise
+      : {
+          siteTitle: STOREFRONT_SEO.siteTitle,
+          metaDescription: STOREFRONT_SEO.zh.metaDescription,
+          ogDescription: STOREFRONT_SEO.zh.ogDescription,
+          twitterDescription: STOREFRONT_SEO.en.twitterDescription,
+          canonicalUrl: `${STOREFRONT_SEO.canonicalOrigin}/`,
+          ogImageUrl: STOREFRONT_SEO.ogImageUrl,
+        }
   document.title = seo.siteTitle
   setMeta('name', 'description', seo.metaDescription)
   setMeta('property', 'og:title', seo.siteTitle)

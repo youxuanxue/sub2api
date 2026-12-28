@@ -1,5 +1,5 @@
 <template>
-    <div class="mx-auto w-full min-w-0 max-w-6xl space-y-6">
+    <div class="mx-auto w-full min-w-0 space-y-6" :class="vcSkinId === '02' ? 'max-w-[1440px]' : vcSkinId === '03' ? 'max-w-[1380px]' : vcSkinId === '04' ? 'max-w-4xl' : 'max-w-6xl'">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div
@@ -7,8 +7,31 @@
         ></div>
       </div>
 
-      <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="min-w-0 max-w-full space-y-6" novalidate>
+      <!-- Settings Form: 1C Bento Island / 2C Left Dark Rail / 3C Top Compliance Ribbon + Wide Matrix (NO mirror sidebars!) -->
+      <div v-else class="space-y-4">
+        <!-- 3C (03): Full-Width Top Welded Enterprise Compliance Ribbon -->
+        <div
+          v-if="vcSkinId === '03'"
+          class="overflow-hidden rounded-[4px] border border-[#9fb6dc] border-t-[3px] border-t-[#0b2254] bg-white"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#c9d9f3] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[#f59e0b]">§ 配置合规基线</span>
+              <span class="text-blue-200">所有变更仅作用于当前控制台环境并记入审计日志</span>
+            </div>
+            <span class="inline-flex items-center gap-1.5 rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10.5px] text-emerald-200">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>审计全程可追溯
+            </span>
+          </div>
+          <div class="grid grid-cols-2 divide-x divide-y divide-[#dce7f9] text-[11.5px] lg:grid-cols-4 lg:divide-y-0">
+            <div class="px-3.5 py-2.5"><span class="font-semibold text-[#0b2254]">01 · 双站点物理隔离</span><span class="ml-1.5 text-[#5b6f94]">路由与计费互不干扰</span></div>
+            <div class="px-3.5 py-2.5"><span class="font-semibold text-[#0b2254]">02 · 节点热加载生效</span><span class="ml-1.5 text-[#5b6f94]">保存即时同步全节点</span></div>
+            <div class="px-3.5 py-2.5"><span class="font-semibold text-[#0b2254]">03 · 敏感凭证掩码</span><span class="ml-1.5 text-[#5b6f94]">SMTP/支付密钥防泄露</span></div>
+            <div class="px-3.5 py-2.5"><span class="font-semibold text-[#0b2254]">04 · 变更可回滚</span><span class="ml-1.5 text-[#5b6f94]">保留历史参数快照</span></div>
+          </div>
+        </div>
+
+      <form @submit.prevent="saveSettings" class="min-w-0 max-w-full space-y-6" :class="vcSkinId === '02' ? 'tk-settings-vc-02' : vcSkinId === '03' ? 'tk-settings-vc-03' : ''" novalidate>
         <!-- Tab Navigation -->
         <div class="settings-tabs-shell">
           <nav
@@ -18,7 +41,7 @@
           >
             <div class="settings-tabs">
               <button
-                v-for="tab in settingsTabs"
+                v-for="(tab, tabIdx) in settingsTabs"
                 :key="tab.key"
                 :id="`settings-tab-${tab.key}`"
                 type="button"
@@ -32,6 +55,7 @@
                 @click="selectSettingsTab(tab.key)"
                 @keydown="handleSettingsTabKeydown($event, tab.key)"
               >
+                <span v-if="vcSkinId === '03'" class="font-mono text-[10px] font-bold opacity-75">0{{ tabIdx + 1 }}</span>
                 <span class="settings-tab-icon">
                   <Icon :name="tab.icon" size="sm" />
                 </span>
@@ -85,6 +109,7 @@
         </div>
 
       </form>
+      </div>
 
         <!-- Tab: Backup (must stay outside main form — backup UI may contain nested forms) -->
         <!-- Perf: v-if (not v-show) so BackupSettings only mounts — and only fires
@@ -172,6 +197,8 @@ import {
   type SettingsTab,
   type SettingsForm,
 } from "@/composables/useSettingsState";
+import { getActiveFacadeVariant } from "@/utils/theme.tk";
+import { resolveFacadeSkinId } from "@/features/home/marketProfile.tk";
 
 // ── Panel Components ──
 import SecurityPanel from "./settings/SecurityPanel.vue";
@@ -191,6 +218,7 @@ import RegistrationEmailBlacklistEditor from "@/components/admin/settings/Regist
 const { t, locale } = useI18n();
 const appStore = useAppStore();
 const adminSettingsStore = useAdminSettingsStore();
+const vcSkinId = computed(() => (getActiveFacadeVariant() === "c" ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null));
 
 const isZhLocale = computed(() => locale.value.startsWith("zh"));
 

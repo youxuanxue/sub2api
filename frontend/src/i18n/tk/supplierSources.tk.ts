@@ -1,4 +1,4 @@
-// TokenKey-only supplier-source i18n overlay.
+// Gateway-only supplier-source i18n overlay.
 //
 // Kept OUT of the upstream admin/index.ts aggregators so those stay
 // merge-safe (CLAUDE.md §5). Deep-merged by i18n/index.ts.

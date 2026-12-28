@@ -1,5 +1,62 @@
 <template>
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <!-- 2C (02): Dark Obsidian 4-Cell Monospace Telemetry Strip -->
+  <div
+    v-if="vcSkinId === '02'"
+    class="grid grid-cols-2 divide-x divide-cyan-500/20 overflow-hidden rounded-xl border border-[#144350] bg-[#06161d] text-cyan-50 shadow-[0_12px_28px_rgba(6,22,29,0.18)] lg:grid-cols-4"
+  >
+    <div class="px-5 py-3.5">
+      <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('usage.totalRequests') }}</p>
+      <p class="mt-1 font-mono text-2xl font-bold text-white tabular-nums">{{ stats?.total_requests?.toLocaleString() || '0' }}</p>
+      <p class="font-mono text-[10px] text-cyan-200/55">{{ t('usage.inSelectedRange') }}</p>
+    </div>
+    <div class="px-5 py-3.5">
+      <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('usage.totalTokens') }}</p>
+      <p class="mt-1 font-mono text-2xl font-bold text-cyan-300 tabular-nums">{{ formatTokens(stats?.total_tokens || 0) }}</p>
+      <p class="font-mono text-[10px] text-cyan-200/60">IN {{ formatTokens(stats?.total_input_tokens || 0) }} · OUT {{ formatTokens(stats?.total_output_tokens || 0) }}</p>
+    </div>
+    <div class="px-5 py-3.5">
+      <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('usage.totalCost') }}</p>
+      <p class="mt-1 font-mono text-2xl font-bold text-emerald-300 tabular-nums">${{ formatMoney(stats?.total_actual_cost || 0) }}</p>
+      <p v-if="showStandardCost" class="font-mono text-[10px] text-cyan-200/55">STD ${{ formatMoney(stats?.total_cost || 0) }}</p>
+    </div>
+    <div class="px-5 py-3.5">
+      <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">{{ t('usage.avgGatewayLatency') }}</p>
+      <p class="mt-1 font-mono text-2xl font-bold text-amber-300 tabular-nums">{{ formatDuration(stats?.average_gateway_latency_ms || 0) }}</p>
+      <p class="font-mono text-[10px] text-cyan-200/55">p50 gateway transit</p>
+    </div>
+  </div>
+
+  <!-- 3C (03): Enterprise Sapphire-Gold Top-Ruled Full-Grid Metering Strip -->
+  <div
+    v-else-if="vcSkinId === '03'"
+    class="overflow-hidden rounded-[6px] border border-[#b9cbe8] border-t-[3px] border-t-[#1d4ed8] bg-white shadow-sm"
+  >
+    <div class="grid grid-cols-2 divide-x divide-y divide-[#d5e0f2] lg:grid-cols-4 lg:divide-y-0">
+      <div class="px-4 py-3">
+        <p class="text-[11px] font-medium text-[#5b6f94]">{{ t('usage.totalRequests') }}</p>
+        <p class="mt-1 font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ stats?.total_requests?.toLocaleString() || '0' }}</p>
+        <p class="text-[11px] text-[#64748b]">{{ t('usage.inSelectedRange') }}</p>
+      </div>
+      <div class="px-4 py-3">
+        <p class="text-[11px] font-medium text-[#5b6f94]">{{ t('usage.totalTokens') }}</p>
+        <p class="mt-1 font-mono text-xl font-bold text-[#1d4ed8] tabular-nums">{{ formatTokens(stats?.total_tokens || 0) }}</p>
+        <p class="text-[11px] text-[#64748b]">输入 {{ formatTokens(stats?.total_input_tokens || 0) }} / 输出 {{ formatTokens(stats?.total_output_tokens || 0) }}</p>
+      </div>
+      <div class="px-4 py-3">
+        <p class="text-[11px] font-medium text-[#5b6f94]">{{ t('usage.totalCost') }}</p>
+        <p class="mt-1 font-mono text-xl font-bold text-emerald-700 tabular-nums">${{ formatMoney(stats?.total_actual_cost || 0) }}</p>
+        <p v-if="showStandardCost" class="text-[11px] text-[#64748b]">标准 ${{ formatMoney(stats?.total_cost || 0) }}</p>
+      </div>
+      <div class="px-4 py-3">
+        <p class="text-[11px] font-medium text-[#5b6f94]">{{ t('usage.avgGatewayLatency') }}</p>
+        <p class="mt-1 font-mono text-xl font-bold text-[#0b2254] tabular-nums">{{ formatDuration(stats?.average_gateway_latency_ms || 0) }}</p>
+        <p class="text-[11px] text-[#64748b]">网关平均耗时</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1C (04): Pastel Floating Pills & Default Upstream -->
+  <div v-else class="grid grid-cols-2 gap-4 lg:grid-cols-4">
     <div class="card p-4 flex items-center gap-3">
       <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30 text-blue-600">
         <Icon name="document" size="md" />
@@ -63,16 +120,16 @@
       <div class="min-w-0 flex-1">
         <p class="text-xs font-medium text-gray-500">{{ t('usage.totalCost') }}</p>
         <p class="text-xl font-bold text-green-600">
-          ${{ (stats?.total_actual_cost || 0).toFixed(4) }}
+          ${{ formatMoney(stats?.total_actual_cost || 0) }}
         </p>
         <p v-if="(showAccountCost && totalAccountCost != null) || showStandardCost" class="text-xs text-gray-400">
           <template v-if="showAccountCost && totalAccountCost != null">
-            <span class="text-orange-500">{{ t('usage.accountCost') }} ${{ totalAccountCost.toFixed(4) }}</span>
+            <span class="text-orange-500">{{ t('usage.accountCost') }} ${{ formatMoney(totalAccountCost) }}</span>
             <span v-if="showStandardCost"> · </span>
           </template>
           <span v-if="showStandardCost">
             {{ t('usage.standardCost') }}
-            <span :class="{ 'line-through': strikeStandardCost }">${{ (stats?.total_cost || 0).toFixed(4) }}</span>
+            <span :class="{ 'line-through': strikeStandardCost }">${{ formatMoney(stats?.total_cost || 0) }}</span>
           </span>
         </p>
       </div>
@@ -105,6 +162,9 @@ const props = withDefaults(defineProps<{
   strikeStandardCost: false,
 })
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 
 const totalAccountCost = computed(() => {
@@ -114,6 +174,9 @@ const totalAccountCost = computed(() => {
 const showAccountCost = computed(() => props.showAccountCost)
 const showStandardCost = computed(() => props.showStandardCost)
 const strikeStandardCost = computed(() => props.strikeStandardCost)
+
+const formatMoney = (value: number) =>
+  vcSkinId.value ? value.toFixed(2) : value.toFixed(4)
 
 const formatDuration = (ms: number) =>
   ms < 1000 ? `${ms.toFixed(0)}ms` : `${(ms / 1000).toFixed(2)}s`

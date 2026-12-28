@@ -4,12 +4,13 @@ import App from './App.vue'
 import router from './router'
 import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
-import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
+import { resolveChromeBrand, resolveHomepageProfile } from '@/features/home/marketProfile.tk'
+import { applyHomepageSeo } from '@/features/home/homepageSeo.tk'
 import { resolveDocumentTitle } from '@/router/title'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import { captureAttributionParams, initGoogleTagIfConfigured } from '@/utils/analytics.tk'
-import { applyFacadeSkin, applyStoredTheme } from '@/utils/theme.tk'
+import { applyFacadeSkin, applyFacadeVariant, applyStoredTheme } from '@/utils/theme.tk'
 import './style.css'
 
 function initIOSViewportZoomFix() {
@@ -27,8 +28,9 @@ function initIOSViewportZoomFix() {
 }
 
 async function bootstrap() {
-  // Apply facade skin and stored theme globally before app mount to prevent first-frame flicker.
+  // Apply facade skin, layout variant, and stored theme globally before app mount to prevent first-frame flicker.
   applyFacadeSkin(window.location.hostname)
+  applyFacadeVariant(window.location.hostname, window.location.search)
   applyStoredTheme()
   initIOSViewportZoomFix()
   captureAttributionParams()
@@ -43,8 +45,9 @@ async function bootstrap() {
   const appStore = useAppStore()
   appStore.initFromInjectedConfig()
 
-  // Dual-facade: bootstrap title follows hostname chrome, never raw Settings site_name.
+  // Dual-facade: bootstrap title & canonical follow hostname chrome, never raw Settings site_name.
   const chromeBrand = resolveChromeBrand(window.location.hostname, appStore.siteName)
+  applyHomepageSeo(resolveHomepageProfile(window.location.hostname))
   document.title = resolveDocumentTitle(undefined, chromeBrand)
   updateFavicon(appStore.siteLogo)
 

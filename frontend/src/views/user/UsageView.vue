@@ -9,7 +9,240 @@
 
       <AutopilotSavingsCard :summary="autopilotSavings" :loading="autopilotLoading" />
 
-      <div class="space-y-4">
+      <!-- 3C: Welded Zero-Gap Royal Sapphire Enterprise Metering Sheet -->
+      <div v-if="vcSkinId === '03'" class="tk-vc3-usage-sheet overflow-hidden rounded-[4px] border border-[#9fb6dc] border-t-[3px] border-t-[#0b2254] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#c9d9f3] bg-[#0b2254] px-4 py-2 text-xs font-semibold text-white">
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-[#f59e0b]">§ 02</span>
+            <span>调用消耗趋势与多维计量台账</span>
+          </div>
+          <span class="font-mono text-[10.5px] text-blue-200">企业核销 · 精确分项</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 border-b border-[#c9d9f3] bg-[#eef3fc] px-4 py-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-[#0b2254]">{{ t('admin.dashboard.timeRange') }}:</span>
+            <DateRangePicker
+              v-model:start-date="startDate"
+              v-model:end-date="endDate"
+              @change="onDateRangeChange"
+            />
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <span class="text-xs font-semibold text-[#0b2254]">{{ t('admin.dashboard.granularity') }}:</span>
+            <div class="w-28">
+              <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
+            </div>
+          </div>
+        </div>
+        <div class="border-b border-[#c9d9f3]">
+          <TokenUsageTrend
+            :trend-data="trendData"
+            :loading="chartsLoading"
+            :title="trendChartTitle"
+          />
+        </div>
+        <div class="grid grid-cols-1 divide-y divide-[#c9d9f3] lg:grid-cols-2 lg:divide-x">
+          <ModelDistributionChart
+            v-model:metric="modelDistributionMetric"
+            :model-stats="requestedModelStats"
+            :loading="modelStatsLoading"
+            :show-source-toggle="false"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-account-cost="false"
+            :show-standard-cost="false"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+          <GroupDistributionChart
+            v-model:metric="groupDistributionMetric"
+            :group-stats="groupStats"
+            :loading="chartsLoading"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-account-cost="false"
+            :show-standard-cost="false"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+          <ApiKeyDistributionChart
+            v-model:metric="apiKeyDistributionMetric"
+            :api-key-stats="apiKeyStats"
+            :loading="apiKeyStatsLoading"
+            :show-metric-toggle="true"
+          />
+          <EndpointDistributionChart
+            v-model:source="endpointDistributionSource"
+            v-model:metric="endpointDistributionMetric"
+            :endpoint-stats="inboundEndpointStats"
+            :upstream-endpoint-stats="upstreamEndpointStats"
+            :endpoint-path-stats="endpointPathStats"
+            :loading="endpointStatsLoading"
+            :show-source-toggle="false"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-standard-cost="false"
+            :show-account-cost="false"
+            :title="t('usage.endpointDistribution')"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+        </div>
+      </div>
+
+      <!-- 1C: 4-up Side-by-Side 上圈下字 Ring Cards + Full-Width Smooth Wave -->
+      <div v-else-if="vcSkinId === '04'" class="space-y-5">
+        <div class="rounded-[22px] border border-[#e6defc] bg-gradient-to-r from-[#f8f5ff] to-white p-3.5 shadow-[0_8px_22px_rgba(91,61,245,0.05)]">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.timeRange') }}:</span>
+              <DateRangePicker
+                v-model:start-date="startDate"
+                v-model:end-date="endDate"
+                @change="onDateRangeChange"
+              />
+            </div>
+            <div class="ml-auto flex items-center gap-2">
+              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.granularity') }}:</span>
+              <div class="w-28">
+                <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <ModelDistributionChart
+            v-model:metric="modelDistributionMetric"
+            :model-stats="requestedModelStats"
+            :loading="modelStatsLoading"
+            :show-source-toggle="false"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-account-cost="false"
+            :show-standard-cost="false"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+          <GroupDistributionChart
+            v-model:metric="groupDistributionMetric"
+            :group-stats="groupStats"
+            :loading="chartsLoading"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-account-cost="false"
+            :show-standard-cost="false"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+          <ApiKeyDistributionChart
+            v-model:metric="apiKeyDistributionMetric"
+            :api-key-stats="apiKeyStats"
+            :loading="apiKeyStatsLoading"
+            :show-metric-toggle="true"
+          />
+          <EndpointDistributionChart
+            v-model:source="endpointDistributionSource"
+            v-model:metric="endpointDistributionMetric"
+            :endpoint-stats="inboundEndpointStats"
+            :upstream-endpoint-stats="upstreamEndpointStats"
+            :endpoint-path-stats="endpointPathStats"
+            :loading="endpointStatsLoading"
+            :show-source-toggle="false"
+            :show-metric-toggle="true"
+            :enable-breakdown="false"
+            :show-standard-cost="false"
+            :show-account-cost="false"
+            :title="t('usage.endpointDistribution')"
+            :start-date="startDate"
+            :end-date="endDate"
+          />
+        </div>
+        <TokenUsageTrend
+          :trend-data="trendData"
+          :loading="chartsLoading"
+          :title="trendChartTitle"
+        />
+      </div>
+
+      <!-- 2C: Asymmetric 7:5 Telemetry Workbench (Bar Histogram + Launch-Track Semi-Gauges) -->
+      <div v-else-if="vcSkinId === '02'" class="space-y-4">
+        <div class="rounded-xl border border-[#144350] bg-[#0b2229] p-3 text-cyan-50">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs uppercase text-cyan-200">{{ t('admin.dashboard.timeRange') }}:</span>
+              <DateRangePicker
+                v-model:start-date="startDate"
+                v-model:end-date="endDate"
+                @change="onDateRangeChange"
+              />
+            </div>
+            <div class="ml-auto flex items-center gap-2">
+              <span class="font-mono text-xs uppercase text-cyan-200">{{ t('admin.dashboard.granularity') }}:</span>
+              <div class="w-28">
+                <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+          <div class="space-y-4 lg:col-span-7">
+            <TokenUsageTrend
+              :trend-data="trendData"
+              :loading="chartsLoading"
+              :title="trendChartTitle"
+            />
+            <EndpointDistributionChart
+              v-model:source="endpointDistributionSource"
+              v-model:metric="endpointDistributionMetric"
+              :endpoint-stats="inboundEndpointStats"
+              :upstream-endpoint-stats="upstreamEndpointStats"
+              :endpoint-path-stats="endpointPathStats"
+              :loading="endpointStatsLoading"
+              :show-source-toggle="false"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-standard-cost="false"
+              :show-account-cost="false"
+              :title="t('usage.endpointDistribution')"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
+          </div>
+          <div class="space-y-4 lg:col-span-5">
+            <ModelDistributionChart
+              v-model:metric="modelDistributionMetric"
+              :model-stats="requestedModelStats"
+              :loading="modelStatsLoading"
+              :show-source-toggle="false"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-account-cost="false"
+              :show-standard-cost="false"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
+            <GroupDistributionChart
+              v-model:metric="groupDistributionMetric"
+              :group-stats="groupStats"
+              :loading="chartsLoading"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-account-cost="false"
+              :show-standard-cost="false"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
+            <ApiKeyDistributionChart
+              v-model:metric="apiKeyDistributionMetric"
+              :api-key-stats="apiKeyStats"
+              :loading="apiKeyStatsLoading"
+              :show-metric-toggle="true"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="space-y-4">
         <div class="card p-4">
           <div class="flex flex-wrap items-center gap-4">
             <div class="flex items-center gap-2">
@@ -283,6 +516,9 @@ import type {
 import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 
+import { useVcSkinId } from '@/utils/vcSkin.tk'
+
+const vcSkinId = useVcSkinId()
 const { t } = useI18n()
 const appStore = useAppStore()
 

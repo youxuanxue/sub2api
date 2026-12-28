@@ -1,10 +1,10 @@
 <template>
   <div
     v-if="cards.length > 0"
-    class="card p-4"
+    class="card p-3.5"
     data-testid="platform-usage-breakdown"
   >
-    <div class="mb-3 flex items-center justify-between">
+    <div class="mb-2.5 flex items-center justify-between">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('dashboard.platformBreakdown') }}
       </h3>
@@ -12,41 +12,47 @@
         {{ t('dashboard.platformCount', { count: cards.filter((item) => !item.isOther).length }) }}
       </span>
     </div>
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div
+      class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+      :class="desktopGridColsClass"
+    >
       <div
         v-for="item in cards"
         :key="item.platform"
         data-testid="platform-card"
         :data-platform="item.platform"
         :class="[
-          'rounded-lg border p-3',
+          'min-w-0 rounded-lg border p-2',
           item.isOther
             ? 'border-dashed border-gray-300 bg-gray-50 dark:border-dark-500 dark:bg-dark-700/30'
             : 'border-gray-200 dark:border-dark-600'
         ]"
       >
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-semibold text-gray-900 dark:text-white">
+        <div class="flex items-center justify-between gap-1">
+          <span
+            class="min-w-0 truncate text-xs font-semibold text-gray-900 dark:text-white"
+            :title="item.isOther ? t('dashboard.platformOther') : getPublicPlatformLabel(item.platform)"
+          >
             {{ item.isOther ? t('dashboard.platformOther') : getPublicPlatformLabel(item.platform) }}
           </span>
-          <span class="font-mono text-sm font-medium tabular-nums text-gray-900 tk-primary-ink dark:text-gray-100" :title="t('dashboard.actual')">
+          <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-gray-900 tk-primary-ink dark:text-gray-100" :title="t('dashboard.actual')">
             ${{ formatCost(item.total_actual_cost) }}
           </span>
         </div>
-        <div class="mt-2 space-y-1 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.todayCost') }}</span>
-            <span class="font-mono text-gray-900 dark:text-white">${{ formatCost(item.today_actual_cost) }}</span>
+        <div class="mt-1.5 space-y-0.5 text-[11px]">
+          <div class="flex items-center justify-between gap-1">
+            <span class="truncate text-gray-500 dark:text-gray-400">{{ t('dashboard.todayCost') }}</span>
+            <span class="shrink-0 font-mono tabular-nums text-gray-900 dark:text-white">${{ formatCost(item.today_actual_cost) }}</span>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.requests') }}</span>
-            <span class="font-mono text-gray-700 dark:text-gray-300">
+          <div class="flex items-center justify-between gap-1">
+            <span class="truncate text-gray-500 dark:text-gray-400">{{ t('dashboard.requests') }}</span>
+            <span class="shrink-0 font-mono tabular-nums text-gray-700 dark:text-gray-300">
               {{ item.total_requests > 0 ? formatNumber(item.total_requests) : '-' }}
             </span>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.tokens') }}</span>
-            <span class="font-mono text-gray-700 dark:text-gray-300">
+          <div class="flex items-center justify-between gap-1">
+            <span class="truncate text-gray-500 dark:text-gray-400">{{ t('dashboard.tokens') }}</span>
+            <span class="shrink-0 font-mono tabular-nums text-gray-700 dark:text-gray-300">
               {{ item.total_tokens > 0 ? formatTokens(item.total_tokens) : '-' }}
             </span>
           </div>
@@ -174,6 +180,20 @@ const cards = computed<PlatformCard[]>(() => {
   return result
 })
 
+const DESKTOP_GRID_COLS: Record<number, string> = {
+  1: 'lg:grid-cols-1',
+  2: 'lg:grid-cols-2',
+  3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-4',
+  5: 'lg:grid-cols-5',
+  6: 'lg:grid-cols-6',
+  7: 'lg:grid-cols-7',
+  8: 'lg:grid-cols-8',
+  9: 'lg:grid-cols-9',
+}
+
+const desktopGridColsClass = computed(() => DESKTOP_GRID_COLS[cards.value.length] ?? 'lg:grid-cols-4')
+
 type QuotaWindow = 'daily' | 'weekly' | 'monthly'
 type QuotaField = `${QuotaWindow}_limit_usd` | `${QuotaWindow}_usage_usd` | `${QuotaWindow}_window_resets_at`
 
@@ -223,7 +243,7 @@ function formatResetTime(iso: string | null | undefined): string {
 }
 
 const formatNumber = (value: number) => value.toLocaleString()
-const formatCost = (value: number) => value.toFixed(4)
+const formatCost = (value: number) => (Number.isFinite(value) ? value : 0).toFixed(2)
 const formatTokens = (value: number) => {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
   if (value >= 1000) return `${(value / 1000).toFixed(1)}K`

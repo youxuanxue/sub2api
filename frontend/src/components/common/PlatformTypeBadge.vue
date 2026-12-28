@@ -1,10 +1,10 @@
 <template>
   <div class="inline-flex flex-col gap-0.5 text-xs font-medium">
     <!-- Row 1: Platform + Type -->
-    <div class="inline-flex items-center overflow-hidden rounded-md">
-      <span :class="['inline-flex items-center gap-1 px-2 py-1', platformClass]">
+    <div class="inline-flex shrink-0 items-center whitespace-nowrap overflow-hidden rounded-md">
+      <span :class="['inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1', platformClass]">
         <PlatformIcon :platform="platform" size="xs" />
-        <span>{{ platformLabel }}</span>
+        <span class="whitespace-nowrap">{{ platformLabel }}</span>
       </span>
       <span :class="['inline-flex items-center gap-1 px-1.5 py-1', typeClass]">
         <!-- OAuth icon -->
@@ -68,6 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPlatformLabel } from '@/composables/usePlatformOptions'
+import { getActiveVcSkinId } from '@/utils/vcSkin.tk'
 import type { AccountPlatform, AccountType } from '@/types'
 import { normalizePlanType, openAIPlanTypeLabel } from '@/utils/planType'
 import GrokFreeIcon from './GrokFreeIcon.vue'
@@ -92,7 +93,12 @@ const props = defineProps<Props>()
 // every unknown platform to "Gemini" with blue styling — that mislabeled `newapi`
 // (5th platform) accounts as Gemini after the backend started returning them.
 // getPlatformLabel covers grok / kiro / newapi via PLATFORM_LABELS.
-const platformLabel = computed(() => getPlatformLabel(props.platform))
+const platformLabel = computed(() => {
+  if (getActiveVcSkinId() === '03' && props.platform === 'newapi') {
+    return '国产扩展引擎'
+  }
+  return getPlatformLabel(props.platform)
+})
 
 const normalizedAuthMode = computed(() =>
   (props.authMode || '').trim().toLowerCase().replace(/[\s_-]+/g, '')

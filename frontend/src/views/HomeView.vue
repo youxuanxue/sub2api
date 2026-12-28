@@ -8,7 +8,8 @@
     <!-- iframe mode -->
     <iframe
       v-if="isHomeContentUrl"
-      :src="homeContent.trim()"
+      :src="safeHomeContentUrl"
+      sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
       class="h-screen w-full border-0"
       allowfullscreen
     ></iframe>
@@ -17,6 +18,10 @@
   </div>
 
   <HomeTkCompactLanding v-else-if="compactHomeEnabled" />
+
+  <HomeAtelierVariantC v-else-if="isVariantC" :profile="homepageProfile" />
+
+  <HomeCnEnterprise v-else-if="homepageProfile === 'cn-enterprise'" />
 
   <!-- Default Home Page: TokenKey landing (TK-only, isolated from upstream — CLAUDE.md §5) -->
   <HomeTkLanding v-else :profile="homepageProfile" />
@@ -27,18 +32,25 @@ import { useI18n } from 'vue-i18n'
 import RegistrationActionTk from '@/components/auth/RegistrationActionTk.vue'
 import { computed, onMounted, watch } from 'vue'
 import { useAppStore } from '@/stores'
+import HomeAtelierVariantC from '@/components/home/HomeAtelierVariantC.tk.vue'
+import HomeCnEnterprise from '@/components/home/HomeCnEnterprise.tk.vue'
 import HomeTkCompactLanding from '@/components/home/HomeTkCompactLanding.tk.vue'
 import HomeTkLanding from '@/components/home/HomeTkLanding.tk.vue'
 import { applyHomepageSeo } from '@/features/home/homepageSeo.tk'
 import { resolveHomepageProfile } from '@/features/home/marketProfile.tk'
+import { getActiveFacadeVariant } from '@/utils/theme.tk'
+import { sanitizeUrl } from '@/utils/url'
 
 const appStore = useAppStore()
 const { t } = useI18n()
-const homepageProfile = resolveHomepageProfile(window.location.hostname)
+const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+const homepageProfile = resolveHomepageProfile(hostname)
+const isVariantC = computed(() => getActiveFacadeVariant() === 'c')
 
 // Admin-configurable custom home content (upstream feature). When empty, the
 // default TokenKey landing renders instead.
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
+const safeHomeContentUrl = computed(() => sanitizeUrl(homeContent.value.trim()))
 const hasHomeContent = computed(
   () => homepageProfile === 'current' && homeContent.value.trim().length > 0,
 )

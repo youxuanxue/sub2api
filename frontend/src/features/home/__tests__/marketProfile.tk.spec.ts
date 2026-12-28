@@ -154,7 +154,7 @@ describe('multi-brand zero-link facade isolation', () => {
       brand: CN_GATEWAY_BRAND,
       apiOrigin: CN_GATEWAY_API_ORIGIN,
       humanOrigin: 'https://api.galaxywaveai.com',
-      homeProfile: 'current',
+      homeProfile: 'cn-enterprise',
     })
     expect(resolveChromeBrand('api.galaxywaveai.com', 'TokenKey')).toBe('Enterprise AI Gateway')
     expect(

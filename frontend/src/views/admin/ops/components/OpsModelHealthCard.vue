@@ -2,7 +2,13 @@
 import { useI18n } from 'vue-i18n'
 import type { OpsCockpitModelHealthItem } from '@/api/admin/ops'
 import { getPlatformLabel } from '@/composables/usePlatformOptions'
+import { getActiveVcSkinId } from '@/utils/vcSkin.tk'
 import { formatNumber } from '@/utils/format'
+
+function displayPlatformLabel(platform: string): string {
+  if (getActiveVcSkinId() === '03' && platform === 'newapi') return '国产扩展引擎'
+  return getPlatformLabel(platform)
+}
 
 interface Props {
   items: OpsCockpitModelHealthItem[]
@@ -89,7 +95,7 @@ function formatTps(v?: number | null): string {
                   class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-600 transition-colors hover:bg-blue-100 hover:text-blue-700 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-300"
                   @click="emit('selectPlatform', row.platform)"
                 >
-                  {{ getPlatformLabel(row.platform) }}
+                  {{ displayPlatformLabel(row.platform) }}
                 </button>
                 <span class="max-w-[200px] truncate font-mono font-semibold text-gray-900 dark:text-white" :title="row.model">
                   {{ row.model }}

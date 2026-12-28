@@ -20,6 +20,17 @@ export const STOREFRONT_SEO = {
     canonicalUrl: 'https://callmodel.io/',
     ogImageUrl: 'https://callmodel.io/seedance-2-5-official-poster-db3ff793.jpg',
   },
+  cnEnterprise: {
+    siteTitle: 'Enterprise AI Gateway - 企业级大模型统一网关',
+    metaDescription:
+      '企业级大模型统一接入网关，支持多厂商标准协议兼容、子账号与分组配额管控、上下文缓存加速及全链路调用审计。',
+    ogDescription:
+      '企业级统一模型底座，兼容主流开放协议，提供细粒度配额隔离与实时可观测监控。',
+    twitterDescription:
+      '统一企业级 AI 模型网关，支持标准协议接入、配额治理与可观测监控。',
+    canonicalUrl: 'https://api.galaxywaveai.com/',
+    ogImageUrl: '',
+  },
   zh: {
     metaDescription:
       'TokenKey - AI API Gateway. 每一次调用，都是官方品质。文本、图像、视频，一个 Key 全搞定。One key for every AI model, routed direct.',

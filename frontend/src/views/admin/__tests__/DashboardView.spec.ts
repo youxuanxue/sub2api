@@ -248,7 +248,8 @@ describe('admin DashboardView', () => {
     expect(breakdown.text()).toContain('Google')
     expect(breakdown.text()).not.toContain('Gemini')
     expect(breakdown.text()).not.toContain('Antigravity')
-    expect(breakdown.text()).toContain('$8.0000')
+    expect(breakdown.text()).toContain('$8.00')
+    expect(breakdown.text()).not.toContain('$8.0000')
   })
 
   it('shows the observable rate and the five highest-impact groups', async () => {
