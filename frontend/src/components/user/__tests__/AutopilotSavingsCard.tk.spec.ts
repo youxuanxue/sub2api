@@ -24,6 +24,8 @@ const i18n = createI18n({
           healthAvoidedHint: 'Health hint',
           autoEscalated: 'Auto-Escalations',
           autoEscalatedHint: 'Escalated hint',
+          autoRescueBadge: 'Auto-Rescued {count} loop(s) · Est. stop-loss ${amount}',
+          autoRescueHint: 'Rescue hint',
           emptyTitle: 'Enable Autopilot Smart Routing',
           emptyDesc: 'Bind auto-code on any API key',
           configureKeyCta: 'Enable Autopilot on an API Key',
@@ -81,6 +83,8 @@ describe('AutopilotSavingsCard.tk.vue & autopilot.tk constants', () => {
           health_avoided_count: 3,
           sticky_protected_count: 19,
           escalated_count: 2,
+          auto_rescue_count: 2,
+          est_loop_stop_loss_usd: 3.4,
           by_mode: [
             {
               route_mode: 'auto-code',
@@ -105,5 +109,7 @@ describe('AutopilotSavingsCard.tk.vue & autopilot.tk constants', () => {
     expect(wrapper.find('[data-testid="autopilot-savings-pct"]').text()).toBe('-75.0%')
     expect(wrapper.text()).toContain('auto-code')
     expect(wrapper.text()).toContain('19')
+    expect(wrapper.find('[data-testid="autopilot-auto-rescue-badge"]').text()).toContain('Auto-Rescued 2 loop(s)')
+    expect(wrapper.find('[data-testid="autopilot-auto-rescue-badge"]').text()).toContain('$3.4000')
   })
 })

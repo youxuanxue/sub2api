@@ -75,6 +75,8 @@ type TKAutoRoutingSavingsSummary struct {
 	HealthAvoidedCount   int64                      `json:"health_avoided_count"`
 	StickyProtectedCount int64                      `json:"sticky_protected_count"`
 	EscalatedCount       int64                      `json:"escalated_count"`
+	AutoRescueCount      int64                      `json:"auto_rescue_count"`
+	EstLoopStopLossUSD   float64                    `json:"est_loop_stop_loss_usd"`
 	ByMode               []TKAutoRoutingModeSavings `json:"by_mode,omitempty"`
 }
 

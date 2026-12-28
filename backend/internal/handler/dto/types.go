@@ -766,6 +766,7 @@ type AutopilotUsageReceipt struct {
 	ClassifierSource string  `json:"classifier_source,omitempty"`
 	StickyHit        bool    `json:"sticky_hit,omitempty"`
 	Escalated        bool    `json:"escalated,omitempty"`
+	AutoRescue       bool    `json:"auto_rescue,omitempty"`
 	HealthAvoided    bool    `json:"health_avoided,omitempty"`
 	ActualCost       float64 `json:"actual_cost,omitempty"`
 	BaselineCost     float64 `json:"baseline_cost,omitempty"`

@@ -2050,6 +2050,7 @@ export interface AutopilotUsageReceipt {
   classifier_source?: string
   sticky_hit?: boolean
   escalated?: boolean
+  auto_rescue?: boolean
   health_avoided?: boolean
   actual_cost?: number
   baseline_cost?: number
@@ -2074,6 +2075,8 @@ export interface AutopilotSavingsSummary {
   health_avoided_count: number
   sticky_protected_count: number
   escalated_count: number
+  auto_rescue_count?: number
+  est_loop_stop_loss_usd?: number
   by_mode?: AutopilotModeSavings[]
 }
 

@@ -726,13 +726,10 @@ func convertBufferedChatCompletionsToAnthropicJSON(
 		content = append(content, apicompat.AnthropicContentBlock{Type: "text", Text: contentText.String()})
 	}
 	for _, tc := range toolCalls {
-		args := tc.Args.String()
-		if args == "" {
-			args = "{}"
-		}
+		healedInput, _ := HealTKToolCallArgumentsForAnthropicRaw(originalModel, tc.Args.String())
 		content = append(content, apicompat.AnthropicContentBlock{
 			Type: "tool_use", ID: tc.ID, Name: tc.Name,
-			Input: json.RawMessage(args),
+			Input: healedInput,
 		})
 	}
 	if len(content) == 0 {
@@ -784,6 +781,7 @@ type tkBridgeChatToAnthState struct {
 	blockType    string
 	toolCallIdx  map[int]int
 	lastFinish   string
+	toolHealer   *TKStreamingChatToolCallHealer
 }
 
 func tkBridgeChatChunkToAnthropicEvents(chunk *apicompat.ChatCompletionsChunk, st *tkBridgeChatToAnthState) []apicompat.AnthropicStreamEvent {
@@ -845,10 +843,16 @@ func tkBridgeChatChunkToAnthropicEvents(chunk *apicompat.ChatCompletionsChunk, s
 						bi = v
 					}
 				}
-				events = append(events, apicompat.AnthropicStreamEvent{
-					Type: "content_block_delta", Index: &bi,
-					Delta: &apicompat.AnthropicDelta{Type: "input_json_delta", PartialJSON: tc.Function.Arguments},
-				})
+				if st.toolHealer == nil {
+					st.toolHealer = NewTKStreamingChatToolCallHealer(st.model)
+				}
+				partialArgs, _ := st.toolHealer.HealDeltaFragment(bi, tc.Function.Arguments)
+				if partialArgs != "" {
+					events = append(events, apicompat.AnthropicStreamEvent{
+						Type: "content_block_delta", Index: &bi,
+						Delta: &apicompat.AnthropicDelta{Type: "input_json_delta", PartialJSON: partialArgs},
+					})
+				}
 			}
 		}
 
@@ -865,9 +869,20 @@ func tkBridgeCloseBlock(st *tkBridgeChatToAnthState) []apicompat.AnthropicStream
 		return nil
 	}
 	idx := st.blockIndex
+	var events []apicompat.AnthropicStreamEvent
+	if st.blockType == "tool_use" && st.toolHealer != nil {
+		if suffix := st.toolHealer.ClosingSuffixFor(idx); suffix != "" {
+			events = append(events, apicompat.AnthropicStreamEvent{
+				Type:  "content_block_delta",
+				Index: &idx,
+				Delta: &apicompat.AnthropicDelta{Type: "input_json_delta", PartialJSON: suffix},
+			})
+		}
+	}
 	st.blockOpen = false
 	st.blockIndex++
-	return []apicompat.AnthropicStreamEvent{{Type: "content_block_stop", Index: &idx}}
+	events = append(events, apicompat.AnthropicStreamEvent{Type: "content_block_stop", Index: &idx})
+	return events
 }
 
 func tkBridgeFinalizeChatToAnthStream(st *tkBridgeChatToAnthState, usage OpenAIUsage) []apicompat.AnthropicStreamEvent {
