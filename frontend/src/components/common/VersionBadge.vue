@@ -4,11 +4,16 @@
     <template v-if="isAdmin">
       <button
         @click="toggleDropdown"
-        class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors"
+        data-testid="admin-version-badge-trigger"
+        class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors"
         :class="[
-          hasUpdate
-            ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
+          props.tone === 'dark'
+            ? hasUpdate
+              ? 'border border-amber-300/60 bg-amber-400/20 text-amber-200 hover:bg-amber-400/30'
+              : 'border border-blue-300/35 bg-[#07193f]/75 text-blue-100 hover:bg-white/15'
+            : hasUpdate
+              ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
         ]"
         :title="hasUpdate ? t('version.updateAvailable') : t('version.upToDate')"
       >
@@ -31,8 +36,11 @@
         <div
           v-if="dropdownOpen"
           ref="dropdownRef"
-          class="absolute left-0 z-50 mt-2 overflow-hidden whitespace-normal rounded-xl border border-gray-200 bg-white shadow-lg transition-all duration-200 dark:border-dark-700 dark:bg-dark-800"
-          :class="rollbackPanelOpen && isReleaseBuild ? 'w-80' : 'w-64'"
+          class="absolute z-50 mt-2 overflow-hidden whitespace-normal rounded-xl border border-gray-200 bg-white text-left text-gray-900 shadow-lg transition-all duration-200 dark:border-dark-700 dark:bg-dark-800 dark:text-white"
+          :class="[
+            props.align === 'right' ? 'right-0' : 'left-0',
+            rollbackPanelOpen && isReleaseBuild ? 'w-80' : 'w-64'
+          ]"
         >
           <!-- Header with refresh button -->
           <div
@@ -657,9 +665,14 @@ const DOCKER_IMAGE = 'weishaw/sub2api'
 
 const { t } = useI18n()
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   version?: string
-}>()
+  tone?: 'light' | 'dark'
+  align?: 'left' | 'right'
+}>(), {
+  tone: 'light',
+  align: 'left',
+})
 
 const authStore = useAuthStore()
 const appStore = useAppStore()

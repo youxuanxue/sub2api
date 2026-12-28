@@ -113,13 +113,13 @@
               :title="`$${formatCost(stats.today_actual_cost)} / $${formatCost(stats.today_account_cost)} / $${formatCost(stats.today_cost)}`"
             >
               <span
-                class="text-green-600 dark:text-green-400"
+                :class="vcSkinId === '03' ? 'font-semibold text-[#1e3a8a]' : 'text-green-600 dark:text-green-400'"
                 :title="t('admin.dashboard.actual')"
                 >${{ formatCost(stats.today_actual_cost) }}</span
               >
               <span class="text-gray-400 dark:text-gray-500">/</span>
               <span
-                class="text-orange-500 dark:text-orange-400"
+                :class="vcSkinId === '03' ? 'text-[#475569]' : 'text-orange-500 dark:text-orange-400'"
                 :title="t('admin.dashboard.accountCost')"
                 >${{ formatCost(stats.today_account_cost) }}</span
               >
@@ -150,13 +150,13 @@
               :title="`$${formatCost(stats.total_actual_cost)} / $${formatCost(stats.total_account_cost)} / $${formatCost(stats.total_cost)}`"
             >
               <span
-                class="text-green-600 dark:text-green-400"
+                :class="vcSkinId === '03' ? 'font-semibold text-[#1e3a8a]' : 'text-green-600 dark:text-green-400'"
                 :title="t('admin.dashboard.actual')"
                 >${{ formatCost(stats.total_actual_cost) }}</span
               >
               <span class="text-gray-400 dark:text-gray-500">/</span>
               <span
-                class="text-orange-500 dark:text-orange-400"
+                :class="vcSkinId === '03' ? 'text-[#475569]' : 'text-orange-500 dark:text-orange-400'"
                 :title="t('admin.dashboard.accountCost')"
                 >${{ formatCost(stats.total_account_cost) }}</span
               >
@@ -748,6 +748,14 @@ const userTrendColors = [
   '#06b6d4',
   '#a855f7'
 ]
+const userTrendColorsBySkin: Record<string, string[]> = {
+  '03': ['#0b2254', '#1e40af', '#0284c7', '#4f46e5', '#6366f1', '#3b82f6', '#7c3aed', '#64748b', '#38bdf8', '#475569', '#2563eb', '#93c5fd'],
+  '04': ['#5b3df5', '#f43f5e', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6', '#a855f7', '#fb7185', '#34d399', '#38bdf8'],
+  '02': ['#00848b', '#f96322', '#22c1d6', '#0ea5e9', '#14b8a6', '#fb923c', '#38bdf8', '#0e7490', '#67e8f9', '#7dd3fc', '#fdba74', '#0284c7'],
+}
+const activeUserTrendColors = computed(() =>
+  vcSkinId.value ? (userTrendColorsBySkin[vcSkinId.value] || userTrendColors) : userTrendColors
+)
 
 const hiddenUserTrendIds = ref<Set<number>>(new Set())
 
@@ -836,7 +844,7 @@ const userTrendSeries = computed(() => {
   const series = Array.from(userGroups.entries()).map(([userId, group], idx) => ({
     userId,
     name: group.name,
-    color: userTrendColors[idx % userTrendColors.length],
+    color: activeUserTrendColors.value[idx % activeUserTrendColors.value.length],
     data: sortedDates.map((date) => group.data.get(date) || 0)
   }))
 

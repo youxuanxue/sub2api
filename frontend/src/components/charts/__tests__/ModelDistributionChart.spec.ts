@@ -317,6 +317,11 @@ describe('ModelDistributionChart', () => {
       expect(wrapper.find('[data-testid="chart-solid-pie"]').exists()).toBe(true)
       const chartData = JSON.parse(wrapper.find('.chart-data').text())
       expect(chartData.datasets[0].backgroundColor[0]).toBe('#0b2254')
+      expect(chartData.datasets[0].backgroundColor).not.toContain('#f59e0b')
+      expect(chartData.datasets[0].backgroundColor).not.toContain('#10b981')
+      expect(wrapper.find('table').classes()).toContain('text-[11px]')
+      expect(wrapper.html()).not.toContain('text-green-600')
+      expect(wrapper.html()).not.toContain('text-orange-500')
     })
 
     it('caps 1C table height when fillHeight is false and stretches flush when fillHeight is true', () => {
