@@ -110,3 +110,41 @@ export function catalogImagePrice(opts: {
   if (lines.length > 0) return { kind: 'image_tokens', lines }
   return { kind: 'missing' }
 }
+
+/**
+ * Familiar international standard model IDs prioritized at the top of the
+ * CallModel catalog so cold-traffic developers immediately recognize trusted
+ * models instead of internal/platform specialty codenames.
+ */
+export const CALLMODEL_STANDARD_MODEL_PRIORITY: readonly string[] = [
+  'claude-sonnet-4-6',
+  'claude-opus-4-6',
+  'deepseek-v4-pro',
+  'gemini-3-flash',
+  'grok-4.7',
+  'claude-sonnet-4-5',
+  'claude-haiku-4-5',
+  'qwen4-max',
+  'deepseek-v4.1-flash',
+  'glm-5.4',
+  'kimi-k3.1-pro',
+  'minimax-m4',
+  'wan3.0-video',
+  'gpt-image-2',
+  'qwen-image-3.0-pro',
+]
+
+export function sortCatalogForCallModel<T extends { model_id: string }>(
+  items: readonly T[],
+  isCallModelHost: boolean,
+): T[] {
+  if (!isCallModelHost || items.length <= 1) return [...items]
+  return [...items].sort((a, b) => {
+    const pa = CALLMODEL_STANDARD_MODEL_PRIORITY.indexOf(a.model_id)
+    const pb = CALLMODEL_STANDARD_MODEL_PRIORITY.indexOf(b.model_id)
+    if (pa !== -1 && pb !== -1) return pa - pb
+    if (pa !== -1) return -1
+    if (pb !== -1) return 1
+    return 0
+  })
+}

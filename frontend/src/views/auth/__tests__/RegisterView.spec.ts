@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore as useRealAppStore } from '@/stores/app'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
-const { getPublicSettingsMock, registerMock, showErrorMock, pushMock, verifyActionMock } = vi.hoisted(() => ({
+const { getPublicSettingsMock, registerMock, showErrorMock, pushMock, verifyActionMock, routeQueryRef } = vi.hoisted(() => ({
   getPublicSettingsMock: vi.fn(),
   registerMock: vi.fn(),
   showErrorMock: vi.fn(),
   pushMock: vi.fn(),
-  verifyActionMock: vi.fn()
+  verifyActionMock: vi.fn(),
+  routeQueryRef: { value: {} as Record<string, string> }
 }))
 
 enableAutoUnmount(afterEach)
@@ -34,8 +35,8 @@ const publicSettings = {
 }
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: pushMock, currentRoute: { value: { query: {} } } }),
-  useRoute: () => ({ query: {} })
+  useRouter: () => ({ push: pushMock, currentRoute: { value: { query: routeQueryRef.value } } }),
+  useRoute: () => ({ query: routeQueryRef.value })
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -110,6 +111,7 @@ describe('RegisterView', () => {
     showErrorMock.mockReset()
     pushMock.mockReset()
     verifyActionMock.mockReset()
+    routeQueryRef.value = {}
     sessionStorage.removeItem('register_data')
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
     getPublicSettingsMock.mockResolvedValue(publicSettings)
@@ -247,6 +249,48 @@ describe('RegisterView', () => {
 
     expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(false)
     expect(wrapper.get('#invitation_code').exists()).toBe(true)
+  })
+
+  it('shows the instant no-code signup bonus banner when offer includes bonus USD', async () => {
+    getPublicSettingsMock.mockResolvedValue({
+      ...publicSettings,
+      registration_offer: { state: 'open', signup_bonus_usd: '1' }
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    const banner = wrapper.get('[data-testid="register-signup-bonus-banner"]')
+    expect(banner.text()).toContain('auth.signupBonusInstantNoCode')
+
+    getPublicSettingsMock.mockResolvedValue({
+      ...publicSettings,
+      registration_offer: { state: 'open' }
+    })
+    const wrapperNoBonus = mountRegister()
+    await flushPromises()
+    expect(wrapperNoBonus.find('[data-testid="register-signup-bonus-banner"]').exists()).toBe(false)
+  })
+
+  it('collapses optional invitation and promo codes by default and auto-opens on URL query', async () => {
+    getPublicSettingsMock.mockResolvedValue({
+      ...publicSettings,
+      promo_code_enabled: true,
+      affiliate_enabled: true
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    const disclosure = wrapper.get('[data-testid="optional-codes-disclosure"]')
+    expect(disclosure.attributes('open')).toBeUndefined()
+    expect(wrapper.get('#affiliate_code').exists()).toBe(true)
+    expect(wrapper.get('#promo_code').exists()).toBe(true)
+
+    routeQueryRef.value = { aff: 'REF123' }
+    const wrapperWithAff = mountRegister()
+    await flushPromises()
+    expect(wrapperWithAff.get('[data-testid="optional-codes-disclosure"]').attributes('open')).toBeDefined()
   })
 
   it('submits a non-whitelist email domain so the backend can enforce its registration quota', async () => {

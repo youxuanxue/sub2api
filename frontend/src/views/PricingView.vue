@@ -693,8 +693,10 @@ import {
   formatCatalogPrice as formatPrice,
   formatCatalogTokenPrice,
   pricingCatalogModality,
+  sortCatalogForCallModel,
   type PricingCatalogModality
 } from '@/utils/pricingCatalogPresentation.tk'
+import { resolveChromeBrand } from '@/features/home/marketProfile.tk'
 import {
   FLAT_PRICING_VARIANT,
   resolvePricingVariant,
@@ -768,6 +770,9 @@ interface NormalizedRow {
 type NormalizedTier = PricingVariantTier
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const isCallModelHost = computed(
+  () => resolveChromeBrand(typeof window !== 'undefined' ? window.location.hostname : '') === 'CallModel'
+)
 
 // ============================== view-state ==============================
 
@@ -898,7 +903,7 @@ const outputColumnTitle = computed(() =>
 const normalizedRows = computed<NormalizedRow[]>(() => {
   if (viewMode.value === 'public') {
     if (!publicCatalog.value) return []
-    return publicCatalog.value.data.map((m) => ({
+    const rows = publicCatalog.value.data.map((m) => ({
       model_id: m.model_id,
       vendor: m.vendor ?? '',
       inputPer1K: m.pricing.input_per_1k_tokens ?? null,
@@ -939,6 +944,7 @@ const normalizedRows = computed<NormalizedRow[]>(() => {
         : undefined,
       authorizedGroups: authorizedGroupsByModel.value[m.model_id] ?? []
     }))
+    return sortCatalogForCallModel(rows, isCallModelHost.value)
   }
   // 'my' view
   if (!myCatalog.value) return []

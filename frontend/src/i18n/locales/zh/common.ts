@@ -232,6 +232,8 @@ export default {
     passkeyFailed: 'Passkey 登录失败，请重试。',
     createAccount: '创建账户',
     signUpToStart: '注册以开始使用 {siteName}',
+    signupBonusInstantNoCode: '注册立享 ${amount} 免费体验额度 — 无需绑卡或邀请码',
+    optionalCodesToggle: '有邀请码或优惠码？（选填）',
     signUp: '注册',
     processing: '处理中...',
     continue: '继续',
