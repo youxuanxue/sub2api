@@ -158,6 +158,11 @@ func (APIKey) Fields() []ent.Field {
 		field.JSON("hosted_tools", domain.HostedToolsConfig{}).
 			Optional().
 			Comment("Optional per-API-key server-side hosted tools config JSON"),
+
+		// ========== Per-API-key Enterprise Tool-Call DLP policy (TokenKey) ==========
+		field.JSON("tool_dlp_policy", domain.APIKeyToolDLPPolicy{}).
+			Optional().
+			Comment("Optional per-API-key Enterprise Tool-Call DLP firewall policy JSON"),
 	}
 }
 

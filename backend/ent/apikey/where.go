@@ -1455,6 +1455,16 @@ func HostedToolsNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldHostedTools))
 }
 
+// ToolDlpPolicyIsNil applies the IsNil predicate on the "tool_dlp_policy" field.
+func ToolDlpPolicyIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldToolDlpPolicy))
+}
+
+// ToolDlpPolicyNotNil applies the NotNil predicate on the "tool_dlp_policy" field.
+func ToolDlpPolicyNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldToolDlpPolicy))
+}
+
 // HasUser applies the HasEdge predicate on the "user" edge.
 func HasUser() predicate.APIKey {
 	return predicate.APIKey(func(s *sql.Selector) {

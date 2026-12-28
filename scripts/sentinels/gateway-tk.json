@@ -12033,7 +12033,11 @@
     {
       "path": "backend/internal/service/api_key_auth_cache_impl.go",
       "must_contain": [
-        "apiKeyAuthSnapshotVersion = 33",
+        "apiKeyAuthSnapshotVersion = 35",
+        "apiKey.HostedTools",
+        "snapshot.HostedTools",
+        "apiKey.ToolDLPPolicy",
+        "snapshot.ToolDLPPolicy",
         "apiKey.ModelAllowlist",
         "snapshot.ModelAllowlist",
         "apiKey.AutoRouteMode",

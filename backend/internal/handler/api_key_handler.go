@@ -62,6 +62,8 @@ type CreateAPIKeyRequest struct {
 
 	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13)
 	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
+	// Per-API-key Enterprise Tool-Call DLP firewall policy (TokenKey)
+	ToolDLPPolicy *service.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -96,6 +98,8 @@ type UpdateAPIKeyRequest struct {
 
 	// Per-API-key server-side hosted tools (TokenKey TKDEV-T13; nil = no change)
 	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
+	// Per-API-key Enterprise Tool-Call DLP firewall policy (TokenKey; nil = no change)
+	ToolDLPPolicy *service.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 }
 
 func validAPIKeyLimit(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -245,6 +249,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		AutoRouteMode:           req.AutoRouteMode,
 		ModelAllowlist:          req.ModelAllowlist,
 		HostedTools:             req.HostedTools,
+		ToolDLPPolicy:           req.ToolDLPPolicy,
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
@@ -310,6 +315,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		AutoRouteMode:           req.AutoRouteMode,
 		ModelAllowlist:          req.ModelAllowlist,
 		HostedTools:             req.HostedTools,
+		ToolDLPPolicy:           req.ToolDLPPolicy,
 	}
 	if req.Name != "" {
 		svcReq.Name = &req.Name

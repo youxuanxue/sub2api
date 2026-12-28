@@ -584,6 +584,26 @@ func (_u *APIKeyUpdate) ClearHostedTools() *APIKeyUpdate {
 	return _u
 }
 
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (_u *APIKeyUpdate) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyUpdate {
+	_u.mutation.SetToolDlpPolicy(v)
+	return _u
+}
+
+// SetNillableToolDlpPolicy sets the "tool_dlp_policy" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableToolDlpPolicy(v *domain.APIKeyToolDLPPolicy) *APIKeyUpdate {
+	if v != nil {
+		_u.SetToolDlpPolicy(*v)
+	}
+	return _u
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (_u *APIKeyUpdate) ClearToolDlpPolicy() *APIKeyUpdate {
+	_u.mutation.ClearToolDlpPolicy()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -897,6 +917,12 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.HostedToolsCleared() {
 		_spec.ClearField(apikey.FieldHostedTools, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.ToolDlpPolicy(); ok {
+		_spec.SetField(apikey.FieldToolDlpPolicy, field.TypeJSON, value)
+	}
+	if _u.mutation.ToolDlpPolicyCleared() {
+		_spec.ClearField(apikey.FieldToolDlpPolicy, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1572,6 +1598,26 @@ func (_u *APIKeyUpdateOne) ClearHostedTools() *APIKeyUpdateOne {
 	return _u
 }
 
+// SetToolDlpPolicy sets the "tool_dlp_policy" field.
+func (_u *APIKeyUpdateOne) SetToolDlpPolicy(v domain.APIKeyToolDLPPolicy) *APIKeyUpdateOne {
+	_u.mutation.SetToolDlpPolicy(v)
+	return _u
+}
+
+// SetNillableToolDlpPolicy sets the "tool_dlp_policy" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableToolDlpPolicy(v *domain.APIKeyToolDLPPolicy) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetToolDlpPolicy(*v)
+	}
+	return _u
+}
+
+// ClearToolDlpPolicy clears the value of the "tool_dlp_policy" field.
+func (_u *APIKeyUpdateOne) ClearToolDlpPolicy() *APIKeyUpdateOne {
+	_u.mutation.ClearToolDlpPolicy()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1915,6 +1961,12 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if _u.mutation.HostedToolsCleared() {
 		_spec.ClearField(apikey.FieldHostedTools, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.ToolDlpPolicy(); ok {
+		_spec.SetField(apikey.FieldToolDlpPolicy, field.TypeJSON, value)
+	}
+	if _u.mutation.ToolDlpPolicyCleared() {
+		_spec.ClearField(apikey.FieldToolDlpPolicy, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

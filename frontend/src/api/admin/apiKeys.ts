@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from '../client'
-import type { ApiKey, ModelAllowlist } from '@/types'
+import type { ApiKey, ApiKeyToolDLPPolicy, ModelAllowlist } from '@/types'
 
 export interface UpdateApiKeyGroupResult {
   api_key: ApiKey
@@ -35,6 +35,7 @@ export interface UpdateAdminApiKeyRequest {
   quota_notify_threshold_pct?: number
   auto_route_mode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
   model_allowlist?: ModelAllowlist
+  tool_dlp_policy?: ApiKeyToolDLPPolicy
 }
 
 export async function updateApiKey(id: number, payload: UpdateAdminApiKeyRequest): Promise<UpdateApiKeyGroupResult> {
@@ -58,6 +59,7 @@ export interface CreateUserApiKeyRequest {
   quota_notify_threshold_pct?: number
   auto_route_mode?: '' | 'auto' | 'auto-code' | 'auto-quality' | 'auto-eco'
   model_allowlist?: ModelAllowlist
+  tool_dlp_policy?: ApiKeyToolDLPPolicy
 }
 
 /**

@@ -123,6 +123,8 @@ type APIKey struct {
 
 	// Per-API-key server-side hosted tools config (TokenKey TKDEV-T13; omitted when unconfigured)
 	HostedTools *service.HostedToolsConfig `json:"hosted_tools,omitempty"`
+	// Per-API-key Enterprise Tool-Call DLP firewall policy (TokenKey; omitted when unconfigured)
+	ToolDLPPolicy *service.APIKeyToolDLPPolicy `json:"tool_dlp_policy,omitempty"`
 
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
