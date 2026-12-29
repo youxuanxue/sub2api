@@ -113,7 +113,7 @@ describe('useConsoleNavigation.tk top-shell route parity mapper', () => {
     expect(more?.items.some((i) => i.path === '/admin/future-upstream-module')).toBe(true)
   })
 
-  it('promotes 15 direct first-level modules on atelier (incl. 评测可信 & merged dashboard/ops) with 1 unified more menu and 100% route parity', () => {
+  it('promotes high-frequency first-level modules on atelier (incl. IP 管理 & settings), folds unused promo/redeem/ops into ≡, and keeps 100% route parity', () => {
     const userModel = buildDirectTopBarModel(sampleUserNav, 'user', 'zh', 'atelier')
     expect(userModel.directItems.length).toBe(15)
     expect(userModel.directItems.some((i) => i.path === '/trust-center' && i.label === '评测可信')).toBe(true)
@@ -130,15 +130,25 @@ describe('useConsoleNavigation.tk top-shell route parity mapper', () => {
       { path: '/admin/future-upstream-module', label: 'Future Feature', iconKey: 'cube' },
     ]
     const adminModel = buildDirectTopBarModel(withFuture, 'admin', 'zh', 'atelier')
-    expect(adminModel.directItems.length).toBe(15)
+    expect(adminModel.directItems.length).toBe(12)
     const dash = adminModel.directItems.find((i) => i.path === '/admin/dashboard')
-    expect(dash?.mergedChildren?.some((c) => c.path === '/admin/ops')).toBe(true)
-    expect(adminModel.directItems.some((i) => i.path === '/admin/ops')).toBe(false)
+    expect(dash?.mergedChildren).toBeUndefined()
+    expect(adminModel.directItems.some((i) => i.path === '/admin/proxies')).toBe(true)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/settings')).toBe(true)
     expect(adminModel.directItems.some((i) => i.path === '/admin/trust-report' && i.label === '评测可信')).toBe(true)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/promo-codes')).toBe(false)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/redeem')).toBe(false)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/announcements')).toBe(false)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/subscriptions')).toBe(false)
+    expect(adminModel.directItems.some((i) => i.path === '/admin/ops')).toBe(false)
     expect(adminModel.overflowMenus.length).toBe(1)
     expect(adminModel.overflowMenus[0].id).toBe('more')
+    const overflowPaths = adminModel.overflowMenus[0].items.map((i) => i.path)
+    for (const folded of ['/admin/promo-codes', '/admin/redeem', '/admin/announcements', '/admin/subscriptions', '/admin/ops']) {
+      expect(overflowPaths).toContain(folded)
+    }
     const adminAll = [
-      ...adminModel.directItems.flatMap((i) => [i.path, ...(i.mergedChildren ?? []).map((c) => c.path)]),
+      ...adminModel.directItems.map((i) => i.path),
       ...adminModel.overflowMenus.flatMap((m) => m.items.map((i) => i.path)),
     ]
     expect(new Set(adminAll)).toEqual(new Set(flattenNavItems(withFuture).map((i) => i.path)))
@@ -178,12 +188,18 @@ describe('useConsoleNavigation.tk top-shell route parity mapper', () => {
     const gAdmin = buildDirectTopBarModel(sampleAdminNav, 'admin', 'zh', 'govcompute')
     expect(dAdmin.directItems.length).toBe(12)
     expect(gAdmin.directItems.length).toBe(12)
-    expect(dAdmin.directItems.find((i) => i.path === '/admin/dashboard')?.mergedChildren?.some((c) => c.path === '/admin/ops')).toBe(true)
-    expect(gAdmin.directItems.find((i) => i.path === '/admin/dashboard')?.mergedChildren?.some((c) => c.path === '/admin/ops')).toBe(true)
+    expect(dAdmin.directItems.find((i) => i.path === '/admin/dashboard')?.mergedChildren).toBeUndefined()
+    expect(gAdmin.directItems.find((i) => i.path === '/admin/dashboard')?.mergedChildren).toBeUndefined()
+    expect(dAdmin.directItems.some((i) => i.path === '/admin/proxies' && i.label === 'Proxies')).toBe(true)
+    expect(gAdmin.directItems.some((i) => i.path === '/admin/proxies' && i.label === '代理IP')).toBe(true)
     for (const m of [dAdmin, gAdmin]) {
+      const overflowPaths = m.overflowMenus.flatMap((o) => o.items.map((i) => i.path))
+      for (const folded of ['/admin/promo-codes', '/admin/redeem', '/admin/announcements', '/admin/subscriptions', '/admin/ops']) {
+        expect(overflowPaths).toContain(folded)
+      }
       const all = [
-        ...m.directItems.flatMap((i) => [i.path, ...(i.mergedChildren ?? []).map((c) => c.path)]),
-        ...m.overflowMenus.flatMap((o) => o.items.map((i) => i.path)),
+        ...m.directItems.map((i) => i.path),
+        ...overflowPaths,
       ]
       expect(new Set(all)).toEqual(new Set(flattenNavItems(sampleAdminNav).map((i) => i.path)))
     }

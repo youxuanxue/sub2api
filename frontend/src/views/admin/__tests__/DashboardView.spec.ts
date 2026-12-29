@@ -135,6 +135,7 @@ const mountDashboard = () =>
         Select: true,
         ModelDistributionChart: true,
         TokenUsageTrend: true,
+        OpsDashboard: true,
         Line: true
       }
     }
@@ -396,6 +397,67 @@ describe('admin DashboardView', () => {
 
     const modelDist = wrapper.find('model-distribution-chart-stub')
     expect(modelDist.attributes('fill-height') ?? modelDist.attributes('fillheight')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('defaults to domestic model-family breakdown when by_model_family is present and toggles back to by_platform', async () => {
+    getSnapshotV2.mockResolvedValue({
+      stats: {
+        ...createDashboardStats(),
+        total_actual_cost: 100,
+        today_actual_cost: 15,
+        by_platform: [{
+          platform: 'newapi',
+          total_requests: 1000,
+          total_tokens: 100000,
+          total_actual_cost: 100,
+          today_requests: 100,
+          today_tokens: 10000,
+          today_actual_cost: 15
+        }],
+        by_model_family: [
+          { platform: 'kimi', total_requests: 400, total_tokens: 40000, total_actual_cost: 60, today_requests: 40, today_tokens: 4000, today_actual_cost: 9 },
+          { platform: 'deepseek', total_requests: 500, total_tokens: 50000, total_actual_cost: 30, today_requests: 50, today_tokens: 5000, today_actual_cost: 5 },
+          { platform: 'qwen', total_requests: 100, total_tokens: 10000, total_actual_cost: 10, today_requests: 10, today_tokens: 1000, today_actual_cost: 1 }
+        ]
+      },
+      trend: [],
+      models: [],
+      groups: []
+    })
+
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const breakdown = wrapper.get('[data-testid="platform-usage-breakdown"]')
+    expect(breakdown.text()).toContain('Kimi')
+    expect(breakdown.text()).toContain('DeepSeek')
+    expect(breakdown.text()).toContain('Qwen')
+    expect(breakdown.text()).not.toContain('Extension Engine')
+
+    await wrapper.get('[data-testid="mode-platform"]').trigger('click')
+    await flushPromises()
+    expect(breakdown.text()).toContain('Extension Engine')
+    wrapper.unmount()
+  })
+
+  it('uses compact non-cyan brand-distinct prompt cache icon on Variant C default (1C) skin', async () => {
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const iconWrap = wrapper.get('[data-testid="prompt-cache-icon-wrap"]')
+    expect(iconWrap.classes()).not.toContain('bg-cyan-100')
+    expect(iconWrap.classes()).toContain('bg-[#f3eeff]')
+    wrapper.unmount()
+  })
+
+  it('embeds OpsDashboard directly on the same page with zero nested sub-tab bar', async () => {
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const opsSection = wrapper.get('[data-testid="dashboard-embedded-ops"]')
+    expect(opsSection.exists()).toBe(true)
+    expect(opsSection.find('ops-dashboard-stub').exists() || opsSection.findComponent({ name: 'OpsDashboard' }).exists()).toBe(true)
     wrapper.unmount()
   })
 })

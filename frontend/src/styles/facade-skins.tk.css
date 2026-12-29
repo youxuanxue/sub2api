@@ -988,7 +988,7 @@ html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-
   color: #9dc8cf !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .tk-admin-kpi-card p.text-base,
@@ -1063,7 +1063,7 @@ html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-
     margin-bottom: 0.35rem;
     border-bottom: 1px solid rgba(94, 240, 246, 0.14);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.14em;
     color: #5ef0f6;
@@ -1577,4 +1577,27 @@ html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] .table-page-layout--vc2-
     animation: none;
     stroke-dashoffset: 210;
   }
+}
+
+/* Cross-site & cross-tab typography harmony guardrail (11px floor, 16px-20px ceiling inside console cards) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .text-\[8px\],
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .text-\[9px\],
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .text-\[9\.5px\],
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .text-\[10px\] {
+  font-size: 0.6875rem !important;
+  line-height: 1rem !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card .text-4xl,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card .text-3xl {
+  font-size: 1.25rem !important;
+  line-height: 1.65rem !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card .text-2xl {
+  font-size: 1.0625rem !important;
+  line-height: 1.5rem !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .tk-admin-kpi-card .text-xl,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card .text-xl {
+  font-size: 1rem !important;
+  line-height: 1.4rem !important;
 }

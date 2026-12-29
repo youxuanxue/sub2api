@@ -688,30 +688,27 @@ const USER_DIRECT_PRIORITY_BY_PERSONA: Record<NavPersona, readonly string[]> = {
 const ADMIN_DIRECT_PRIORITY_BY_PERSONA: Record<NavPersona, readonly string[]> = {
   atelier: [
     '/admin/dashboard',
-    '/admin/trust-report',
     '/admin/users',
     '/admin/groups',
     '/admin/accounts',
     '/admin/supplier-sources',
+    '/admin/proxies',
     '/admin/channels/pricing',
     '/admin/channels/monitor',
-    '/admin/subscriptions',
-    '/admin/orders',
     '/admin/usage',
-    '/admin/redeem',
-    '/admin/promo-codes',
-    '/admin/announcements',
+    '/admin/orders',
+    '/admin/trust-report',
     '/admin/settings',
   ],
   devcloud: [
     '/admin/dashboard',
     '/admin/accounts',
+    '/admin/proxies',
     '/admin/channels/pricing',
     '/admin/channels/monitor',
     '/admin/groups',
     '/admin/supplier-sources',
     '/admin/users',
-    '/admin/subscriptions',
     '/admin/usage',
     '/admin/orders',
     '/admin/trust-report',
@@ -723,9 +720,9 @@ const ADMIN_DIRECT_PRIORITY_BY_PERSONA: Record<NavPersona, readonly string[]> = 
     '/admin/groups',
     '/admin/accounts',
     '/admin/supplier-sources',
+    '/admin/proxies',
     '/admin/channels/pricing',
     '/admin/channels/monitor',
-    '/admin/subscriptions',
     '/admin/usage',
     '/admin/trust-report',
     '/admin/orders',
@@ -794,6 +791,7 @@ const PERSONA_ADMIN_LABELS_EN: Partial<Record<NavPersona, Record<string, string>
     '/admin/channels/pricing': 'Rates',
     '/admin/channels/monitor': 'Probes',
     '/admin/groups': 'Pools',
+    '/admin/proxies': 'Proxies',
     '/admin/supplier-sources': 'Providers',
     '/admin/users': 'Customers',
     '/admin/usage': 'Logs',
@@ -815,6 +813,7 @@ const PERSONA_ADMIN_LABELS_ZH: Partial<Record<NavPersona, Record<string, string>
     '/admin/groups': '资源分组',
     '/admin/accounts': '通道实例',
     '/admin/supplier-sources': '上游供给',
+    '/admin/proxies': '代理IP',
     '/admin/channels/pricing': '计费目录',
     '/admin/channels/monitor': '质量巡检',
     '/admin/usage': '审计流水',
@@ -877,15 +876,7 @@ export function buildDirectTopBarModel(
     const idx = leaves.findIndex((leaf, i) => !used.has(i) && leaf.path === targetPath)
     if (idx !== -1) {
       used.add(idx)
-      const mapped = applyPersonaLabel(leaves[idx], mode, isEn, persona)
-      if (mode === 'admin' && targetPath === '/admin/dashboard') {
-        const opsIdx = leaves.findIndex((leaf, i) => !used.has(i) && leaf.path === '/admin/ops')
-        if (opsIdx !== -1) {
-          used.add(opsIdx)
-          mapped.mergedChildren = [applyPersonaLabel(leaves[opsIdx], mode, isEn, persona)]
-        }
-      }
-      directItems.push(mapped)
+      directItems.push(applyPersonaLabel(leaves[idx], mode, isEn, persona))
     }
   }
 

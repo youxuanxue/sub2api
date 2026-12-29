@@ -2384,6 +2384,7 @@ export interface DashboardStats {
   rpm: number // 近5分钟平均每分钟请求数
   tpm: number // 近5分钟平均每分钟Token数
   by_platform?: PlatformDashboardStats[]
+  by_model_family?: PlatformDashboardStats[]
 }
 
 export interface UsageStatsResponse {

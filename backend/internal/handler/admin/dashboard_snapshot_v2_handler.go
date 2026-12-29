@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -187,10 +188,16 @@ func (h *DashboardHandler) buildSnapshotV2Response(
 			if err != nil {
 				return errors.New("failed to get dashboard statistics")
 			}
-			resp.Stats = &dashboardSnapshotV2Stats{
+			snapshotStats := &dashboardSnapshotV2Stats{
 				DashboardStats: *stats,
 				Uptime:         int64(time.Since(h.startTime).Seconds()),
 			}
+			if families, famErr := h.dashboardService.GetDashboardModelFamilyStats(gctx); famErr != nil {
+				logger.LegacyPrintf("handler.admin.dashboard", "[Dashboard] 按模型家族统计失败(fail-open): %v", famErr)
+			} else if len(families) > 0 {
+				snapshotStats.ByModelFamily = families
+			}
+			resp.Stats = snapshotStats
 			return nil
 		})
 	}

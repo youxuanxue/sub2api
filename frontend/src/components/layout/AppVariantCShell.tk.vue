@@ -124,13 +124,13 @@
 
             <!-- Right Compact Utilities (starts directly with 🔔 AnnouncementBell!) -->
             <div class="flex shrink-0 items-center gap-1.5">
-              <AnnouncementBell v-if="user" />
+              <AnnouncementBell v-if="user" :compact="true" />
               <div class="hidden sm:block">
-                <LocaleSwitcher />
+                <LocaleSwitcher :compact="true" />
               </div>
               <div
                 v-if="user"
-                class="hidden items-center rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums md:inline-flex"
+                class="hidden h-8 items-center rounded-full px-2.5 text-[11px] font-bold tabular-nums md:inline-flex"
                 style="background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;"
               >
                 {{ formatMoney(availableBalance) }}
@@ -138,7 +138,7 @@
               <button
                 v-if="isAdmin && !authStore.isSimpleMode"
                 type="button"
-                class="hidden rounded-full border px-2 py-1 text-[11px] font-semibold hover:bg-violet-50 xl:inline-flex"
+                class="hidden h-8 items-center rounded-full border px-2.5 text-[11px] font-semibold hover:bg-violet-50 xl:inline-flex"
                 style="border-color: #e5e0f2; color: #4a2cd9;"
                 @click="toggleScopeMode"
               >
@@ -149,11 +149,11 @@
                   type="button"
                   :data-testid="fold1COverflowIntoAvatar ? 'vc-overflow-trigger-more' : undefined"
                   :data-tour="viewingAdmin && !authStore.isSimpleMode ? 'sidebar-my-keys' : undefined"
-                  class="flex items-center gap-1.5 rounded-full border bg-white py-0.5 pl-0.5 pr-1 transition-all hover:border-[#5b3df5] 2xl:pr-2"
+                  class="flex h-8 items-center gap-1.5 rounded-full border bg-white pl-0.5 pr-1 transition-all hover:border-[#5b3df5] 2xl:pr-2"
                   :style="dropdownOpen ? 'border-color: #5b3df5; box-shadow: 0 0 0 3px rgba(91,61,245,0.14);' : 'border-color: #e5e0f2;'"
                   @click.stop="dropdownOpen = !dropdownOpen"
                 >
-                  <span class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full text-[11px] font-bold text-white" style="background: linear-gradient(135deg, #5b3df5, #8b5cf6);">
+                  <span class="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[11px] font-bold text-white" style="background: linear-gradient(135deg, #5b3df5, #8b5cf6);">
                     <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="h-full w-full object-cover" />
                     <span v-else>{{ userInitials }}</span>
                   </span>
@@ -300,6 +300,7 @@
           :title="pageTitle"
           :description="pageDescription"
           :groups="activeGroups"
+          :direct-paths="activeTopBar.directItems.map((i) => i.path)"
         />
         <div v-else-if="!hideOuterTitle" class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div class="flex flex-wrap items-baseline gap-2.5">
@@ -462,10 +463,10 @@
               </div>
             </template>
 
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 items-center gap-1.5">
               <router-link
                 to="/quickstart"
-                class="hidden items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-cyan-50 xl:inline-flex"
+                class="hidden h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors hover:bg-cyan-50 xl:inline-flex"
                 style="border-color: #cfe4e9; color: #006f75;"
               >
                 <Icon name="terminal" size="xs" />
@@ -473,25 +474,25 @@
               </router-link>
               <div
                 v-if="user"
-                class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-white sm:inline-flex"
+                class="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 font-mono text-[11px] font-bold tabular-nums text-white sm:inline-flex"
                 style="background-color: #0b2229;"
               >
-                <span class="text-[9.5px] font-medium uppercase tracking-wider text-cyan-200">{{ isEn ? 'Credit' : '额度' }}</span>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-cyan-200">{{ isEn ? 'Credit' : '额度' }}</span>
                 <span>{{ formatMoney(availableBalance) }}</span>
               </div>
               <div class="hidden sm:block">
-                <LocaleSwitcher />
+                <LocaleSwitcher :compact="true" />
               </div>
-              <AnnouncementBell v-if="user" />
+              <AnnouncementBell v-if="user" :compact="true" />
               <div v-if="user" class="relative" ref="dropdownRef">
                 <button
                   type="button"
                   :data-tour="viewingAdmin && !authStore.isSimpleMode ? 'sidebar-my-keys' : undefined"
-                  class="flex items-center gap-1.5 rounded-lg border bg-white p-0.5"
+                  class="flex h-8 items-center gap-1.5 rounded-lg border bg-white p-0.5"
                   style="border-color: #d4e8ec;"
                   @click="dropdownOpen = !dropdownOpen"
                 >
-                  <span class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-md text-[11px] font-bold text-white" style="background-color: #d94e14;">
+                  <span class="flex h-6 w-6 items-center justify-center overflow-hidden rounded-md text-[11px] font-bold text-white" style="background-color: #d94e14;">
                     <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="h-full w-full object-cover" />
                     <span v-else>{{ userInitials }}</span>
                   </span>
@@ -546,6 +547,7 @@
             :title="pageTitle"
             :description="pageDescription"
             :groups="activeGroups"
+            :direct-paths="activeTopBar.directItems.map((i) => i.path)"
           />
           <div v-else-if="!hideOuterTitle" class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <div class="flex flex-wrap items-baseline gap-2.5">
@@ -601,47 +603,45 @@
               <VersionBadge v-if="isAdmin" :version="siteVersion" tone="dark" data-testid="vc-admin-version-badge" />
             </div>
 
-            <div class="flex shrink-0 items-center gap-2">
-              <span class="hidden items-center gap-1.5 rounded-full border border-emerald-400/45 bg-[#07193f]/70 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-200 backdrop-blur-sm xl:inline-flex">
+            <div class="flex shrink-0 items-center gap-1.5">
+              <span class="hidden h-7 items-center gap-1.5 rounded-md border border-emerald-400/40 bg-[#07193f]/70 px-2.5 text-[11px] font-medium text-emerald-200 backdrop-blur-sm xl:inline-flex">
                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
                 节点状态：在线
               </span>
               <button
                 v-if="isAdmin && !authStore.isSimpleMode"
                 type="button"
-                class="hidden rounded-md border border-white/30 bg-[#07193f]/65 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm transition hover:bg-white/20 md:inline-flex"
+                class="hidden h-7 items-center rounded-md border border-white/25 bg-[#07193f]/70 px-2.5 text-[11px] font-medium text-blue-100 backdrop-blur-sm transition-colors hover:bg-white/20 hover:text-white md:inline-flex"
                 @click="toggleScopeMode"
               >
                 {{ viewingAdmin ? '租户端' : '管理端' }}
               </button>
               <button
                 type="button"
-                class="hidden rounded-md border border-amber-300/55 bg-[#07193f]/70 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 backdrop-blur-sm transition hover:bg-amber-400/25 sm:inline-flex"
+                class="hidden h-7 items-center rounded-md border border-amber-300/45 bg-[#07193f]/70 px-2.5 text-[11px] font-medium text-amber-200 backdrop-blur-sm transition-colors hover:bg-amber-400/20 sm:inline-flex"
                 @click="allModulesOpen = true"
               >
                 功能索引
               </button>
-              <span v-if="user" class="hidden rounded-md border border-amber-300/40 bg-[#071636]/75 px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-amber-300 md:inline">
+              <span v-if="user" class="hidden h-7 items-center rounded-md border border-amber-300/35 bg-[#07193f]/70 px-2.5 font-mono text-[11px] font-semibold tabular-nums text-amber-200 backdrop-blur-sm md:inline-flex">
                 账户额度：{{ formatMoney(availableBalance) }}
               </span>
-              <div class="rounded-md bg-white/95 p-0.5 shadow-sm">
-                <AnnouncementBell v-if="user" />
-              </div>
-              <div class="hidden rounded-md bg-white/95 px-0.5 shadow-sm sm:block">
-                <LocaleSwitcher />
+              <AnnouncementBell v-if="user" tone="dark" :compact="true" />
+              <div class="hidden sm:block">
+                <LocaleSwitcher tone="dark" :compact="true" />
               </div>
               <div v-if="user" class="relative" ref="dropdownRef">
                 <button
                   type="button"
                   :data-tour="viewingAdmin && !authStore.isSimpleMode ? 'sidebar-my-keys' : undefined"
-                  class="flex items-center gap-1.5 rounded-md border border-white/30 bg-white/12 px-1.5 py-0.5 text-white backdrop-blur-sm hover:bg-white/20"
+                  class="flex h-7 items-center gap-1.5 rounded-md border border-white/25 bg-[#07193f]/70 px-1.5 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                   @click="dropdownOpen = !dropdownOpen"
                 >
-                  <span class="flex h-6 w-6 items-center justify-center overflow-hidden rounded text-[10px] font-bold text-[#07193f]" style="background-color: #fbbf24;">
+                  <span class="flex h-5 w-5 items-center justify-center overflow-hidden rounded text-[11px] font-bold text-[#07193f]" style="background-color: #fbbf24;">
                     <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="h-full w-full object-cover" />
                     <span v-else>{{ userInitials }}</span>
                   </span>
-                  <span class="hidden max-w-[84px] truncate text-[11px] font-semibold text-white md:inline">{{ displayName }}</span>
+                  <span class="hidden max-w-[84px] truncate text-[11px] font-medium text-white md:inline">{{ displayName }}</span>
                 </button>
                 <div v-if="dropdownOpen" class="dropdown right-0 mt-2 w-56">
                   <div class="border-b border-gray-100 px-3 py-2 text-xs">
@@ -776,6 +776,7 @@
           :title="pageTitle"
           :description="pageDescription"
           :groups="activeGroups"
+          :direct-paths="activeTopBar.directItems.map((i) => i.path)"
         />
         <div v-else-if="!hideOuterTitle" class="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b pb-2" style="border-color: #d7e3f6;">
           <div class="flex items-baseline gap-3">

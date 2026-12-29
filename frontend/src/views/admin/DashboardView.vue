@@ -28,10 +28,10 @@
                 <Icon name="key" size="xs" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ stats.total_api_keys }}
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-green-600 dark:text-green-400">
+            <p class="mt-0.5 truncate text-[11px] tabular-nums text-green-600 dark:text-green-400">
               {{ stats.active_api_keys }} {{ t('common.active') }}
             </p>
           </div>
@@ -46,10 +46,10 @@
                 <Icon name="server" size="xs" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ stats.total_accounts }}
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] tabular-nums">
+            <p class="mt-0.5 truncate text-[11px] tabular-nums">
               <span class="text-green-600 dark:text-green-400"
                 >{{ stats.normal_accounts }} {{ t('common.active') }}</span
               >
@@ -69,10 +69,10 @@
                 <Icon name="chart" size="xs" class="text-green-600 dark:text-green-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ stats.today_requests }}
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 truncate text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
               {{ t('common.total') }}: {{ formatNumber(stats.total_requests) }}
             </p>
           </div>
@@ -87,10 +87,10 @@
                 <Icon name="userPlus" size="xs" class="text-emerald-600 dark:text-emerald-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400 xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
               +{{ stats.today_new_users }}
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 truncate text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
               {{ t('common.total') }}: {{ formatNumber(stats.total_users) }}
             </p>
           </div>
@@ -105,11 +105,11 @@
                 <Icon name="cube" size="xs" class="text-amber-600 dark:text-amber-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ formatTokens(stats.today_tokens) }}
             </p>
             <p
-              class="mt-0.5 truncate text-[10.5px] tabular-nums"
+              class="mt-0.5 truncate text-[11px] tabular-nums"
               :title="`$${formatCost(stats.today_actual_cost)} / $${formatCost(stats.today_account_cost)} / $${formatCost(stats.today_cost)}`"
             >
               <span
@@ -142,11 +142,11 @@
                 <Icon name="database" size="xs" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ formatTokens(stats.total_tokens) }}
             </p>
             <p
-              class="mt-0.5 truncate text-[10.5px] tabular-nums"
+              class="mt-0.5 truncate text-[11px] tabular-nums"
               :title="`$${formatCost(stats.total_actual_cost)} / $${formatCost(stats.total_account_cost)} / $${formatCost(stats.total_cost)}`"
             >
               <span
@@ -179,10 +179,10 @@
                 <Icon name="bolt" size="xs" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
-              {{ formatTokens(stats.rpm) }} <span class="text-[10px] font-normal text-gray-500 dark:text-gray-400">RPM</span>
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
+              {{ formatTokens(stats.rpm) }} <span class="text-[11px] font-normal text-gray-500 dark:text-gray-400">RPM</span>
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] font-semibold tabular-nums text-violet-600 dark:text-violet-400">
+            <p class="mt-0.5 truncate text-[11px] font-semibold tabular-nums text-violet-600 dark:text-violet-400">
               {{ formatTokens(stats.tpm) }} <span class="font-normal text-gray-500 dark:text-gray-400">TPM</span>
             </p>
           </div>
@@ -197,10 +197,10 @@
                 <Icon name="clock" size="xs" class="text-rose-600 dark:text-rose-400" :stroke-width="2" />
               </div>
             </div>
-            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white xl:text-lg">
+            <p class="mt-1 truncate text-base font-bold tabular-nums text-gray-900 dark:text-white">
               {{ formatDuration(stats.average_gateway_latency_ms) }}
             </p>
-            <p class="mt-0.5 truncate text-[10.5px] tabular-nums text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 truncate text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
               {{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}
             </p>
           </div>
@@ -208,160 +208,181 @@
 
         <PlatformUsageCards
           :by-platform="stats.by_platform"
+          :by-model-family="stats.by_model_family"
           :total-actual-cost="stats.total_actual_cost"
           :today-actual-cost="stats.today_actual_cost"
         />
 
-        <!-- Row 3: observable prompt-cache performance by group -->
-        <div class="card p-4" data-testid="prompt-cache-card">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
-            <div class="self-start rounded-lg bg-cyan-100 p-2 dark:bg-cyan-900/30">
-              <Icon
-                name="bolt"
-                size="md"
-                class="text-cyan-600 dark:text-cyan-400"
-                :stroke-width="2"
-              />
-            </div>
-            <div class="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(12rem,0.7fr)_minmax(24rem,1.3fr)] lg:gap-8">
-              <div>
-                <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+        <!-- Row 3: compact single-band observable prompt-cache performance -->
+        <div class="card px-3.5 py-2.5" data-testid="prompt-cache-card">
+          <div class="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:gap-4">
+            <!-- Left compact summary -->
+            <div class="flex shrink-0 items-center gap-2.5 xl:min-w-[235px]">
+              <div
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+                :class="promptCacheTheme.iconWrap"
+                data-testid="prompt-cache-icon-wrap"
+                :data-skin="vcSkinId || 'default'"
+              >
+                <Icon
+                  :name="promptCacheTheme.icon"
+                  size="xs"
+                  :class="promptCacheTheme.iconClass"
+                  :stroke-width="2"
+                />
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <p class="truncate text-xs font-semibold text-gray-800 dark:text-gray-100">
                     {{ t('admin.dashboard.promptCacheObservableHitRate') }}
                   </p>
-                  <p class="text-[11px] text-gray-400 dark:text-gray-500">
-                    {{ t('admin.dashboard.promptCacheSelectedWindow') }}
-                  </p>
-                </div>
-                <p
-                  v-if="promptCacheOverview.rate !== null"
-                  class="mt-2 text-2xl font-bold text-cyan-600 dark:text-cyan-400"
-                  data-testid="prompt-cache-rate"
-                >
-                  {{ formatPercent(promptCacheOverview.rate) }}
-                </p>
-                <p
-                  v-else-if="promptCacheOverview.hasUnavailableTelemetry"
-                  class="mt-2 text-lg font-semibold text-gray-700 dark:text-gray-200"
-                  data-testid="prompt-cache-status"
-                >
-                  {{ t('admin.dashboard.promptCacheUnavailable') }}
-                </p>
-                <p v-else class="mt-2 text-2xl font-bold text-gray-400">—</p>
-                <p
-                  v-if="promptCacheOverview.rate !== null && promptCacheOverview.hasUnavailableTelemetry"
-                  class="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400"
-                  data-testid="prompt-cache-overall-status"
-                >
-                  {{ t('admin.dashboard.promptCachePartiallyObservable') }}
-                </p>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.dashboard.promptCacheHitRateHint') }}
-                </p>
-              </div>
-
-              <div v-if="promptCacheOverview.groups.length" class="mt-4 min-w-0 lg:mt-0">
-                <button
-                  v-for="row in promptCacheOverview.groups"
-                  :key="row.group.group_id"
-                  type="button"
-                  class="grid w-full grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 border-b border-gray-100 px-2 py-2 text-left last:border-b-0 hover:bg-gray-50 dark:border-dark-700 dark:hover:bg-dark-800/50"
-                  data-testid="prompt-cache-group-row"
-                  :data-group-id="row.group.group_id"
-                  @click="goToGroupUsage(row.group.group_id)"
-                >
-                  <span class="min-w-0 truncate text-sm font-medium text-gray-900 dark:text-white">
-                    {{ row.group.group_name || t('admin.dashboard.noGroup') }}
-                  </span>
-                  <span class="whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('admin.dashboard.cacheReadTokens') }} {{ formatTokens(row.cacheReadTokens) }}
-                  </span>
                   <span
-                    v-if="row.rate !== null"
-                    class="min-w-14 whitespace-nowrap text-right text-sm font-semibold text-gray-900 dark:text-white"
+                    class="hidden shrink-0 text-[11px] text-gray-400 dark:text-gray-500 sm:inline"
+                    :title="t('admin.dashboard.promptCacheHitRateHint')"
+                  >
+                    {{ t('admin.dashboard.promptCacheSelectedWindow') }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <p
+                    v-if="promptCacheOverview.rate !== null"
+                    class="text-base font-bold leading-tight tabular-nums"
+                    :class="promptCacheTheme.rateClass"
                     data-testid="prompt-cache-rate"
                   >
-                    {{ formatPercent(row.rate) }}
-                  </span>
-                  <span
-                    v-else
-                    class="whitespace-nowrap text-xs font-medium text-gray-500 dark:text-gray-400"
+                    {{ formatPercent(promptCacheOverview.rate) }}
+                  </p>
+                  <p
+                    v-else-if="promptCacheOverview.hasUnavailableTelemetry"
+                    class="text-xs font-semibold text-gray-700 dark:text-gray-200"
                     data-testid="prompt-cache-status"
                   >
                     {{ t('admin.dashboard.promptCacheUnavailable') }}
+                  </p>
+                  <p v-else class="text-base font-bold leading-tight text-gray-400">—</p>
+                  <p
+                    v-if="promptCacheOverview.rate !== null && promptCacheOverview.hasUnavailableTelemetry"
+                    class="text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                    data-testid="prompt-cache-overall-status"
+                  >
+                    {{ t('admin.dashboard.promptCachePartiallyObservable') }}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right compact inline group pills (single horizontal row on wide screens) -->
+            <div
+              v-if="promptCacheOverview.groups.length"
+              class="grid min-w-0 flex-1 grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
+            >
+              <button
+                v-for="row in promptCacheOverview.groups"
+                :key="row.group.group_id"
+                type="button"
+                class="flex min-w-0 flex-col justify-center rounded-md border px-2.5 py-1.5 text-left transition-colors"
+                :class="promptCacheTheme.pillClass"
+                data-testid="prompt-cache-group-row"
+                :data-group-id="row.group.group_id"
+                @click="goToGroupUsage(row.group.group_id)"
+              >
+                <div class="flex min-w-0 items-center justify-between gap-1.5">
+                  <span class="min-w-0 truncate text-xs font-medium text-gray-900 dark:text-white">
+                    {{ row.group.group_name || t('admin.dashboard.noGroup') }}
                   </span>
-                  <Icon name="chevronRight" size="xs" class="text-gray-400" />
+                  <div class="flex shrink-0 items-center gap-1">
+                    <span
+                      v-if="row.rate !== null"
+                      class="whitespace-nowrap text-xs font-semibold tabular-nums text-gray-900 dark:text-white"
+                      data-testid="prompt-cache-rate"
+                    >
+                      {{ formatPercent(row.rate) }}
+                    </span>
+                    <span
+                      v-else
+                      class="whitespace-nowrap text-[11px] font-medium text-gray-500 dark:text-gray-400"
+                      data-testid="prompt-cache-status"
+                    >
+                      {{ t('admin.dashboard.promptCacheUnavailable') }}
+                    </span>
+                    <Icon name="chevronRight" size="xs" class="text-gray-400" />
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  <span class="truncate tabular-nums">
+                    {{ t('admin.dashboard.cacheReadTokens') }} {{ formatTokens(row.cacheReadTokens) }}
+                  </span>
                   <span
                     v-if="row.partiallyObservable"
-                    class="col-start-2 col-span-3 text-right text-[11px] text-amber-600 dark:text-amber-400"
+                    class="shrink-0 text-[11px] font-medium text-amber-600 dark:text-amber-400"
                     data-testid="prompt-cache-status"
                   >
                     {{ t('admin.dashboard.promptCachePartiallyObservable') }}
                   </span>
-                </button>
-              </div>
-              <div v-else class="mt-4 text-sm text-gray-500 dark:text-gray-400 lg:mt-0">
-                {{ t('admin.dashboard.promptCacheNoTraffic') }}
-              </div>
+                </div>
+              </button>
+            </div>
+            <div v-else class="text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.dashboard.promptCacheNoTraffic') }}
             </div>
           </div>
         </div>
 
         <!-- Quick Actions -->
-        <div class="card p-4">
-          <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+        <div class="card px-3.5 py-2.5">
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-gray-900 dark:text-white">
               {{ t('admin.dashboard.quickActions') }}
             </h2>
           </div>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
             <button
               v-if="canUseBatchImage"
               type="button"
-              class="group flex items-center gap-3 rounded-lg bg-gray-50 p-3 text-left transition-colors hover:bg-sky-50 dark:bg-dark-800/50 dark:hover:bg-sky-900/20"
+              class="group flex items-center gap-2.5 rounded-lg bg-gray-50 px-3 py-2 text-left transition-colors hover:bg-sky-50 dark:bg-dark-800/50 dark:hover:bg-sky-900/20"
               @click="router.push('/batch-image')"
             >
-              <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400">
-                <Icon name="sparkles" size="md" :stroke-width="2" />
+              <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400">
+                <Icon name="sparkles" size="sm" :stroke-width="2" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">
+                <span class="block text-xs font-semibold text-gray-900 dark:text-white">
                   {{ t('admin.dashboard.batchImage') }}
                 </span>
-                <span class="block text-xs text-gray-500 dark:text-gray-400">
+                <span class="block text-[11px] text-gray-500 dark:text-gray-400">
                   {{ t('admin.dashboard.batchImageDesc') }}
                 </span>
               </span>
-              <Icon name="chevronRight" size="sm" class="text-gray-400 group-hover:text-sky-500" />
+              <Icon name="chevronRight" size="xs" class="text-gray-400 group-hover:text-sky-500" />
             </button>
             <button
               type="button"
-              class="group flex items-center gap-3 rounded-lg bg-gray-50 p-3 text-left transition-colors hover:bg-emerald-50 dark:bg-dark-800/50 dark:hover:bg-emerald-900/20"
+              class="group flex items-center gap-2.5 rounded-lg bg-gray-50 px-3 py-2 text-left transition-colors hover:bg-emerald-50 dark:bg-dark-800/50 dark:hover:bg-emerald-900/20"
               @click="router.push('/admin/groups')"
             >
-              <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">
-                <Icon name="grid" size="md" :stroke-width="2" />
+              <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">
+                <Icon name="grid" size="sm" :stroke-width="2" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">
+                <span class="block text-xs font-semibold text-gray-900 dark:text-white">
                   {{ t('admin.dashboard.groupPricing') }}
                 </span>
-                <span class="block text-xs text-gray-500 dark:text-gray-400">
+                <span class="block text-[11px] text-gray-500 dark:text-gray-400">
                   {{ t('admin.dashboard.groupPricingDesc') }}
                 </span>
               </span>
-              <Icon name="chevronRight" size="sm" class="text-gray-400 group-hover:text-emerald-500" />
+              <Icon name="chevronRight" size="xs" class="text-gray-400 group-hover:text-emerald-500" />
             </button>
           </div>
         </div>
 
         <!-- Charts Section -->
-        <div class="space-y-6">
+        <div class="space-y-4">
           <!-- Date Range Filter -->
-          <div class="card p-4">
-            <div class="flex flex-wrap items-center gap-4">
+          <div class="card px-3.5 py-2.5">
+            <div class="flex flex-wrap items-center gap-3">
               <div class="flex items-center gap-2">
-                <span class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                <span class="text-xs font-medium text-gray-700 dark:text-gray-300"
                   >{{ t('admin.dashboard.timeRange') }}:</span
                 >
                 <DateRangePicker
@@ -608,12 +629,38 @@
             </div>
           </div>
         </div>
+
+        <!-- Unified Live Ops Monitoring (Single-Page Integration, no nested tab) -->
+        <section
+          id="dashboard-ops-monitoring"
+          data-testid="dashboard-embedded-ops"
+          class="space-y-3 border-t border-gray-200/80 pt-5 dark:border-dark-700"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+                {{ t('nav.ops') }}
+              </h2>
+              <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-900/20 dark:text-emerald-300">
+                Live
+              </span>
+            </div>
+            <router-link
+              to="/admin/ops"
+              class="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300"
+            >
+              <span>{{ t('admin.ops.fullscreen') }}</span>
+              <Icon name="externalLink" size="xs" />
+            </router-link>
+          </div>
+          <OpsDashboard :embedded="true" />
+        </section>
       </template>
     </div>
   </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -635,6 +682,7 @@ import Select from '@/components/common/Select.vue'
 import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import PlatformUsageCards from '@/components/user/PlatformUsageCards.vue'
+const OpsDashboard = defineAsyncComponent(() => import('./ops/OpsDashboard.vue'))
 import { dashboardWindowParams, rollingWindowTs } from '@/utils/dashboardWindow.tk'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { getActiveFacadeVariant } from '@/utils/theme.tk'
@@ -666,6 +714,48 @@ ChartJS.register(
 const appStore = useAppStore()
 const router = useRouter()
 const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
+const promptCacheTheme = computed<{
+  icon: 'sparkles' | 'cpu' | 'shield' | 'bolt'
+  iconWrap: string
+  iconClass: string
+  rateClass: string
+  pillClass: string
+}>(() => {
+  if (vcSkinId.value === '04') {
+    return {
+      icon: 'sparkles',
+      iconWrap: 'bg-[#f3eeff] ring-1 ring-[#e2d8fb]',
+      iconClass: 'text-[#5b3df5]',
+      rateClass: 'text-[#5b3df5]',
+      pillClass: 'border-[#e9e3f8] bg-[#fcfbff] hover:border-[#c8b9f8] hover:bg-[#f5f1ff]'
+    }
+  }
+  if (vcSkinId.value === '02') {
+    return {
+      icon: 'cpu',
+      iconWrap: 'bg-[#e6f6f7] ring-1 ring-[#bfe6ea]',
+      iconClass: 'text-[#007a82]',
+      rateClass: 'text-[#007a82]',
+      pillClass: 'border-[#d2eaee] bg-[#f8fdfd] hover:border-[#6cc4cd] hover:bg-[#eef9fa]'
+    }
+  }
+  if (vcSkinId.value === '03') {
+    return {
+      icon: 'shield',
+      iconWrap: 'bg-[#e8f0fe] ring-1 ring-[#bfd3f4]',
+      iconClass: 'text-[#1d4ed8]',
+      rateClass: 'text-[#0f3480]',
+      pillClass: 'border-[#d4e1f5] bg-[#f9fbff] hover:border-[#93b4eb] hover:bg-[#eff5ff]'
+    }
+  }
+  return {
+    icon: 'bolt',
+    iconWrap: 'bg-indigo-100 dark:bg-indigo-900/30',
+    iconClass: 'text-indigo-600 dark:text-indigo-400',
+    rateClass: 'text-indigo-600 dark:text-indigo-400',
+    pillClass: 'border-gray-200 bg-gray-50/60 hover:bg-gray-100/80 dark:border-dark-700 dark:bg-dark-800/40 dark:hover:bg-dark-800'
+  }
+})
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const stats = ref<DashboardStats | null>(null)
 const loading = ref(false)

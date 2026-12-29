@@ -95,8 +95,14 @@ function mountShell() {
     global: {
       stubs: {
         RouterLink: { template: '<a><slot /></a>' },
-        AnnouncementBell: true,
-        LocaleSwitcher: true,
+        AnnouncementBell: {
+          props: ['tone', 'compact'],
+          template: '<button data-testid="vc-announcement-bell" :data-tone="tone || \'light\'" :data-compact="String(Boolean(compact))">bell</button>',
+        },
+        LocaleSwitcher: {
+          props: ['tone', 'compact'],
+          template: '<button data-testid="vc-locale-switcher" :data-tone="tone || \'light\'" :data-compact="String(Boolean(compact))">zh</button>',
+        },
         VariantCModuleBanner: true,
         Icon: true,
         VersionBadge: {
@@ -128,6 +134,14 @@ describe('AppVariantCShell admin VersionBadge coverage', () => {
     if (skin === '03') {
       const masthead = wrapper.get('[data-testid="vc3-masthead-row"]')
       expect(masthead.classes()).not.toContain('overflow-hidden')
+      const bell = masthead.get('[data-testid="vc-announcement-bell"]')
+      const switcher = masthead.get('[data-testid="vc-locale-switcher"]')
+      expect(bell.attributes('data-tone')).toBe('dark')
+      expect(bell.attributes('data-compact')).toBe('true')
+      expect(bell.element.parentElement?.className ?? '').not.toContain('bg-white/95')
+      expect(switcher.attributes('data-tone')).toBe('dark')
+      expect(switcher.attributes('data-compact')).toBe('true')
+      expect(switcher.element.parentElement?.className ?? '').not.toContain('bg-white/95')
     }
 
     authState.isAdmin = false

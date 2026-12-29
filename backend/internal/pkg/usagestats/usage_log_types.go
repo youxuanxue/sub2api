@@ -94,6 +94,9 @@ type DashboardStats struct {
 
 	// 按公开平台拆分；内部 Gemini/Antigravity 来源统一归入 Google。
 	ByPlatform []PlatformDashboardStats `json:"by_platform,omitempty"`
+
+	// TK: 按模型家族/国产模型类别拆分（独立于 by_platform，零破坏上游兼容）。
+	ByModelFamily []PlatformDashboardStats `json:"by_model_family,omitempty"`
 }
 
 // TrendDataPoint represents a single point in trend data

@@ -321,7 +321,10 @@ export default {
         invitation: 'Invitation',
         // Admin adjustment types (created when admin modifies user balance/concurrency)
         admin_balance: 'Balance (Admin)',
-        admin_concurrency: 'Concurrency (Admin)'
+        admin_concurrency: 'Concurrency (Admin)',
+        // Parent/sub-account balance transfer & reclaim ledger entries
+        sub_transfer: 'Sub-account Transfer',
+        sub_reclaim: 'Sub-account Reclaim'
       },
       selectGroup: 'Select Group',
       selectGroupPlaceholder: 'Choose a subscription group',

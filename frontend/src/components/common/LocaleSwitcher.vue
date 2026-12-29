@@ -3,16 +3,19 @@
     <button
       @click="toggleDropdown"
       :disabled="switching"
-      class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+      :class="triggerButtonClass"
       :title="currentLocale?.name"
     >
-      <span class="text-base">{{ currentLocale?.flag }}</span>
+      <span :class="compact ? 'text-xs leading-none' : 'text-base'">{{ currentLocale?.flag }}</span>
       <span class="hidden sm:inline">{{ currentLocale?.code.toUpperCase() }}</span>
       <Icon
         name="chevronDown"
         size="xs"
-        class="text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': isOpen }"
+        :class="[
+          tone === 'dark' ? 'text-blue-200/80' : 'text-gray-400',
+          'transition-transform duration-200',
+          { 'rotate-180': isOpen }
+        ]"
       />
     </button>
 
@@ -47,7 +50,28 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { setLocale, availableLocales } from '@/i18n'
 
+const props = withDefaults(defineProps<{
+  tone?: 'light' | 'dark'
+  compact?: boolean
+}>(), {
+  tone: 'light',
+  compact: false
+})
+
 const { locale } = useI18n()
+
+const triggerButtonClass = computed(() => {
+  if (props.tone === 'dark') {
+    return [
+      'flex items-center gap-1 rounded-md border border-white/25 bg-[#07193f]/70 text-[11px] font-medium text-blue-100 backdrop-blur-sm transition-colors hover:bg-white/20 hover:text-white',
+      props.compact ? 'h-7 px-2' : 'h-8 px-2.5'
+    ]
+  }
+  return [
+    'flex items-center gap-1.5 rounded-lg font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700',
+    props.compact ? 'h-8 px-2 text-xs' : 'px-2 py-1.5 text-sm'
+  ]
+})
 
 const isOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
