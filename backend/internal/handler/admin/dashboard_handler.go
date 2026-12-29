@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
@@ -104,7 +105,7 @@ func (h *DashboardHandler) GetStats(c *gin.Context) {
 	// Calculate uptime in seconds
 	uptime := int64(time.Since(h.startTime).Seconds())
 
-	response.Success(c, gin.H{
+	payload := gin.H{
 		// 用户统计
 		"total_users":     stats.TotalUsers,
 		"today_new_users": stats.TodayNewUsers,
@@ -157,7 +158,14 @@ func (h *DashboardHandler) GetStats(c *gin.Context) {
 
 		// 公开平台统计（Gemini/Antigravity 统一归入 Google）
 		"by_platform": stats.ByPlatform,
-	})
+	}
+	if families, famErr := h.dashboardService.GetDashboardModelFamilyStats(c.Request.Context()); famErr != nil {
+		logger.LegacyPrintf("handler.admin.dashboard", "[Dashboard] 按模型家族统计失败(fail-open): %v", famErr)
+	} else if len(families) > 0 {
+		payload["by_model_family"] = families
+	}
+
+	response.Success(c, payload)
 }
 
 type DashboardAggregationBackfillRequest struct {

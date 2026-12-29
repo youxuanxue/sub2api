@@ -262,7 +262,10 @@ export default {
         invitation: '邀请码',
         // 管理员在用户管理页面调整余额/并发时产生的记录
         admin_balance: '余额（管理员）',
-        admin_concurrency: '并发数（管理员）'
+        admin_concurrency: '并发数（管理员）',
+        // 母子账号之间划拨或回收余额时写入的账本记录
+        sub_transfer: '子账号划拨',
+        sub_reclaim: '子账号回收'
       },
       // 用于选择器和筛选器的直接键
       balance: '余额',

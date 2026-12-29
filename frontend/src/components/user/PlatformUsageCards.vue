@@ -4,12 +4,43 @@
     class="card p-3.5"
     data-testid="platform-usage-breakdown"
   >
-    <div class="mb-2.5 flex items-center justify-between">
-      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-        {{ t('dashboard.platformBreakdown') }}
-      </h3>
-      <span class="text-xs text-gray-500 dark:text-gray-400">
-        {{ t('dashboard.platformCount', { count: cards.filter((item) => !item.isOther).length }) }}
+    <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <h3 class="text-xs font-semibold text-gray-900 dark:text-white">
+          {{ isModelFamilyView ? modelFamilyHeading : t('dashboard.platformBreakdown') }}
+        </h3>
+        <div
+          v-if="hasModelFamilyData"
+          class="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 p-0.5 text-[11px] dark:border-dark-600 dark:bg-dark-800"
+          role="tablist"
+          data-testid="platform-breakdown-mode-toggle"
+        >
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="isModelFamilyView"
+            data-testid="mode-model-family"
+            class="rounded px-2 py-0.5 font-medium transition-colors"
+            :class="isModelFamilyView ? 'bg-white text-gray-900 shadow-xs dark:bg-dark-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+            @click="viewMode = 'model_family'"
+          >
+            {{ isZhLocale ? '按模型类别' : 'By Model Family' }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="!isModelFamilyView"
+            data-testid="mode-platform"
+            class="rounded px-2 py-0.5 font-medium transition-colors"
+            :class="!isModelFamilyView ? 'bg-white text-gray-900 shadow-xs dark:bg-dark-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+            @click="viewMode = 'platform'"
+          >
+            {{ isZhLocale ? '按接入平台' : 'By Platform' }}
+          </button>
+        </div>
+      </div>
+      <span class="text-[11px] text-gray-500 dark:text-gray-400">
+        {{ countLabel }}
       </span>
     </div>
     <div
@@ -31,9 +62,9 @@
         <div class="flex items-center justify-between gap-1">
           <span
             class="min-w-0 truncate text-xs font-semibold text-gray-900 dark:text-white"
-            :title="item.isOther ? t('dashboard.platformOther') : getPublicPlatformLabel(item.platform)"
+            :title="cardLabel(item)"
           >
-            {{ item.isOther ? t('dashboard.platformOther') : getPublicPlatformLabel(item.platform) }}
+            {{ cardLabel(item) }}
           </span>
           <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-gray-900 tk-primary-ink dark:text-gray-100" :title="t('dashboard.actual')">
             ${{ formatCost(item.total_actual_cost) }}
@@ -101,11 +132,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PlatformDashboardStats, PlatformQuotaItem } from '@/types'
 import {
   PUBLIC_PLATFORM_ORDER,
+  getModelFamilyLabel,
   getPublicPlatformLabel,
   normalizePlatformDashboardStats,
   normalizePublicPlatformQuotas,
@@ -118,16 +150,83 @@ interface PlatformCard extends PlatformDashboardStats {
 
 const props = defineProps<{
   byPlatform?: PlatformDashboardStats[] | null
+  byModelFamily?: PlatformDashboardStats[] | null
   totalActualCost: number
   todayActualCost: number
   platformQuotas?: PlatformQuotaItem[] | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const isZhLocale = computed(() => String(locale?.value ?? '').toLowerCase().startsWith('zh'))
+const hasModelFamilyData = computed(() => (props.byModelFamily?.length ?? 0) > 0)
+const viewMode = ref<'model_family' | 'platform'>('model_family')
+const isModelFamilyView = computed(() => hasModelFamilyData.value && viewMode.value === 'model_family')
+const modelFamilyHeading = computed(() => (isZhLocale.value ? '按模型类别拆分' : 'By Model Family'))
+const countLabel = computed(() => {
+  const n = cards.value.filter((item) => !item.isOther).length
+  if (isModelFamilyView.value) {
+    return isZhLocale.value ? `${n} 个模型类别` : `${n} families`
+  }
+  return t('dashboard.platformCount', { count: n })
+})
 const publicStats = computed(() => normalizePlatformDashboardStats(props.byPlatform))
 const OTHER_THRESHOLD = 0.0001
+const MAX_MODEL_FAMILY_PRIMARY_CARDS = 7
+
+function cardLabel(item: PlatformCard): string {
+  if (item.isOther) return t('dashboard.platformOther')
+  return isModelFamilyView.value
+    ? getModelFamilyLabel(item.platform, t('dashboard.platformOther'))
+    : getPublicPlatformLabel(item.platform)
+}
+
+const modelFamilyCards = computed<PlatformCard[]>(() => {
+  const source = (props.byModelFamily ?? []).filter(
+    (item) => item.total_actual_cost > 0 || item.today_actual_cost > 0 || item.total_requests > 0
+  )
+  const sorted = [...source].sort((a, b) => {
+    if (a.platform === 'other' && b.platform !== 'other') return 1
+    if (b.platform === 'other' && a.platform !== 'other') return -1
+    if (b.total_actual_cost !== a.total_actual_cost) return b.total_actual_cost - a.total_actual_cost
+    return b.total_requests - a.total_requests
+  })
+  const primary: PlatformCard[] = []
+  let otherBucket: PlatformCard | null = null
+  for (const item of sorted) {
+    const isTail = item.platform === 'other' || primary.length >= MAX_MODEL_FAMILY_PRIMARY_CARDS
+    if (!isTail) {
+      primary.push({ ...item })
+      continue
+    }
+    if (!otherBucket) {
+      otherBucket = {
+        platform: '__other__',
+        total_requests: 0,
+        total_tokens: 0,
+        total_actual_cost: 0,
+        today_requests: 0,
+        today_tokens: 0,
+        today_actual_cost: 0,
+        isOther: true,
+      }
+    }
+    otherBucket.total_requests += item.total_requests
+    otherBucket.total_tokens += item.total_tokens
+    otherBucket.total_actual_cost += item.total_actual_cost
+    otherBucket.today_requests += item.today_requests
+    otherBucket.today_tokens += item.today_tokens
+    otherBucket.today_actual_cost += item.today_actual_cost
+  }
+  if (otherBucket && (otherBucket.total_actual_cost > OTHER_THRESHOLD || otherBucket.total_requests > 0)) {
+    primary.push(otherBucket)
+  }
+  return primary
+})
 
 const cards = computed<PlatformCard[]>(() => {
+  if (isModelFamilyView.value) {
+    return modelFamilyCards.value
+  }
   const stats = new Map(publicStats.value.map((item) => [item.platform, item]))
   const publicQuotas = normalizePublicPlatformQuotas(props.platformQuotas)
     .filter(hasAnyLimit)

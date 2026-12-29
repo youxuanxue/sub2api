@@ -3,11 +3,10 @@
     <!-- 铃铛按钮 -->
     <button
       @click="openModal"
-      class="relative flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 transition-all hover:bg-gray-100 hover:scale-105 dark:text-gray-400 dark:hover:bg-dark-800"
-      :class="{ 'text-blue-600 dark:text-blue-400': unreadCount > 0 }"
+      :class="triggerButtonClass"
       :aria-label="t('announcements.title')"
     >
-      <Icon name="bell" size="md" />
+      <Icon name="bell" :size="compact ? 'sm' : 'md'" />
       <!-- 未读红点 -->
       <span
         v-if="unreadCount > 0"
@@ -323,6 +322,14 @@ import type { UserAnnouncement } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import '@/styles/announcement-markdown.css'
 
+const props = withDefaults(defineProps<{
+  tone?: 'light' | 'dark'
+  compact?: boolean
+}>(), {
+  tone: 'light',
+  compact: false
+})
+
 const { t } = useI18n()
 const appStore = useAppStore()
 const announcementStore = useAnnouncementStore()
@@ -330,6 +337,23 @@ const announcementStore = useAnnouncementStore()
 // Use store state (storeToRefs for reactivity)
 const { announcements, loading } = storeToRefs(announcementStore)
 const unreadCount = computed(() => announcementStore.unreadCount)
+
+const triggerButtonClass = computed(() => {
+  if (props.tone === 'dark') {
+    return [
+      'relative flex items-center justify-center rounded-md border backdrop-blur-sm transition-colors',
+      props.compact ? 'h-7 w-7' : 'h-8 w-8',
+      unreadCount.value > 0
+        ? 'border-amber-300/55 bg-[#07193f]/75 text-amber-200 hover:bg-white/20 hover:text-white'
+        : 'border-white/25 bg-[#07193f]/70 text-blue-100 hover:bg-white/20 hover:text-white'
+    ]
+  }
+  return [
+    'relative flex items-center justify-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-dark-800',
+    props.compact ? 'h-8 w-8' : 'h-9 w-9',
+    unreadCount.value > 0 ? 'text-blue-600 dark:text-blue-400' : ''
+  ]
+})
 
 // Local modal state
 const isModalOpen = ref(false)

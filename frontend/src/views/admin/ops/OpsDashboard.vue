@@ -1,5 +1,5 @@
 <template>
-  <div :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-gray-50 dark:bg-dark-950' : ''">
+  <div v-if="!props.embedded || opsEnabled" :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-gray-50 dark:bg-dark-950' : ''">
     <div :class="[isFullscreen ? 'p-4 md:p-6' : '', 'space-y-6 pb-12']">
       <div
         v-if="errorMessage"
@@ -457,6 +457,7 @@ import OpsRequestDetailsModal, { type OpsRequestDetailsPreset } from './componen
 import OpsSettingsDialog from './components/OpsSettingsDialog.vue'
 import OpsAlertRulesCard from './components/OpsAlertRulesCard.vue'
 
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
@@ -519,6 +520,10 @@ function exitFullscreen() {
 }
 
 function enterFullscreen() {
+  if (props.embedded) {
+    router.push({ path: '/admin/ops', query: { [QUERY_KEYS.fullscreen]: '1' } })
+    return
+  }
   const nextQuery = { ...route.query, [QUERY_KEYS.fullscreen]: '1' }
   router.replace({ query: nextQuery })
 }
@@ -616,7 +621,7 @@ const buildQueryFromState = () => {
 }
 
 const syncQueryToRoute = useDebounceFn(async () => {
-  if (isApplyingRouteQuery.value) return
+  if (props.embedded || isApplyingRouteQuery.value) return
   const nextQuery = buildQueryFromState()
 
   const curr = route.query as Record<string, any>
@@ -1221,7 +1226,9 @@ onMounted(async () => {
 
   await adminSettingsStore.fetch()
   if (!adminSettingsStore.opsMonitoringEnabled) {
-    await router.replace('/admin/settings')
+    if (!props.embedded) {
+      await router.replace('/admin/settings')
+    }
     return
   }
 

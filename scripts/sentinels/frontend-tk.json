@@ -3288,6 +3288,22 @@
         "国产扩展引擎"
       ],
       "rationale": "PlatformTypeBadge must wrap cleanly inside fixed-width fluid table columns so long localized labels (e.g. 国产扩展引擎 / Extension Engine) + type chips never bleed into the capacity column."
+    },
+    {
+      "path": "frontend/src/components/common/AnnouncementBell.vue",
+      "must_contain": [
+        "tone?: 'light' | 'dark'",
+        "compact?: boolean"
+      ],
+      "rationale": "AnnouncementBell must keep dark-tone and compact masthead props so 3C sapphire and 1C/2C headers remain uniformly aligned."
+    },
+    {
+      "path": "frontend/src/components/common/LocaleSwitcher.vue",
+      "must_contain": [
+        "tone?: 'light' | 'dark'",
+        "compact?: boolean"
+      ],
+      "rationale": "LocaleSwitcher must keep dark-tone and compact masthead props so 3C sapphire and 1C/2C headers remain uniformly aligned."
     }
   ]
 }

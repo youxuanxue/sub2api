@@ -14,10 +14,10 @@
     <div class="relative z-10 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="rounded-full bg-[#efeafe] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#5b3df5]">
+          <span class="rounded-full bg-[#efeafe] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#5b3df5]">
             {{ groupLabel }}
           </span>
-          <h1 class="text-lg font-bold tracking-tight sm:text-xl" style="color: #18152e;">{{ title }}</h1>
+          <h1 class="text-base font-bold tracking-tight sm:text-[17px]" style="color: #18152e;">{{ title }}</h1>
         </div>
         <p v-if="description" class="mt-0.5 text-xs" style="color: #5b5578;">{{ description }}</p>
       </div>
@@ -52,11 +52,11 @@
     <div class="relative z-10 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="inline-flex items-center gap-1 rounded border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#5ef0f6]">
+          <span class="inline-flex items-center gap-1 rounded border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#5ef0f6]">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
             CONSOLE // {{ routeSlug }}
           </span>
-          <h1 class="text-base font-bold tracking-tight text-white sm:text-lg" style="color: #ffffff;">{{ title }}</h1>
+          <h1 class="text-base font-bold tracking-tight text-white sm:text-[17px]" style="color: #ffffff;">{{ title }}</h1>
         </div>
         <p v-if="description" class="mt-0.5 font-mono text-[11px] text-cyan-100/75">{{ description }}</p>
       </div>
@@ -65,7 +65,7 @@
           v-for="sib in siblings"
           :key="sib.path"
           :to="sib.path"
-          class="whitespace-nowrap rounded-md px-2.5 py-1 font-mono text-[10.5px] font-semibold transition-colors"
+          class="whitespace-nowrap rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors"
           :style="isActivePath(sib.path)
             ? 'background-color: #d94e14; color: #ffffff;'
             : 'color: #a5d8de;'"
@@ -93,8 +93,8 @@
         </span>
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="truncate text-base font-bold tracking-tight sm:text-lg" style="color: #0c1b3a;">{{ title }}</h1>
-            <span class="hidden rounded border border-[#bfd3f4] bg-[#e8f0fe] px-2 py-0.5 text-[10px] font-bold text-[#1e3a8a] sm:inline">
+            <h1 class="truncate text-base font-bold tracking-tight sm:text-[17px]" style="color: #0c1b3a;">{{ title }}</h1>
+            <span class="hidden rounded border border-[#bfd3f4] bg-[#e8f0fe] px-2 py-0.5 text-[11px] font-bold text-[#1e3a8a] sm:inline">
               {{ groupLabel }}
             </span>
           </div>
@@ -111,7 +111,7 @@
             ? 'background-color: #0b2254; color: #ffffff;'
             : 'color: #1e3a8a;'"
         >
-          <span class="font-mono text-[9.5px] opacity-75">{{ String(idx + 1).padStart(2, '0') }}</span>
+          <span class="font-mono text-[11px] opacity-75">{{ String(idx + 1).padStart(2, '0') }}</span>
           <span>{{ sib.label }}</span>
         </router-link>
       </div>
@@ -129,6 +129,7 @@ const props = defineProps<{
   title: string
   description: string
   groups: ConsoleNavGroup[]
+  directPaths?: string[]
 }>()
 
 const route = useRoute()
@@ -160,8 +161,11 @@ const sectionIndex = computed(() => {
 })
 
 const siblings = computed<ConsoleNavLeaf[]>(() => {
-  const items = activeGroup.value?.items || []
-  return items.slice(0, 6)
+  const items = (activeGroup.value?.items || []).slice(0, 6)
+  if (!props.directPaths?.length || items.length <= 1) return items
+  const directSet = new Set(props.directPaths)
+  const hasNonDirectSibling = items.some((it) => !directSet.has(it.path))
+  return hasNonDirectSibling ? items : []
 })
 
 const routeSlug = computed(() => {

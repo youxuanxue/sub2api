@@ -42,6 +42,30 @@ const PUBLIC_PLATFORM_LABELS: Readonly<Record<string, string>> = {
   composite: 'Composite',
 }
 
+const MODEL_FAMILY_LABELS: Readonly<Record<string, string>> = {
+  deepseek: 'DeepSeek',
+  kimi: 'Kimi',
+  qwen: 'Qwen',
+  glm: 'GLM',
+  minimax: 'MiniMax',
+  doubao: 'Doubao',
+  hunyuan: 'Hunyuan',
+  ernie: 'ERNIE',
+  stepfun: 'StepFun',
+  yi: 'Yi',
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  grok: 'Grok',
+  other: '其他',
+}
+
+export function getModelFamilyLabel(family: string | null | undefined, otherLabel = '其他'): string {
+  const key = family?.trim().toLowerCase() ?? ''
+  if (!key || key === 'other' || key === '__other__') return otherLabel
+  return MODEL_FAMILY_LABELS[key] ?? family!.trim()
+}
+
 const PUBLIC_PLATFORM_INTERNAL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   google: ['gemini', 'antigravity', 'google'],
 }
