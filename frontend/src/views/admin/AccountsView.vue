@@ -319,8 +319,8 @@
             </div>
           </template>
           <template #cell-schedulable="{ row }">
-            <button @click="handleToggleSchedulable(row)" :disabled="togglingSchedulable === row.id" class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-dark-800" :class="[row.schedulable ? 'bg-primary-500 hover:bg-primary-600' : 'bg-gray-200 hover:bg-gray-300 dark:bg-dark-600 dark:hover:bg-dark-500']" :title="row.schedulable ? t('admin.accounts.schedulableEnabled') : t('admin.accounts.schedulableDisabled')">
-              <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="[row.schedulable ? 'translate-x-4' : 'translate-x-0']" />
+            <button @click="handleToggleSchedulable(row)" :disabled="togglingSchedulable === row.id" class="relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-dark-800" :class="[row.schedulable ? 'bg-primary-500 hover:bg-primary-600' : 'bg-gray-200 hover:bg-gray-300 dark:bg-dark-600 dark:hover:bg-dark-500']" :title="row.schedulable ? t('admin.accounts.schedulableEnabled') : t('admin.accounts.schedulableDisabled')">
+              <span class="pointer-events-none inline-block h-3 w-3 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="[row.schedulable ? 'translate-x-3' : 'translate-x-0']" />
             </button>
           </template>
           <template #cell-today_stats="{ row }">
@@ -1983,26 +1983,26 @@ const wrap = (maxW: string) => `min-w-0 align-top ${maxW}`
 // Proportional widths keep table-layout:fixed stable while the virtual window moves.
 // They are hints: the browser scales the visible subset to the container width.
 const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
-  select: '3%',
-  name: '12.5%',
+  select: '2.5%',
+  name: '12%',
   id: '6%',
-  platform_type: '12.5%',
-  capacity: '6%',
-  status: '5.5%',
-  schedulable: '4.5%',
+  platform_type: '12%',
+  capacity: '5.5%',
+  status: '5%',
+  schedulable: '4%',
   today_stats: '9%',
-  groups: '8.5%',
-  usage: '23%',
-  proxy: '6%',
-  priority: '4%',
+  groups: '8%',
+  usage: '26%',
+  proxy: '5.5%',
+  priority: '5%',
   scheduler_score: '10%',
   rate_multiplier: '6%',
   upstream_billing_rate: '8%',
   last_used_at: '7%',
-  created_at: '7%',
-  expires_at: '5%',
+  created_at: '6.5%',
+  expires_at: '3.5%',
   notes: '8%',
-  actions: '9.5%'
+  actions: '8.5%'
 }
 const allColumns = computed(() => {
   const c = [
