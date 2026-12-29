@@ -651,9 +651,6 @@ const USER_DIRECT_PRIORITY_BY_PERSONA: Record<NavPersona, readonly string[]> = {
     '/purchase',
     '/subscriptions',
     '/orders',
-    '/redeem',
-    '/affiliate',
-    '/feedback',
   ],
   devcloud: [
     '/dashboard',

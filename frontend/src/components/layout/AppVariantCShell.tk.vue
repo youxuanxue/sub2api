@@ -130,10 +130,11 @@
               </div>
               <div
                 v-if="user"
+                :title="formatMoney(availableBalance)"
                 class="hidden h-8 items-center rounded-full px-2.5 text-[11px] font-bold tabular-nums md:inline-flex"
                 style="background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;"
               >
-                {{ formatMoney(availableBalance) }}
+                {{ formatHeaderMoney(availableBalance) }}
               </div>
               <button
                 v-if="isAdmin && !authStore.isSimpleMode"
@@ -474,11 +475,12 @@
               </router-link>
               <div
                 v-if="user"
+                :title="formatMoney(availableBalance)"
                 class="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 font-mono text-[11px] font-bold tabular-nums text-white sm:inline-flex"
                 style="background-color: #0b2229;"
               >
                 <span class="text-[11px] font-medium uppercase tracking-wider text-cyan-200">{{ isEn ? 'Credit' : '额度' }}</span>
-                <span>{{ formatMoney(availableBalance) }}</span>
+                <span>{{ formatHeaderMoney(availableBalance) }}</span>
               </div>
               <div class="hidden sm:block">
                 <LocaleSwitcher :compact="true" />
@@ -623,8 +625,12 @@
               >
                 功能索引
               </button>
-              <span v-if="user" class="hidden h-7 items-center rounded-md border border-amber-300/35 bg-[#07193f]/70 px-2.5 font-mono text-[11px] font-semibold tabular-nums text-amber-200 backdrop-blur-sm md:inline-flex">
-                账户额度：{{ formatMoney(availableBalance) }}
+              <span
+                v-if="user"
+                :title="formatMoney(availableBalance)"
+                class="hidden h-7 items-center rounded-md border border-amber-300/35 bg-[#07193f]/70 px-2.5 font-mono text-[11px] font-semibold tabular-nums text-amber-200 backdrop-blur-sm md:inline-flex"
+              >
+                账户额度：{{ formatHeaderMoney(availableBalance) }}
               </span>
               <AnnouncementBell v-if="user" tone="dark" :compact="true" />
               <div class="hidden sm:block">
@@ -1147,6 +1153,10 @@ function handleReplayGuide() {
 
 function formatMoney(v: number): string {
   return `$${v.toFixed(2)}`
+}
+
+function formatHeaderMoney(v: number): string {
+  return `$${Math.trunc(v)}`
 }
 
 function toggleScopeMode() {

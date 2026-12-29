@@ -62,18 +62,10 @@ const authStore = useAuthStore()
 const isPricingView = computed(() => route.query.view === 'pricing')
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 
-/** Pricing table uses internal scroll; guest shell stays one continuous column. */
-const guestShellRootClass = computed(() =>
-  isPricingView.value && !isAuthenticated.value
-    ? 'h-[100dvh] max-h-[100dvh] overflow-hidden'
-    : '',
-)
+/** Pricing table flows naturally without clipping into a fixed-height viewport box. */
+const guestShellRootClass = computed(() => '')
 
-const guestShellMainClass = computed(() =>
-  isPricingView.value && !isAuthenticated.value
-    ? 'flex min-h-0 flex-1 flex-col overflow-hidden pb-4 pt-3 sm:px-6 sm:pt-4'
-    : 'pt-3 sm:pt-4',
-)
+const guestShellMainClass = computed(() => 'pt-3 sm:pt-4')
 </script>
 
 <style scoped>

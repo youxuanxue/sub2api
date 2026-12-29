@@ -216,7 +216,7 @@
 
         <div
           v-else
-          class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-dark-800 dark:bg-dark-900"
+          class="flex min-h-0 flex-1 flex-col rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-dark-800 dark:bg-dark-900"
           data-tk="cold-start-pricing-table"
         >
           <p
@@ -233,74 +233,74 @@
               {{ t('pricing.search.noMatches') }}
             </p>
           </div>
-          <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div v-else class="flex min-h-0 flex-1 flex-col">
             <div
-              class="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]"
+              class="overflow-x-auto [-webkit-overflow-scrolling:touch]"
             >
-              <table class="min-w-[72rem] w-full border-collapse divide-y divide-gray-200 dark:divide-dark-800">
+              <table class="w-full border-collapse divide-y divide-gray-200 dark:divide-dark-800">
                 <thead class="bg-gray-50 dark:bg-dark-800/60">
                   <tr>
                     <th
                       scope="col"
-                      class="sticky sm:left-0 top-0 z-[45] min-w-[14rem] max-w-[28rem] border-r border-gray-200 bg-gray-50 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 sm:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.15)] dark:border-dark-700 dark:bg-dark-800/60 dark:text-dark-300 sm:dark:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.4)]"
+                      class="sticky sm:left-0 top-0 z-[45] min-w-[9.5rem] max-w-[15rem] whitespace-nowrap border-r border-gray-200 bg-gray-50 px-2 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 sm:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.15)] dark:border-dark-700 dark:bg-dark-800/60 dark:text-dark-300 sm:dark:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.4)]"
                     >
                       {{ t('pricing.columns.model') }}
                     </th>
                     <th
                       scope="col"
-                      class="sticky top-0 z-40 min-w-[7rem] bg-gray-50 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 min-w-[4.5rem] whitespace-nowrap bg-gray-50 px-2 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.vendor') }}
                     </th>
                     <th
                       v-if="hasTierColumn"
                       scope="col"
-                      class="sticky top-0 z-40 min-w-[5rem] bg-gray-50 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 min-w-[3.5rem] whitespace-nowrap bg-gray-50 px-2 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.tier') }}
                     </th>
                     <th
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ inputColumnTitle }}
                     </th>
                     <th
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ outputColumnTitle }}
                     </th>
                     <th
                       v-if="hasCacheColumns"
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.cacheRead') }}
                     </th>
                     <th
                       v-if="hasCacheColumns"
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.cacheWrite') }}
                     </th>
                     <th
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.contextWindow') }}
                     </th>
                     <th
                       v-if="hasMaxOutputColumn"
                       scope="col"
-                      class="sticky top-0 z-40 bg-gray-50 px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 whitespace-nowrap bg-gray-50 px-2 py-2.5 text-right text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.maxOutput') }}
                     </th>
                     <th
                       scope="col"
-                      class="sticky top-0 z-40 min-w-[10rem] bg-gray-50 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 min-w-[6.5rem] whitespace-nowrap bg-gray-50 px-2 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.columns.capabilities') }}
                     </th>
@@ -308,7 +308,7 @@
                       v-if="showAuthorizedGroupsColumn"
                       scope="col"
                       data-tk="pricing-col-authorized-groups"
-                      class="sticky top-0 z-40 min-w-[12rem] bg-gray-50 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
+                      class="sticky top-0 z-40 min-w-[8rem] whitespace-nowrap bg-gray-50 px-2 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-dark-800/60 dark:text-dark-300"
                     >
                       {{ t('pricing.my.columns.authorizedGroups') }}
                     </th>
@@ -323,7 +323,7 @@
                     class="group hover:bg-primary-50/30 dark:hover:bg-dark-800/40"
                   >
                     <td
-                      class="sm:sticky sm:left-0 z-10 min-w-[14rem] max-w-[28rem] border-r border-gray-200 bg-white px-3 py-3 align-top font-mono text-sm leading-snug text-gray-900 sm:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.12)] break-words group-hover:bg-primary-50/30 dark:border-dark-700 dark:bg-dark-900 dark:text-white sm:dark:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.45)] dark:group-hover:bg-dark-800/40"
+                      class="sm:sticky sm:left-0 z-10 min-w-[9.5rem] max-w-[15rem] border-r border-gray-200 bg-white px-2 py-2.5 align-top font-mono text-xs leading-snug text-gray-900 sm:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.12)] break-words group-hover:bg-primary-50/30 dark:border-dark-700 dark:bg-dark-900 dark:text-white sm:dark:shadow-[4px_0_12px_-8px_rgba(0,0,0,0.45)] dark:group-hover:bg-dark-800/40"
                     >
                       <span>{{ row.model_id }}</span>
                       <span
@@ -350,13 +350,13 @@
                       </p>
                     </td>
                     <td
-                      class="min-w-[7rem] px-3 py-3 align-top text-sm leading-snug text-gray-600 break-words dark:text-dark-300"
+                      class="min-w-[4.5rem] px-2 py-2.5 align-top text-xs leading-snug text-gray-600 break-words dark:text-dark-300"
                     >
                       {{ row.vendor || '—' }}
                     </td>
                     <td
                       v-if="hasTierColumn"
-                      class="min-w-[5rem] whitespace-nowrap px-3 py-3 align-top text-left text-[10px] font-medium tabular-nums text-gray-500 dark:text-dark-400"
+                      class="min-w-[3.5rem] whitespace-nowrap px-2 py-2.5 align-top text-left text-[10px] font-medium tabular-nums text-gray-500 dark:text-dark-400"
                       data-tk="pricing-tier-column"
                     >
                       <template v-if="row.billingMode === 'video' && videoVariantOf(row).lines.length">
@@ -379,7 +379,7 @@
                       </template>
                       <template v-else>—</template>
                     </td>
-                    <td class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-900 dark:text-white">
+                    <td class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-900 dark:text-white">
                       <CatalogAudioPrice
                         v-if="row.billingMode === 'tts' || row.billingMode === 'stt'"
                         :mode="row.billingMode"
@@ -460,13 +460,13 @@
                       </template>
                       <template v-else-if="row.inputPer1K != null">
                         {{ formatCatalogTokenPrice(row.inputPer1K) }}
-                        <span class="ml-0.5 text-xs text-gray-400">{{
+                        <span class="block text-[10px] leading-tight text-gray-400">{{
                           t('pricing.perMillionTokens')
                         }}</span>
                       </template>
                       <template v-else>—</template>
                     </td>
-                    <td class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-900 dark:text-white">
+                    <td class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-900 dark:text-white">
                       <!-- Media (image/video) and per_request bill on a single unit; the output column is the worked example for video, "—" otherwise. -->
                       <template v-if="row.billingMode === 'video' && videoVariantOf(row).lines.length">
                         <div
@@ -518,7 +518,7 @@
                       </template>
                       <template v-else-if="row.outputPer1K != null">
                         {{ formatCatalogTokenPrice(row.outputPer1K) }}
-                        <span class="ml-0.5 text-xs text-gray-400">{{
+                        <span class="block text-[10px] leading-tight text-gray-400">{{
                           t('pricing.perMillionTokens')
                         }}</span>
                         <div v-if="row.thinkingOutputPer1K" class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
@@ -530,7 +530,7 @@
                     </td>
                     <td
                       v-if="hasCacheColumns"
-                      class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-700 dark:text-dark-200"
+                      class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-700 dark:text-dark-200"
                     >
                       <!-- Per-tier cache-read price; the backend publishes one per
                            bracket, so a tiered row must not show only the first. -->
@@ -549,11 +549,11 @@
                     </td>
                     <td
                       v-if="hasCacheColumns"
-                      class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-700 dark:text-dark-200"
+                      class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-700 dark:text-dark-200"
                     >
                       {{ row.cacheWritePer1K != null ? formatCatalogTokenPrice(row.cacheWritePer1K) : '—' }}
                     </td>
-                    <td class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-600 dark:text-dark-300">
+                    <td class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-600 dark:text-dark-300">
                       <template v-if="row.contextWindow && row.contextWindow > 0">
                         {{ formatNumber(row.contextWindow) }}
                       </template>
@@ -561,14 +561,14 @@
                     </td>
                     <td
                       v-if="hasMaxOutputColumn"
-                      class="whitespace-nowrap px-3 py-3 align-top text-right text-sm tabular-nums text-gray-600 dark:text-dark-300"
+                      class="whitespace-nowrap px-2 py-2.5 align-top text-right text-xs tabular-nums text-gray-600 dark:text-dark-300"
                     >
                       <template v-if="row.maxOutputTokens && row.maxOutputTokens > 0">
                         {{ formatNumber(row.maxOutputTokens) }}
                       </template>
                       <template v-else>—</template>
                     </td>
-                    <td class="px-3 py-3 align-top">
+                    <td class="px-2 py-2.5 align-top">
                       <div class="flex flex-wrap gap-1">
                         <span
                           v-for="cap in row.capabilities"
@@ -587,7 +587,7 @@
                     <td
                       v-if="showAuthorizedGroupsColumn"
                       data-tk="pricing-col-authorized-groups"
-                      class="px-3 py-3 align-top"
+                      class="px-2 py-2.5 align-top"
                     >
                       <div class="flex flex-col gap-1.5">
                         <div v-if="row.authorizedGroups?.length" class="flex flex-wrap gap-1.5">
@@ -878,18 +878,7 @@ const onExportPricing = async (): Promise<void> => {
 
 // ============================== layout ==============================
 
-const pricingCatalogScrollMode = computed(() => {
-  if (loading.value || errorMessage.value) return false
-  return rowTotal.value > 0
-})
-
-const pricingBodyClass = computed(() =>
-  isAuthenticated.value && pricingCatalogScrollMode.value
-    ? 'min-h-0 max-h-[calc(100dvh-12rem)] overflow-hidden'
-    : !isAuthenticated.value && pricingCatalogScrollMode.value
-      ? 'min-h-0 flex-1 overflow-hidden'
-      : '',
-)
+const pricingBodyClass = computed(() => '')
 
 const inputColumnTitle = computed(() =>
   viewMode.value === 'my' ? t('pricing.my.columns.input') : t('pricing.columns.input')

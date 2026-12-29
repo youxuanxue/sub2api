@@ -115,7 +115,7 @@ describe('useConsoleNavigation.tk top-shell route parity mapper', () => {
 
   it('promotes high-frequency first-level modules on atelier (incl. IP 管理 & settings), folds unused promo/redeem/ops into ≡, and keeps 100% route parity', () => {
     const userModel = buildDirectTopBarModel(sampleUserNav, 'user', 'zh', 'atelier')
-    expect(userModel.directItems.length).toBe(15)
+    expect(userModel.directItems.length).toBe(12)
     expect(userModel.directItems.some((i) => i.path === '/trust-center' && i.label === '评测可信')).toBe(true)
     expect(userModel.overflowMenus.length).toBe(1)
     expect(userModel.overflowMenus[0].id).toBe('more')
@@ -167,7 +167,7 @@ describe('useConsoleNavigation.tk top-shell route parity mapper', () => {
     expect(aPaths).not.toEqual(gPaths)
     expect(dPaths).not.toEqual(gPaths)
 
-    expect(atelier.directItems.length).toBe(15)
+    expect(atelier.directItems.length).toBe(12)
     expect(devcloud.directItems.length).toBe(12)
     expect(govcompute.directItems.length).toBe(12)
     expect(atelier.directItems[1].label).toBe('模型市场')

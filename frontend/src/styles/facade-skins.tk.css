@@ -1473,31 +1473,16 @@ html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-
     padding-top: 0.5rem;
   }
 
-  /* 2C PricingView left facet sidebar (zero touch to PricingView sentinels) */
-  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 {
-    display: grid !important;
-    grid-template-columns: 256px minmax(0, 1fr);
-    gap: 1.25rem;
-    align-items: start;
-  }
+  /* 2C PricingView full-width DevCloud teal filter bar (no cramped 256px rail) */
   html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 {
     margin-top: 0 !important;
-    grid-column: 1;
   }
   html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div {
     border-color: #c5dce2 !important;
     border-top: 3px solid #00848b !important;
     border-radius: 0.75rem !important;
     background: #f4fafb !important;
-    padding: 0.9rem !important;
-  }
-  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > div.mb-2.mt-2 > div > .grid {
-    grid-template-columns: 1fr !important;
-    gap: 0.75rem !important;
-  }
-  html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk="pricing-panel"] > div.flex.min-h-0 > :not(.mb-2.mt-2) {
-    grid-column: 2;
-    min-width: 0;
+    padding: 0.75rem 0.9rem !important;
   }
 
   /* 2C PromptAudit EventWorkspace left vertical filter rail */
@@ -1939,7 +1924,7 @@ html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-
   min-height: 28px;
 }
 
-/* 3. 3-Line & 4-Line Compact `用量窗口` Layout */
+/* 3. Compact `用量窗口` Base Rules */
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table th.max-w-\[15rem\],
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table td.max-w-\[15rem\] {
   max-width: none !important;
@@ -1947,50 +1932,14 @@ html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table td
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-stats-row"] {
   flex-wrap: nowrap !important;
   white-space: nowrap !important;
-  gap: 0.28rem !important;
+  gap: 0.2rem !important;
   font-variant-numeric: tabular-nums;
 }
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] {
   flex-wrap: nowrap !important;
   white-space: nowrap !important;
-  gap: 0.22rem !important;
-  font-variant-numeric: tabular-nums;
-}
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] > div.h-1\.5 {
-  width: 1.5rem !important;
-}
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] > span.text-right {
-  min-width: 1.4rem;
-  width: auto !important;
-}
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td div:has(> [data-testid="usage-stats-row"]):has(> [data-testid="usage-quota-row"]) {
-  display: flex !important;
-  flex-wrap: nowrap !important;
-  align-items: center !important;
-  gap: 0.4rem !important;
-}
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 2px;
-}
-
-/* =====================================================================
- * UX-T33: MINI 估 MICRO-BADGE, ZERO-OVERLAP USAGE WINDOWS & COMPACT
- * PRIORITY STEPPER (fixes 用量窗口↔代理 and 优先级↔创建时间 overlap)
- * ===================================================================== */
-
-/* 1. Tiny crisp `估` / `官探` micro-badge (explicit override of 11px floor) */
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="quota-source-badge"] {
-  font-size: 9.5px !important;
-  line-height: 1.1 !important;
-  padding: 1px 3px !important;
-}
-
-/* 2. Zero-overlap `用量窗口` geometry + hard cell boundary guard */
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-stats-row"] {
-  gap: 0.2rem !important;
-}
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] {
   gap: 0.18rem !important;
+  font-variant-numeric: tabular-nums;
 }
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] > span:first-child {
   min-width: 1.5rem !important;
@@ -2003,21 +1952,63 @@ html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tb
   min-width: 1.35rem !important;
   width: auto !important;
 }
-html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td div:has(> [data-testid="usage-stats-row"]):has(> [data-testid="usage-quota-row"]) {
-  gap: 0.3rem !important;
-  max-width: 100%;
-  overflow: hidden;
-}
+
+/* =====================================================================
+ * UX-T33 / UX-T34: ZERO-OVERLAP FIXED CELLS, COMPACT PRIORITY STEPPER,
+ * HIDE 估/现在 & STACK ALL QUOTA BARS BELOW THE 3 STATS LINES
+ * ===================================================================== */
+
+/* 1. Hard cell boundary guard for table-layout: fixed */
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table[style*="fixed"] tbody td:not(:last-child) {
   overflow: hidden;
 }
-@media (max-width: 1279px) {
-  html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td div:has(> [data-testid="usage-stats-row"]):has(> [data-testid="usage-quota-row"]) {
-    flex-wrap: wrap !important;
-  }
+
+/* 2. Hide `估`/`官探` badge and `现在` reset-time text inside usage quota bars */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="quota-source-badge"],
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="usage-quota-row"] > span.text-gray-400 {
+  display: none !important;
 }
 
-/* 3. Compact `优先级` stepper so `1` never crowds `创建时间` */
+/* 3. Group all stats lines (`今天`, `近 5h`, `近 7d`) above ONE horizontal row of quota bars (`5h`, `7d`, `1mo`) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1:has([data-testid="usage-stats-row"]),
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1:has([data-testid="usage-quota-row"]) {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  column-gap: 0.35rem !important;
+  row-gap: 3px !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1:has([data-testid="usage-stats-row"]) > :not([hidden]) ~ :not([hidden]),
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1:has([data-testid="usage-quota-row"]) > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > div:has(> [data-testid="usage-stats-row"]),
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > div:has(> [data-testid="usage-quota-row"]),
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > [data-testid="window-quota"]:not(:has(> div.truncate)),
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > [data-testid="window-quota"]:not(:has(> div.truncate)) > div:has(> [data-testid="usage-quota-row"]) {
+  display: contents !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 [data-testid="usage-stats-row"] {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 [data-testid="usage-quota-row"] {
+  order: 2;
+  flex: 0 0 auto;
+  width: auto !important;
+  gap: 0.2rem !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .space-y-1 > :not([data-testid="usage-stats-row"]):not([data-testid="usage-quota-row"]):not([data-testid="window-quota"]:not(:has(> div.truncate))):not(:has(> [data-testid="usage-stats-row"])):not(:has(> [data-testid="usage-quota-row"])) {
+  order: 3;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+/* 4. Compact `优先级` stepper so `1` never crowds `创建时间` */
 html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td [data-testid="account-priority-cell"] {
   height: 1.5rem;
 }

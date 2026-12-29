@@ -1983,16 +1983,16 @@ const wrap = (maxW: string) => `min-w-0 align-top ${maxW}`
 // Proportional widths keep table-layout:fixed stable while the virtual window moves.
 // They are hints: the browser scales the visible subset to the container width.
 const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
-  select: '2.5%',
-  name: '12%',
+  select: '40px',
+  name: '11%',
   id: '6%',
-  platform_type: '12%',
+  platform_type: '15%',
   capacity: '5.5%',
   status: '5%',
   schedulable: '4%',
   today_stats: '9%',
-  groups: '8%',
-  usage: '26%',
+  groups: '11.5%',
+  usage: '18%',
   proxy: '5.5%',
   priority: '5%',
   scheduler_score: '10%',
@@ -2000,7 +2000,7 @@ const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
   upstream_billing_rate: '8%',
   last_used_at: '7%',
   created_at: '6.5%',
-  expires_at: '3.5%',
+  expires_at: '6.5%',
   notes: '8%',
   actions: '8.5%'
 }
