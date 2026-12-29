@@ -1601,3 +1601,108 @@ html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card .t
   font-size: 1rem !important;
   line-height: 1.4rem !important;
 }
+
+/* =====================================================================
+ * UX-T30: GLOBAL DASHBOARD-CALIBRATED CONSOLE DENSITY (ALL 3 SITES)
+ * Aligns every non-Dashboard console tab (/admin/users, /groups,
+ * /accounts, /proxies, /channels, /usage, /orders, /settings, etc.)
+ * to the Dashboard's crisp 12px typography and 30px control geometry.
+ * ===================================================================== */
+
+/* Buttons */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .btn {
+  padding: 0.32rem 0.72rem;
+  font-size: 12px;
+  line-height: 1.15rem;
+  min-height: 30px;
+  gap: 0.35rem;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .btn.btn-sm {
+  padding: 0.24rem 0.55rem;
+  font-size: 11.5px;
+  min-height: 26px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .btn.btn-icon {
+  padding: 0.32rem;
+  min-width: 30px;
+  min-height: 30px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .btn svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* Inputs & Select triggers (preserve padding-left so pl-9/pl-10 search icons never overlap) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .input {
+  padding-top: 0.32rem;
+  padding-bottom: 0.32rem;
+  font-size: 12px;
+  line-height: 1.15rem;
+  min-height: 30px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .select-trigger {
+  padding: 0.32rem 0.65rem;
+  font-size: 12px;
+  line-height: 1.15rem;
+  min-height: 30px;
+  gap: 0.35rem;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .select-trigger .select-icon svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+html:not(.dark)[data-tk-variant="c"] .select-dropdown-portal .select-option {
+  padding: 0.4rem 0.75rem;
+  font-size: 12px;
+}
+
+/* Segmented tier tabs & non-Dashboard card padding */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main [data-testid="user-tier-tabs"] > button {
+  padding: 0.28rem 0.65rem;
+  font-size: 12px;
+  line-height: 1.15rem;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card.p-6,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card.p-5,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card-body {
+  padding: 0.85rem 1rem;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card-header,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .card-footer {
+  padding: 0.65rem 1rem;
+}
+
+/* Universal compact data tables across 1C / 2C / 3C */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table thead th {
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-sm {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-xs {
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .h-10.w-10,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .h-9.w-9,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .h-8.w-8 {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 11px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td button.flex-col,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .inline-flex.flex-col {
+  padding: 0.2rem 0.35rem;
+  font-size: 11px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td button.flex-col svg,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .inline-flex.flex-col svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}

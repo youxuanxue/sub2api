@@ -163,18 +163,19 @@ onUnmounted(() => {
 }
 
 .table-page-layout--vc-04 {
-  gap: 0.85rem;
+  gap: 0.55rem;
 }
 
 .table-page-layout--vc-04 .layout-section-filters :deep(> div) {
-  border-radius: 1.25rem;
+  border-radius: 1rem;
   border-color: #e6defc;
   background: linear-gradient(120deg, #faf8ff 0%, #ffffff 70%);
-  box-shadow: 0 8px 24px rgba(91, 61, 245, 0.05);
+  box-shadow: 0 4px 14px rgba(91, 61, 245, 0.04);
+  padding: 0.55rem 0.75rem;
 }
 
 .table-page-layout--vc-04 .table-scroll-container {
-  border-radius: 1.5rem;
+  border-radius: 1rem;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -184,8 +185,8 @@ onUnmounted(() => {
 
 .table-page-layout--vc-04 .table-scroll-container :deep(table) {
   border-collapse: separate !important;
-  border-spacing: 0 10px !important;
-  padding: 2px 2px 8px;
+  border-spacing: 0 4px !important;
+  padding: 0 2px 6px;
 }
 
 .table-page-layout--vc-04 .table-scroll-container :deep(thead) {
@@ -195,33 +196,40 @@ onUnmounted(() => {
 .table-page-layout--vc-04 .table-scroll-container :deep(th) {
   color: #6b5ca5;
   font-weight: 600;
-  font-size: 0.72rem;
+  font-size: 11.5px !important;
   letter-spacing: 0.02em;
   border-bottom: none !important;
-  padding-top: 0.4rem;
-  padding-bottom: 0.25rem;
+  padding: 0.35rem 0.65rem !important;
   background-color: transparent !important;
 }
 
 .table-page-layout--vc-04 .table-scroll-container :deep(tbody tr) {
   background-color: #ffffff;
-  box-shadow: 0 6px 18px rgba(91, 61, 245, 0.06);
+  box-shadow: 0 2px 8px rgba(91, 61, 245, 0.045);
 }
 
 .table-page-layout--vc-04 .table-scroll-container :deep(tbody td) {
   background-color: #ffffff;
   border-top: 1px solid #ece6fb;
   border-bottom: 1px solid #ece6fb !important;
+  padding: 0.45rem 0.65rem !important;
+  font-size: 12px !important;
+}
+
+.table-page-layout--vc-04.table-page-layout--fluid .table-scroll-container :deep(th),
+.table-page-layout--vc-04.table-page-layout--fluid .table-scroll-container :deep(td) {
+  padding: 0.35rem 0.45rem !important;
+  font-size: 11.5px !important;
 }
 
 .table-page-layout--vc-04 .table-scroll-container :deep(tbody td:first-child) {
   border-left: 1px solid #ece6fb;
-  border-radius: 16px 0 0 16px;
+  border-radius: 10px 0 0 10px;
 }
 
 .table-page-layout--vc-04 .table-scroll-container :deep(tbody td:last-child) {
   border-right: 1px solid #ece6fb;
-  border-radius: 0 16px 16px 0;
+  border-radius: 0 10px 10px 0;
 }
 
 /* 3C: Volcengine / Cloudwise Welded Zero-Gap Full-Width Enterprise Sheet (ZERO side rail!) */
@@ -242,14 +250,14 @@ onUnmounted(() => {
 }
 
 .table-page-layout--vc3-sheet .layout-section-actions {
-  padding: 0.55rem 0.9rem;
+  padding: 0.45rem 0.75rem;
   background: #0b2254;
   border-bottom: 2px solid #f59e0b;
   color: #ffffff;
 }
 
 .table-page-layout--vc3-sheet .layout-section-filters {
-  padding: 0.65rem 0.9rem;
+  padding: 0.45rem 0.75rem;
   border-bottom: 1px solid #c9d9f3;
   background: linear-gradient(180deg, #f5f8ff 0%, #ebf1fc 100%);
 }
@@ -356,7 +364,7 @@ onUnmounted(() => {
     background: #0b2229;
     border-bottom: 2px solid #00a8b0;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.14em;
     color: #5ef0f6;
@@ -533,7 +541,7 @@ onUnmounted(() => {
 }
 
 .table-page-layout--vc-03 {
-  gap: 0.75rem;
+  gap: 0.55rem;
 }
 
 .table-page-layout--vc-03 .layout-section-filters :deep(> div) {
