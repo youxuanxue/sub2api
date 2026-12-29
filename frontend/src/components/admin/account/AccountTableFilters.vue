@@ -1,20 +1,20 @@
 <template>
   <div class="min-w-0 flex-1">
-    <div class="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+    <div class="flex flex-wrap items-center gap-1.5">
       <SearchInput
         :model-value="searchQuery"
         :placeholder="t('admin.accounts.searchAccounts')"
-        class="min-w-[8.5rem] max-w-[13rem] flex-[1.15]"
+        class="min-w-[7.5rem] max-w-[11rem] flex-[1.15]"
         @update:model-value="$emit('update:searchQuery', $event)"
         @search="$emit('change')"
       />
-      <Select :model-value="filters.platform" :aria-label="t('admin.accounts.allPlatforms')" class="min-w-[5.25rem] flex-1" :options="pOpts" @update:model-value="updatePlatform" @change="$emit('change')" />
-      <Select :model-value="filters.status" :aria-label="t('admin.accounts.allStatus')" class="min-w-[5.25rem] flex-1" :options="sOpts" @update:model-value="updateStatus" @change="$emit('change')" />
+      <Select :model-value="filters.platform" :aria-label="t('admin.accounts.allPlatforms')" class="min-w-[4.5rem] max-w-[8rem] flex-1" :options="pOpts" @update:model-value="updatePlatform" @change="$emit('change')" />
+      <Select :model-value="filters.status" :aria-label="t('admin.accounts.allStatus')" class="min-w-[4.5rem] max-w-[8rem] flex-1" :options="sOpts" @update:model-value="updateStatus" @change="$emit('change')" />
       <Select
         v-if="isNewApiPlatform"
         :model-value="channelTypeFilterValue"
         :aria-label="t('admin.accounts.allChannelTypes')"
-        class="min-w-[5.25rem] flex-1"
+        class="min-w-[4.5rem] max-w-[8rem] flex-1"
         :options="channelTypeOpts"
         @update:model-value="updateChannelType"
         @change="$emit('change')"
@@ -22,15 +22,15 @@
       <Select
         :model-value="filters.proxy_name || ''"
         :aria-label="t('admin.accounts.allProxies')"
-        class="min-w-[5.25rem] flex-1"
+        class="min-w-[4.5rem] max-w-[8rem] flex-1"
         :options="proxyOpts"
         searchable
         @update:model-value="updateProxyName"
         @change="$emit('change')"
       />
-      <Select :model-value="filters.type" :aria-label="t('admin.accounts.allTypes')" class="min-w-[5.25rem] flex-1" :options="tOpts" @update:model-value="updateType" @change="$emit('change')" />
-      <Select :model-value="filters.privacy_mode" :aria-label="t('admin.accounts.allPrivacyModes')" class="min-w-[5.25rem] flex-1" :options="privacyOpts" @update:model-value="updatePrivacyMode" @change="$emit('change')" />
-      <Select :model-value="filters.group" :aria-label="t('admin.accounts.allGroups')" class="min-w-[5.25rem] flex-1" :options="gOpts" @update:model-value="updateGroup" @change="$emit('change')" />
+      <Select :model-value="filters.type" :aria-label="t('admin.accounts.allTypes')" class="min-w-[4.5rem] max-w-[8rem] flex-1" :options="tOpts" @update:model-value="updateType" @change="$emit('change')" />
+      <Select :model-value="filters.privacy_mode" :aria-label="t('admin.accounts.allPrivacyModes')" class="min-w-[4.5rem] max-w-[8rem] flex-1" :options="privacyOpts" @update:model-value="updatePrivacyMode" @change="$emit('change')" />
+      <Select :model-value="filters.group" :aria-label="t('admin.accounts.allGroups')" class="min-w-[4.5rem] max-w-[8rem] flex-1" :options="gOpts" @update:model-value="updateGroup" @change="$emit('change')" />
     </div>
   </div>
 </template>
