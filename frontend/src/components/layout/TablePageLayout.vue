@@ -289,11 +289,13 @@ onUnmounted(() => {
   padding-right: 0.35rem !important;
 }
 
+.table-page-layout--vc-04 .table-scroll-container :deep(.table-wrapper),
 .table-page-layout--vc2-split .table-scroll-container :deep(.table-wrapper),
 .table-page-layout--vc3-sheet .table-scroll-container :deep(.table-wrapper) {
   --select-col-width: 40px;
 }
 
+.table-page-layout--vc-04 .table-scroll-container :deep(.sticky-col-left-first),
 .table-page-layout--vc2-split .table-scroll-container :deep(.sticky-col-left-first),
 .table-page-layout--vc3-sheet .table-scroll-container :deep(.sticky-col-left-first) {
   width: 40px !important;
