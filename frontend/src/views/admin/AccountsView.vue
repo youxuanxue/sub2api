@@ -1,7 +1,7 @@
 <template>
     <TablePageLayout fluid>
       <template #filters>
-        <div class="flex flex-wrap-reverse items-start justify-between gap-3">
+        <div class="tk-accounts-toolbar flex flex-wrap items-center justify-between gap-1.5">
           <AccountTableFilters
             v-model:searchQuery="params.search"
             :filters="params"
@@ -161,6 +161,23 @@
               </div>
             </template>
           </AccountTableActions>
+          <AccountBulkActionsBar
+            inline-idle
+            :selected-ids="selIds"
+            :total-results="pagination.total"
+            :selecting-all="selectingAllResults"
+            :all-results-selected="allResultsSelected"
+            @delete="handleBulkDelete"
+            @reset-status="handleBulkResetStatus"
+            @refresh-token="handleBulkRefreshToken"
+            @probe-upstream-billing="handleBulkProbeUpstreamBilling"
+            @edit-selected="openBulkEditSelected"
+            @edit-filtered="openBulkEditFiltered"
+            @clear="clearSelection"
+            @select-page="selectPage"
+            @select-all-results="handleSelectAllResults"
+            @toggle-schedulable="handleBulkToggleSchedulable"
+          />
         </div>
         <div
           v-if="hasPendingListSync"
@@ -176,22 +193,6 @@
         </div>
       </template>
       <template #table>
-        <AccountBulkActionsBar
-          :selected-ids="selIds"
-          :total-results="pagination.total"
-          :selecting-all="selectingAllResults"
-          :all-results-selected="allResultsSelected"
-          @delete="handleBulkDelete"
-          @reset-status="handleBulkResetStatus"
-          @refresh-token="handleBulkRefreshToken"
-          @probe-upstream-billing="handleBulkProbeUpstreamBilling"
-          @edit-selected="openBulkEditSelected"
-          @edit-filtered="openBulkEditFiltered"
-          @clear="clearSelection"
-          @select-page="selectPage"
-          @select-all-results="handleSelectAllResults"
-          @toggle-schedulable="handleBulkToggleSchedulable"
-        />
         <div ref="accountTableRef" class="flex min-h-0 flex-1 flex-col overflow-hidden" :aria-busy="loading" :inert="loading && accounts.length > 0">
         <!-- 列宽由 column.width 固定（table-layout: fixed），虚拟窗口滚动不会改列宽，
              因此行高只取决于该行自己的内容。overscan 保持一小段，避免整页 100 行同时挂载。 -->
@@ -1985,13 +1986,13 @@ const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
   select: '3%',
   name: '13%',
   id: '6%',
-  platform_type: '14%',
+  platform_type: '13%',
   capacity: '8%',
   status: '7%',
   schedulable: '5%',
   today_stats: '9%',
   groups: '9%',
-  usage: '16%',
+  usage: '14%',
   proxy: '8%',
   priority: '6%',
   scheduler_score: '10%',
@@ -2001,7 +2002,7 @@ const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
   created_at: '8%',
   expires_at: '8%',
   notes: '8%',
-  actions: '7%'
+  actions: '10%'
 }
 const allColumns = computed(() => {
   const c = [

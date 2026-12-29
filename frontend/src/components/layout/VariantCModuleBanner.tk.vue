@@ -1,36 +1,29 @@
 <template>
-  <!-- 1C — TokenKey Daylight Bento: Soft Pastel Streaming Pill Banner -->
+  <!-- Hide banner completely on standalone pages with no secondary sub-tabs -->
+  <div v-if="siblings.length <= 1" class="tk-vc-module-banner hidden" aria-hidden="true"></div>
+
+  <!-- 1C — TokenKey Daylight Bento: Clean Borderless Inline Header (only when sub-tabs exist) -->
   <div
-    v-if="skinId === '04'"
+    v-else-if="skinId === '04'"
     data-testid="vc-module-banner-1c"
-    class="tk-vc-module-banner relative mb-2.5 overflow-hidden rounded-2xl border px-3.5 py-2"
-    style="border-color: #e6e0f3; background: linear-gradient(118deg, #f6f1ff 0%, #ffffff 56%, #fff5eb 100%); box-shadow: 0 4px 14px rgba(91,61,245,0.045);"
+    class="tk-vc-module-banner mb-1.5 flex flex-wrap items-center justify-between gap-2 px-0.5 py-0.5"
   >
-    <svg viewBox="0 0 920 60" preserveAspectRatio="none" class="pointer-events-none absolute right-0 top-0 h-full w-[420px] opacity-55" aria-hidden="true">
-      <path d="M40 52 C240 4, 480 60, 920 12" fill="none" stroke="rgba(167,139,250,0.28)" stroke-width="1.3" />
-      <path d="M40 52 C240 4, 480 60, 920 12" fill="none" stroke="#5b3df5" stroke-width="2" stroke-linecap="round" class="tk-beam-glide" />
-    </svg>
-    <div class="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex min-w-0 flex-wrap items-baseline gap-2">
-        <span class="shrink-0 rounded-full bg-[#efeafe] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5b3df5]">
-          {{ groupLabel }}
-        </span>
-        <h1 class="text-sm font-bold tracking-tight" style="color: #18152e;">{{ title }}</h1>
-        <p v-if="description" class="truncate text-[11.5px]" style="color: #5b5578;">{{ description }}</p>
-      </div>
-      <div v-if="siblings.length > 1" class="flex flex-wrap items-center gap-1 rounded-full border border-[#e5e0f2] bg-white/90 p-0.5 shadow-xs">
-        <router-link
-          v-for="sib in siblings"
-          :key="sib.path"
-          :to="sib.path"
-          class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all"
-          :style="isActivePath(sib.path)
-            ? 'background-color: #5b3df5; color: #ffffff; box-shadow: 0 2px 8px rgba(91,61,245,0.22);'
-            : 'color: #464062;'"
-        >
-          {{ sib.label }}
-        </router-link>
-      </div>
+    <div class="flex min-w-0 flex-wrap items-baseline gap-2">
+      <h1 class="text-[13px] font-semibold tracking-tight" style="color: #18152e;">{{ title }}</h1>
+      <p v-if="description" class="truncate text-[11.5px]" style="color: #716b8a;">{{ description }}</p>
+    </div>
+    <div v-if="siblings.length > 1" class="flex flex-wrap items-center gap-1 rounded-full border border-[#e5e0f2] bg-white/90 p-0.5">
+      <router-link
+        v-for="sib in siblings"
+        :key="sib.path"
+        :to="sib.path"
+        class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all"
+        :style="isActivePath(sib.path)
+          ? 'background-color: #5b3df5; color: #ffffff;'
+          : 'color: #464062;'"
+      >
+        {{ sib.label }}
+      </router-link>
     </div>
   </div>
 

@@ -5,208 +5,232 @@
   >
     <!-- Top Control Bar -->
     <div
-      class="card px-5 py-4"
+      class="card px-4 py-3"
       :class="vcSkinId === '02' ? '!border-[#16424f] !text-white' : vcSkinId === '03' ? '!border-t-[3px] !border-t-[#f59e0b]' : ''"
       :style="vcSkinId === '02' ? 'background: linear-gradient(118deg, #06161d 0%, #0d2e3a 100%) !important;' : vcSkinId === '03' ? 'background: linear-gradient(112deg, #07193f 0%, #163d8f 100%) !important; color: #ffffff;' : ''"
     >
-      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div class="min-w-0 space-y-1.5">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="text-lg font-semibold" :class="vcSkinId === '02' || vcSkinId === '03' ? '!text-white' : 'text-gray-900 dark:text-white'" :style="vcSkinId === '02' || vcSkinId === '03' ? 'color: #ffffff;' : ''">
+      <div class="flex flex-col gap-2.5">
+        <!-- Band 1: Compact Title, Status Badges & Metadata -->
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1
+              class="text-[15px] font-semibold leading-snug"
+              :class="vcSkinId === '02' || vcSkinId === '03' ? '!text-white' : 'text-gray-900 dark:text-white'"
+              :style="vcSkinId === '02' || vcSkinId === '03' ? 'color: #ffffff;' : ''"
+            >
               {{ vcSkinId === '02' ? 'Live Routing & Benchmark Control Console' : vcSkinId === '03' ? '§ 企业级服务质量与安全合规公报签发台' : (reportTitle || t('trustReport.title')) }}
             </h1>
             <span
               v-if="customerEnabled"
               data-testid="trust-report-customer-status-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/30"
+              class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset"
+              :class="statusBadgeClass('customer', true)"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+              <span class="h-1.5 w-1.5 rounded-full" :class="vcSkinId === '02' ? 'bg-cyan-300' : vcSkinId === '03' ? 'bg-blue-300' : 'bg-blue-500'"></span>
               {{ t('trustReport.statusCustomerEnabled') }}
             </span>
             <span
               v-else
               data-testid="trust-report-customer-status-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-gray-500/30"
+              class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset"
+              :class="statusBadgeClass('customer', false)"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>
+              <span class="h-1.5 w-1.5 rounded-full" :class="vcSkinId === '02' || vcSkinId === '03' ? 'bg-white/45' : 'bg-gray-400'"></span>
               {{ t('trustReport.statusCustomerHidden') }}
             </span>
             <span
               v-if="publicEnabled"
               data-testid="trust-report-status-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30"
+              class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset"
+              :class="statusBadgeClass('public', true)"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+              <span class="h-1.5 w-1.5 rounded-full" :class="vcSkinId === '02' || vcSkinId === '03' ? 'bg-emerald-300' : 'bg-emerald-500'"></span>
               {{ t('trustReport.statusPublic') }}
             </span>
             <span
               v-else
               data-testid="trust-report-status-badge"
-              class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/30"
+              class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset"
+              :class="statusBadgeClass('public', false)"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+              <span class="h-1.5 w-1.5 rounded-full" :class="vcSkinId === '02' || vcSkinId === '03' ? 'bg-amber-300' : 'bg-amber-500'"></span>
               {{ t('trustReport.statusHidden') }}
             </span>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-            <span>{{ t('trustReport.adminSubtitle') }}</span>
-            <template v-if="configured">
+
+            <div
+              v-if="configured && (formattedUpdatedAt || reportBytes > 0)"
+              class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] xl:ml-auto"
+              :class="vcSkinId === '02' ? 'text-cyan-100/70' : vcSkinId === '03' ? 'text-blue-100/75' : 'text-gray-500 dark:text-gray-400'"
+            >
               <span v-if="formattedUpdatedAt">
                 {{ t('trustReport.updatedAt') }}: {{ formattedUpdatedAt }}
               </span>
               <span v-if="reportBytes > 0">
                 {{ t('trustReport.size') }}: {{ formattedBytes }}
               </span>
-            </template>
+            </div>
           </div>
+          <p
+            class="text-[11.5px] leading-snug"
+            :class="vcSkinId === '02' ? 'text-cyan-100/75' : vcSkinId === '03' ? 'text-blue-100/80' : 'text-gray-500 dark:text-gray-400'"
+          >
+            {{ t('trustReport.adminSubtitle') }}
+          </p>
         </div>
 
-        <div class="flex flex-col gap-2.5 xl:items-end">
-          <!-- Row 1: Visibility Toggles & Public Link -->
-          <div class="flex flex-wrap items-center gap-2.5">
-            <!-- Prominent Customer Console Switch -->
-            <div
-              class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 dark:border-blue-500/30 dark:bg-blue-500/10"
-              :class="{ 'pointer-events-none opacity-60': togglingCustomer }"
-            >
-              <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
-                {{ t('trustReport.showInCustomerConsole') }}
-              </span>
-              <Toggle
-                :model-value="customerEnabled"
-                data-testid="trust-report-customer-toggle"
-                @update:model-value="handleToggleCustomer"
-              />
-            </div>
-
-            <!-- Prominent Public Link Switch -->
-            <div
-              class="flex items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50/80 px-3.5 py-1.5 dark:border-dark-700 dark:bg-dark-800/70"
-              :class="{ 'pointer-events-none opacity-60': toggling }"
-            >
-              <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
-                {{ t('trustReport.showToCustomers') }}
-              </span>
-              <Toggle
-                :model-value="publicEnabled"
-                data-testid="trust-report-public-toggle"
-                @update:model-value="handleTogglePublic"
-              />
-            </div>
-
-            <a
-              v-if="publicEnabled"
-              href="/trust"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="trust-report-open-public"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-            >
-              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-              </svg>
-              {{ t('trustReport.openPublicPage') }}
-            </a>
+        <!-- Band 2: Unified Single-Row Sleek Pill Toolbar -->
+        <div
+          data-testid="trust-report-toolbar"
+          class="tk-trust-toolbar flex flex-wrap items-center gap-1.5 border-t pt-2.5"
+          :class="vcSkinId === '02' || vcSkinId === '03' ? 'border-white/15' : 'border-gray-100 dark:border-dark-700/80'"
+        >
+          <!-- Customer Console Switch Pill -->
+          <div
+            class="tk-trust-toggle-pill inline-flex h-7 items-center gap-1.5 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors"
+            :class="[togglePillClass('customer'), { 'pointer-events-none opacity-60': togglingCustomer }]"
+          >
+            <span>{{ t('trustReport.showInCustomerConsole') }}</span>
+            <Toggle
+              :model-value="customerEnabled"
+              data-testid="trust-report-customer-toggle"
+              @update:model-value="handleToggleCustomer"
+            />
           </div>
 
-          <!-- Row 2: Matched Promotion Deliverables + Refresh Preview -->
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              v-if="configured"
-              type="button"
-              data-testid="trust-report-export-pdf"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-slate-300 bg-slate-50/90 text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700"
-              :disabled="downloadingPdf"
-              @click="handleDownloadFormalPdf"
-            >
-              <svg
-                class="h-4 w-4 text-slate-700 dark:text-slate-300"
-                :class="{ 'animate-pulse': downloadingPdf }"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-              </svg>
-              {{ downloadingPdf ? t('trustReport.exportingFormalPdf') : t('trustReport.exportFormalPdf') }}
-            </button>
-
-            <button
-              v-if="configured && vcSkinId !== '02'"
-              type="button"
-              data-testid="trust-report-export-long-image"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
-              :disabled="downloadingLongImage"
-              @click="handleDownloadWechatLong"
-            >
-              <svg
-                class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-                :class="{ 'animate-pulse': downloadingLongImage }"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-              </svg>
-              {{ downloadingLongImage ? t('trustReport.exportingWechatLong') : t('trustReport.exportWechatLong') }}
-            </button>
-
-            <button
-              v-if="configured && vcSkinId !== '02'"
-              type="button"
-              data-testid="trust-report-export-table-image"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-sky-200 bg-sky-50/80 text-sky-800 hover:bg-sky-100/80 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
-              :disabled="downloadingTableImage"
-              @click="handleDownloadWechatTable"
-            >
-              <svg
-                class="h-4 w-4 text-sky-600 dark:text-sky-400"
-                :class="{ 'animate-pulse': downloadingTableImage }"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5" />
-              </svg>
-              {{ downloadingTableImage ? t('trustReport.exportingWechatTable') : t('trustReport.exportWechatTable') }}
-            </button>
-
-            <button
-              v-if="configured && vcSkinId !== '02' && vcSkinId !== '03'"
-              type="button"
-              data-testid="trust-report-open-moments"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5 border-indigo-200 bg-indigo-50/80 text-indigo-800 hover:bg-indigo-100/80 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
-              @click="handleOpenMomentsModal"
-            >
-              <svg class="h-4 w-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-              </svg>
-              {{ t('trustReport.openMomentsPack') }}
-            </button>
-
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-              data-testid="trust-report-refresh"
-              :disabled="loading"
-              @click="fetchReport"
-            >
-              <svg
-                class="h-4 w-4"
-                :class="{ 'animate-spin': loading }"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.5"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-              </svg>
-              {{ t('trustReport.refreshPreview') }}
-            </button>
+          <!-- Public Link Switch Pill -->
+          <div
+            class="tk-trust-toggle-pill inline-flex h-7 items-center gap-1.5 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors"
+            :class="[togglePillClass('public'), { 'pointer-events-none opacity-60': toggling }]"
+          >
+            <span>{{ t('trustReport.showToCustomers') }}</span>
+            <Toggle
+              :model-value="publicEnabled"
+              data-testid="trust-report-public-toggle"
+              @update:model-value="handleTogglePublic"
+            />
           </div>
+
+          <span
+            class="mx-0.5 hidden h-4 w-px sm:inline-block"
+            :class="vcSkinId === '02' || vcSkinId === '03' ? 'bg-white/20' : 'bg-gray-200 dark:bg-dark-700'"
+            aria-hidden="true"
+          ></span>
+
+          <a
+            v-if="publicEnabled"
+            href="/trust"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="trust-report-open-public"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors"
+            :class="actionPillClass('neutral')"
+          >
+            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+            </svg>
+            {{ t('trustReport.openPublicPage') }}
+          </a>
+
+          <button
+            v-if="configured"
+            type="button"
+            data-testid="trust-report-export-pdf"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            :class="actionPillClass('neutral')"
+            :disabled="downloadingPdf"
+            @click="handleDownloadFormalPdf"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              :class="{ 'animate-pulse': downloadingPdf }"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+            </svg>
+            {{ downloadingPdf ? t('trustReport.exportingFormalPdf') : t('trustReport.exportFormalPdf') }}
+          </button>
+
+          <button
+            v-if="configured && vcSkinId !== '02'"
+            type="button"
+            data-testid="trust-report-export-long-image"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            :class="actionPillClass('emerald')"
+            :disabled="downloadingLongImage"
+            @click="handleDownloadWechatLong"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              :class="{ 'animate-pulse': downloadingLongImage }"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            {{ downloadingLongImage ? t('trustReport.exportingWechatLong') : t('trustReport.exportWechatLong') }}
+          </button>
+
+          <button
+            v-if="configured && vcSkinId !== '02'"
+            type="button"
+            data-testid="trust-report-export-table-image"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            :class="actionPillClass('sky')"
+            :disabled="downloadingTableImage"
+            @click="handleDownloadWechatTable"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              :class="{ 'animate-pulse': downloadingTableImage }"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5" />
+            </svg>
+            {{ downloadingTableImage ? t('trustReport.exportingWechatTable') : t('trustReport.exportWechatTable') }}
+          </button>
+
+          <button
+            v-if="configured && vcSkinId !== '02' && vcSkinId !== '03'"
+            type="button"
+            data-testid="trust-report-open-moments"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors"
+            :class="actionPillClass('indigo')"
+            @click="handleOpenMomentsModal"
+          >
+            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+            </svg>
+            {{ t('trustReport.openMomentsPack') }}
+          </button>
+
+          <button
+            type="button"
+            data-testid="trust-report-refresh"
+            class="tk-trust-action-pill inline-flex h-7 items-center gap-1 whitespace-nowrap px-2.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            :class="actionPillClass('neutral')"
+            :disabled="loading"
+            @click="fetchReport"
+          >
+            <svg
+              class="h-3.5 w-3.5 shrink-0"
+              :class="{ 'animate-spin': loading }"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            {{ t('trustReport.refreshPreview') }}
+          </button>
         </div>
       </div>
     </div>
@@ -425,6 +449,66 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const adminSettingsStore = useAdminSettingsStore()
 const vcSkinId = computed(() => (getActiveFacadeVariant() === 'c' ? resolveFacadeSkinId(typeof window !== 'undefined' ? window.location.hostname : '') : null))
+
+function statusBadgeClass(kind: 'customer' | 'public', active: boolean): string {
+  if (vcSkinId.value === '02' || vcSkinId.value === '03') {
+    if (!active) {
+      return kind === 'public'
+        ? 'bg-amber-400/15 text-amber-100 ring-amber-300/30'
+        : 'bg-white/10 text-white/75 ring-white/20'
+    }
+    return kind === 'public'
+      ? 'bg-emerald-400/20 text-emerald-100 ring-emerald-300/35'
+      : 'bg-cyan-400/20 text-cyan-100 ring-cyan-300/35'
+  }
+  if (!active) {
+    return kind === 'public'
+      ? 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/30'
+      : 'bg-gray-100 text-gray-600 ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-gray-500/30'
+  }
+  return kind === 'public'
+    ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30'
+    : 'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/30'
+}
+
+function togglePillClass(tone: 'customer' | 'public'): string {
+  if (vcSkinId.value === '02') {
+    return 'rounded-lg border border-cyan-400/30 bg-white/10 text-cyan-50'
+  }
+  if (vcSkinId.value === '03') {
+    return 'rounded-[6px] border border-white/25 bg-white/10 text-white'
+  }
+  if (vcSkinId.value === '04') {
+    return tone === 'customer'
+      ? 'rounded-full border border-[#dfd8fb] bg-[#f7f4ff] text-[#2b1f57]'
+      : 'rounded-full border border-[#e5e0f2] bg-[#faf9fe] text-[#3a3456]'
+  }
+  return tone === 'customer'
+    ? 'rounded-full border border-blue-200 bg-blue-50/70 text-gray-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-gray-200'
+    : 'rounded-full border border-gray-200 bg-gray-50/80 text-gray-800 dark:border-dark-700 dark:bg-dark-800/70 dark:text-gray-200'
+}
+
+function actionPillClass(tone: 'neutral' | 'emerald' | 'sky' | 'indigo'): string {
+  if (vcSkinId.value === '02') {
+    return 'rounded-lg border border-cyan-300/25 bg-white/10 text-cyan-50 hover:bg-cyan-400/20'
+  }
+  if (vcSkinId.value === '03') {
+    return 'rounded-[6px] border border-white/25 bg-white/10 text-white hover:bg-white/20'
+  }
+  if (tone === 'emerald') {
+    return 'rounded-full border border-emerald-200 bg-emerald-50/75 text-emerald-700 hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
+  }
+  if (tone === 'sky') {
+    return 'rounded-full border border-sky-200 bg-sky-50/75 text-sky-700 hover:bg-sky-100/80 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
+  }
+  if (tone === 'indigo') {
+    return 'rounded-full border border-[#dfd8fb] bg-[#f7f4ff] text-[#4a2cd9] hover:bg-[#efeafe] dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20'
+  }
+  if (vcSkinId.value === '04') {
+    return 'rounded-full border border-[#e5e0f2] bg-white text-[#3a3456] hover:border-[#5b3df5]/40 hover:bg-[#f7f4ff] hover:text-[#4a2cd9]'
+  }
+  return 'rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:bg-dark-700'
+}
 
 const loading = ref(false)
 const toggling = ref(false)
@@ -682,6 +766,18 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.tk-trust-toggle-pill :deep(button[role="switch"]) {
+  height: 1.05rem;
+  width: 1.9rem;
+  border-width: 1.5px;
+}
+.tk-trust-toggle-pill :deep(button[role="switch"] > span) {
+  height: 0.85rem;
+  width: 0.85rem;
+}
+.tk-trust-toggle-pill :deep(button[role="switch"][aria-checked="true"] > span) {
+  transform: translateX(0.85rem);
+}
 .trust-report-iframe {
   flex: 1 1 auto;
   min-height: 640px;
