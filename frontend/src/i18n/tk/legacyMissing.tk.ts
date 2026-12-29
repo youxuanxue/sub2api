@@ -1438,7 +1438,7 @@ const zh: LocaleOverlay = {
         "kiroBonus": "奖励",
         "sourceOfficial": "官探",
         "sourceOfficialHint": "来自上游官方管控面 OpenAPI 的精确配额数据",
-        "sourceEstimated": "估算",
+        "sourceEstimated": "估",
         "sourceEstimatedHint": "基于本地 usage_logs 滚动用量与 429 阈值自校准估算"
       },
       "openaiQuotaReset": {
