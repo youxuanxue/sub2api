@@ -649,7 +649,7 @@
               to="/admin/ops"
               class="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300"
             >
-              <span>{{ t('admin.ops.fullscreen') }}</span>
+              <span>{{ t('admin.ops.fullscreen.enter') }}</span>
               <Icon name="externalLink" size="xs" />
             </router-link>
           </div>
