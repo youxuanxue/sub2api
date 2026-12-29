@@ -44,7 +44,7 @@
                   <div class="p-2">
                     <button
                       @click="setAutoRefreshEnabled(!autoRefreshEnabled)"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                      class="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
                     >
                       <span>{{ t('admin.accounts.enableAutoRefresh') }}</span>
                       <Icon v-if="autoRefreshEnabled" name="check" size="sm" class="text-primary-500" />
@@ -54,7 +54,7 @@
                       v-for="sec in autoRefreshIntervals"
                       :key="sec"
                       @click="setAutoRefreshInterval(sec)"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                      class="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
                     >
                       <span>{{ autoRefreshIntervalLabel(sec) }}</span>
                       <Icon v-if="autoRefreshIntervalSeconds === sec" name="check" size="sm" class="text-primary-500" />
@@ -74,12 +74,12 @@
                 >
                   <Icon name="more" size="sm" class="md:mr-1.5" />
                   <span class="hidden md:inline">{{ t('admin.accounts.moreActions') }}</span>
-                  <Icon name="chevronDown" size="xs" class="ml-1 hidden md:inline" />
+                  <Icon name="chevronDown" size="xs" class="ml-0.5 hidden h-3 w-3 md:inline" />
                 </button>
                 <Teleport to="body">
                   <div
                     v-if="showAccountToolsDropdown"
-                    class="fixed z-[9999] origin-top-right overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl dark:border-dark-700 dark:bg-dark-800"
+                    class="tk-account-tools-dropdown fixed z-[9999] origin-top-right overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl dark:border-dark-700 dark:bg-dark-800"
                     :style="accountToolsDropdownStyle"
                     @click.stop
                   >
@@ -149,7 +149,7 @@
                           v-for="col in toggleableColumns"
                           :key="col.key"
                           @click="toggleColumn(col.key)"
-                          class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                          class="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
                         >
                           <span class="truncate">{{ col.label }}</span>
                           <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="text-primary-500" />
@@ -1984,25 +1984,25 @@ const wrap = (maxW: string) => `min-w-0 align-top ${maxW}`
 // They are hints: the browser scales the visible subset to the container width.
 const ACCOUNT_COLUMN_WIDTHS: Record<string, string> = {
   select: '3%',
-  name: '13%',
+  name: '12.5%',
   id: '6%',
-  platform_type: '13%',
-  capacity: '8%',
-  status: '7%',
-  schedulable: '5%',
+  platform_type: '12.5%',
+  capacity: '6%',
+  status: '5.5%',
+  schedulable: '4.5%',
   today_stats: '9%',
-  groups: '9%',
-  usage: '14%',
-  proxy: '8%',
-  priority: '6%',
+  groups: '8.5%',
+  usage: '23%',
+  proxy: '6%',
+  priority: '4%',
   scheduler_score: '10%',
   rate_multiplier: '6%',
   upstream_billing_rate: '8%',
   last_used_at: '7%',
-  created_at: '8%',
-  expires_at: '8%',
+  created_at: '7%',
+  expires_at: '5%',
   notes: '8%',
-  actions: '10%'
+  actions: '9.5%'
 }
 const allColumns = computed(() => {
   const c = [
@@ -2912,10 +2912,10 @@ onUnmounted(() => {
 
 <style scoped>
 .account-tools-menu-item {
-  @apply flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700;
+  @apply flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700;
 }
 
 .account-tools-menu-icon {
-  @apply inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md;
+  @apply inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md;
 }
 </style>
