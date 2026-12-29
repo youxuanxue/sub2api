@@ -143,6 +143,17 @@ describe('Admin TrustReportView', () => {
     expect(page.classes()).toEqual(
       expect.arrayContaining(['trust-report-page', 'flex', 'flex-1', 'flex-col']),
     )
+    const toolbar = wrapper.get('[data-testid="trust-report-toolbar"]')
+    const togglePills = toolbar.findAll('.tk-trust-toggle-pill')
+    expect(togglePills).toHaveLength(2)
+    togglePills.forEach((pill) => {
+      expect(pill.classes()).toContain('h-7')
+    })
+    const actionPills = toolbar.findAll('.tk-trust-action-pill')
+    expect(actionPills.length).toBeGreaterThanOrEqual(2)
+    actionPills.forEach((pill) => {
+      expect(pill.classes()).toContain('h-7')
+    })
     const previewCard = wrapper.get('[data-testid="trust-report-admin-card"]')
     expect(previewCard.classes()).toEqual(
       expect.arrayContaining(['card', 'flex', 'flex-1', 'flex-col']),

@@ -1706,3 +1706,172 @@ html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tb
   width: 0.9rem;
   height: 0.9rem;
 }
+
+/* =====================================================================
+ * UX-T31: UNIFIED NAV-PILL SCALE ACROSS ALL 3 VARIANT C SITES
+ * Calibrates .btn, .btn-sm, .settings-tab, tier tabs & non-.btn toolbar
+ * buttons to the sleek 28px top-nav pill geometry while preserving
+ * distinct 3-brand shapes (1C capsule / 2C chip / 3C executive).
+ * ===================================================================== */
+
+/* 1C — TokenKey: Soft capsule pills matching `评测可信` */
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .btn {
+  border-radius: 9999px;
+  min-height: 28px;
+  padding: 0.24rem 0.72rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .btn.btn-sm {
+  border-radius: 9999px;
+  min-height: 26px;
+  padding: 0.18rem 0.62rem;
+  font-size: 11.5px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .btn.btn-icon {
+  border-radius: 9999px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0.24rem;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main [data-testid="user-tier-tabs"] > button {
+  border-radius: 9999px;
+  min-height: 26px;
+  padding: 0.2rem 0.65rem;
+  font-size: 11.5px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .settings-tab {
+  border-radius: 9999px;
+  min-height: 30px;
+  padding: 0.25rem 0.72rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main .settings-tab-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+html:not(.dark)[data-tk-skin="04"][data-tk-variant="c"] [data-tk-shell="variant-c-04"] main [data-test="supplier-sources-page"] [data-test="priority-preview-button"] {
+  border-radius: 9999px;
+  padding: 0.24rem 0.72rem;
+  font-size: 12px;
+  min-height: 28px;
+}
+
+/* 2C — CallModel: Crisp 8px developer chips */
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .btn {
+  border-radius: 0.5rem;
+  min-height: 28px;
+  padding: 0.24rem 0.68rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .btn.btn-sm {
+  border-radius: 0.5rem;
+  min-height: 26px;
+  padding: 0.18rem 0.56rem;
+  font-size: 11.5px;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .settings-tab {
+  border-radius: 0.5rem;
+  min-height: 30px;
+  padding: 0.25rem 0.68rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main [data-test="supplier-sources-page"] [data-test="priority-preview-button"] {
+  border-radius: 0.5rem;
+  padding: 0.24rem 0.68rem;
+  font-size: 12px;
+  min-height: 28px;
+}
+
+/* 3C — GalaxyWave: Sharp 6px executive chips */
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .btn {
+  border-radius: 6px;
+  min-height: 28px;
+  padding: 0.24rem 0.68rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .btn.btn-sm {
+  border-radius: 6px;
+  min-height: 26px;
+  padding: 0.18rem 0.56rem;
+  font-size: 11.5px;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .settings-tab {
+  border-radius: 6px;
+  min-height: 30px;
+  padding: 0.25rem 0.68rem;
+  font-size: 12px;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main [data-test="supplier-sources-page"] [data-test="priority-preview-button"] {
+  border-radius: 6px;
+  padding: 0.24rem 0.68rem;
+  font-size: 12px;
+  min-height: 28px;
+}
+
+/* =====================================================================
+ * UX-T31b: UNIFORM TABLE ALIGNMENT, 2-STEP TYPOGRAPHY, UNCLIPPED ACTIONS
+ * & WELDED BULK BAR (Eliminates Michelin stacked stripes on 1C)
+ * ===================================================================== */
+
+/* 1. Uniform vertical-align middle across ALL Variant C tables */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table thead th,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td {
+  vertical-align: middle !important;
+}
+
+/* 2. Strict 2-step typography lock inside table cells (12px primary / 11px secondary-badge) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-sm,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-base,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-\[13px\] {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-xs,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-\[11px\],
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .text-\[10px\] {
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+}
+
+/* 3. Unclipped compact action column so edit / delete / more are 100% visible */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td:last-child > div {
+  gap: 2px !important;
+  flex-wrap: nowrap !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td button.flex-col,
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td .inline-flex.flex-col {
+  padding: 0.15rem 0.25rem !important;
+  min-width: 28px;
+  white-space: nowrap;
+  gap: 1px;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td button.flex-col svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main table tbody td button.flex-col span {
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+}
+
+/* 4. Weld AccountBulkActionsBar flush inside the table card (no detached stripe) */
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .table-scroll-container > .mb-4.rounded-lg {
+  margin-bottom: 0 !important;
+  border-radius: 0 !important;
+  padding: 0.4rem 0.85rem !important;
+  border-bottom: 1px solid #ece7f7 !important;
+  background-color: #faf9fd !important;
+}
+html:not(.dark)[data-tk-variant="c"] [data-tk-shell^="variant-c-"] main .table-scroll-container > .mb-4.rounded-lg .text-sm {
+  font-size: 12px !important;
+}
+html:not(.dark)[data-tk-skin="02"][data-tk-variant="c"] [data-tk-shell="variant-c-02"] main .table-scroll-container > .mb-4.rounded-lg {
+  background-color: #f2f9fa !important;
+  border-bottom-color: #cfe2e7 !important;
+}
+html:not(.dark)[data-tk-skin="03"][data-tk-variant="c"] [data-tk-shell="variant-c-03"] main .table-scroll-container > .mb-4.rounded-lg {
+  background-color: #f4f7fd !important;
+  border-bottom-color: #c9d9f3 !important;
+}

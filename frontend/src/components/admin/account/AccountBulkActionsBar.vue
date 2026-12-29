@@ -1,5 +1,29 @@
 <template>
-  <div class="mb-4 flex items-center justify-between rounded-lg bg-primary-50 p-3 dark:bg-primary-900/20">
+  <div
+    v-if="inlineIdle && selectedIds.length === 0"
+    class="inline-flex shrink-0 items-center gap-1.5"
+  >
+    <button
+      v-if="!allResultsSelected && totalResults > 0"
+      :disabled="selectingAll"
+      @click="$emit('select-all-results')"
+      class="whitespace-nowrap px-1 text-xs font-medium text-primary-700 hover:text-primary-800 disabled:cursor-not-allowed disabled:opacity-60 dark:text-primary-300 dark:hover:text-primary-200"
+    >
+      {{
+        selectingAll
+          ? t('admin.accounts.bulkActions.selectingAll')
+          : t('admin.accounts.bulkActions.selectAllResults', { count: totalResults })
+      }}
+    </button>
+    <button @click="$emit('edit-filtered')" class="btn btn-primary btn-sm whitespace-nowrap">
+      {{ t('admin.accounts.bulkEdit.submit') }}
+    </button>
+  </div>
+  <div
+    v-else
+    class="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20"
+    :class="inlineIdle ? 'mt-1' : 'mb-4'"
+  >
     <div class="flex flex-wrap items-center gap-2">
       <span v-if="allResultsSelected" class="text-sm font-medium text-primary-900 dark:text-primary-100">
         {{ t('admin.accounts.bulkActions.selectedAll', { count: selectedIds.length }) }}
@@ -42,7 +66,7 @@
         </button>
       </template>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-1.5">
       <template v-if="selectedIds.length > 0">
         <button @click="$emit('delete')" class="btn btn-danger btn-sm">{{ t('admin.accounts.bulkActions.delete') }}</button>
         <button @click="$emit('reset-status')" class="btn btn-secondary btn-sm">{{ t('admin.accounts.bulkActions.resetStatus') }}</button>
@@ -62,12 +86,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-defineProps<{
-  selectedIds: number[]
-  totalResults: number
-  selectingAll: boolean
-  allResultsSelected: boolean
-}>()
+withDefaults(
+  defineProps<{
+    selectedIds: number[]
+    totalResults: number
+    selectingAll: boolean
+    allResultsSelected: boolean
+    inlineIdle?: boolean
+  }>(),
+  { inlineIdle: false }
+)
 
 defineEmits<{
   (e: 'select-page'): void
