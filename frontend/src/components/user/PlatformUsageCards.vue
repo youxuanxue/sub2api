@@ -66,7 +66,11 @@
           >
             {{ cardLabel(item) }}
           </span>
-          <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-gray-900 tk-primary-ink dark:text-gray-100" :title="t('dashboard.actual')">
+          <span
+            class="shrink-0 font-mono font-semibold tabular-nums text-gray-900 tk-primary-ink dark:text-gray-100"
+            :class="cards.length >= 7 ? 'text-[11px]' : 'text-xs'"
+            :title="t('dashboard.actual')"
+          >
             ${{ formatCost(item.total_actual_cost) }}
           </span>
         </div>

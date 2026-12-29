@@ -53,7 +53,7 @@ const MODEL_FAMILY_LABELS: Readonly<Record<string, string>> = {
   ernie: 'ERNIE',
   stepfun: 'StepFun',
   yi: 'Yi',
-  anthropic: 'Anthropic',
+  anthropic: 'Claude',
   openai: 'OpenAI',
   google: 'Google',
   grok: 'Grok',
