@@ -99,7 +99,7 @@ func pinVolcKimiThinkingTemperature(body []byte) ([]byte, error) {
 
 func validateVolcKimiRequestLimits(body []byte) error {
 	model := gjson.GetBytes(body, "model").String()
-	if model == "kimi-k3" || model == "kimi-k3.1-pro" {
+	if isKimiCacheWriteModel(model) {
 		options := gjson.GetBytes(body, "prompt_cache_options")
 		if options.Exists() && options.Type != gjson.Null && !options.IsObject() {
 			return newOpenAIInvalidParameterError("prompt_cache_options", "prompt_cache_options must be an object")

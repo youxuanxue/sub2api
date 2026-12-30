@@ -88,7 +88,7 @@ var (
 )
 
 func kimiStreamHintKey(accountID int64, model string) string {
-	return strconv.FormatInt(accountID, 10) + "/" + model
+	return strconv.FormatInt(accountID, 10) + "/" + normalizeMoonshotModelID(model)
 }
 
 // kimiStreamCacheHintLookup returns the predicted cached_tokens for a streaming

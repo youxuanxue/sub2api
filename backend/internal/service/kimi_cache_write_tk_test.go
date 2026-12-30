@@ -235,9 +235,11 @@ func TestKimiCacheWriteSettlement(t *testing.T) {
 
 func TestKimiCacheWriteInvalidOptions(t *testing.T) {
 	resetKimiStreamCacheHints()
-	for _, opts := range []string{`{"ttl":"30m"}`, `{"ttl":"1H"}`, `{"ttl":300}`, `{"mode":123}`} {
-		body := []byte(`{"model":"kimi-k3.1-pro","prompt_cache_options":` + opts + `}`)
-		require.Error(t, validateVolcKimiRequestLimits(body))
+	for _, model := range []string{"kimi-k3.1-pro", "kimi-k3", "Kimi-K3", "moonshot/Kimi-K3"} {
+		for _, opts := range []string{`{"ttl":"10m"}`, `{"ttl":"30m"}`, `{"ttl":"1H"}`, `{"ttl":300}`, `{"mode":123}`} {
+			body := []byte(`{"model":"` + model + `","prompt_cache_options":` + opts + `}`)
+			require.Error(t, validateVolcKimiRequestLimits(body), "model=%s opts=%s", model, opts)
+		}
 	}
 }
 
@@ -590,6 +592,97 @@ func TestKimiCacheWriteSettlement_FullHitKeepsZeroWriteField(t *testing.T) {
 				require.Zero(t, write.Int())
 				require.EqualValues(t, 5376, usageJSON.Get(tc.usagePath+".cached_tokens").Int())
 				require.False(t, usageJSON.Get("cache_creation_input_tokens").Exists())
+			})
+		}
+	}
+}
+
+func TestKimiCacheWriteMappedMixedCaseModel(t *testing.T) {
+	usage := `{"prompt_tokens":1183,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0}}`
+	text := strings.Repeat(" book", 1100)
+	for _, tc := range []struct {
+		name      string
+		path      string
+		ttl       string
+		body      string
+		usagePath string
+	}{
+		{
+			name:      "chat_5m",
+			path:      "/v1/chat/completions",
+			ttl:       "5m",
+			body:      fmt.Sprintf(`{"model":"kimi-k3","stream":%%t,"messages":[{"role":"user","content":%q}],"prompt_cache_options":{"ttl":"5m"}}`, text),
+			usagePath: "prompt_tokens_details",
+		},
+		{
+			name:      "chat_1h",
+			path:      "/v1/chat/completions",
+			ttl:       "1h",
+			body:      fmt.Sprintf(`{"model":"kimi-k3","stream":%%t,"messages":[{"role":"user","content":%q}],"prompt_cache_options":{"ttl":"1h"}}`, text),
+			usagePath: "prompt_tokens_details",
+		},
+		{
+			name:      "responses_1h",
+			path:      "/v1/responses",
+			ttl:       "1h",
+			body:      fmt.Sprintf(`{"model":"kimi-k3","stream":%%t,"store":false,"prompt_cache_options":{"ttl":"1h"},"input":[{"role":"user","content":%q}]}`, text),
+			usagePath: "input_tokens_details",
+		},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%v", tc.name, stream), func(t *testing.T) {
+				resetKimiStreamCacheHints()
+				body := fmt.Sprintf(tc.body, stream)
+				reply := `{"model":"Kimi-K3","choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":` + usage + "}"
+				if stream {
+					reply = "data: " + `{"model":"Kimi-K3","choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}` + "\n\ndata: " + `{"model":"Kimi-K3","choices":[],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+				}
+				account := volcEnginePlanTestAccount()
+				account.Credentials["api_key"] = "test"
+				account.Credentials["api_protocol"] = APIProtocolChatCompletions
+				account.Credentials["model_mapping"] = map[string]any{"kimi-k3": "Kimi-K3"}
+				up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+				if stream {
+					up.resp.Header.Set("Content-Type", "text/event-stream")
+				}
+				svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest("POST", tc.path, strings.NewReader(body))
+				var result *OpenAIForwardResult
+				var err error
+				if tc.path == "/v1/responses" {
+					result, err = svc.Forward(context.Background(), c, account, []byte(body))
+				} else {
+					result, err = svc.ForwardAsChatCompletionsDispatched(context.Background(), c, account, []byte(body), "", "")
+				}
+				require.NoError(t, err)
+				require.Equal(t, "Kimi-K3", gjson.GetBytes(up.lastBody, "model").String())
+				require.Equal(t, 1024, result.Usage.CacheCreationInputTokens)
+				want5m, want1h := 1024, 0
+				if tc.ttl == "1h" {
+					want5m, want1h = 0, 1024
+					require.Equal(t, 1024, result.Usage.CacheCreation1hTokens)
+				} else {
+					require.Equal(t, 1024, result.Usage.CacheCreation5mTokens)
+				}
+				requireKimiMshHeaders(t, rec, up, stream, want5m, want1h)
+				usageJSON := gjson.Get(rec.Body.String(), "usage")
+				if stream {
+					for _, line := range strings.Split(rec.Body.String(), "\n") {
+						data, ok := extractOpenAISSEDataLine(line)
+						if !ok {
+							continue
+						}
+						if u := gjson.Get(data, "usage"); u.IsObject() {
+							usageJSON = u
+						}
+						if u := gjson.Get(data, "response.usage"); gjson.Get(data, "type").String() == "response.completed" && u.IsObject() {
+							usageJSON = u
+						}
+					}
+				}
+				require.EqualValues(t, 1024, usageJSON.Get(tc.usagePath+".cache_write_tokens").Int())
 			})
 		}
 	}

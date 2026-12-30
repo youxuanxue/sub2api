@@ -28,10 +28,22 @@ func kimiCacheTTLValid(ttl string) bool {
 	return ttl == "" || ttl == kimiCacheTTL5m || ttl == kimiCacheTTL1h
 }
 
+// isKimiCacheWriteModel reports the Kimi models subject to Volc Agent Plan
+// cache-write metering and request-limit TTL enforcement, regardless of
+// upstream model_mapping case (e.g. "kimi-k3" mapped to "Kimi-K3").
+func isKimiCacheWriteModel(model string) bool {
+	switch normalizeMoonshotModelID(model) {
+	case "kimi-k3", "kimi-k3.1-pro":
+		return true
+	default:
+		return false
+	}
+}
+
 // kimiCacheWriteEligible is the single scope check for Kimi cache-write
 // metering and for carrying a client's cache TTL onto the Chat body.
 func kimiCacheWriteEligible(account *Account, model string) bool {
-	return account != nil && (model == "kimi-k3" || model == "kimi-k3.1-pro") && isNewAPIVolcEngineAgentPlanAccount(account)
+	return account != nil && isKimiCacheWriteModel(model) && isNewAPIVolcEngineAgentPlanAccount(account)
 }
 
 // applyKimiMessagesCacheTTL carries the cache TTL an Anthropic Messages client
@@ -134,17 +146,18 @@ func newKimiCacheWriteMeter(c *gin.Context, account *Account, model string) *kim
 	if ttl == "" {
 		ttl = kimiCacheTTL5m
 	}
+	canonModel := normalizeMoonshotModelID(model)
 	m := &kimiCacheWriteMeter{
 		ttl:         ttl,
 		header:      c.Writer.Header(),
 		requestBody: body,
 		accountID:   account.ID,
-		model:       model,
+		model:       canonModel,
 		requestID:   c.Writer.Header().Get("X-Request-ID"),
 	}
 	if gjson.GetBytes(body, "stream").Bool() {
 		m.streaming = true
-		m.streamEstimate = kimiStreamHeaderWriteEstimate(body, account.ID, model)
+		m.streamEstimate = kimiStreamHeaderWriteEstimate(body, account.ID, canonModel)
 	}
 	return m
 }

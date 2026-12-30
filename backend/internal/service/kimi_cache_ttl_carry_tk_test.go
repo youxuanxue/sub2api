@@ -184,3 +184,47 @@ func TestKimiCacheTTLCarryLeavesOutOfScopeRequestsUntouched(t *testing.T) {
 		})
 	}
 }
+
+func TestKimiMessagesMappedMixedCaseCacheTTL(t *testing.T) {
+	resetKimiStreamCacheHints()
+	prefix := strings.Repeat(" book", 1100)
+	reply := `{"model":"Kimi-K3","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + kimiTTLCarryUsage + "}"
+
+	t.Run("1h_settled", func(t *testing.T) {
+		account := volcEnginePlanTestAccount()
+		account.Credentials["api_key"] = "test"
+		account.Credentials["api_protocol"] = APIProtocolChatCompletions
+		account.Credentials["model_mapping"] = map[string]any{"kimi-k3": "Kimi-K3"}
+		up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+		svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		body := fmt.Sprintf(`{"model":"kimi-k3","max_tokens":32,"system":[{"type":"text","text":%q,"cache_control":{"type":"ephemeral","ttl":"1h"}}],"messages":[{"role":"user","content":"ok"}]}`, prefix)
+		c.Request = httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
+		res, err := svc.ForwardAsAnthropic(context.Background(), c, account, []byte(body), "", "")
+		require.NoError(t, err)
+		require.Equal(t, "Kimi-K3", gjson.GetBytes(up.lastBody, "model").String())
+		require.Equal(t, "1h", gjson.GetBytes(up.lastBody, "prompt_cache_options.ttl").String())
+		require.Equal(t, 1024, res.Usage.CacheCreation1hTokens)
+		require.Equal(t, "0", rec.Header().Get(kimiCacheWriteHeader5m))
+		require.Equal(t, "1024", rec.Header().Get(kimiCacheWriteHeader1h))
+		require.EqualValues(t, 1024, gjson.Get(rec.Body.String(), "usage.cache_creation.ephemeral_1h_input_tokens").Int())
+	})
+
+	t.Run("10m_rejected", func(t *testing.T) {
+		account := volcEnginePlanTestAccount()
+		account.Credentials["api_key"] = "test"
+		account.Credentials["api_protocol"] = APIProtocolChatCompletions
+		account.Credentials["model_mapping"] = map[string]any{"kimi-k3": "Kimi-K3"}
+		up := &httpUpstreamRecorder{resp: newOpenAIRejectedFieldTestResponse(200, reply)}
+		svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: up}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		body := fmt.Sprintf(`{"model":"kimi-k3","max_tokens":32,"system":[{"type":"text","text":%q,"cache_control":{"type":"ephemeral","ttl":"10m"}}],"messages":[{"role":"user","content":"ok"}]}`, prefix)
+		c.Request = httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
+		_, err := svc.ForwardAsAnthropic(context.Background(), c, account, []byte(body), "", "")
+		require.Error(t, err)
+		require.Equal(t, 400, rec.Code)
+		require.Empty(t, up.requests)
+	})
+}
