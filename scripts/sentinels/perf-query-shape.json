@@ -247,6 +247,18 @@
         "func TestDashboardAggregationRepositoryCleanupUsageLogsSkipsPartitionWhenDropLockTimesOut("
       ],
       "rationale": "Retain behavioral proof that catalog upper bounds protect retained rows and lock timeout falls back to bounded child deletes."
+    },
+    {
+      "path": "backend/internal/repository/usage_log_repo_query.go",
+      "must_contain": [
+        "func shouldUseFastUsageLogTotal(filters UsageLogFilters) bool",
+        "return !filters.ExactTotal",
+        "listUsageLogsWithFastPagination"
+      ],
+      "must_not_contain": [
+        "filters.UserID == 0 && filters.APIKeyID == 0 && filters.AccountID == 0"
+      ],
+      "rationale": "Admin/User usage list pagination MUST honor ExactTotal=false uniformly even when user_id/api_key_id/account_id is set. Active customers accumulate millions of rows across 140+ daily usage_logs partitions (measured 5,256ms COUNT(*) vs 2.26ms page fetch for user_id=31 on prod); reverting the UserID/APIKeyID/AccountID guard silently brings back multi-second timeouts while returning identical first-page rows."
     }
   ]
 }

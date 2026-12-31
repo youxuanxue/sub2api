@@ -169,11 +169,10 @@ func upstreamModelMismatchCondition(column string, mismatch bool) string {
 }
 
 func shouldUseFastUsageLogTotal(filters UsageLogFilters) bool {
-	if filters.ExactTotal {
-		return false
-	}
-	// 强选择过滤下记录集通常较小，保留精确总数。
-	return filters.UserID == 0 && filters.APIKeyID == 0 && filters.AccountID == 0
+	// Honor ExactTotal=false uniformly: active users/keys/accounts can span
+	// millions of rows across 140+ daily partitions where COUNT(*) takes seconds
+	// while LIMIT+1 fast pagination returns in milliseconds.
+	return !filters.ExactTotal
 }
 
 func (r *usageLogRepository) listUsageLogsWithPagination(ctx context.Context, whereClause string, args []any, params pagination.PaginationParams) ([]service.UsageLog, *pagination.PaginationResult, error) {
