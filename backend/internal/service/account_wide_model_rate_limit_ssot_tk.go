@@ -2,6 +2,7 @@ package service
 
 import (
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -17,8 +18,15 @@ import (
 const AccountWideModelRateLimitThreshold = 3
 
 // countedActiveModelRateLimits returns still-active model_rate_limits entries
-// that participate in the account-wide cascade. AICredits is an overages meta
-// key, not a model scope, and must not inflate the count.
+// that participate in the account-wide cascade. AICredits, Antigravity model
+// capability failures, and per-model NewAPI usage-window quotas (429_newapi_model_window:*,
+// where sibling models on multi-model Coding Plan accounts retain independent
+// quotas) do not inflate the count.
+func isNewAPIModelWindowCooldownReason(reason string) bool {
+	trimmed := strings.TrimSpace(reason)
+	return trimmed == tkNewAPIModelWindowReason || strings.HasPrefix(trimmed, tkNewAPIModelWindowReason+":")
+}
+
 func countedActiveModelRateLimits(account *Account, now time.Time) map[string]ActiveModelCooldown {
 	active := account.ActiveModelRateLimits(now)
 	if len(active) == 0 {
@@ -26,7 +34,9 @@ func countedActiveModelRateLimits(account *Account, now time.Time) map[string]Ac
 	}
 	out := make(map[string]ActiveModelCooldown, len(active))
 	for scope, cooldown := range active {
-		if scope == creditsExhaustedKey || cooldown.Reason == AntigravityModelUnavailableCooldownReason {
+		if scope == creditsExhaustedKey ||
+			cooldown.Reason == AntigravityModelUnavailableCooldownReason ||
+			isNewAPIModelWindowCooldownReason(cooldown.Reason) {
 			continue
 		}
 		out[scope] = cooldown
