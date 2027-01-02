@@ -9,22 +9,6 @@ func (k *APIKey) ModelAllowlistEnabled() bool {
 	return k != nil && k.ModelAllowlist.Enabled
 }
 
-// AllowsModel reports whether model is permitted by the intersection of the
-// per-key model allowlist and (for non-universal keys) the bound group's allowlist.
-// A nil API key imposes no per-key restriction.
-func (k *APIKey) AllowsModel(model string) bool {
-	if k == nil {
-		return true
-	}
-	if k.ModelAllowlistEnabled() && !k.ModelAllowlist.Allows(model) {
-		return false
-	}
-	if !k.IsUniversal() && k.Group != nil && k.Group.ModelAllowlistEnabled() && !k.Group.ModelAllowlist.Allows(model) {
-		return false
-	}
-	return true
-}
-
 // NormalizeAPIKeyModelAllowlist validates and normalizes a per-API-key model allowlist
 // by reusing normalizeGroupModelAllowlist (TrimSpace, case-insensitive dedupe preserving
 // order, HTTP 400 INVALID_MODEL_ALLOWLIST when enabled=true with an empty list).
