@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -186,4 +187,132 @@ func TestUS050_CodexDiscoveryUsesActualAccountsAndPreservesManifest(t *testing.T
 		require.Equal(t, "peer-model", body.Models[1].Slug)
 		require.Equal(t, service.CodexModelsManifestETag(w.Body.Bytes()), w.Header().Get("ETag"))
 	}
+}
+
+type cancelingDiscoverySourceStub struct {
+	candidateDiscoverySourceStub
+	onList func()
+}
+
+func (s *cancelingDiscoverySourceStub) DiscoverCandidates(ctx context.Context, key *service.APIKey, protocol service.UniversalProtocol) ([]service.UniversalCapability, []service.Account, error) {
+	models, err := s.List(ctx, key, protocol)
+	return models, s.accounts, err
+}
+
+func (s *cancelingDiscoverySourceStub) List(ctx context.Context, key *service.APIKey, protocol service.UniversalProtocol) ([]service.UniversalCapability, error) {
+	if s.onList != nil {
+		s.onList()
+	}
+	return s.candidateDiscoverySourceStub.List(ctx, key, protocol)
+}
+
+func TestCandidateDiscoveryMidRequestCancelDoesNotWrite500(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	group := &service.Group{ID: 10, Platform: service.PlatformOpenAI, Status: service.StatusActive}
+
+	for _, tc := range []struct {
+		name      string
+		target    string
+		param     gin.Param
+		returnErr error
+		call      func(apiKeyCapabilitySource, *gin.Context)
+	}{
+		{
+			name:      "openai codex models context canceled",
+			target:    "/v1/models",
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&OpenAIGatewayHandler{tkCapabilities: src}).CodexModels(c)
+			},
+		},
+		{
+			name:      "openai codex models pq cancel statement",
+			target:    "/v1/models",
+			returnErr: errors.New("pq: canceling statement due to user request"),
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&OpenAIGatewayHandler{tkCapabilities: src}).CodexModels(c)
+			},
+		},
+		{
+			name:      "gateway codex models canceled",
+			target:    "/v1/models",
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&GatewayHandler{tkCapabilities: src}).CodexModels(c)
+			},
+		},
+		{
+			name:      "universal models canceled",
+			target:    "/v1/models",
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&GatewayHandler{tkCapabilities: src}).Models(c)
+			},
+		},
+		{
+			name:      "antigravity models canceled",
+			target:    "/antigravity/models",
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&GatewayHandler{tkCapabilities: src}).AntigravityModels(c)
+			},
+		},
+		{
+			name:      "gemini list models canceled",
+			target:    "/v1beta/models",
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&GatewayHandler{tkCapabilities: src}).GeminiV1BetaListModels(c)
+			},
+		},
+		{
+			name:      "gemini get model canceled",
+			target:    "/v1beta/models/gemini-2.5-pro",
+			param:     gin.Param{Key: "model", Value: "gemini-2.5-pro"},
+			returnErr: context.Canceled,
+			call: func(src apiKeyCapabilitySource, c *gin.Context) {
+				(&GatewayHandler{tkCapabilities: src}).GeminiV1BetaGetModel(c)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			c.Request = httptest.NewRequest(http.MethodGet, tc.target, nil).WithContext(ctx)
+			if tc.param.Key != "" {
+				c.Params = gin.Params{tc.param}
+			}
+			key := &service.APIKey{ID: 732, RoutingMode: service.RoutingModeDirect, Group: group, GroupID: &group.ID}
+			c.Set(string(middleware.ContextKeyAPIKey), key)
+
+			src := &cancelingDiscoverySourceStub{
+				candidateDiscoverySourceStub: candidateDiscoverySourceStub{
+					us046CapabilitySource: us046CapabilitySource{err: tc.returnErr},
+				},
+				onList: cancel,
+			}
+			tc.call(src, c)
+			require.False(t, c.Writer.Written(), "canceled request must not write status=%d body=%q", w.Code, w.Body.String())
+			_, hasOpsErr := c.Get(service.OpsUpstreamErrorDetailKey)
+			require.False(t, hasOpsErr, "canceled discovery must not record upstream_error")
+		})
+	}
+
+	t.Run("deadline exceeded still returns 500", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		key := &service.APIKey{ID: 732, RoutingMode: service.RoutingModeDirect, Group: group, GroupID: &group.ID}
+		c.Set(string(middleware.ContextKeyAPIKey), key)
+
+		src := &cancelingDiscoverySourceStub{
+			candidateDiscoverySourceStub: candidateDiscoverySourceStub{
+				us046CapabilitySource: us046CapabilitySource{err: context.DeadlineExceeded},
+			},
+		}
+		(&OpenAIGatewayHandler{tkCapabilities: src}).CodexModels(c)
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+	})
 }

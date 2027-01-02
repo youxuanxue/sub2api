@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -78,6 +79,9 @@ func (h *GatewayHandler) tryServeUniversalModels(c *gin.Context, apiKey *service
 	}
 	capabilities, err := h.universalCapabilities(c.Request.Context(), apiKey, protocol)
 	if err != nil {
+		if isDiscoveryClientCanceled(c, err) {
+			return true
+		}
 		requestLogger(c, "gateway.models", zap.String("protocol", string(protocol))).Warn("capability_discovery_failed", zap.Error(err))
 		if protocol == service.UniversalProtocolAnthropic {
 			h.errorResponse(c, http.StatusInternalServerError, "api_error", "Model discovery unavailable")
@@ -107,6 +111,9 @@ func (h *GatewayHandler) serveAntigravityModels(c *gin.Context) {
 	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && useCandidateModelDiscovery(h.tkCapabilities, apiKey) {
 		capabilities, err := h.universalCapabilities(c.Request.Context(), apiKey, service.UniversalProtocolAntigravity)
 		if err != nil {
+			if isDiscoveryClientCanceled(c, err) {
+				return
+			}
 			requestLogger(c, "gateway.antigravity_models", zap.String("protocol", string(service.UniversalProtocolAntigravity))).Warn("capability_discovery_failed", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"type": "api_error", "message": "Model discovery unavailable"}})
 			return
@@ -156,6 +163,13 @@ func (h *GatewayHandler) universalCapabilities(ctx context.Context, apiKey *serv
 		return nil, service.ErrUniversalCapabilityUnavailable
 	}
 	return h.tkCapabilities.List(ctx, apiKey, protocol)
+}
+
+func isDiscoveryClientCanceled(c *gin.Context, err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	return c != nil && c.Request != nil && errors.Is(c.Request.Context().Err(), context.Canceled)
 }
 
 func isAnthropicModelsRequest(c *gin.Context) bool {
