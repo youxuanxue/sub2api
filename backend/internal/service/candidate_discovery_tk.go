@@ -194,7 +194,7 @@ func (s *UniversalCapabilityService) discoverCandidates(ctx context.Context, key
 					candidate, err := request.evaluatePathWithPreparation(requestCtx, &accounts[i], &groups[j], preparePath)
 					if err != nil {
 						if !candidateIgnorableSupportError(err) {
-							failure = fmt.Errorf("account %d group %d: %w", accounts[i].ID, groups[j].ID, err)
+							failure = preferCandidateDiscoveryFailure(failure, fmt.Errorf("account %d group %d: %w", accounts[i].ID, groups[j].ID, err))
 						}
 						continue
 					}
@@ -218,7 +218,7 @@ func (s *UniversalCapabilityService) discoverCandidates(ctx context.Context, key
 					gateway := s.resolver.candidateGateway
 					origin, err := selectCandidateBillingOrigin(requestCtx, key.UserID, &accounts[i], origins, model, spec.shape, gateway.channelService, gateway.userGroupRateResolver, billingAccounts)
 					if err != nil {
-						failure = err
+						failure = preferCandidateDiscoveryFailure(failure, err)
 						continue
 					}
 					accountSet[accounts[i].ID] = accounts[i]
@@ -238,16 +238,16 @@ func (s *UniversalCapabilityService) discoverCandidates(ctx context.Context, key
 			}
 			if selected == nil {
 				if failure != nil {
-					if !errors.Is(failure, ErrCandidatePolicyConflict) &&
-						!errors.Is(failure, ErrProtocolCapabilityUnknown) &&
-						!errors.Is(failure, ErrProtocolRouteUnavailable) {
+					switch discoveryFailureSeverity(failure) {
+					case 3:
 						return nil, nil, fmt.Errorf("discover %s: %w", model, failure)
+					case 2:
+						// Preserve metadata-unknown and billing/policy conflicts in case no
+						// verified route succeeds anywhere in the catalog. Bare
+						// ErrProtocolRouteUnavailable (e.g. an OpenAI-only key listing
+						// /v1beta/models) intentionally serves 0 models rather than 500.
+						supportFailure = preferCandidateDiscoveryFailure(supportFailure, failure)
 					}
-					// An unverified protocol must not hide a verified route for
-					// the same model. Preserve the error if every shape fails.
-					// RouteUnavailable (e.g. Gemini path-guard on grok/… ids) is
-					// soft: one dead account×shape must not fail-close the menu.
-					supportFailure = failure
 				}
 				continue
 			}
@@ -357,4 +357,30 @@ func candidateDiscoveryRequest(model string, spec universalCapabilityShape) (str
 	}
 	body, _ := json.Marshal(document)
 	return path, body
+}
+
+// discoveryFailureSeverity ranks candidate discovery failures so hard errors
+// and metadata/policy errors cannot be overwritten by softer protocol mismatches.
+func discoveryFailureSeverity(err error) int {
+	if err == nil {
+		return 0
+	}
+	if !errors.Is(err, ErrCandidatePolicyConflict) &&
+		!errors.Is(err, ErrProtocolCapabilityUnknown) &&
+		!errors.Is(err, ErrProtocolRouteUnavailable) {
+		return 3
+	}
+	if errors.Is(err, ErrCandidatePolicyConflict) || errors.Is(err, ErrProtocolCapabilityUnknown) {
+		return 2
+	}
+	return 1
+}
+
+// preferCandidateDiscoveryFailure keeps the higher-severity error across
+// account/group evaluations for one model × shape probe.
+func preferCandidateDiscoveryFailure(current, next error) error {
+	if discoveryFailureSeverity(next) > discoveryFailureSeverity(current) {
+		return next
+	}
+	return current
 }

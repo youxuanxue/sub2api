@@ -337,3 +337,51 @@ func TestCandidateDiscoverySkipsProviderPrefixedIDsForGeminiShape(t *testing.T) 
 	}
 	require.Contains(t, ids, "gpt-5.4")
 }
+
+func TestCandidateDiscoveryReturnsEmptyWhenProtocolRouteUnavailableAcrossCatalog(t *testing.T) {
+	t.Run("openai_direct_key_listing_gemini", func(t *testing.T) {
+		group := grpNoImage(2, PlatformOpenAI, 0, false)
+		account := globalCandidateAccount(650, 1, 2)
+		account.Type = AccountTypeOAuth
+		account.Credentials = map[string]any{
+			"model_mapping": map[string]any{
+				"codex-auto-review": "codex-auto-review",
+				"gpt-5.4":           "gpt-5.4",
+			},
+		}
+		attachTestProtocolCapability(&account, protocolrouter.ProtocolResponses)
+		svc, key := candidateDiscoveryFixture([]Group{group}, []Account{account})
+		key.RoutingMode, key.Group, key.GroupID = RoutingModeDirect, &group, &group.ID
+
+		models, accounts, err := svc.DiscoverCandidates(context.Background(), key, UniversalProtocolGemini)
+		require.NoError(t, err)
+		require.Empty(t, models)
+		require.Empty(t, accounts)
+	})
+
+	t.Run("gemini_only_openai_key_listing_codex", func(t *testing.T) {
+		group := grpNoImage(10, PlatformOpenAI, 0, false)
+		account := globalCandidateAccount(1, 1, 10)
+		account.Credentials["model_mapping"] = map[string]any{"gpt-5.4": "gpt-5.4"}
+		attachTestProtocolCapability(&account, protocolrouter.ProtocolGeminiGenerateContent)
+		svc, key := candidateDiscoveryFixture([]Group{group}, []Account{account})
+
+		models, accounts, err := svc.DiscoverCandidates(context.Background(), key, UniversalProtocolCodex)
+		require.NoError(t, err)
+		require.Empty(t, models)
+		require.Empty(t, accounts)
+	})
+
+	t.Run("unknown_capability_not_masked_by_peer_route_unavailable", func(t *testing.T) {
+		group := grpNoImage(10, PlatformOpenAI, 0, false)
+		unknown := globalCandidateAccount(1, 1, 10)
+		unknown.Credentials[openAIEndpointCapabilitiesCredentialKey] = []string{"chat_completions"}
+		unknown.ProtocolEndpointCapability.SupportedProtocols = nil
+		peer := globalCandidateAccount(2, 2, 10)
+		attachTestProtocolCapability(&peer, protocolrouter.ProtocolResponses)
+		svc, key := candidateDiscoveryFixture([]Group{group}, []Account{unknown, peer})
+
+		_, _, err := svc.DiscoverCandidates(context.Background(), key, UniversalProtocolGemini)
+		require.ErrorIs(t, err, ErrProtocolCapabilityUnknown)
+	})
+}
