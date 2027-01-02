@@ -612,3 +612,70 @@ func (d *openAIWSAlways401Dialer) Dial(
 		Err:  errors.New("unauthorized"),
 	}
 }
+
+func TestOpenAIGatewayService_ForwardAsChatCompletions_OAuth401RefreshesOnceAndSucceeds(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	c.Request.Header.Set("User-Agent", "custom-client/1.0")
+
+	account := newOpenAI401OAuthAccount(5614, "stale-token")
+	repo := &refreshAPIAccountRepo{account: account}
+	cache := newOpenAITokenCacheStub()
+	executor := &refreshAPIExecutorStub{
+		needsRefresh: false,
+		credentials: map[string]any{
+			"access_token":  "fresh-token",
+			"refresh_token": "rt-ssot",
+			"expires_at":    time.Now().Add(2 * time.Hour).Format(time.RFC3339),
+		},
+	}
+	provider := NewOpenAITokenProvider(repo, cache, nil)
+	provider.SetRefreshAPI(NewOAuthRefreshAPI(repo, cache), executor)
+
+	rateRepo := &rateLimitAccountRepoStub{}
+	upstream := &httpUpstreamSequenceRecorder{
+		responses: []*http.Response{
+			{
+				StatusCode: http.StatusUnauthorized,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"Provided authentication token is expired. Please try signing in again."}}`)),
+			},
+			{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body: io.NopCloser(strings.NewReader(
+					"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_cc_oauth_401_retry\",\"object\":\"response\",\"model\":\"gpt-5.4\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"msg_1\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":4,\"total_tokens\":7,\"input_tokens_details\":{\"cached_tokens\":0}}}}\n\ndata: [DONE]\n\n",
+				)),
+			},
+		},
+	}
+	cfg := &config.Config{}
+	cfg.Security.URLAllowlist.Enabled = false
+	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
+	svc := &OpenAIGatewayService{
+		cfg:                 cfg,
+		httpUpstream:        upstream,
+		openAITokenProvider: provider,
+		rateLimitService:    &RateLimitService{accountRepo: rateRepo},
+	}
+
+	result, err := svc.forwardAsChatCompletions(
+		context.Background(),
+		c,
+		account,
+		[]byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}],"stream":false}`),
+		"",
+		"",
+		false,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, 2, upstream.callCount)
+	require.Equal(t, "Bearer stale-token", upstream.reqs[0].Header.Get("Authorization"))
+	require.Equal(t, "Bearer fresh-token", upstream.reqs[1].Header.Get("Authorization"))
+	require.Equal(t, 1, executor.refreshCalls)
+	require.Zero(t, rateRepo.setErrorCalls)
+	require.Zero(t, rateRepo.tempCalls)
+}

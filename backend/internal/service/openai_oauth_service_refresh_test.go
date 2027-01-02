@@ -144,6 +144,40 @@ func TestOpenAITokenRefresher_NeedsRefresh_SkipsAccountWithoutRefreshToken(t *te
 	require.False(t, refresher.NeedsRefresh(patWithStaleRT, 5*time.Minute))
 }
 
+func TestOpenAITokenRefresher_NeedsRefresh_MissingExpiresAtRefreshesWithRefreshToken(t *testing.T) {
+	refresher := NewOpenAITokenRefresher(nil, nil)
+
+	missingExpiryWithRT := &Account{
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeOAuth,
+		Credentials: map[string]any{
+			"access_token":  "expired-access-token",
+			"refresh_token": "refresh-token",
+		},
+	}
+	require.True(t, refresher.NeedsRefresh(missingExpiryWithRT, 5*time.Minute))
+
+	missingExpiryWithoutRT := &Account{
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeOAuth,
+		Credentials: map[string]any{
+			"access_token": "access-token",
+		},
+	}
+	require.False(t, refresher.NeedsRefresh(missingExpiryWithoutRT, 5*time.Minute))
+
+	patMissingExpiry := &Account{
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeOAuth,
+		Credentials: map[string]any{
+			"access_token":  "at-test-token",
+			"refresh_token": "stale-refresh-token",
+			"auth_mode":     OpenAIAuthModePersonalAccessToken,
+		},
+	}
+	require.False(t, refresher.NeedsRefresh(patMissingExpiry, 5*time.Minute))
+}
+
 func TestOpenAITokenRefresher_Refresh_PATRemovesStaleOAuthFields(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "application/json")

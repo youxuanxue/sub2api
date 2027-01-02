@@ -475,7 +475,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	var resp *http.Response
 	var respBody []byte
 	var upstreamMsg string
-	var completeErrorBody, errorBodyRead bool
+	var completeErrorBody, errorBodyRead, oauth401RefreshTried bool
 	for {
 		upstreamReq, buildErr := s.buildUpstreamRequest(upstreamCtx, c, account, responsesBody, token, true, promptCacheKey, false)
 		releaseUpstreamCtx()
@@ -494,8 +494,22 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		if err != nil {
 			return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
 		}
-		if resp.StatusCode != http.StatusBadRequest || (ctx != nil && ctx.Err() != nil) ||
-			(c.Request != nil && c.Request.Context().Err() != nil) || IsResponseCommitted(c) || c.Writer.Written() {
+		if (ctx != nil && ctx.Err() != nil) || (c.Request != nil && c.Request.Context().Err() != nil) ||
+			IsResponseCommitted(c) || c.Writer.Written() {
+			break
+		}
+		if resp.StatusCode == http.StatusUnauthorized && !oauth401RefreshTried {
+			respBody, upstreamMsg, completeErrorBody = s.readOpenAIUpstreamErrorWithCompleteness(resp)
+			errorBodyRead = true
+			if newToken, ok := s.tryRefreshOpenAI401Token(ctx, account, respBody); ok {
+				_ = resp.Body.Close()
+				token = newToken
+				oauth401RefreshTried = true
+				continue
+			}
+			break
+		}
+		if resp.StatusCode != http.StatusBadRequest {
 			break
 		}
 		respBody, upstreamMsg, completeErrorBody = s.readOpenAIUpstreamErrorWithCompleteness(resp)
